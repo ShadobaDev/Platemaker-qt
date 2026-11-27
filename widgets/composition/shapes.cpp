@@ -1106,9 +1106,9 @@ bool hasShapeHandles(const ShapeProperties& shape)
 
 bool hasShapeHandles(const Mask& mask)
 {
-    return mask.shape != Mask::Fade::None
-        || std::any_of(mask.regions.cbegin(), mask.regions.cend(),
-                       [](const Body& r) { return hasShapeHandles(r.shape); });
+    const auto handled = [](const Body& r) { return hasShapeHandles(r.shape); };
+    return mask.shape != Mask::Fade::None || std::any_of(mask.regions.cbegin(), mask.regions.cend(), handled)
+        || std::any_of(mask.holes.cbegin(), mask.holes.cend(), handled);
 }
 
 QList<Handle> shapeHandles(const ShapeProperties& shape, const QRectF& body, qreal clearance, int picked)
@@ -1277,17 +1277,30 @@ QPointF anchorAt(const QRectF& rect, const QPointF& anchor)
 
 QPainterPath maskOutline(const Mask& mask, quint32 seed)
 {
-    // They lie apart (Mask::regions), each a subpath of its own; the first's fill rule kept, so one region's
-    // outline is its own.
-    QPainterPath out;
-    for (const Body& r : mask.regions) {
-        const QPainterPath one = outlineOf(r, QRectF(r.place.pos, QSizeF(r.size)), seed);
-        if (out.isEmpty())
-            out = one;
-        else
-            out.addPath(one);
-    }
-    return out;
+    return maskOutline(mask.regions, mask.holes, seed);
+}
+
+QPainterPath maskOutline(const QList<Body>& regions, const QList<Body>& holes, quint32 seed)
+{
+    // They lie apart, each a subpath of its own; the first's fill rule kept, so one region's outline is its own.
+    const auto all = [seed](const QList<Body>& bodies) {
+        QPainterPath out;
+        for (const Body& r : bodies) {
+            const QPainterPath one = outlineOf(r, QRectF(r.place.pos, QSizeF(r.size)), seed);
+            if (out.isEmpty())
+                out = one;
+            else
+                out.addPath(one);
+        }
+        return out;
+    };
+    const QPainterPath kept = all(regions);
+    if (holes.isEmpty())
+        return kept;
+    QPainterPath nested = kept;   // a region, a hole in it, an island in that: in and out by odd-even
+    nested.addPath(all(holes));
+    nested.setFillRule(Qt::OddEvenFill);
+    return nested.intersected(kept);
 }
 
 QRectF maskBox(const Mask& mask)

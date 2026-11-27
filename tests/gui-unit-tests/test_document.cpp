@@ -7,6 +7,7 @@
 #include "objects/maskarea.hpp"
 #include "handles.hpp"
 #include "shapes.hpp"
+#include "styles.hpp"
 #include "objectparts.hpp"
 
 #include <QPainterPath>
@@ -316,8 +317,8 @@ TEST(Edits, AMaskToolDrawsItsArea)
 
 /**
  * \brief A mask tool's area added hides and subtracted shows, in as few regions as lie apart: an area apart is a region
- *        of its own, one that meets two joins them, one subtracted cutting one through leaves two, a hole is filled,
- *        and subtracted to nothing the mask goes. With Keep inside it is the other way round. The fade stays where it
+ *        of its own, one that meets two joins them, one subtracted cutting one through leaves two, one subtracted
+ *        inside cuts a hole (an island in it, painted over it filled), and subtracted to nothing the mask goes. With Keep inside it is the other way round. The fade stays where it
  *        was.
  */
 TEST(Edits, AMaskToolsAreaIsAddedAndSubtractedInRegionsApart)
@@ -345,15 +346,56 @@ TEST(Edits, AMaskToolsAreaIsAddedAndSubtractedInRegionsApart)
     ASSERT_TRUE(E::paintMask(a, bar({115, 0, 20, 100}), false, k_fit));
     EXPECT_EQ(a.mask->regions.size(), 2) << "subtracted cutting it through, it leaves two";
     EXPECT_FALSE(coveredAt(a, {125, 50}));
-    EXPECT_FALSE(E::paintMask(a, dab({50, 50}, k_dab / 4), false, k_fit)) << "a hole is filled: it takes nothing";
+    ASSERT_TRUE(E::paintMask(a, dab({50, 50}, k_dab / 2), false, k_fit)) << "subtracted inside, it cuts a hole";
+    ASSERT_EQ(a.mask->holes.size(), 1);
+    ASSERT_EQ(a.mask->regions.size(), 2);
+    EXPECT_FALSE(coveredAt(a, {50, 50})) << "the hole shows";
+    EXPECT_TRUE(coveredAt(a, {50 + 0.75 * k_dab, 50})) << "round it, hidden";
+    EXPECT_TRUE(compositionFromJson(toJson(a)) == a) << "the hole read back";
+    {
+        // Its nodes are edited as a region's, under its own id; resized with the object, it keeps its place in it.
+        const Body& hole = a.mask->holes[0];
+        Geometry::HandleContext context;
+        context.body = a.mask->id;
+        const QList<Geometry::Handle> handles = Geometry::handlesOf(a, context);
+        EXPECT_TRUE(std::any_of(handles.cbegin(), handles.cend(),
+                                [&](const Geometry::Handle& h) { return h.element == hole.id; }));
+        Composition twice = a;
+        resize(twice, sizeOf(a) * 2);
+        EXPECT_FALSE(coveredAt(twice, frameOf(twice).topLeft() + (QPointF(50, 50) - frameOf(a).topLeft()) * 2))
+            << "the hole grown with the object";
+        // Dragged past its region's edge, the part outside hides nothing.
+        Composition past = a;
+        past.mask->holes[0].place.pos += QPointF(0, 3 * k_dab);
+        EXPECT_FALSE(coveredAt(past, {50, 50 + 3 * k_dab}));
+    }
+    ASSERT_TRUE(E::paintMask(a, dab({50, 50}, k_dab / 5), true, k_fit)) << "added inside the hole: an island";
+    EXPECT_EQ(a.mask->regions.size(), 3);
+    EXPECT_EQ(a.mask->holes.size(), 1);
     EXPECT_TRUE(coveredAt(a, {50, 50}));
+    EXPECT_FALSE(coveredAt(a, {50 + 0.35 * k_dab, 50})) << "between the island and the hole's edge";
+    ASSERT_TRUE(E::paintMask(a, dab({50, 50}, 0.75 * k_dab), true, k_fit)) << "added over the hole: filled";
+    EXPECT_TRUE(a.mask->holes.isEmpty());
+    EXPECT_EQ(a.mask->regions.size(), 2);
+    EXPECT_TRUE(coveredAt(a, {50 + 0.35 * k_dab, 50}));
 
     ASSERT_TRUE(E::paintMask(a, bar({0, 0, 300, 100}), false, k_fit));
     EXPECT_FALSE(a.mask) << "subtracted to nothing, the mask goes";
 
-    ASSERT_TRUE(E::paintMask(a, dab({50, 50}).subtracted(dab({50, 50}, k_dab / 2)), true, k_fit));
+    // A ring wide enough that its outer edge is far from its hole's.
+    constexpr qreal  k_ring = 5 * k_dab;
+    const QPointF    mid(150, 150);
+    ASSERT_TRUE(E::paintMask(a, dab(mid, k_ring).subtracted(dab(mid, k_dab / 2)), true, k_fit));
     ASSERT_EQ(a.mask->regions.size(), 1) << "a ring painted round";
-    EXPECT_TRUE(coveredAt(a, {50, 50})) << "the hole in it filled";
+    ASSERT_EQ(a.mask->holes.size(), 1) << "its hole kept";
+    EXPECT_FALSE(coveredAt(a, mid));
+    // Fade Edge fades round a hole as round the outline: a quarter width out from the hole's edge, partly hidden.
+    a.mask->shape         = Mask::Fade::Edge;
+    const QPointF nearHole = mid + QPointF(k_dab / 2 + a.mask->edgeWidth / 4, 0);
+    constexpr qreal k_cover = 1e-6;   // hidden wholly, within rounding
+    EXPECT_LT(Geometry::maskCover(*a.mask, a.seed, nearHole), 1.0 - k_cover);
+    a.mask->holes.clear();
+    EXPECT_NEAR(Geometry::maskCover(*a.mask, a.seed, nearHole), 1.0, k_cover) << "with no hole, hidden wholly there";
 
     // A box taken from a round region, in from its edge: its sides stay straight, whichever way the edge runs where
     // they meet it (a side has a point only at each end: nothing between them holds the fitted curve to it).

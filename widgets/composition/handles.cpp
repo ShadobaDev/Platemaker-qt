@@ -356,7 +356,7 @@ QList<Handle> maskHandles(const Composition& c, const HandleContext& context)
             end.axis = (fade->p2() - fade->p1()) / fade->length();
         out.append(owned({start, end}, c.mask->id, &dragMaskFade));
     }
-    for (const Body& own : c.mask->regions) {
+    for (const Body& own : c.mask->regions + c.mask->holes) {   // a hole's nodes edited as a region's
         QList<Handle> outline = owned(shapeHandles(own.shape, QRectF(own.place.pos, QSizeF(own.size)),
                                                    context.clearance, context.lastPicked(own.id)),
                                       own.id, &dragMask);

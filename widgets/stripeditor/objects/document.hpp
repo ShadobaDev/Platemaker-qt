@@ -121,9 +121,10 @@ int addMask(Composition& c);
 bool removeMask(Composition& c);
 /**
  * \brief A stroke of the mask brush: @p area (in @p c's frame) hidden (@p hide) or shown — with Keep inside, taken
- *        from the regions or added to them. The regions it meets and the area become one or more regions, as few as
- *        lie apart, their holes filled, each a Curve fitted within @p tolerance (Bezier::fitted()); the regions it
- *        does not meet keep their nodes. The fade stays where it was on the object. An object with no mask gets one
+ *        from the regions or added to them. The regions it meets, with their holes and the islands in those, and the
+ *        area become regions and holes, as few as lie apart (a contour inside an odd number of others a hole,
+ *        Mask::holes), each a Curve fitted within @p tolerance (Bezier::fitted()); what it does not meet keeps its
+ *        nodes. The fade stays where it was on the object. An object with no mask gets one
  *        from its first stroke that hides; a mask left with no regions is removed.
  *
  * False when nothing changed: an empty area, or one that adds nothing to the regions or takes nothing from them.

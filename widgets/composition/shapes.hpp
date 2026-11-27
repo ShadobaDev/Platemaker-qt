@@ -242,6 +242,11 @@ constexpr int k_maxRegularPoints = 64;
 
 //! Where @p mask hides: its regions' outlines (outlineOf()) in the composition's frame, their edge dealt by @p seed.
 [[nodiscard]] QPainterPath maskOutline(const Mask& mask, quint32 seed);
+/**
+ * \brief The area of @p regions with @p holes cut out: each hole in a region, each region in a hole an island, as
+ *        deep as they nest (odd-even), and nothing outside every region (a hole dragged past its region's edge).
+ */
+[[nodiscard]] QPainterPath maskOutline(const QList<Body>& regions, const QList<Body>& holes, quint32 seed);
 //! The box round @p mask's regions, in the composition's frame: what its fade is laid on, what its grips resize.
 [[nodiscard]] QRectF maskBox(const Mask& mask);
 

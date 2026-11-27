@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 
@@ -298,21 +299,17 @@ bool removeMask(Composition& c)
 
 namespace {
 
-//! @p contours' outer ones: those inside no other (a hole, and whatever lies in it, is inside its outer one).
-QList<QPolygonF> outerContours(const QList<QPolygonF>& contours)
+//! How many of @p contours the contour @p i lies inside: even, it outlines a region; odd, a hole.
+int depthOf(const QList<QPolygonF>& contours, qsizetype i)
 {
-    QList<QPolygonF> out;
-    for (qsizetype i = 0; i < contours.size(); ++i) {
-        bool inside = false;
-        for (qsizetype j = 0; j < contours.size() && !inside; ++j)
-            inside = j != i && !contours[i].isEmpty() && contours[j].containsPoint(contours[i].first(), Qt::OddEvenFill);
-        if (!inside)
-            out.append(contours[i]);
-    }
-    return out;
+    int depth = 0;
+    for (qsizetype j = 0; j < contours.size(); ++j)
+        if (j != i && !contours[i].isEmpty() && contours[j].containsPoint(contours[i].first(), Qt::OddEvenFill))
+            ++depth;
+    return depth;
 }
 
-//! A region round @p outline: a box of whole pixels round it, and its nodes a Curve fitted within @p tolerance.
+//! A region, or a hole, round @p outline: a box of whole pixels round it, its nodes a Curve fitted within @p tolerance.
 std::optional<Body> regionRound(const QPolygonF& outline, qreal tolerance, int id)
 {
     const QRectF bounds = outline.boundingRect();
@@ -347,26 +344,37 @@ bool paintMask(Composition& c, const QPainterPath& area, bool hide, qreal tolera
     const bool   grow = hide != m.keepInside;   // with Keep inside, hiding takes from the regions
     const QRectF before = Geometry::maskBox(m);
 
-    // The regions it meets, as one area; the others are kept as they are.
-    QPainterPath met;
-    QList<Body>  regions;
+    // The regions it meets, then the holes in them and the islands in those (inside their outlines), as one area;
+    // the others are kept as they are.
+    const auto outlineOf = [&c](const Body& b) {
+        return Geometry::outlineOf(b, QRectF(b.place.pos, QSizeF(b.size)), c.seed);
+    };
+    QList<Body>  regions, holes, metRegions, metHoles;
+    QPainterPath reach;
     for (const Body& r : std::as_const(m.regions)) {
-        const QPainterPath outline = Geometry::outlineOf(r, QRectF(r.place.pos, QSizeF(r.size)), c.seed);
-        if (outline.intersects(area))
-            met = met.united(outline);
-        else
-            regions.append(r);
+        if (const QPainterPath o = outlineOf(r); o.intersects(area)) {
+            metRegions.append(r);
+            reach.addPath(o);
+        }
     }
-    // Wholly inside, it adds nothing, or takes only a hole, which is filled.
-    if (met.contains(area) || (!grow && met.isEmpty()))
+    for (const auto& [from, taken, kept] : {std::tuple{&m.regions, &metRegions, &regions},
+                                          std::tuple{&m.holes, &metHoles, &holes}})
+        for (const Body& b : std::as_const(*from))
+            if (!taken->contains(b))
+                (outlineOf(b).intersects(reach) ? taken : kept)->append(b);
+    const QPainterPath met = Geometry::maskOutline(metRegions, metHoles, c.seed);
+    // Wholly inside, it adds nothing; wholly outside, it takes nothing. By the areas, not contains(): a hole wholly
+    // inside the stroke has no edge crossing it, and contains() takes the stroke as inside.
+    if ((grow ? area.subtracted(met) : area.intersected(met)).isEmpty())
         return false;
 
     const QPainterPath result = (grow ? met.united(area) : met.subtracted(area)).simplified();
     if (!c.mask)
         m.id = c.nextId++;
-    for (const QPolygonF& piece : outerContours(result.toSubpathPolygons())) {
-        if (const std::optional<Body> r = regionRound(piece, tolerance, c.nextId)) {
-            regions.append(*r);
+    const QList<QPolygonF> pieces = result.toSubpathPolygons();
+    for (qsizetype i = 0; i < pieces.size(); ++i) {
+        if (const std::optional<Body> r = regionRound(pieces[i], tolerance, c.nextId)) {
+            (depthOf(pieces, i) % 2 == 0 ? regions : holes).append(*r);
             ++c.nextId;
         }
     }
@@ -375,6 +383,7 @@ bool paintMask(Composition& c, const QPainterPath& area, bool hide, qreal tolera
         return true;
     }
     m.regions = regions;
+    m.holes   = holes;
 
     // The fade where it was on the object, on the box round the regions as they are now.
     const QRectF after = Geometry::maskBox(m);

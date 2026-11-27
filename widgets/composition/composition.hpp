@@ -199,7 +199,7 @@ struct Picture
  *
  * Its \c regions are bodies' geometry (each a place, a size and a shape, outlined by Geometry::outlineOf()), in the
  * composition's frame, so they move with the object; resize() scales them with the object's box. They lie apart,
- * as few as can be: regions that meet are one. Inside them the object is hidden. It fades by a shape (\c shape:
+ * as few as can be: regions that meet are one. Inside them, but in their \c holes, the object is hidden. It fades by a shape (\c shape:
  * along a line, or by the fill's cross, a rectangle or ellipses, once over all of them on the box round them,
  * Geometry::maskBox(); or inwards from their outline), smoothly, through a pattern or a zigzag (\c transition).
  */
@@ -207,6 +207,8 @@ struct Mask
 {
     int         id = 0;          //!< The mask's, as an element of the composition: what selects it.
     QList<Body> regions;         //!< Where it hides, each with an id of its own (whose nodes are edited).
+    //! Cut out of the regions, each with an id of its own as a region has; one inside a region may hold a region again.
+    QList<Body> holes;
     //! Fade Edge's width when a mask starts fading so: about a letter's stroke on a page, a soft edge.
     static constexpr qreal k_defaultEdgeWidth = 20.0;
     qreal edgeWidth = k_defaultEdgeWidth;   //!< Fade Edge: how deep from the outline it is hidden wholly, in pixels.
@@ -254,7 +256,7 @@ struct Mask
 
     [[nodiscard]] bool operator==(const Mask& o) const
     {
-        return id == o.id && regions == o.regions && qFuzzyCompare(1.0 + edgeWidth, 1.0 + o.edgeWidth) && fade == o.fade
+        return id == o.id && regions == o.regions && holes == o.holes && qFuzzyCompare(1.0 + edgeWidth, 1.0 + o.edgeWidth) && fade == o.fade
             && shape == o.shape && tone == o.tone && keepInside == o.keepInside && hued == o.hued
             && transition == o.transition;
     }
@@ -416,7 +418,7 @@ inline constexpr int k_labelChars = 32;
  * defaults). A body is `{id, place, size, shape}`, a tail `{id, root, tip, width, bend, look}` and a bridge `to`
  * too, words
  * `{id, text, seat, frame}` or, with no seat, `{id, text, place, box}`; a place is `{pos}`, with `rotation` and `scale`
- * only when they are not their defaults. A mask is `{id, regions}`, each region a body, with `fade`
+ * only when they are not their defaults. A mask is `{id, regions}`, each region a body, with `holes` (bodies too) only when it has any, `fade`
  * (`[x1, y1, x2, y2]`) only when it has one, `fadeShape` (`linear`, `rectangle`, `ellipse`, `edge`) unless None,
  * `edgeWidth` unless its default, `transition` unless smooth, `tone` (`{spacing, angle, cross: [left from, to, right from,
  * to, top from, to, bottom from, to, centre x, y], reversed}`) unless it is its default, and `keepInside`

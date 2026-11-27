@@ -280,7 +280,7 @@ struct BalloonMirror { int id; BalloonStyle style; QList<Body> bodies; QList<Bal
 static_assert(sizeof(Balloon) == sizeof(BalloonMirror), "Balloon grew a field: place it (see above), then mirror it");
 struct WordsMirror { int id; int seat; Place place; QSize box; TextProperties text; Frame frame; };
 static_assert(sizeof(Words) == sizeof(WordsMirror), "Words grew a field: place it (see above), then mirror it");
-struct MaskMirror { int id; QList<Body> regions; qreal edgeWidth; Mask::Fade shape; std::optional<QLineF> fade;
+struct MaskMirror { int id; QList<Body> regions; QList<Body> holes; qreal edgeWidth; Mask::Fade shape; std::optional<QLineF> fade;
                     Paint tone; bool keepInside; bool hued; Mask::Transition transition; };
 static_assert(sizeof(Mask) == sizeof(MaskMirror), "Mask grew a field: place it (see above), then mirror it");
 struct CompositionMirror { std::optional<Balloon> balloon; std::optional<Picture> picture; QList<Words> words;

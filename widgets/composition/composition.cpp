@@ -285,17 +285,19 @@ QPointF sizedCorner(const Composition& c)
     return w ? w->place.pos : QPointF();
 }
 
-//! @p mask's regions scaled as a box at @p corner goes from @p was to @p now, from that corner.
+//! @p mask's regions and holes scaled as a box at @p corner goes from @p was to @p now, from that corner.
 void scaleMask(Mask& mask, const QPointF& corner, const QSize& was, const QSize& now)
 {
     if (was.isEmpty())
         return;
     const qreal sx = qreal(now.width()) / was.width();
     const qreal sy = qreal(now.height()) / was.height();
-    for (Body& r : mask.regions) {
-        const QPointF off = r.place.pos - corner;
-        r.place.pos       = corner + QPointF(off.x() * sx, off.y() * sy);
-        r.size            = QSize(qRound(r.size.width() * sx), qRound(r.size.height() * sy));
+    for (QList<Body>* list : {&mask.regions, &mask.holes}) {
+        for (Body& r : *list) {
+            const QPointF off = r.place.pos - corner;
+            r.place.pos       = corner + QPointF(off.x() * sx, off.y() * sy);
+            r.size            = QSize(qRound(r.size.width() * sx), qRound(r.size.height() * sy));
+        }
     }
 }
 
@@ -305,8 +307,9 @@ void resizeMask(Mask& mask, const QRectF& to)
 {
     const QRectF was = Geometry::maskBox(mask);
     scaleMask(mask, was.topLeft(), was.size().toSize(), to.size().toSize());
-    for (Body& r : mask.regions)
-        r.place.pos += to.topLeft() - was.topLeft();
+    for (QList<Body>* list : {&mask.regions, &mask.holes})
+        for (Body& r : *list)
+            r.place.pos += to.topLeft() - was.topLeft();
 }
 
 void resize(Composition& c, const QSize& size)
@@ -737,15 +740,20 @@ QJsonObject toJson(const Composition& c)
     j.insert(QStringLiteral("words"), words);
     if (c.mask) {
         const Mask& m = *c.mask;
-        QJsonArray regions;
-        for (const Body& r : m.regions)
-            regions.append(QJsonObject{
-                {QStringLiteral("id"),    r.id},
-                {QStringLiteral("place"), placeToJson(r.place)},
-                {QStringLiteral("size"),  sizeToJson(r.size)},
-                {QStringLiteral("shape"), toJson(r.shape)},
-            });
-        QJsonObject o{{QStringLiteral("id"), m.id}, {QStringLiteral("regions"), regions}};
+        const auto bodies = [](const QList<Body>& list) {
+            QJsonArray out;
+            for (const Body& r : list)
+                out.append(QJsonObject{
+                    {QStringLiteral("id"),    r.id},
+                    {QStringLiteral("place"), placeToJson(r.place)},
+                    {QStringLiteral("size"),  sizeToJson(r.size)},
+                    {QStringLiteral("shape"), toJson(r.shape)},
+                });
+            return out;
+        };
+        QJsonObject o{{QStringLiteral("id"), m.id}, {QStringLiteral("regions"), bodies(m.regions)}};
+        if (!m.holes.isEmpty())
+            o.insert(QStringLiteral("holes"), bodies(m.holes));
         if (m.fade)
             o.insert(QStringLiteral("fade"), QJsonArray{m.fade->x1(), m.fade->y1(), m.fade->x2(), m.fade->y2()});
         if (m.shape != Mask::Fade::None)
@@ -837,15 +845,16 @@ Composition compositionFromJson(const QJsonObject& j)
     if (const QJsonObject o = j.value(QStringLiteral("mask")).toObject(); !o.isEmpty()) {
         Mask m;
         m.id = id(o);
-        for (const QJsonValue v : o.value(QStringLiteral("regions")).toArray()) {
-            const QJsonObject r = v.toObject();
-            Body              b;
-            b.id    = id(r);
-            b.place = placeFromJson(r.value(QStringLiteral("place")).toObject());
-            sizeFromJson(r.value(QStringLiteral("size")), b.size);
-            b.shape = shapeFromJson(r.value(QStringLiteral("shape")).toObject());
-            m.regions.append(b);
-        }
+        for (const auto& [key, list] : {std::pair{"regions", &m.regions}, std::pair{"holes", &m.holes}})
+            for (const QJsonValue v : o.value(QLatin1String(key)).toArray()) {
+                const QJsonObject r = v.toObject();
+                Body              b;
+                b.id    = id(r);
+                b.place = placeFromJson(r.value(QStringLiteral("place")).toObject());
+                sizeFromJson(r.value(QStringLiteral("size")), b.size);
+                b.shape = shapeFromJson(r.value(QStringLiteral("shape")).toObject());
+                list->append(b);
+            }
         m.edgeWidth = o.value(QStringLiteral("edgeWidth")).toDouble(Mask::k_defaultEdgeWidth);
         if (const QJsonArray f = o.value(QStringLiteral("fade")).toArray(); f.size() == 4)
             m.fade = QLineF(f.at(0).toDouble(), f.at(1).toDouble(), f.at(2).toDouble(), f.at(3).toDouble());
@@ -923,9 +932,10 @@ auto regionById(C& c, int id) -> decltype(&c.mask->regions.first())
         return nullptr;
     if (id == c.mask->id)
         return c.mask->regions.size() == 1 ? &c.mask->regions.first() : nullptr;
-    for (auto& r : c.mask->regions)
-        if (r.id == id)
-            return &r;
+    for (auto* list : {&c.mask->regions, &c.mask->holes})
+        for (auto& r : *list)
+            if (r.id == id)
+                return &r;
     return nullptr;
 }
 

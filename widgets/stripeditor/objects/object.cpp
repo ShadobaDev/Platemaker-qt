@@ -497,8 +497,9 @@ void Object::dragTo(const QPointF& scenePos, Qt::KeyboardModifiers modifiers)
         Composition   next = m_dragStart;
         const QPointF by   = delta / (scale() > 0.0 ? scale() : 1.0);
         if (next.mask && next.mask->id == m_dragBody) {
-            for (Body& r : next.mask->regions)
-                r.place.pos += by;
+            for (QList<Body>* list : {&next.mask->regions, &next.mask->holes})
+                for (Body& r : *list)
+                    r.place.pos += by;
         } else {
             Chain::moveBody(next, m_dragBody, by);
         }

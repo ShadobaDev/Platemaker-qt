@@ -9,6 +9,8 @@
 #include <QPointF>
 #include <QPolygonF>
 
+#include <functional>
+
 class QGraphicsPathItem;
 class QGraphicsScene;
 class QWidget;
@@ -16,6 +18,16 @@ class QWidget;
 namespace StripEdit {
 
 class ObjectController;
+
+//! A page's pixels as the strip shows them, and where its top left corner is on the strip (one pixel a scene unit).
+struct PagePixels
+{
+    QImage  image;
+    QPointF origin;
+};
+
+//! The page under a scene point, or a null image where there is none or its pixels are not built yet.
+using PageReader = std::function<PagePixels(const QPointF& scenePos)>;
 
 /**
  * \brief A mask tool's gesture on the strip: the brush's ring under the pointer, the area shown while it is drawn,
@@ -33,6 +45,9 @@ public:
     void setStroke(MaskStroke stroke);           //!< How the area is drawn; a gesture in flight is dropped.
     void setAdds(bool adds) { m_adds = adds; }   //!< The area hides more (Add); false, less (Subtract).
     void setSize(qreal px);                      //!< The brush's diameter, in strip pixels.
+    //! The wand's: how near a colour it takes (0 to 255 a channel), and how far its area is widened, in strip pixels.
+    void setWand(int tolerance, qreal grow);
+    void setPageReader(PageReader read) { m_readPage = std::move(read); }   //!< Where the wand reads the page.
 
     //! Armed, the ring follows the pointer over the strip; disarmed, it is hidden and a gesture in flight dropped.
     void setArmed(bool armed);
@@ -49,7 +64,8 @@ public:
     [[nodiscard]] bool isDrawingPolygon() const { return isDrawing() && m_stroke == MaskStroke::Polygon; }
     /**
      * \brief A press at @p scenePos: starts a gesture, or adds a Polygon's corner. A press within @p closeReach (scene
-     *        units) of a Polygon's first corner closes it.
+     *        units) of a Polygon's first corner closes it. The Wand's press is all of it: its area is handed over
+     *        at once.
      */
     void press(const QPointF& scenePos, qreal closeReach);
     //! The pointer moved to @p scenePos, with Shift (@p square) and Alt (@p fromCentre) as BoxDraw and a Polygon say.
@@ -80,6 +96,9 @@ private:
     BoxDraw            m_box;                 //!< As the modifiers held at the last move say.
     MaskStroke         m_stroke = MaskStroke::Brush;
     qreal              m_size   = 0.0;
+    int                m_tolerance = 0;     //!< The wand's.
+    qreal              m_grow      = 0.0;   //!< The wand's.
+    PageReader         m_readPage;
     bool               m_adds   = true;
     bool               m_armed  = false;
 };

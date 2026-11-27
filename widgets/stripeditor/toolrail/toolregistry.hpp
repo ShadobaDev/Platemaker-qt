@@ -32,6 +32,7 @@ enum class MaskTool {
     Brush,   //!< A round brush's track.
     Shape,   //!< A rectangle or an ellipse, dragged.
     Lasso,   //!< An outline, freehand or a corner per click.
+    Wand,    //!< A click: the page's pixels of one colour round it.
 };
 
 /**

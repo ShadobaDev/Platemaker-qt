@@ -7,6 +7,7 @@
 #include <QGraphicsScene>
 #include <QLineF>
 #include <QPen>
+#include <QtMath>
 #include <QWidget>
 
 namespace StripEdit {
@@ -97,6 +98,12 @@ void MaskGesture::setSize(qreal px)
         m_ring->setPath(ringOf(px));
 }
 
+void MaskGesture::setWand(int tolerance, qreal grow)
+{
+    m_tolerance = tolerance;
+    m_grow      = grow;
+}
+
 void MaskGesture::setArmed(bool armed)
 {
     m_armed = armed;
@@ -137,6 +144,16 @@ void MaskGesture::press(const QPointF& scenePos, qreal closeReach)
     }
     // A gesture repaints the regions: nodes picked in shape editing would be another region's.
     m_objects.shapeEdit().setOn(false);
+    if (m_stroke == MaskStroke::Wand) {
+        const PagePixels page = m_readPage ? m_readPage(scenePos) : PagePixels{};
+        if (page.image.isNull())
+            return;   // between pages, or a page not built yet: nothing to read
+        const QPointF      at   = scenePos - page.origin;
+        const QPainterPath area = wandArea(page.image, QPoint(qFloor(at.x()), qFloor(at.y())), m_tolerance, m_grow);
+        if (!area.isEmpty())
+            m_objects.paintMask(area.translated(page.origin), m_adds);   // last: the feed it causes may clear the scene
+        return;
+    }
     m_points  = {scenePos};
     m_pointer = scenePos;
     m_box     = {};

@@ -147,6 +147,16 @@ const QList<Tool>& tools()
                            "With none selected, a click picks a mask."),
          ToolKind::Paint, std::nullopt, QStringLiteral("masktools"),
          CursorStyle::Cross, CursorStyle::Inherit, {}, false, MaskTool::Lasso},
+        {QStringLiteral("maskwand"),
+         QStringLiteral(":/icons/tools/maskwand.svg"),
+         QT_TRANSLATE_NOOP("StripEdit::Tool", "Magic wand"),
+         QT_TRANSLATE_NOOP("StripEdit::Tool",
+                           "Click a flat colour on a page: the area\n"
+                           "of it round the click is added to the\n"
+                           "selected mask, or taken.\n"
+                           "With none selected, a click picks a mask."),
+         ToolKind::Paint, std::nullopt, QStringLiteral("masktools"),
+         CursorStyle::Cross, CursorStyle::Inherit, {}, false, MaskTool::Wand},
 
     };
     return table;

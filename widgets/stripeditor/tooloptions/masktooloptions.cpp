@@ -15,9 +15,14 @@ const auto k_subtractKey  = QStringLiteral("stripEditor/maskTools/subtract");
 const auto k_sizeKey      = QStringLiteral("stripEditor/maskBrush/size");
 const auto k_ellipseKey   = QStringLiteral("stripEditor/maskShape/ellipse");
 const auto k_polygonalKey = QStringLiteral("stripEditor/maskLasso/polygonal");
+const auto k_toleranceKey = QStringLiteral("stripEditor/maskWand/tolerance");
+const auto k_growKey      = QStringLiteral("stripEditor/maskWand/grow");
 
-constexpr int k_defaultSizePx = 40;     //!< About a letter's height on a page.
-constexpr int k_maxSizePx     = 1000;   //!< A panel's width, about: past it a mask is drawn by its nodes.
+constexpr int k_defaultSizePx    = 40;     //!< About a letter's height on a page.
+constexpr int k_maxSizePx        = 1000;   //!< A panel's width, about: past it a mask is drawn by its nodes.
+constexpr int k_maxTolerance     = 255;    //!< A channel's whole range: every colour.
+constexpr int k_defaultTolerance = 32;     //!< Photoshop's: a flat colour's grain, not the line beside it.
+constexpr int k_maxGrowPx        = 100;    //!< Past a frame's line, about; a wider margin is the brush's.
 
 }  // namespace
 
@@ -48,6 +53,23 @@ MaskToolOptions::MaskToolOptions(QWidget* parent)
     m_lasso = segmented(this, new QButtonGroup(this), {freehand, m_polygonal});
     form->addRow(tr("Lasso"), m_lasso);
 
+    m_tolerance = new QSpinBox(this);
+    m_tolerance->setRange(0, k_maxTolerance);
+    m_tolerance->setToolTip(tr("How far a colour may be from the one clicked and still be taken, "
+                               "on each of red, green and blue (0 to 255)."));
+    form->addRow(tr("Tolerance"), m_tolerance);
+
+    m_grow = new QSpinBox(this);
+    m_grow->setRange(0, k_maxGrowPx);
+    m_grow->setSuffix(tr(" px"));
+    m_grow->setToolTip(tr("How far the area taken is widened all round: over the line beside a gutter, say."));
+    form->addRow(tr("Grow"), m_grow);
+
+    m_flat = new QLabel(tr("The wand takes a flat colour. Screentone and shading are not one colour: "
+                           "take them with the lasso or the brush."), this);
+    m_flat->setWordWrap(true);
+    form->addRow(m_flat);
+
     m_why = new QLabel(tr("Select a mask to paint: click one on the strip, or pick it in the object stack."), this);
     m_why->setWordWrap(true);
     form->addRow(m_why);
@@ -58,6 +80,8 @@ MaskToolOptions::MaskToolOptions(QWidget* parent)
     m_size->setValue(settings.value(k_sizeKey, k_defaultSizePx).toInt());
     (settings.value(k_ellipseKey, false).toBool() ? m_ellipse : rectangle)->setChecked(true);
     (settings.value(k_polygonalKey, false).toBool() ? m_polygonal : freehand)->setChecked(true);
+    m_tolerance->setValue(settings.value(k_toleranceKey, k_defaultTolerance).toInt());
+    m_grow->setValue(settings.value(k_growKey, 0).toInt());
     setTool(m_tool);
 
     // Each pair's second button is its setting; toggled fires for either click, as the pair is exclusive.
@@ -70,10 +94,15 @@ MaskToolOptions::MaskToolOptions(QWidget* parent)
     remember(m_subtract, k_subtractKey);
     remember(m_ellipse, k_ellipseKey);
     remember(m_polygonal, k_polygonalKey);
-    connect(m_size, &QSpinBox::valueChanged, this, [this](int px) {
-        QSettings().setValue(k_sizeKey, px);
-        emit changed();
-    });
+    const auto rememberValue = [this](QSpinBox* box, const QString& key) {
+        connect(box, &QSpinBox::valueChanged, this, [this, key](int value) {
+            QSettings().setValue(key, value);
+            emit changed();
+        });
+    };
+    rememberValue(m_size, k_sizeKey);
+    rememberValue(m_tolerance, k_toleranceKey);
+    rememberValue(m_grow, k_growKey);
 }
 
 void MaskToolOptions::setTool(MaskTool tool)
@@ -82,6 +111,9 @@ void MaskToolOptions::setTool(MaskTool tool)
     m_form->setRowVisible(m_size, tool == MaskTool::Brush);
     m_form->setRowVisible(m_shape, tool == MaskTool::Shape);
     m_form->setRowVisible(m_lasso, tool == MaskTool::Lasso);
+    for (QWidget* row : {static_cast<QWidget*>(m_tolerance), static_cast<QWidget*>(m_grow),
+                         static_cast<QWidget*>(m_flat)})
+        m_form->setRowVisible(row, tool == MaskTool::Wand);
 }
 
 bool MaskToolOptions::adds() const
@@ -103,8 +135,20 @@ MaskStroke MaskToolOptions::stroke() const
         return m_ellipse->isChecked() ? MaskStroke::Ellipse : MaskStroke::Rectangle;
     case MaskTool::Lasso:
         return m_polygonal->isChecked() ? MaskStroke::Polygon : MaskStroke::Freehand;
+    case MaskTool::Wand:
+        return MaskStroke::Wand;
     }
     return MaskStroke::Brush;
+}
+
+int MaskToolOptions::tolerance() const
+{
+    return m_tolerance->value();
+}
+
+int MaskToolOptions::grow() const
+{
+    return m_grow->value();
 }
 
 void MaskToolOptions::showTarget(bool paints)

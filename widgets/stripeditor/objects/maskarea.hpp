@@ -1,6 +1,7 @@
 #ifndef STRIPEDIT_MASKAREA_HPP
 #define STRIPEDIT_MASKAREA_HPP
 
+#include <QImage>
 #include <QPainterPath>
 #include <QPointF>
 #include <QPolygonF>
@@ -14,6 +15,7 @@ enum class MaskStroke {
     Ellipse,     //!< The ellipse in that box.
     Freehand,    //!< The pointer's track, closed back to its start.
     Polygon,     //!< A corner per click, closed back to the first.
+    Wand,        //!< A click: the page's pixels of its colour round it (wandArea()); maskArea() gives nothing.
 };
 
 //! How the box of a Rectangle or an Ellipse is taken from its two points.
@@ -31,6 +33,21 @@ struct BoxDraw
  * no area (none, or a box or a polygon with nothing inside).
  */
 [[nodiscard]] QPainterPath maskArea(MaskStroke stroke, const QPolygonF& points, qreal size, BoxDraw box = {});
+
+/**
+ * \brief The holes a wand's area keeps, in pixels: smaller ones are a flat colour's noise (grain, specks, a line's
+ *        frayed end), taken with the area. Kept, a page's gutter has thousands, each a hole of three nodes at least.
+ */
+constexpr qsizetype k_wandSpeckArea = 64;
+
+/**
+ * \brief The area a magic wand's click at @p seed takes on @p image: the pixels reached from it through their
+ *        neighbours whose every channel is within @p tolerance (0 to 255) of its, holes up to k_wandSpeckArea
+ *        pixels included, widened by @p grow pixels all round. In @p image's pixels; empty when @p seed is off it.
+ *
+ * Its outline runs along the pixels' edges, a staircase: Edits::paintMask() fits it as any other area.
+ */
+[[nodiscard]] QPainterPath wandArea(const QImage& image, QPoint seed, int tolerance, qreal grow);
 
 //! @p to turned about @p from onto the nearest multiple of 45°, its distance kept: a polygon's edge with Shift.
 [[nodiscard]] QPointF snappedTo45(const QPointF& from, const QPointF& to);

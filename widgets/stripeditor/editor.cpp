@@ -370,9 +370,24 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
             m_maskGesture->setAdds(m_maskOptions->adds());
             m_maskGesture->setSize(m_maskOptions->size());
             m_maskGesture->setStroke(m_maskOptions->stroke());
+            m_maskGesture->setWand(m_maskOptions->tolerance(), m_maskOptions->grow());
         };
         maskOptions();
         connect(m_maskOptions, &MaskToolOptions::changed, this, maskOptions);
+        // The wand reads the page as the strip shows it (graded when the grade is on), never a balloon over it.
+        m_maskGesture->setPageReader([this](const QPointF& at) -> PagePixels {
+            const int page = m_layout.pageAtSceneY(at.y());
+            if (page < 0 || !m_layout.pageRect(page).contains(at))
+                return {};   // between two pages
+            QPixmap shown = m_pages->gradedOf(page);
+            if (shown.isNull())
+                shown = m_pages->pageOf(page);
+            if (shown.isNull()) {
+                m_pages->request(page);   // its blurry proxy has no pixels worth reading: the next click has them
+                return {};
+            }
+            return {shown.toImage(), m_layout.pageRect(page).topLeft()};
+        });
         // OBJECT STACK: the rows. A view of the controller, built before any feed can arrive.
         m_objectStack = new ObjectStack(ui->objectStack, *m_objects, m_layout, *m_presets, this, this);
         // The object menu, on the stack and the canvas alike. It spends the same pair the bucket does —

@@ -10,6 +10,7 @@
 #include "styles.hpp"
 #include "objectparts.hpp"
 
+#include <QImage>
 #include <QPainterPath>
 
 #include <array>
@@ -264,7 +265,9 @@ bool coveredAt(const Composition& c, const QPointF& at)
 /**
  * \brief Each mask tool's area, as the gesture draws it: the brush's track a size across (a dab for a click), a box
  *        from its two points (square with Shift, centred with Alt), an ellipse in it, an outline closed; none for too
- *        few points. A polygon's edge with Shift turns onto 45°, its length kept.
+ *        few points. A polygon's edge with Shift turns onto 45°, its length kept. The wand takes a colour's pixels
+ *        round a click, through side neighbours only, within its tolerance, a speck's holes with them and the bigger
+ *        ones kept, grown when asked; nothing for a click off the page.
  */
 TEST(Edits, AMaskToolDrawsItsArea)
 {
@@ -313,6 +316,44 @@ TEST(Edits, AMaskToolDrawsItsArea)
     EXPECT_NEAR(snapped.y(), 0, k_px);
     const QPointF diagonal = StripEdit::snappedTo45({0, 0}, {50, 45});
     EXPECT_NEAR(diagonal.x(), diagonal.y(), k_px) << "onto the diagonal";
+
+    // The wand, on a white page with a black frame: inside it a speck, a hole too big for one, and a near white.
+    using StripEdit::wandArea;
+    constexpr int k_tolerance = 32;
+    constexpr int k_nearWhite = 255 - 10;   //!< Within the tolerance of white, and not within 5.
+    QImage page(100, 100, QImage::Format_RGB32);
+    page.fill(Qt::white);
+    for (int i = 20; i < 80; ++i)
+        for (const int line : {20, 21, 78, 79}) {
+            page.setPixel(i, line, qRgb(0, 0, 0));
+            page.setPixel(line, i, qRgb(0, 0, 0));
+        }
+    page.setPixel(35, 35, qRgb(128, 128, 128));                            // a speck: one pixel
+    for (int y = 22; y < 25; ++y)
+        for (int x = 50; x < 54; ++x)
+            page.setPixel(x, y, qRgb(0, 0, 0));                            // a notch in the frame: small, not a hole
+    for (int i = 0; i <= 18; ++i)
+        page.setPixel(22 + i, 40 - i, qRgb(0, 0, 0));                      // a line a pixel wide cuts a corner off
+    for (int y = 40; y < 50; ++y)
+        for (int x = 40; x < 50; ++x)
+            page.setPixel(x, y, qRgb(0, 0, 0));                            // a hole: 100 pixels
+    for (int x = 22; x < 78; ++x)
+        page.setPixel(x, 62, qRgb(k_nearWhite, k_nearWhite, k_nearWhite)); // a near white line, the frame to frame
+    const QPainterPath inside = wandArea(page, {50, 30}, k_tolerance, 0.0);
+    EXPECT_EQ(inside.boundingRect(), QRectF(22, 22, 56, 56)) << "up to the frame, along the pixels' edges";
+    EXPECT_TRUE(inside.contains(QPointF(30.5, 62.5))) << "a near colour is taken";
+    EXPECT_TRUE(inside.contains(QPointF(35.5, 35.5))) << "a speck is taken with the area";
+    EXPECT_FALSE(inside.contains(QPointF(45.5, 45.5))) << "a hole past a speck's size is kept";
+    EXPECT_FALSE(inside.contains(QPointF(51.5, 22.5))) << "a notch open to the outside is no hole, however small";
+    EXPECT_FALSE(inside.contains(QPointF(10.5, 10.5))) << "past the frame is not reached";
+    EXPECT_FALSE(inside.contains(QPointF(24.5, 24.5))) << "nor through a diagonal line: side neighbours only";
+    const QPainterPath strict = wandArea(page, {50, 30}, 5, 0.0);
+    EXPECT_FALSE(strict.contains(QPointF(30.5, 62.5))) << "a tighter tolerance leaves the near white";
+    EXPECT_FALSE(strict.contains(QPointF(50.5, 70.5))) << "...and what is past it, as a line across the frame";
+    const QPainterPath grown = wandArea(page, {50, 30}, k_tolerance, 3.0);
+    EXPECT_TRUE(grown.contains(QPointF(20.5, 50.5))) << "grown over the frame's line";
+    EXPECT_FALSE(grown.contains(QPointF(17.5, 50.5)));
+    EXPECT_TRUE(wandArea(page, {100, 50}, k_tolerance, 0.0).isEmpty()) << "a click off the page takes nothing";
 }
 
 /**

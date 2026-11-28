@@ -1141,7 +1141,9 @@ int addBubbleAfter(const Composition& c, int picked)
 bool ObjectController::canAddBubble() const
 {
     const Object* item = m_selection.objects().size() == 1 ? m_overlayItems.value(m_selection.primary()) : nullptr;
-    if (!item || (m_selection.subject() != Subject::Overlay && m_selection.subject() != Subject::Body))
+    // A censor is one area: a second body would be a chain of censors, and a bubble brings words.
+    if (!item || (m_selection.subject() != Subject::Overlay && m_selection.subject() != Subject::Body)
+        || isCensor(item->composition()))
         return false;
     return addBubbleAfter(item->composition(), m_selection.body().element) != 0;
 }
@@ -1266,7 +1268,7 @@ bool ObjectController::canJoin() const
         return false;
     return std::all_of(picked.cbegin(), picked.cend(), [this](const QString& uid) {
         const Object* item = m_overlayItems.value(uid);
-        if (!item || !item->composition().balloon)
+        if (!item || !item->composition().balloon || isCensor(item->composition()))
             return false;
         const Balloon& b = *item->composition().balloon;
         return std::any_of(b.bodies.cbegin(), b.bodies.cend(),

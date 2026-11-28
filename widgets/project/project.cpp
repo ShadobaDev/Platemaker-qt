@@ -1,5 +1,6 @@
 #include "project.hpp"
 #include "painter.hpp"
+#include "geometry.hpp"
 #include "compositionstore.hpp"
 #include "svg.hpp"
 #include "ui_project.h"
@@ -871,10 +872,21 @@ void Project::addDroppedUrls(const QList<QUrl>& urls)
 
 namespace {
 
-//! What an overlay drawn from @p c does to the strip: a mask object hides the overlays below it.
-Platemaker::Models::OverlayRole roleOf(const Composition& c)
+/**
+ * What an overlay drawn from @p c does to the strip, set on @p o after its placement: a mask object hides the overlays
+ * below it; a censor that obscures pixelates or blurs what is below it, by its size. A Solid censor is an ordinary
+ * overlay.
+ */
+void stampRole(Platemaker::Models::StripOverlay& o, const Composition& c)
 {
-    return isMaskObject(c) ? Platemaker::Models::OverlayRole::Mask : Platemaker::Models::OverlayRole::Overlay;
+    using Platemaker::Models::OverlayRole;
+    const bool obscures = isCensor(c) && c.censor->effect != Censor::Effect::Solid;
+    o.role              = isMaskObject(c) ? OverlayRole::Mask : obscures ? OverlayRole::Censor : OverlayRole::Overlay;
+    o.censor            = obscures && c.censor->effect == Censor::Effect::Blur ? Platemaker::Models::CensorEffect::Blur
+                                                                              : Platemaker::Models::CensorEffect::Pixelate;
+    // The size at the overlay's scale (its width on the strip over the file's), over the target width.
+    const qreal fileWidth = Geometry::bounds(c).width();
+    o.censorSizeFrac      = obscures && fileWidth > 0.0 ? c.censor->size * o.wFrac / fileWidth : 0.0;
 }
 
 } // namespace
@@ -912,7 +924,7 @@ void Project::createOverlay(const Composition& composition, double xFrac, double
                             Platemaker::Models::BlendMode::Over, anchorInputUid.toStdString());
         for (auto& o : item.getStripOverlays())
             if (o.uid == uid)
-                o.role = roleOf(composition);
+                stampRole(o, composition);
         m_compositions.insert(QString::fromStdString(uid), composition);
         storeContents();
         emit compositionsChanged(m_compositions);
@@ -1097,7 +1109,7 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
         const auto    it  = compositions.constFind(uid);
         if (it == compositions.constEnd())
             continue;                                   // flat asset: no parameters, nothing to re-emit
-        o.role = roleOf(it.value());
+        stampRole(o, it.value());
         if (m_compositions.contains(uid) && m_compositions.value(uid) == it.value())
             continue;                                   // unchanged content
 
@@ -1144,7 +1156,7 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
             const bool enabled = o.enabled;
             o                  = item.getStripOverlays().back();
             o.enabled          = enabled;
-            o.role             = roleOf(created.at(next));
+            stampRole(o, created.at(next));
             m_compositions.insert(QString::fromStdString(uid), created.at(next++));
         }
         item.getStripOverlays() = std::move(overlays);

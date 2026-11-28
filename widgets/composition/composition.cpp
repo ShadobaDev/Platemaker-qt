@@ -258,6 +258,11 @@ bool isMaskObject(const Composition& c)
     return c.mask && !c.balloon && !c.picture && c.words.isEmpty();
 }
 
+bool isCensor(const Composition& c)
+{
+    return c.censor && c.balloon && c.words.isEmpty();
+}
+
 QSize sizeOf(const Composition& c)
 {
     if (isMaskObject(c))
@@ -348,6 +353,24 @@ Composition maskObject(const QSize& size)
     m.id = c.nextId++;
     m.regions.append(rectRegion(c.nextId++, QRectF(QPointF(), size)));
     c.mask = m;
+    return c;
+}
+
+Composition censorObject(const QSize& size, const Censor& censor)
+{
+    Composition c;
+    Balloon     b;
+    b.id                     = c.nextId++;
+    b.style.line.strokeWidth = 0;   // its area only
+    b.style.fill.fill.colour = Qt::black;
+    Body body;
+    body.id                  = c.nextId++;
+    body.size                = size;
+    body.shape.kind          = ShapeProperties::Kind::Box;
+    body.shape.corner.radius = 0.0;
+    b.bodies.append(body);
+    c.balloon = b;
+    c.censor  = censor;
     return c;
 }
 
@@ -446,6 +469,8 @@ QString objectLabel(const Composition& c)
     // listed as "(overlay)".
     if (isMaskObject(c))
         return QObject::tr("(mask)");
+    if (isCensor(c))
+        return QObject::tr("(censor)");
     const Body* body = bodyOf(c);
     if (!body)
         return QObject::tr("(text)");
@@ -679,6 +704,26 @@ Mask::Fade maskFadeFromName(QStringView name)
     return Mask::Fade::None;
 }
 
+//! A censor's effect in a file, by name; Pixelate for a name it does not know.
+const std::pair<Censor::Effect, const char*> k_censorEffectNames[] = {
+    {Censor::Effect::Solid, "solid"}, {Censor::Effect::Pixelate, "pixelate"}, {Censor::Effect::Blur, "blur"}};
+
+const char* censorEffectName(Censor::Effect e)
+{
+    for (const auto& [effect, name] : k_censorEffectNames)
+        if (effect == e)
+            return name;
+    return "pixelate";
+}
+
+Censor::Effect censorEffectFromName(QStringView name)
+{
+    for (const auto& [effect, n] : k_censorEffectNames)
+        if (name == QLatin1String(n))
+            return effect;
+    return Censor::Effect::Pixelate;
+}
+
 } // namespace
 
 QJsonObject toJson(const Composition& c)
@@ -777,6 +822,10 @@ QJsonObject toJson(const Composition& c)
             o.insert(QStringLiteral("hued"), true);
         j.insert(QStringLiteral("mask"), o);
     }
+    if (c.censor)
+        j.insert(QStringLiteral("censor"),
+                 QJsonObject{{QStringLiteral("effect"), QString::fromLatin1(censorEffectName(c.censor->effect))},
+                             {QStringLiteral("size"), c.censor->size}});
     if (!c.preset.isEmpty())
         j.insert(QStringLiteral("preset"), QJsonObject{{QStringLiteral("uid"), c.preset.uid},
                                                        {QStringLiteral("name"), c.preset.name}});
@@ -876,6 +925,9 @@ Composition compositionFromJson(const QJsonObject& j)
         if (!m.regions.isEmpty())   // a mask with nowhere to hide is none
             c.mask = m;
     }
+    if (const QJsonObject o = j.value(QStringLiteral("censor")).toObject(); !o.isEmpty() && c.balloon)
+        c.censor = Censor{censorEffectFromName(o.value(QStringLiteral("effect")).toString()),
+                          o.value(QStringLiteral("size")).toDouble()};
     const QJsonObject preset = j.value(QStringLiteral("preset")).toObject();
     c.preset = {preset.value(QStringLiteral("uid")).toString(), preset.value(QStringLiteral("name")).toString()};
     // Never below an id in use, so an id is never given twice whatever the file says.

@@ -20,6 +20,7 @@
 #include "badge.hpp"
 #include "collapsiblesection.hpp"
 #include "presetstore.hpp"
+#include "properties/censoreditor.hpp"
 #include "properties/effectseditor.hpp"
 #include "properties/maskeditor.hpp"
 #include "properties/shapeeditor.hpp"
@@ -48,7 +49,17 @@ QString expansionKey(PropertyGroup g)
 bool expandedByDefault(PropertyGroup g)
 {
     return g == PropertyGroup::Text || g == PropertyGroup::Skin || g == PropertyGroup::TailItem
-        || g == PropertyGroup::Mask;
+        || g == PropertyGroup::Mask || g == PropertyGroup::Censor;
+}
+
+//! What OBJECT STATE calls one object: a picture by its file (which picture it is tells it from the next one), else
+//! what it is.
+QString subjectName(const Composition& c)
+{
+    return c.picture    ? c.picture->file
+         : isCensor(c)  ? ObjectState::tr("Censor")
+         : c.balloon    ? ObjectState::tr("Bubble")
+                        : ObjectState::tr("Text");
 }
 
 QString sectionTitle(PropertyGroup g)
@@ -63,6 +74,7 @@ QString sectionTitle(PropertyGroup g)
     case PropertyGroup::Tail:  return ObjectState::tr("Tails");
     case PropertyGroup::TailItem: return ObjectState::tr("Tail");
     case PropertyGroup::Mask:  return ObjectState::tr("Mask");
+    case PropertyGroup::Censor: return ObjectState::tr("Effect");
     default: break;
     }
     return {};
@@ -191,8 +203,9 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     m_tailList = new TailListEditor(this);
     m_tail     = new TailEditor(this);
     m_mask     = new MaskEditor(this);
+    m_censor   = new CensorEditor(this);
     QList<PropertyGroupEditor*> editors = m_groups.all();
-    editors << m_tailList << m_tail << m_mask;
+    editors << m_tailList << m_tail << m_mask << m_censor;
 
     // One section per group, in a fixed order, so a group present on two consecutive selections stays
     // where it was and the panel does not shuffle under the cursor.
@@ -296,7 +309,8 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     // before the collector above runs, because Qt calls slots in connection order and the tails editor
     // has to hear first.
     connect(m_groups.shape(), &ShapeEditor::picked, this, [this] {
-        m_tailList->shapeChanged(m_groups.shape()->values());
+        if (!isCensor(m_composition))   // a censor is its area: no shape gives it a tail
+            m_tailList->shapeChanged(m_groups.shape()->values());
     });
 
     connect(fitBtn, &QPushButton::clicked, this, [this] { if (m_hasComposition) emit fitRequested(); });
@@ -326,19 +340,18 @@ void ObjectState::setComposition(const Composition& a)
     m_subjects.clear();
     m_groups.bind(m_composition);
     m_tailList->bindOne(m_composition);
+    m_censor->bindOne(m_composition);
+    m_groups.shape()->setTailless(isCensor(m_composition));
     m_populating = false;
 
-    // A picture names itself by its file: one balloon is much like another, but which picture this is
-    // is the only thing that tells it from the next one.
-    m_subject->setText(m_composition.picture.has_value()      ? m_composition.picture->file
-                       : m_composition.balloon.has_value() ? tr("Bubble")
-                                                    : tr("Text"));
+    m_subject->setText(subjectName(m_composition));
     m_subject->setVisible(true);
     refreshLook();
     m_emptyHint->setText(m_emptyText);
     m_emptyHint->setVisible(false);
     m_actions->setVisible(true);
-    m_fitButton->setVisible(!m_composition.picture.has_value());   // a picture's box is the picture's, not its words'
+    // A picture's box is the picture's, not its words'; a censor has none.
+    m_fitButton->setVisible(!m_composition.picture.has_value() && !isCensor(m_composition));
     // Words need a seat: a balloon's or a picture's. A text object is its one words.
     m_addWordsButton->setVisible(std::any_of(m_composition.words.cbegin(), m_composition.words.cend(),
                                              [this](const Words& w) { return seated(m_composition, w); }));
@@ -401,7 +414,7 @@ void ObjectState::setCompositions(const QList<Composition>& objects)
     all.reserve(objects.size());
     for (const Composition& a : objects) {
         all.append(&a);
-        if (a.balloon.has_value())
+        if (a.balloon.has_value() && !isCensor(a))   // a censor's balloon is its area, with no look of its own
             shaped.append(&a);
     }
 
@@ -433,7 +446,7 @@ void ObjectState::setCompositions(const QList<Composition>& objects)
     // property.
     for (auto it = m_sections.cbegin(); it != m_sections.cend(); ++it) {
         const auto g = static_cast<PropertyGroup>(it.key());
-        const bool forASet = g != PropertyGroup::Shape && g != PropertyGroup::Tail;
+        const bool forASet = g != PropertyGroup::Shape && g != PropertyGroup::Tail && g != PropertyGroup::Censor;
         it.value()->setVisible(forASet
                                && std::any_of(objects.cbegin(), objects.cend(),
                                               [g](const Composition& a) { return carriesGroup(a, g); }));
@@ -663,8 +676,9 @@ void ObjectState::refreshLook()
         });
     }
     // The picker goes with the chip: shown wherever there is a look a preset could replace.
+    // A censor's look is its effect: no preset gives it one.
     const bool hasLook = !(tailSubject() || m_wordsId != 0 || m_bodyId != 0 || m_maskId != 0 || m_selectionCount == 0
-                           || (m_hasComposition && m_composition.picture.has_value()))
+                           || (m_hasComposition && (m_composition.picture.has_value() || isCensor(m_composition))))
                       && (m_hasComposition || std::any_of(m_subjects.cbegin(), m_subjects.cend(),
                                                      [](const Composition& a) { return !a.picture.has_value(); }));
     m_presetRow->setVisible(hasLook);
@@ -753,7 +767,7 @@ void ObjectState::onControlChanged()
     if (!m_subjects.isEmpty()) {
         // A set: every object takes what the artist touched and keeps everything else of its own.
         for (Composition& a : m_subjects) {
-            if (a.balloon.has_value()) {
+            if (a.balloon.has_value() && !isCensor(a)) {
                 m_groups.skin()->applyEditedTo(a);   // a caption with no balloon has no fill to take
                 m_groups.style()->applyEditedTo(a);
                 m_groups.texture()->applyEditedTo(a);
@@ -778,11 +792,12 @@ void ObjectState::onControlChanged()
         m_tailList->applyTo(m_composition);
     } else {
         m_groups.collect(m_composition, m_tailList);
+        m_censor->applyTo(m_composition);   // after the fill: Solid's colour is the censor's
 
         // A shape change can add or remove whole sections — the object is still the same object, so this
         // is the one moment the panel is allowed to re-lay itself out.
         applyKindVisibility();
-        m_subject->setText(m_composition.balloon.has_value() ? tr("Bubble") : tr("Text"));
+        m_subject->setText(subjectName(m_composition));
     }
 
     // One changed property and it is no longer that preset. Computed, so it flips back by itself

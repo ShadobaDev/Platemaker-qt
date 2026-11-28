@@ -294,8 +294,14 @@ void ObjectMenu::updateEntries()
     // selection of a balloon and a picture would be offering to do it to both, and it would quietly
     // do it to one: a menu that acts on part of what is selected is a menu that lied about its
     // subject.
-    // A mask object has no look: it draws nothing.
-    const auto drawsALook = [this](const QString& uid) { return !isMaskObject(m_objects.compositionOf(uid)); };
+    // A mask object has no look: it draws nothing. A censor's is its effect, in its own section.
+    const auto drawsALook = [this](const QString& uid) {
+        const Composition c = m_objects.compositionOf(uid);
+        return !isMaskObject(c) && !isCensor(c);
+    };
+    const bool allCensors = !picked.isEmpty() && pickedTails.isEmpty()
+        && std::all_of(picked.cbegin(), picked.cend(),
+                       [this](const QString& uid) { return isCensor(m_objects.compositionOf(uid)); });
     const bool allParametric = !picked.isEmpty()
         && std::all_of(picked.cbegin(), picked.cend(), [&](const QString& uid) {
                return (m_objects.isParametric(uid) && drawsALook(uid)) || m_objects.carriers().contains(uid);
@@ -325,8 +331,10 @@ void ObjectMenu::updateEntries()
         m_actAddMask->setVisible(m_objects.canAddMask());
     // A mask object's view: absent for anything else. It has no blend either: it is not drawn.
     const std::optional<bool> hued = m_objects.selectionHued();
+    // ...nor a censor that obscures: the library lays its patch Over.
+    const bool obscures = isCensor(one) && one.censor->effect != Censor::Effect::Solid;
     if (m_blendMenu)
-        m_blendMenu->menuAction()->setVisible(!hued.has_value());
+        m_blendMenu->menuAction()->setVisible(!hued.has_value() && !obscures);
     if (m_actHued) {
         m_actHued->setVisible(hued.has_value());
         m_actHued->setChecked(hued.value_or(false));
@@ -344,7 +352,7 @@ void ObjectMenu::updateEntries()
 
     // A balloon's, like Fit to text: absent for a picture, greyed for a shape with no handles yet.
     if (m_actEditShape) {
-        m_actEditShape->setVisible(allParametric);
+        m_actEditShape->setVisible(allParametric || allCensors);   // a censor's outline is edited as a balloon's
         m_actEditShape->setEnabled(m_objects.shapeEdit().canEdit());
         m_actEditShape->setChecked(m_objects.shapeEdit().isOn());
     }

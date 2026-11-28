@@ -455,9 +455,19 @@ QByteArray write(const Composition& c, const QByteArray& picture, const QString&
         return svg.toUtf8();
     }
 
+    // **A censor that obscures** draws its body black, hidden under the library's coverage class, as a mask object
+    // draws what it covers: only a library that knows censors sees it, and pixelates or blurs the strip there. A Solid
+    // one is drawn as its balloon.
+    const bool obscures = isCensor(c) && c.censor->effect != Censor::Effect::Solid;
+    std::optional<Balloon> drawn = c.balloon;
+    if (obscures) {
+        drawn->style.fill.fill        = Paint{};
+        drawn->style.fill.fill.colour = Qt::black;
+    }
+
     // The balloon and the words, as the painter draws them (renderlist.hpp); their definitions first.
-    const QPainterPath silhouette = c.balloon ? Geometry::silhouette(*c.balloon, c.seed) : QPainterPath();
-    const Render::List balloon    = c.balloon ? Render::balloon(*c.balloon, c.seed, silhouette) : Render::List();
+    const QPainterPath silhouette = drawn ? Geometry::silhouette(*drawn, c.seed) : QPainterPath();
+    const Render::List balloon    = drawn ? Render::balloon(*drawn, c.seed, silhouette) : Render::List();
     const Render::List words      = Render::lettering(c, Geometry::textOutlines(c), Geometry::textFillsOf(c));
     svg += defsOf(balloon) + defsOf(words) + maskDefs(c, bounds);
 
@@ -465,6 +475,8 @@ QByteArray write(const Composition& c, const QByteArray& picture, const QString&
     // file a bubble again in another workspace. Losing it leaves a perfectly good drawing that simply cannot be
     // re-typed — the intended degradation.
     svg += contentElement(c);
+    if (obscures)
+        svg += QStringLiteral("  <g class=\"%1\" opacity=\"0\">\n").arg(QLatin1String(Platemaker::Models::k_maskCoverageClass));
     svg += contentGroup(c);
 
     // Two groups: the balloon, and the lettering. The texture's filter hangs on the balloon's: a displacement
@@ -473,7 +485,10 @@ QByteArray write(const Composition& c, const QByteArray& picture, const QString&
     if (!words.items.isEmpty())
         svg += QLatin1String("    <g>\n") + itemsOf(words.items, QStringLiteral("      ")) + QLatin1String("    </g>\n");
 
-    svg += QLatin1String("  </g>\n</svg>\n");
+    svg += QLatin1String("  </g>\n");
+    if (obscures)
+        svg += QLatin1String("  </g>\n");
+    svg += QLatin1String("</svg>\n");
     return svg.toUtf8();
 }
 

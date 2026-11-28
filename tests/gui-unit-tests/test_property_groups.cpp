@@ -283,8 +283,11 @@ static_assert(sizeof(Words) == sizeof(WordsMirror), "Words grew a field: place i
 struct MaskMirror { int id; QList<Body> regions; QList<Body> holes; qreal edgeWidth; Mask::Fade shape; std::optional<QLineF> fade;
                     Paint tone; bool keepInside; bool hued; Mask::Transition transition; };
 static_assert(sizeof(Mask) == sizeof(MaskMirror), "Mask grew a field: place it (see above), then mirror it");
+struct CensorMirror { Censor::Effect effect; qreal size; };
+static_assert(sizeof(Censor) == sizeof(CensorMirror), "Censor grew a field: place it (see above), then mirror it");
 struct CompositionMirror { std::optional<Balloon> balloon; std::optional<Picture> picture; QList<Words> words;
-                           std::optional<Mask> mask; quint32 seed; PresetOrigin preset; int nextId; };
+                           std::optional<Mask> mask; std::optional<Censor> censor; quint32 seed; PresetOrigin preset;
+                           int nextId; };
 static_assert(sizeof(Composition) == sizeof(CompositionMirror),
               "Composition grew a field: place it (see above), then mirror it");
 
@@ -438,6 +441,7 @@ void expectUntouched(Group applied, const Composition& before, const Composition
     EXPECT_EQ(wordsOf(after)->box,      wordsOf(before)->box);
     EXPECT_EQ(after.picture.has_value(), before.picture.has_value());
     EXPECT_EQ(after.mask, before.mask);
+    EXPECT_EQ(after.censor, before.censor);
 }
 
 } // namespace
@@ -2774,6 +2778,18 @@ TEST(Groups, APictureCarriesOnlyItsLettering)
         EXPECT_FALSE(carriesGroup(picture, g)) << "picture, group " << int(g);
 }
 
+//! A censor is a body and an effect: its shape and its own group, and neither words nor a look.
+TEST(Groups, ACensorCarriesItsShapeAndItsEffectOnly)
+{
+    const Composition censor = censorObject(QSize(30, 20), Censor{});
+    EXPECT_TRUE(carriesGroup(censor, PropertyGroup::Shape));
+    EXPECT_TRUE(carriesGroup(censor, PropertyGroup::Censor));
+    for (auto g : {PropertyGroup::Text, PropertyGroup::Skin, PropertyGroup::Style, PropertyGroup::Effects,
+                   PropertyGroup::Texture, PropertyGroup::Tail})
+        EXPECT_FALSE(carriesGroup(censor, g)) << "censor, group " << int(g);
+    EXPECT_FALSE(carriesGroup(balloonObject(), PropertyGroup::Censor));
+}
+
 //! A tail is not an object, so no object carries its group — nor the three that never grew an editor.
 TEST(Groups, NoObjectCarriesATailsOwnGroup)
 {
@@ -3984,6 +4000,51 @@ TEST(Mask, AMaskAloneIsAMaskObjectWrittenAsWhatItCoversHidden)
     hued.mask->hued   = true;
     EXPECT_EQ(Svg::write(hued), svg) << "the file, and so its hash, as it was";
     EXPECT_TRUE(Svg::fromContent(Svg::contentOf(hued).toStdString(), &ok) == hued);
+}
+
+/**
+ * \brief A censor is a balloon's body with a censor: placed as one sharp box with no line, it reads back with its
+ *        effect and size. Solid, its file is its balloon in its fill's colour; Pixelate and Blur, its body black under
+ *        the library's coverage class at no opacity, whatever its fill. With words, or with no balloon, it is none.
+ */
+TEST(Censor, ACensorIsItsBodyDrawnInItsColourOrHiddenForTheLibrary)
+{
+    constexpr qreal k_size = 9.0;
+    Composition     c      = censorObject(QSize(30, 20), Censor{Censor::Effect::Pixelate, k_size});
+    ASSERT_TRUE(isCensor(c));
+    EXPECT_FALSE(isMaskObject(c));
+    EXPECT_EQ(frameOf(c), QRectF(0.0, 0.0, 30.0, 20.0)) << "one box at the origin";
+    EXPECT_EQ(bodyOf(c)->shape.kind, ShapeProperties::Kind::Box);
+    EXPECT_EQ(bodyOf(c)->shape.corner.radius, 0.0) << "sharp";
+    EXPECT_EQ(c.balloon->style.line.strokeWidth, 0) << "its area only";
+    EXPECT_EQ(objectLabel(c), QStringLiteral("(censor)"));
+    EXPECT_TRUE(compositionFromJson(toJson(c)) == c);
+
+    const QByteArray pixelated = Svg::write(c);
+    EXPECT_TRUE(pixelated.contains("<g class=\"platemaker-coverage\" opacity=\"0\">"));
+    EXPECT_TRUE(pixelated.contains("fill=\"#000000\""));
+    c.balloon->style.fill.fill.colour = QColor(200, 0, 0);
+    EXPECT_FALSE(Svg::write(c).contains("fill=\"#c80000\"")) << "drawn black, whatever its fill";
+    bool ok = false;
+    EXPECT_TRUE(Svg::read(pixelated, &ok).censor == Censor({Censor::Effect::Pixelate, k_size}));
+    EXPECT_TRUE(ok);
+
+    c.censor->effect = Censor::Effect::Blur;
+    EXPECT_TRUE(compositionFromJson(toJson(c)) == c);
+    EXPECT_TRUE(Svg::write(c).contains("platemaker-coverage"));
+
+    c.censor->effect     = Censor::Effect::Solid;
+    const QByteArray bar = Svg::write(c);
+    EXPECT_FALSE(bar.contains("platemaker-coverage")) << "an ordinary overlay";
+    EXPECT_TRUE(bar.contains("fill=\"#c80000\"")) << "in its fill's colour";
+    EXPECT_TRUE(Svg::read(bar, &ok) == c);
+
+    Composition lettered = c;
+    lettered.words.append(Words{lettered.nextId++, bodyOf(c)->id});
+    EXPECT_FALSE(isCensor(lettered));
+    QJsonObject bare = toJson(c);
+    bare.remove(QStringLiteral("balloon"));
+    EXPECT_FALSE(compositionFromJson(bare).censor) << "read only beside a balloon";
 }
 
 /**

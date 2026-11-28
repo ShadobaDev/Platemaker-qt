@@ -35,6 +35,13 @@ enum class MaskTool {
     Wand,    //!< A click: the page's pixels of one colour round it.
 };
 
+//! `Create` only: what a placement puts down.
+enum class Places {
+    Options,      //!< What TOOL OPTIONS describes: a balloon, lettering, or a picture.
+    MaskObject,   //!< A mask object (maskObject()).
+    Censor,       //!< A censor, of the Censor tool's options.
+};
+
 /**
  * \brief The cursor a tool asks for. `Inherit` means "whatever this tool shows over the bare strip".
  *
@@ -96,10 +103,10 @@ struct Tool
      */
     QList<Row> optionRows;
     /**
-     * `Create` only: what it places is a mask object (maskObject()), and its drag starts on an object too, as a mask
-     * is drawn over what it hides.
+     * `Create` only: what it places. A mask object's or a censor's drag starts on an object too, as each is drawn over
+     * what it acts on.
      */
-    bool placesMask = false;
+    Places places = Places::Options;
     MaskTool maskTool = MaskTool::Brush;   //!< `Paint` only.
 };
 

@@ -24,6 +24,7 @@
 #include "objectstate/stripstate.hpp"
 #include "tooloptions/picturetooloptions.hpp"
 #include "tooloptions/masktooloptions.hpp"
+#include "tooloptions/censortooloptions.hpp"
 #include "tooloptions/bubbletooloptions.hpp"
 
 #include <platemaker/models/colour_correction.hpp>
@@ -251,6 +252,8 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
 
         m_maskOptions = new MaskToolOptions(ui->toolOptionsStack);
         m_toolOptions->addPage(QStringLiteral("masktools"), m_maskOptions);
+        m_censorOptions = new CensorToolOptions(ui->toolOptionsStack);
+        m_toolOptions->addPage(QStringLiteral("censor"), m_censorOptions);
 
         m_toolOptions->assertEveryToolHasAPage();
 
@@ -560,9 +563,12 @@ void Editor::setTool(const QString& id)
             picture = m_pictureOptions->file();
         }
         m_placement->setPicture(picture);
-        // What a placement builds: a mask object for the tool that places one, else TOOL OPTIONS' balloon.
-        if (tool->placesMask)
+        // What a placement builds: a mask object or a censor for the tool that places one, else TOOL OPTIONS'
+        // balloon.
+        if (tool->places == Places::MaskObject)
             m_placement->setPrototype([] { return maskObject(); });
+        else if (tool->places == Places::Censor)
+            m_placement->setPrototype([this] { return m_censorOptions->prototype(); });
         else
             m_placement->setPrototype([this] { return m_bubbleOptions->prototype(); });
     }

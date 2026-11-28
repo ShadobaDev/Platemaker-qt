@@ -17,7 +17,8 @@ namespace StripEdit {
  * is remembered under `stripEditor/objectState/expanded/<int>`, so dropping a value would silently
  * shift every section after it onto somebody else's remembered state.
  */
-enum class PropertyGroup { Placement, Size, Compositing, Shape, Skin, Style, Text, Tail, TailItem, Effects, Texture, Mask };
+enum class PropertyGroup { Placement, Size, Compositing, Shape, Skin, Style, Text, Tail, TailItem, Effects, Texture, Mask,
+                           Censor };
 
 /**
  * \brief A row, or a few rows that go together, of a group's editor: what a tool's options can show or
@@ -60,7 +61,8 @@ enum class Row {
  * **The lettering is the one group every kind carries** — a balloon, a piece of standalone text and an
  * imported picture are all lettered. The rest need a silhouette: something to fill, something to
  * roughen, somewhere for a tail to leave from, and a choice of which silhouette it is. `TailItem`
- * belongs to a *tail*, which is not a composition, so no composition ever carries it.
+ * belongs to a *tail*, which is not a composition, so no composition ever carries it. **A censor** (isCensor()) is the
+ * exception to both: a balloon's body and nothing else, so its shape and its effect, no words and no look.
  *
  * What a surface does with the answer is the surface's: OBJECT STATE shows a set the **union** of what its
  * objects carry, while the object menu offers only the **intersection**, because an entry that acts on part
@@ -70,14 +72,17 @@ enum class Row {
 {
     switch (g) {
     case PropertyGroup::Text:
-        return true;
+        return !isCensor(a);
     case PropertyGroup::Shape:
+        return a.balloon.has_value();
+    case PropertyGroup::Censor:
+        return isCensor(a);
     case PropertyGroup::Skin:
     case PropertyGroup::Style:
     case PropertyGroup::Effects:
     case PropertyGroup::Texture:
     case PropertyGroup::Tail:
-        return a.balloon.has_value();
+        return a.balloon.has_value() && !isCensor(a);
     case PropertyGroup::TailItem:      // a tail's own group; a composition never carries it
     case PropertyGroup::Mask:          // ...and a mask's, shown when the mask is picked
     case PropertyGroup::Placement:     // …and these three have no editor at all — see above

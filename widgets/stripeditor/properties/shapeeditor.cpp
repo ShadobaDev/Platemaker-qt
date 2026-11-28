@@ -70,6 +70,16 @@ QPixmap shapeThumbnail(const ShapeProperties& shape, const QPalette& pal)
                            pal.color(QPalette::WindowText));
 }
 
+QPixmap areaThumbnail(const ShapeProperties& shape, const QPalette& pal)
+{
+    const QSize size(k_bubbleThumbW * k_shapeIconScale, k_bubbleThumbH * k_shapeIconScale);
+    Composition a = censorObject(size, Censor{Censor::Effect::Solid});
+    bodyOf(a)->shape                  = shape;
+    a.balloon->style.fill.fill.colour = pal.color(QPalette::WindowText);
+    return QPixmap::fromImage(Painter::render(a).scaled(QSize(k_bubbleThumbW, k_bubbleThumbH), Qt::KeepAspectRatio,
+                                                       Qt::SmoothTransformation));
+}
+
 // ---------------------------------------------------------------------------
 
 ShapeEditor::ShapeEditor(QWidget* parent)
@@ -228,12 +238,22 @@ void ShapeEditor::updateRows()
     m_parameters->setVisible(shows(Row::ShapeParameters));
 }
 
+void ShapeEditor::setTailless(bool tailless)
+{
+    if (tailless == m_tailless)
+        return;
+    m_tailless = tailless;
+    refreshTiles();
+}
+
 void ShapeEditor::refreshTiles()
 {
     if (!m_tiles)
         return;
-    for (QAbstractButton* b : m_tiles->buttons())
-        b->setIcon(QIcon(shapeThumbnail(Geometry::shapeTemplates().at(m_tiles->id(b)).shape, palette())));
+    for (QAbstractButton* b : m_tiles->buttons()) {
+        const ShapeProperties& shape = Geometry::shapeTemplates().at(m_tiles->id(b)).shape;
+        b->setIcon(QIcon(m_tailless ? areaThumbnail(shape, palette()) : shapeThumbnail(shape, palette())));
+    }
 }
 
 }  // namespace StripEdit

@@ -150,4 +150,12 @@ TEST(PanelBinder, EachKindOfSelectionIsBoundAsItsOwn)
     EXPECT_EQ(body, 0);
     EXPECT_FALSE(blends) << "a mask has no blend of its own: the object's is its object's";
     EXPECT_EQ(s.binder.subjects(), QStringList{"a"});
+
+    // A censor that obscures has no blend: the library lays its patch Over. A Solid one is an overlay, and has one.
+    s.objects.insert("c", censorObject(QSize(30, 20), Censor{}));
+    s.select({"c"});
+    EXPECT_FALSE(blends) << "pixelated";
+    s.objects["c"].censor->effect = Censor::Effect::Solid;
+    s.select({"c"});
+    EXPECT_TRUE(blends) << "solid";
 }

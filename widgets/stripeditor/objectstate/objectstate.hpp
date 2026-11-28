@@ -23,6 +23,7 @@ class PresetStore;
 
 class TailEditor;
 class MaskEditor;
+class CensorEditor;
 class TailListEditor;
 
 /**
@@ -182,6 +183,7 @@ private:
     TailListEditor*  m_tailList = nullptr;   //!< A balloon's tails, as a collection.
     TailEditor*      m_tail     = nullptr;   //!< One selected tail.
     MaskEditor*      m_mask     = nullptr;   //!< An object's own mask, picked.
+    CensorEditor*    m_censor   = nullptr;   //!< A censor's effect.
     int              m_tailIndex = -1;       //!< The tail on show, or -1 when the subject is the balloon.
     QList<QPair<int, int>> m_tailSet;        //!< Several tails: each (index into m_subjects, tail index).
     //! Whether the subject is a tail, or several: the tail's section alone, and no look of its own.

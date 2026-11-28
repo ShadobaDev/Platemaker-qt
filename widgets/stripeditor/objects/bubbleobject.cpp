@@ -21,6 +21,8 @@ constexpr qreal k_joinLightWidth = 3.0;
 const QColor k_joinRefusedColour(128, 128, 128);
 //! A Hued mask object's black and white over the strip: half, the author's (Mask::hued).
 constexpr qreal k_huedOpacity = 0.5;
+//! A censor that obscures, until its patch is drawn: its area, this see-through.
+constexpr qreal k_censorMarkOpacity = 0.5;
 
 }  // namespace
 
@@ -220,11 +222,18 @@ void BubbleObject::paintContent(QPainter& painter)
     // it and changes nothing it draws. A drag that reshapes it (a tail, a grip, a node) shows the paths
     // instead: they follow the mouse, and a rasterisation cannot be produced per mouse-move anyway.
     // The library's rendering has the mask cut already; the paths are cut here, as it cuts them.
-    if (!m_sharp.isNull() && (!isDragging() || dragGrip() == Grip::Body))
+    // ponytail: a censor that obscures is drawn as its area, half see-through, until its patch is drawn on screen.
+    const bool obscures = isCensor(m_composition) && m_composition.censor->effect != Censor::Effect::Solid;
+    if (!m_sharp.isNull() && !obscures && (!isDragging() || dragGrip() == Grip::Body)) {
         painter.drawImage(contentBounds().topLeft(), m_sharp);
-    else
+    } else {
+        painter.save();
+        if (obscures)
+            painter.setOpacity(k_censorMarkOpacity);
         Painter::paintCut(painter, m_composition, contentBounds(),
                           [this](QPainter& p) { Painter::paintPaths(p, m_composition, m_paths); });
+        painter.restore();
+    }
 
     // The bubble a held tail would join, or cannot, outlined over the drawing.
     const Body* lit = m_joinLight != 0 ? bodyOf(m_composition, m_joinLight) : nullptr;

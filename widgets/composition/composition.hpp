@@ -264,6 +264,39 @@ struct Mask
 };
 
 /**
+ * \brief What a censor does to what is below it on the strip, inside its balloon's body (cut by its own mask): covers
+ *        it with the balloon's fill colour, or pixelates or blurs it (the library's censor role).
+ */
+struct Censor
+{
+    //! Persisted by name.
+    enum class Effect { Solid, Pixelate, Blur };
+    Effect effect = Effect::Pixelate;
+    //! What the Censor tool starts each effect with, and how far it goes, in the composition's pixels.
+    static constexpr qreal k_defaultPixelate = 16.0;
+    static constexpr qreal k_defaultBlur     = 12.0;
+    static constexpr qreal k_minSize         = 1.0;
+    static constexpr qreal k_maxSize         = 200.0;
+    /**
+     * Pixelate's block, Blur's sigma, in the composition's pixels: scaled with the object, as its line's width is, so
+     * the overlay's `censorSizeFrac` is this at the overlay's scale over the target width. Not read for Solid.
+     */
+    qreal size = k_defaultPixelate;
+
+    //! @p e's starting size (Solid has none to start with; Pixelate's is given).
+    [[nodiscard]] static constexpr qreal defaultSize(Effect e)
+    {
+        return e == Effect::Blur ? k_defaultBlur : k_defaultPixelate;
+    }
+
+    [[nodiscard]] bool operator==(const Censor& o) const
+    {
+        return effect == o.effect && qFuzzyCompare(1.0 + size, 1.0 + o.size);
+    }
+    [[nodiscard]] bool operator!=(const Censor& o) const { return !(*this == o); }
+};
+
+/**
  * \brief One object on the strip: one overlay, one SVG.
  *
  * At most one background: a balloon or a picture. Element ids are unique across the whole composition and
@@ -275,6 +308,7 @@ struct Composition
     std::optional<Picture> picture;
     QList<Words>           words;
     std::optional<Mask>    mask;          //!< What of its drawing it hides; none by default.
+    std::optional<Censor>  censor;        //!< What its balloon does to the strip below it (isCensor()); none by default.
     quint32                seed   = 0;   //!< The style seed (topUpStyleSeed()).
     PresetOrigin           preset;
     int                    nextId = 1;
@@ -285,7 +319,7 @@ struct Composition
     [[nodiscard]] bool operator==(const Composition& o) const
     {
         return balloon == o.balloon && picture == o.picture && words == o.words && mask == o.mask
-            && seed == o.seed && preset == o.preset && nextId == o.nextId;
+            && censor == o.censor && seed == o.seed && preset == o.preset && nextId == o.nextId;
     }
     [[nodiscard]] bool operator!=(const Composition& o) const { return !(*this == o); }
 };
@@ -332,6 +366,12 @@ void tidyRuns(TextProperties& t);
 [[nodiscard]] bool isMaskObject(const Composition& c);
 
 /**
+ * \brief Whether @p c is a **censor**: a balloon's body with a censor, no words. Solid, it is drawn as its balloon
+ *        (its fill's colour, no line); Pixelate and Blur, its file draws its body hidden, what the library obscures.
+ */
+[[nodiscard]] bool isCensor(const Composition& c);
+
+/**
  * \brief The rectangle the author dragged: the bodies', the picture's, and the box of words with no seat, as
  *        one; a mask object's, the box round its regions. Not what is drawn, which a tail may take past it
  *        (Geometry::bounds()).
@@ -358,6 +398,12 @@ inline constexpr QSize k_defaultObjectSize{280, 160};
 
 //! A mask and nothing else: a mask object (isMaskObject()), one plain rectangle of @p size at the origin.
 [[nodiscard]] Composition maskObject(const QSize& size = k_defaultObjectSize);
+
+/**
+ * \brief A censor (isCensor()) of @p censor: one sharp Box of @p size at the origin, its balloon drawing only its area
+ *        (no line, filled black: Solid's colour).
+ */
+[[nodiscard]] Composition censorObject(const QSize& size, const Censor& censor);
 
 /**
  * \brief A mask's region @p id: the rectangle @p rect as a Curve of its four sharp corners.
@@ -413,7 +459,7 @@ inline constexpr int k_labelChars = 32;
 /**
  * \brief The composition as its content: the JSON the workspace keeps with the overlay and the SVG copies.
  *
- * `{balloon: {id, style, bodies, tails}, picture, words, mask, seed, preset, nextId}`, each
+ * `{balloon: {id, style, bodies, tails}, picture, words, mask, censor, seed, preset, nextId}`, each
  * group an object and each section an object inside its group (a section's numbers left out while they are their
  * defaults). A body is `{id, place, size, shape}`, a tail `{id, root, tip, width, bend, look}` and a bridge `to`
  * too, words
@@ -422,7 +468,8 @@ inline constexpr int k_labelChars = 32;
  * (`[x1, y1, x2, y2]`) only when it has one, `fadeShape` (`linear`, `rectangle`, `ellipse`, `edge`) unless None,
  * `edgeWidth` unless its default, `transition` unless smooth, `tone` (`{spacing, angle, cross: [left from, to, right from,
  * to, top from, to, bottom from, to, centre x, y], reversed}`) unless it is its default, and `keepInside`
- * and `hued` only when true.
+ * and `hued` only when true. A censor is `{effect, size}`, the effect `solid`, `pixelate` or `blur`; read only beside
+ * a balloon.
  */
 [[nodiscard]] QJsonObject toJson(const Composition& c);
 /**

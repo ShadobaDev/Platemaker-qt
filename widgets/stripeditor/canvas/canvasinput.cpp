@@ -268,8 +268,9 @@ bool CanvasInput::eventFilter(QObject *watched, QEvent *event)
             auto* me = static_cast<QMouseEvent*>(event);
             if (me->button() == Qt::LeftButton) {
                 const QPointF scenePos = m_view->mapToScene(me->position().toPoint());
-                // A mask is drawn over what it hides, so its placement starts on an object too.
-                if (m_tool->placesMask || !m_objects->objectAt(scenePos, m_view->transform())) {
+                // A mask is drawn over what it hides, and a censor over what it covers: their placement starts on an
+                // object too.
+                if (m_tool->places != Places::Options || !m_objects->objectAt(scenePos, m_view->transform())) {
                     m_placement->begin(scenePos);
                     return true;
                 }

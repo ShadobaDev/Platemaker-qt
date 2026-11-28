@@ -110,6 +110,7 @@ qt_add_executable(Platemaker
     widgets/stripeditor/properties/taillisteditor.cpp widgets/stripeditor/properties/taillisteditor.hpp
     widgets/stripeditor/properties/taileditor.cpp widgets/stripeditor/properties/taileditor.hpp
     widgets/stripeditor/properties/maskeditor.cpp widgets/stripeditor/properties/maskeditor.hpp
+    widgets/stripeditor/properties/censoreditor.cpp widgets/stripeditor/properties/censoreditor.hpp
     widgets/stripeditor/properties/texteditor.cpp widgets/stripeditor/properties/texteditor.hpp
     widgets/stripeditor/properties/colouradjustment.cpp widgets/stripeditor/properties/colouradjustment.hpp
     widgets/stripeditor/tooloptions/gradetooloptions.cpp widgets/stripeditor/tooloptions/gradetooloptions.hpp widgets/stripeditor/tooloptions/gradetooloptions.ui
@@ -117,6 +118,7 @@ qt_add_executable(Platemaker
     widgets/stripeditor/tooloptions/tooloptionsstack.cpp widgets/stripeditor/tooloptions/tooloptionsstack.hpp
     widgets/stripeditor/tooloptions/picturetooloptions.cpp widgets/stripeditor/tooloptions/picturetooloptions.hpp
     widgets/stripeditor/tooloptions/masktooloptions.cpp widgets/stripeditor/tooloptions/masktooloptions.hpp
+    widgets/stripeditor/tooloptions/censortooloptions.cpp widgets/stripeditor/tooloptions/censortooloptions.hpp
     widgets/stripeditor/objectstate/objectstate.cpp widgets/stripeditor/objectstate/objectstate.hpp
     widgets/stripeditor/objectstate/stripstate.cpp widgets/stripeditor/objectstate/stripstate.hpp
     widgets/stripeditor/objectstate/objectstatestack.cpp widgets/stripeditor/objectstate/objectstatestack.hpp

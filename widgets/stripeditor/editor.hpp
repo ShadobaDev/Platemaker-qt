@@ -62,6 +62,7 @@ class ObjectController;
 class Placement;
 class MaskGesture;
 class MaskToolOptions;
+class CensorToolOptions;
 
 /**
  * \brief Continuous "infinite strip" editor for a project — the authoring surface for the optional
@@ -390,6 +391,7 @@ private:
      */
     PictureToolOptions *m_pictureOptions = nullptr;
     MaskToolOptions* m_maskOptions = nullptr;   //!< The mask tools': Add or Subtract, and each tool's own.
+    CensorToolOptions* m_censorOptions = nullptr;   //!< The next censor's shape and effect.
     AdvisoryBar       *m_advisoryBar  = nullptr;   //!< Bottom edge of this editor; absent until setAdvisories().
     QString            m_tool;                     //!< The active tool's registry id.
 

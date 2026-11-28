@@ -34,6 +34,8 @@ inline constexpr int k_bubbleThumbH = 26;
 
 //! The shape picker's tiles: UI chrome, so they wear the palette rather than three white blobs.
 [[nodiscard]] QPixmap shapeThumbnail(const ShapeProperties& shape, const QPalette& pal);
+//! A censor's tile: @p shape's area filled in the palette's text colour, no line and no tail.
+[[nodiscard]] QPixmap areaThumbnail(const ShapeProperties& shape, const QPalette& pal);
 
 /**
  * \brief The shape picker: one checkable tile per template, laid out like the editor's tool rail, and
@@ -60,6 +62,8 @@ public:
     [[nodiscard]] const ShapeProperties& values() const { return m_values; }
     //! The body this editor reads and writes, by id; 0 for the first (a balloon's own Shape section).
     void setBody(int id) { m_body = id; }
+    //! Whether the tiles show their shapes with no tail, as a censor takes them; a speaking shape's tail by default.
+    void setTailless(bool tailless);
 
     /**
      * \brief The kind's parameter rows (the corner, the lobes, the edge), apart from the tiles: the panel
@@ -98,6 +102,7 @@ private:
     FieldRows<EdgeParams>       m_edgeRows;         //!< Its teeth: spacing, depth and irregularity.
     ShapeProperties             m_values;
     int                         m_body = 0;   //!< See setBody().
+    bool                        m_tailless = false;   //!< See setTailless().
     bool                        m_populating = false;
 };
 

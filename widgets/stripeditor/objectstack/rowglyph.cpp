@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmap>
 
 #include "geometry.hpp"
 #include "painter.hpp"
@@ -101,6 +102,24 @@ QIcon objectGlyph(const Composition& a, const QPalette& pal, int px, qreal dpr)
     // The object's own fill, the palette's outline. A black balloon on a dark panel would otherwise be a
     // hole, and a white one on a light panel nothing at all.
     p.setBrush(a.balloon->style.fill.fill.colour);
+    // A censor that obscures says how: blocks on the screen's pixels, or a blur fading from its middle.
+    if (isCensor(a) && a.censor->effect == Censor::Effect::Pixelate) {
+        constexpr int k_block = 3;   //!< A glyph's block, in screen pixels.
+        QPixmap       tile(2 * k_block, 2 * k_block);
+        tile.fill(pal.color(QPalette::Mid));
+        QPainter t(&tile);
+        t.fillRect(0, 0, k_block, k_block, pal.color(QPalette::WindowText));
+        t.fillRect(k_block, k_block, k_block, k_block, pal.color(QPalette::WindowText));
+        t.end();
+        QBrush blocks(tile);
+        blocks.setTransform(QTransform::fromScale(1.0 / k, 1.0 / k));
+        p.setBrush(blocks);
+    } else if (isCensor(a) && a.censor->effect == Censor::Effect::Blur) {
+        QRadialGradient blur(extent.center(), qMax(extent.width(), extent.height()) / 2.0);
+        blur.setColorAt(0.0, pal.color(QPalette::WindowText));
+        blur.setColorAt(1.0, pal.color(QPalette::Mid));
+        p.setBrush(blur);
+    }
     QPen pen = outlinePen(pal, 1.0);
     pen.setWidthF(qMax(0.5, 1.0 / k));   // one point on screen, whatever the balloon's own size
     p.setPen(pen);

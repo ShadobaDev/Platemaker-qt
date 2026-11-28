@@ -24,6 +24,7 @@
     <file alias="tools/maskshape.svg">../icons/tools/maskshape.svg</file>
     <file alias="tools/masklasso.svg">../icons/tools/masklasso.svg</file>
     <file alias="tools/maskobject.svg">../icons/tools/maskobject.svg</file>
+    <file alias="tools/censor.svg">../icons/tools/censor.svg</file>
     <file alias="tools/maskwand.svg">../icons/tools/maskwand.svg</file>
     <file alias="log/info.svg">../icons/log/info.svg</file>
     <file alias="log/warning.svg">../icons/log/warning.svg</file>

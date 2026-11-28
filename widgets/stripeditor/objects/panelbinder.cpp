@@ -66,10 +66,13 @@ void PanelBinder::bind()
     // Whatever the panel is showing, it is showing it for objects that all have a blend mode —
     // the one property every kind carries. A tail is the exception: it is part of a balloon, and
     // the balloon's composite is the balloon's; and so is a mask, which hides part of it and has none of its own, and
-    // a mask object, which is not drawn.
-    const bool maskObject = oneObject && isMaskObject(m_host.composition(m_selection.primary()).value_or(Composition()));
-    const bool blends     = pickedTails.isEmpty() && !picked.isEmpty() && m_selection.subject() != Subject::Mask
-                     && !maskObject;
+    // a mask object, which is not drawn; and a censor that obscures, whose patch the library lays Over.
+    const Composition one        = oneObject ? m_host.composition(m_selection.primary()).value_or(Composition())
+                                             : Composition();
+    const bool        obscures   = isCensor(one) && one.censor->effect != Censor::Effect::Solid;
+    const bool        maskObject = oneObject && isMaskObject(one);
+    const bool        blends     = pickedTails.isEmpty() && !picked.isEmpty() && m_selection.subject() != Subject::Mask
+                     && !maskObject && !obscures;
     emit blendBound(blends ? m_host.blend() : std::nullopt, blends);
     // The other thing that belongs to the overlay and not to the drawing. One picture on its own
     // has a size to set; anything else has no single answer, so the row is not there to mislead.

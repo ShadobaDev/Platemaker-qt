@@ -370,6 +370,8 @@ void tidyRuns(TextProperties& t);
  *        (its fill's colour, no line); Pixelate and Blur, its file draws its body hidden, what the library obscures.
  */
 [[nodiscard]] bool isCensor(const Composition& c);
+//! Whether @p c is a censor that **obscures** (Pixelate, Blur): the library's patch, not its own drawing.
+[[nodiscard]] bool isObscuring(const Composition& c);
 
 /**
  * \brief The rectangle the author dragged: the bodies', the picture's, and the box of words with no seat, as

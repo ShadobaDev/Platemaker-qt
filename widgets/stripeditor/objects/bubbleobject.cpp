@@ -21,7 +21,7 @@ constexpr qreal k_joinLightWidth = 3.0;
 const QColor k_joinRefusedColour(128, 128, 128);
 //! A Hued mask object's black and white over the strip: half, the author's (Mask::hued).
 constexpr qreal k_huedOpacity = 0.5;
-//! A censor that obscures, until its patch is drawn: its area, this see-through.
+//! A censor that obscures with no patch yet: its area, this see-through.
 constexpr qreal k_censorMarkOpacity = 0.5;
 
 }  // namespace
@@ -84,6 +84,15 @@ void BubbleObject::setSharpRaster(const QImage& img)
     if (m_sharp.size() == img.size() && m_sharp.cacheKey() == img.cacheKey())
         return;
     m_sharp = img;
+    update();
+}
+
+void BubbleObject::setPatch(const QImage& patch, const QPoint& at)
+{
+    if (m_patch.cacheKey() == patch.cacheKey() && m_patchAt == at)
+        return;
+    m_patch   = patch;
+    m_patchAt = at;
     update();
 }
 
@@ -222,9 +231,17 @@ void BubbleObject::paintContent(QPainter& painter)
     // it and changes nothing it draws. A drag that reshapes it (a tail, a grip, a node) shows the paths
     // instead: they follow the mouse, and a rasterisation cannot be produced per mouse-move anyway.
     // The library's rendering has the mask cut already; the paths are cut here, as it cuts them.
-    // ponytail: a censor that obscures is drawn as its area, half see-through, until its patch is drawn on screen.
-    const bool obscures = isCensor(m_composition) && m_composition.censor->effect != Censor::Effect::Solid;
-    if (!m_sharp.isNull() && !obscures && (!isDragging() || dragGrip() == Grip::Body)) {
+    // A censor that obscures: its patch through its area, the patch laid where it was read on the strip.
+    const bool obscures = isObscuring(m_composition);
+    if (obscures && !m_patch.isNull()) {
+        QBrush patch(m_patch);
+        patch.setTransform(QTransform::fromTranslate(m_patchAt.x(), m_patchAt.y()) * sceneTransform().inverted());
+        Painter::paintCut(painter, m_composition, contentBounds(), [&](QPainter& p) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(patch);
+            p.drawPath(m_paths.silhouette);
+        });
+    } else if (!m_sharp.isNull() && !obscures && (!isDragging() || dragGrip() == Grip::Body)) {
         painter.drawImage(contentBounds().topLeft(), m_sharp);
     } else {
         painter.save();

@@ -168,6 +168,8 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     connect(m_pages, &PageSource::pageReady, this, [this](int index) {
         if (m_item)
             m_item->update(m_layout.pageRect(index));
+        if (m_objects)
+            m_objects->refreshCensors();   // a censor over it read its proxy
     });
 
     // Toolbar buttons + the graphics view come from the Designer form; the runtime wiring is here.
@@ -657,6 +659,8 @@ void Editor::refreshGradePreview()
     if (m_item)
         m_item->update();
     updateVisiblePages();      // re-grade what's on screen (produceGraded runs for visible pages)
+    if (m_objects)
+        m_objects->refreshCensors();   // what a censor obscures was graded
 }
 
 Editor::~Editor()
@@ -743,6 +747,7 @@ void Editor::rebuildScene()
     // page memory, and the editor's palette for a page that has none yet.
     m_item = new StripItem(m_layout, *m_pages, this);
     m_scene->addItem(m_item);
+    m_objects->setStrip(m_item);
     addSeamItems();
 
     // Overlays are placed against the layout above, so they can only be built once it exists. The

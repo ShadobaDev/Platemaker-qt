@@ -340,6 +340,13 @@ public:
     //! Gives every object the mask objects above it that meet it (Object::setCuts()): after a sync and during a drag.
     void refreshCuts();
     /**
+     * \brief Gives every censor that obscures its patch (BubbleObject::setPatch()): the strip and the objects below it,
+     *        as they are drawn, read round its box (a block's worth for Pixelate, the blur's reach), obscured by the
+     *        library's \c obscureRgba() at its size on the strip. Bottom first, so a censor reads the patches below it.
+     *        With refreshCuts(), and when a page's pixels arrive.
+     */
+    void refreshCensors();
+    /**
      * \brief While a mask is selected (an object's own, picked, or a mask object), the strip round its regions is
      *        dimmed, so which mask is worked on can be seen; otherwise nothing. At the moments refreshCuts() is called,
      *        and when the selection changes.
@@ -364,7 +371,11 @@ public:
         m_overlayItems.clear();
         m_chrome = nullptr;   // the scene's too; syncItems() makes a new one
         m_dim    = nullptr;   // likewise; refreshDim() makes a new one
+        m_strip  = nullptr;   // the editor's, and the scene's
     }
+
+    //! The item drawing the strip's pages (the editor's): what a censor reads below the objects (refreshCensors()).
+    void setStrip(QGraphicsItem* strip) { m_strip = strip; }
 
     /**
      * \brief Re-reads where the selection's grips are. The objects report their own changes; the zoom is
@@ -723,6 +734,7 @@ private:
 
     // --- collaborators, not owned ---
     QGraphicsScene* m_scene        = nullptr;   //!< The scene that draws the strip and its overlays.
+    QGraphicsItem*  m_strip        = nullptr;   //!< The pages' item (setStrip()); the scene owns it.
     QGraphicsView*  m_view         = nullptr;   //!< The view that shows the scene, and whose transform is used for hit-testing. 
     ToolDefaults       m_toolDefaults;                //!< What TOOL OPTIONS says the next object is.
     PresetStore&      m_presets;                //!< The store of named presets, which the menu reads from and the save action writes to.

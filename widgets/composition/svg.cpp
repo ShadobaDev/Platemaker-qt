@@ -458,7 +458,7 @@ QByteArray write(const Composition& c, const QByteArray& picture, const QString&
     // **A censor that obscures** draws its body black, hidden under the library's coverage class, as a mask object
     // draws what it covers: only a library that knows censors sees it, and pixelates or blurs the strip there. A Solid
     // one is drawn as its balloon.
-    const bool obscures = isCensor(c) && c.censor->effect != Censor::Effect::Solid;
+    const bool obscures = isObscuring(c);
     std::optional<Balloon> drawn = c.balloon;
     if (obscures) {
         drawn->style.fill.fill        = Paint{};

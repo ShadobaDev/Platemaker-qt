@@ -263,6 +263,11 @@ bool isCensor(const Composition& c)
     return c.censor && c.balloon && c.words.isEmpty();
 }
 
+bool isObscuring(const Composition& c)
+{
+    return isCensor(c) && c.censor->effect != Censor::Effect::Solid;
+}
+
 QSize sizeOf(const Composition& c)
 {
     if (isMaskObject(c))

@@ -26,6 +26,7 @@
 #include <QPainter>
 #include <QRandomGenerator>
 #include <QSet>
+#include <QStyleOptionGraphicsItem>
 #include <QSvgRenderer>
 #include <QTimer>
 #include <QTransform>
@@ -33,6 +34,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -47,6 +49,34 @@ constexpr int k_overlayZBase = 2;
 //! The dimming round a selected mask: over every object (they count up from k_overlayZBase), under the mask brush's
 //! ring and a placement's band (1000), so what is being drawn is not dimmed.
 constexpr qreal k_dimZ = 999.0;
+//! How far past its box a Blur reads the strip, in sigmas: as far as the library's reaches (obscureRgba()).
+constexpr qreal k_blurReachSigmas = 3.0;
+
+/**
+ * \brief @p items painted as the scene draws them, in the order given, into an image of @p area at the strip's pixels
+ *        (the scene is 1:1 with the strip): what a censor obscures.
+ *
+ * Each item is asked to paint itself, rather than the scene rendered with the rest hidden: hiding an item lets go of
+ * the mouse it holds, and a censor is read again while it is dragged.
+ */
+QImage paintedArea(const QList<QGraphicsItem*>& items, const QRect& area)
+{
+    QImage img(area.size(), QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);   // as the view draws
+    const QTransform toImage = QTransform::fromTranslate(-area.x(), -area.y());
+    for (QGraphicsItem* item : items) {
+        QStyleOptionGraphicsItem option;
+        option.exposedRect = item->mapRectFromScene(QRectF(area));
+        p.save();
+        p.setTransform(item->sceneTransform() * toImage);
+        p.setOpacity(item->effectiveOpacity());
+        item->paint(&p, &option, nullptr);
+        p.restore();
+    }
+    return img;
+}
 //! How dark the strip round a selected mask is: 60%. 30% left a light balloon light, its mask's shape hard to see.
 constexpr qreal k_dimShade = 0.6;
 //! The edge of a selected mask's regions, drawn on the dimming: a blue apart from the chrome's and the join's colours.
@@ -595,7 +625,59 @@ void ObjectController::refreshCuts()
             under.setFillRule(Qt::WindingFill);
             mask->setCovered(under.intersected(Geometry::maskOutline(*mask->composition().mask, mask->composition().seed)));
         }
+    refreshCensors();   // the same moments change what a censor obscures
     refreshDim();   // the same moments move the mask a dimming goes round
+}
+
+void ObjectController::refreshCensors()
+{
+    if (!m_scene || m_layout.isEmpty())
+        return;
+    const QRectF strip(QPointF(0, 0), QSizeF(m_layout.stripSize()));
+    for (const auto& o : m_document.overlays()) {
+        auto* censor = qobject_cast<BubbleObject*>(m_overlayItems.value(QString::fromStdString(o.uid)));
+        if (!censor || !isObscuring(censor->composition()))
+            continue;
+        const Censor& c    = *censor->composition().censor;
+        const qreal   size = c.size * censor->scale();   // on the strip, as the library reads its fraction
+        const QRectF  box  = censor->mapRectToScene(censor->contentBounds());
+        // Read past the box as far as the effect reaches: whole blocks of the strip's grid, or the blur's reach.
+        const QRectF read = c.effect == Censor::Effect::Pixelate && size > 0.0
+            ? QRectF(QPointF(std::floor(box.left() / size) * size, std::floor(box.top() / size) * size),
+                     QPointF(std::ceil(box.right() / size) * size, std::ceil(box.bottom() / size) * size))
+            : box.adjusted(-k_blurReachSigmas * size, -k_blurReachSigmas * size, k_blurReachSigmas * size,
+                           k_blurReachSigmas * size);
+        const QRect area = read.intersected(strip).toAlignedRect();   // past the strip, the library repeats its edge
+        if (!censor->isVisible() || censor->isOrphaned() || size <= 0.0 || area.isEmpty()) {
+            censor->setPatch({}, {});
+            continue;
+        }
+        // The strip and the objects below it that render: not a mask object (its cut is in what it cuts), not an
+        // unanchored one.
+        QList<QGraphicsItem*> below;
+        if (m_strip)
+            below.append(m_strip);
+        for (QGraphicsItem* item : m_scene->items(QRectF(area), Qt::IntersectsItemBoundingRect, Qt::AscendingOrder)) {
+            const auto* object = qobject_cast<const Object*>(item->toGraphicsObject());
+            if (object && object->zValue() < censor->zValue() && object->isVisible() && !object->isOrphaned()
+                && !isMaskObject(object->composition()))
+                below.append(item);
+        }
+        const QImage drawn = paintedArea(below, area).convertToFormat(QImage::Format_RGBA8888);
+        Platemaker::Core::OverlayRaster raster;
+        raster.width  = drawn.width();
+        raster.height = drawn.height();
+        raster.rgba.assign(drawn.constBits(), drawn.constBits() + drawn.sizeInBytes());
+        const auto effect = c.effect == Censor::Effect::Blur ? Platemaker::Models::CensorEffect::Blur
+                                                             : Platemaker::Models::CensorEffect::Pixelate;
+        const Platemaker::Core::OverlayRaster out =
+            Platemaker::Core::StripOverlayCompositor{}.obscureRgba(raster, effect, size, area.x(), area.y());
+        // copy(): the QImage would otherwise reference the vector's buffer, which dies with the call.
+        censor->setPatch(out.isValid() ? QImage(out.rgba.data(), out.width, out.height, out.width * 4,
+                                                QImage::Format_RGBA8888).copy()
+                                       : QImage(),
+                         area.topLeft());
+    }
 }
 
 void ObjectController::refreshDim()

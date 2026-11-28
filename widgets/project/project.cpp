@@ -880,7 +880,7 @@ namespace {
 void stampRole(Platemaker::Models::StripOverlay& o, const Composition& c)
 {
     using Platemaker::Models::OverlayRole;
-    const bool obscures = isCensor(c) && c.censor->effect != Censor::Effect::Solid;
+    const bool obscures = isObscuring(c);
     o.role              = isMaskObject(c) ? OverlayRole::Mask : obscures ? OverlayRole::Censor : OverlayRole::Overlay;
     o.censor            = obscures && c.censor->effect == Censor::Effect::Blur ? Platemaker::Models::CensorEffect::Blur
                                                                               : Platemaker::Models::CensorEffect::Pixelate;

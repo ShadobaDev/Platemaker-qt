@@ -69,7 +69,7 @@ void PanelBinder::bind()
     // a mask object, which is not drawn; and a censor that obscures, whose patch the library lays Over.
     const Composition one        = oneObject ? m_host.composition(m_selection.primary()).value_or(Composition())
                                              : Composition();
-    const bool        obscures   = isCensor(one) && one.censor->effect != Censor::Effect::Solid;
+    const bool        obscures   = isObscuring(one);
     const bool        maskObject = oneObject && isMaskObject(one);
     const bool        blends     = pickedTails.isEmpty() && !picked.isEmpty() && m_selection.subject() != Subject::Mask
                      && !maskObject && !obscures;

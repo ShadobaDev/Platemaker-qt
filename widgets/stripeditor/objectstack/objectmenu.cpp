@@ -332,7 +332,7 @@ void ObjectMenu::updateEntries()
     // A mask object's view: absent for anything else. It has no blend either: it is not drawn.
     const std::optional<bool> hued = m_objects.selectionHued();
     // ...nor a censor that obscures: the library lays its patch Over.
-    const bool obscures = isCensor(one) && one.censor->effect != Censor::Effect::Solid;
+    const bool obscures = isObscuring(one);
     if (m_blendMenu)
         m_blendMenu->menuAction()->setVisible(!hued.has_value() && !obscures);
     if (m_actHued) {

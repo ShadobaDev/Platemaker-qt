@@ -76,6 +76,13 @@ public:
      */
     void setSharpRaster(const QImage& img);
 
+    /**
+     * \brief A censor that obscures: what is below it, obscured by the library (\c obscureRgba()), an image of the strip
+     *        whose top-left lies at @p at on it. Drawn through the censor's area, where it was read: while the censor
+     *        moves, until the next one, the old patch is seen through its new place. Null: drawn as its area.
+     */
+    void setPatch(const QImage& patch, const QPoint& at);
+
     //! The fonts changed under the same composition — one added or removed. The words are re-set in whatever is
     //! available now; the owner hands over a fresh rasterisation, since the old one used the old fonts.
     void refreshFonts();
@@ -135,6 +142,8 @@ protected:
 private:
     void rebuild();             //!< Re-resolves the cached paths after the composition changed, then re-measures the extent.
     QImage       m_sharp;       //!< Library rasterisation shown at rest for a filtered bubble (see above).
+    QImage       m_patch;       //!< A censor's patch (setPatch()), and where on the strip its top-left lies.
+    QPoint       m_patchAt;
     Painter::Paths m_paths;     //!< The paths it is drawn from, cached so a repaint resolves no geometry.
     QList<bool>  m_tailDrawn;   //!< Per tail: whether it is drawn (its tip is outside the balloon).
     int          m_joinLight = 0;   //!< The body outlined as a held tail's target (setJoinLight()); 0 for none.

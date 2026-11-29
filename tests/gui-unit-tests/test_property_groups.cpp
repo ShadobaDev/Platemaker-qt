@@ -4007,6 +4007,22 @@ TEST(Mask, AMaskAloneIsAMaskObjectWrittenAsWhatItCoversHidden)
  *        effect and size. Solid, its file is its balloon in its fill's colour; Pixelate and Blur, its body black under
  *        the library's coverage class at no opacity, whatever its fill. With words, or with no balloon, it is none.
  */
+/**
+ * \brief Words name themselves in a list by their first line, trimmed, cut with an ellipsis past k_labelChars; with
+ *        no text, they say nothing (the row falls back to its number).
+ */
+TEST(Label, WordsAreNamedByTheirFirstLineCutToFit)
+{
+    Words w;
+    EXPECT_TRUE(wordsLabel(w).isEmpty());
+    w.text.body = QStringLiteral("  Hello there  \nsecond line");
+    EXPECT_EQ(wordsLabel(w), QStringLiteral("Hello there"));
+    w.text.body = QString(k_labelChars, QLatin1Char('a'));
+    EXPECT_EQ(wordsLabel(w), w.text.body) << "exactly the limit is kept whole";
+    w.text.body += QLatin1Char('b');
+    EXPECT_EQ(wordsLabel(w), QString(k_labelChars - 1, QLatin1Char('a')) + QStringLiteral("…"));
+}
+
 TEST(Censor, ACensorIsItsBodyDrawnInItsColourOrHiddenForTheLibrary)
 {
     constexpr qreal k_size = 9.0;

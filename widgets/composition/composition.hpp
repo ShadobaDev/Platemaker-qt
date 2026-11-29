@@ -452,9 +452,12 @@ void topUpStyleSeed(Composition& c);
  */
 inline constexpr int k_labelChars = 32;
 
+//! The first line of @p w's text, cut to k_labelChars with an ellipsis; empty when it says nothing.
+[[nodiscard]] QString wordsLabel(const Words& w);
+
 /**
- * \brief What to call @p c in the object stack: the first line of its words, or, with none, what it is in
- *        parentheses (its balloon's shape, or text).
+ * \brief What to call @p c in the object stack: the first line of its words (wordsLabel()), or, with none, what it
+ *        is in parentheses (its balloon's shape, or text).
  */
 [[nodiscard]] QString objectLabel(const Composition& c);
 

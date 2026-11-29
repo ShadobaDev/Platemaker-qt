@@ -367,10 +367,11 @@ public:
     [[nodiscard]] const QStringList& highlighted() const { return m_highlighted; }   //!< What setHighlight() marked.
     /**
      * \brief Marks object @p uid on the strip as the highlight is, while its row is hovered in the stack: its shape, or
-     *        a mask object's area; with @p cuts (its `hides N` chip hovered), the objects it cuts (cutBy()) instead.
-     *        Empty clears it. Selects and scrolls nothing.
+     *        a mask object's area; with @p cuts (its `hides N` chip hovered), the objects it cuts (cutBy()) instead;
+     *        an element row (@p part not Overlay), only element @p element: words' frame, a tail or bridge, a bubble,
+     *        its own mask's area. Empty clears it. Selects and scrolls nothing.
      */
-    void setHover(const QString& uid, bool cuts = false);
+    void setHover(const QString& uid, bool cuts = false, Subject part = Subject::Overlay, int element = 0);
     //! Removes objects @p uids, their compositions with them, as one history step called @p undoText; nothing selected.
     void removeObjects(const QStringList& uids, const QString& undoText);
     void reselect();     //!< Re-applies the current selection after the scene was rebuilt.
@@ -777,6 +778,8 @@ private:
     QGraphicsPathItem*                            m_hover = nullptr;   //!< What setHover() marks; the scene's.
     QString                                       m_hovered;   //!< The uid setHover() was given, while on the strip.
     bool                                          m_hoverCuts = false;   //!< setHover() marks what m_hovered cuts.
+    Subject                                       m_hoverPart = Subject::Overlay;   //!< The hovered row's kind.
+    int                                           m_hoverElement = 0;   //!< Its element's id, for an element row.
     //! Per mask object's uid, the objects below it whose box its box meets, top first (refreshCuts()); cutBy() reads it.
     QHash<QString, QStringList>                   m_meets;
     /**

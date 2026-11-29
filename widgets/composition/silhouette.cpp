@@ -563,6 +563,14 @@ TailShape tailShapeOf(const QList<BodyOutline>& bodies, const BalloonTail& set)
 
 } // namespace
 
+QPainterPath tailOutline(const Balloon& b, int id, quint32 seed)
+{
+    for (const BalloonTail& t : b.tails)
+        if (t.id == id)
+            return tailShapeOf(bodyOutlines(b, seed), t).path;
+    return {};
+}
+
 QList<QPainterPath> silhouetteParts(const Balloon& b, quint32 seed)
 {
     const QList<BodyOutline> bodies = bodyOutlines(b, seed);

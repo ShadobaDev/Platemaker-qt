@@ -464,12 +464,18 @@ void topUpStyleSeed(Composition& c)
         c.seed = QRandomGenerator::global()->generate();
 }
 
+QString wordsLabel(const Words& w)
+{
+    const QString first = w.text.body.section(QLatin1Char('\n'), 0, 0).trimmed();
+    return first.length() > k_labelChars ? first.left(k_labelChars - 1) + QStringLiteral("…") : first;
+}
+
 QString objectLabel(const Composition& c)
 {
     const Words*  w     = wordsOf(c);
-    const QString first = w ? w->text.body.section(QLatin1Char('\n'), 0, 0).trimmed() : QString();
+    const QString first = w ? wordsLabel(*w) : QString();
     if (!first.isEmpty())
-        return first.length() > k_labelChars ? first.left(k_labelChars - 1) + QStringLiteral("…") : first;
+        return first;
     // No words: what it is instead — its template's title, or its kind's when it matches none, so none is
     // listed as "(overlay)".
     if (isMaskObject(c))

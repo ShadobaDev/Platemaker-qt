@@ -155,7 +155,8 @@ bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
             m_objects.setHighlight({});
     }
     if (watched == m_tree->viewport() && event->type() == QEvent::MouseMove) {
-        // The row's object, its element rows included (they carry its uid); the strip and a page are not objects.
+        // The row's object, or the element an element row stands for (they carry its uid and the element's id); the
+        // strip and a page are not objects.
         // Over its `hides N` chip, a mask object's row marks what it cuts instead of its area.
         const QPoint      pos   = static_cast<QMouseEvent*>(event)->position().toPoint();
         const QModelIndex index = m_tree->indexAt(pos);
@@ -163,7 +164,8 @@ bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
         m_objects.setHover(index.isValid() && kind != Subject::Strip && kind != Subject::Page
                                ? index.data(Qt::UserRole).toString()
                                : QString(),
-                           m_delegate->actionAt(m_tree, index, pos) == k_hidesAction);
+                           m_delegate->actionAt(m_tree, index, pos) == k_hidesAction, kind,
+                           index.data(k_elementRole).toInt());
     }
     if (watched == m_tree->viewport() && event->type() == QEvent::Leave)
         m_objects.setHover({});
@@ -383,7 +385,14 @@ void ObjectStack::refresh()
             if (rec.balloon || (rec.picture && lettered(rec)))
                 for (qsizetype w = 0; w < rec.words.size(); ++w)
                     if (seated(rec, rec.words[w]) && (any || rec.words[w].seat == seat))
-                        out.append({Subject::Words, rec.words[w].id, tr("Words %1").arg(w + 1), m_wordsGlyph, {}});
+                    {
+                        // What they say, so two words rows of one balloon can be told apart.
+                        const QString said = wordsLabel(rec.words[w]);
+                        out.append({Subject::Words, rec.words[w].id,
+                                    said.isEmpty() ? tr("Words %1").arg(w + 1)
+                                                   : tr("Words %1 · %2").arg(w + 1).arg(said),
+                                    m_wordsGlyph, {}});
+                    }
             return out;
         };
         const auto tailsFrom = [&](int root, bool any) {

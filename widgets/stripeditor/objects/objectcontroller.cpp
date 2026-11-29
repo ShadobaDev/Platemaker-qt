@@ -722,14 +722,48 @@ void ObjectController::refreshHighlight()
         emit highlightChanged();
 }
 
-void ObjectController::setHover(const QString& uid, bool cuts)
+void ObjectController::setHover(const QString& uid, bool cuts, Subject part, int element)
 {
-    if (uid == m_hovered && cuts == m_hoverCuts)
+    if (uid == m_hovered && cuts == m_hoverCuts && part == m_hoverPart && element == m_hoverElement)
         return;
-    m_hovered   = uid;
-    m_hoverCuts = cuts;
+    m_hovered      = uid;
+    m_hoverCuts    = cuts;
+    m_hoverPart    = part;
+    m_hoverElement = element;
     refreshHover();
 }
+
+namespace {
+
+//! Element @p id of @p c that a stack row of kind @p part stands for, in @p c's frame; empty when it is none.
+QPainterPath elementOutline(const Composition& c, Subject part, int id)
+{
+    QPainterPath path;
+    switch (part) {
+    case Subject::Words:
+        for (const Words& w : c.words)
+            if (w.id == id)
+                path.addRect(Geometry::textArea(c, w));   // the frame they are laid in, as shape editing shows it
+        break;
+    case Subject::Tail:
+        if (c.balloon)
+            path = Geometry::tailOutline(*c.balloon, id, c.seed);
+        break;
+    case Subject::Body:
+        if (const Body* body = c.balloon ? bodyOf(c, id) : nullptr)
+            path = Geometry::outlineOf(*body, Geometry::balloonRect(*c.balloon, *body), c.seed);
+        break;
+    case Subject::Mask:
+        if (c.mask && c.mask->id == id)
+            path = Geometry::maskOutline(*c.mask, c.seed);
+        break;
+    default:
+        break;
+    }
+    return path;
+}
+
+}  // namespace
 
 void ObjectController::refreshHover()
 {
@@ -744,6 +778,8 @@ void ObjectController::refreshHover()
             for (const QString& uid : cutBy(m_hovered))
                 if (const Object* cut = m_overlayItems.value(uid))
                     marked.addPath(cut->mapToScene(cut->shape()));
+        } else if (m_hoverPart != Subject::Overlay) {
+            marked.addPath(item->mapToScene(elementOutline(c, m_hoverPart, m_hoverElement)));
         } else if (isMaskObject(c)) {
             marked.addPath(item->mapToScene(Geometry::maskOutline(*c.mask, c.seed)));   // which an Applied one does not draw
         } else {

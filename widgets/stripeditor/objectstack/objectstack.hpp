@@ -89,6 +89,7 @@ private:
 
 protected:
     //! A press on a clickable chip (a mask object's `hides N`) is the chip's; any other press clears the highlight.
+    //! A hovered row marks its object on the strip (ObjectController::setHover()).
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:

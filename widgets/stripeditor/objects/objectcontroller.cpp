@@ -50,10 +50,10 @@ constexpr int k_overlayZBase = 2;
 //! The dimming round a selected mask: over every object (they count up from k_overlayZBase), under the mask brush's
 //! ring and a placement's band (1000), so what is being drawn is not dimmed.
 constexpr qreal k_dimZ = 999.0;
-//! The objects highlighted from the stack (setHighlight()): over the dimming, so they show while a mask is selected,
-//! and under the mask brush's ring.
+//! The objects marked from the stack (setHighlight(), setHover()): over the dimming, so they show while a mask is
+//! selected, and under the mask brush's ring.
 constexpr qreal k_highlightZ = 999.5;
-//! How strongly a highlighted object is tinted: enough to find it, not so much that it cannot be read through.
+//! How strongly a marked object is tinted: enough to find it, not so much that it cannot be read through.
 constexpr qreal k_highlightOpacity = 0.3;
 //! How far past its box a Blur reads the strip, in sigmas: as far as the library's reaches (obscureRgba()).
 constexpr qreal k_blurReachSigmas = 3.0;
@@ -65,6 +65,34 @@ constexpr qreal k_blurReachSigmas = 3.0;
  * Each item is asked to paint itself, rather than the scene rendered with the rest hidden: hiding an item lets go of
  * the mouse it holds, and a censor is read again while it is dragged.
  */
+/**
+ * \brief Draws @p path over the strip in @p scene as the stack's marks are drawn (a highlight, a hovered row): the
+ *        Info hue, tinted and edged by a hairline; hidden when @p path is empty. @p item is made on first use, the
+ *        scene's from then.
+ */
+void showMarks(QGraphicsScene* scene, QGraphicsPathItem*& item, const QPainterPath& path)
+{
+    if (path.isEmpty() || !scene) {
+        if (item)
+            item->hide();
+        return;
+    }
+    if (!item) {
+        item             = new SeeThrough;
+        const QColor hue = toneHue(BadgeTone::Info);   // the tint of the marked rows, so the two read as one
+        QPen edge(hue, 0.0);   // a hairline (SeeThrough's bounds are its path's), any zoom
+        edge.setCosmetic(true);
+        item->setPen(edge);
+        QColor tint = hue;
+        tint.setAlphaF(k_highlightOpacity);
+        item->setBrush(tint);
+        item->setZValue(k_highlightZ);
+        scene->addItem(item);
+    }
+    item->setPath(path);
+    item->show();
+}
+
 QImage paintedArea(const QList<QGraphicsItem*>& items, const QRect& area)
 {
     QImage img(area.size(), QImage::Format_ARGB32_Premultiplied);
@@ -644,6 +672,7 @@ void ObjectController::refreshCuts()
     refreshCensors();   // the same moments change what a censor obscures
     refreshDim();   // the same moments move the mask a dimming goes round
     refreshHighlight();   // and the objects highlighted
+    refreshHover();       // and the one hovered in the stack, which may be a mask whose cuts just changed
 }
 
 QStringList ObjectController::cutBy(const QString& uid) const
@@ -688,27 +717,40 @@ void ObjectController::refreshHighlight()
         }
     const bool gone = still.size() != m_highlighted.size();
     m_highlighted   = still;
-    if (marked.isEmpty() || !m_scene) {
-        if (m_highlight)
-            m_highlight->hide();
-    } else {
-        if (!m_highlight) {
-            m_highlight = new SeeThrough;
-            const QColor hue = toneHue(BadgeTone::Info);   // the tint of the highlighted rows, so the two read as one
-            QPen edge(hue, 0.0);   // a hairline (SeeThrough's bounds are its path's), any zoom
-            edge.setCosmetic(true);
-            m_highlight->setPen(edge);
-            QColor tint = hue;
-            tint.setAlphaF(k_highlightOpacity);
-            m_highlight->setBrush(tint);
-            m_highlight->setZValue(k_highlightZ);
-            m_scene->addItem(m_highlight);
-        }
-        m_highlight->setPath(marked);
-        m_highlight->show();
-    }
+    showMarks(m_scene, m_highlight, marked);
     if (gone)
         emit highlightChanged();
+}
+
+void ObjectController::setHover(const QString& uid, bool cuts)
+{
+    if (uid == m_hovered && cuts == m_hoverCuts)
+        return;
+    m_hovered   = uid;
+    m_hoverCuts = cuts;
+    refreshHover();
+}
+
+void ObjectController::refreshHover()
+{
+    const Object* item = m_overlayItems.value(m_hovered);
+    if (!item)
+        m_hovered.clear();   // gone, or nothing hovered
+    QPainterPath marked;
+    marked.setFillRule(Qt::WindingFill);
+    if (item) {
+        const Composition& c = item->composition();
+        if (m_hoverCuts) {
+            for (const QString& uid : cutBy(m_hovered))
+                if (const Object* cut = m_overlayItems.value(uid))
+                    marked.addPath(cut->mapToScene(cut->shape()));
+        } else if (isMaskObject(c)) {
+            marked.addPath(item->mapToScene(Geometry::maskOutline(*c.mask, c.seed)));   // which an Applied one does not draw
+        } else {
+            marked.addPath(item->mapToScene(item->shape()));
+        }
+    }
+    showMarks(m_scene, m_hover, marked);
 }
 
 void ObjectController::refreshCensors()

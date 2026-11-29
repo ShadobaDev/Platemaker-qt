@@ -56,6 +56,7 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
     m_tree->setItemDelegate(m_delegate);
     // A press on a clickable chip is the chip's, before the tree picks the row; any other press clears the highlight.
     m_tree->viewport()->installEventFilter(this);
+    m_tree->viewport()->setMouseTracking(true);   // a hovered row marks its object on the strip
 
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this] {
         // A drag moves a row by taking it out and putting it back, and the taking clears its selection.
@@ -153,6 +154,19 @@ bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
         if (press)
             m_objects.setHighlight({});
     }
+    if (watched == m_tree->viewport() && event->type() == QEvent::MouseMove) {
+        // The row's object, its element rows included (they carry its uid); the strip and a page are not objects.
+        // Over its `hides N` chip, a mask object's row marks what it cuts instead of its area.
+        const QPoint      pos   = static_cast<QMouseEvent*>(event)->position().toPoint();
+        const QModelIndex index = m_tree->indexAt(pos);
+        const auto        kind  = static_cast<Subject>(index.data(k_kindRole).toInt());
+        m_objects.setHover(index.isValid() && kind != Subject::Strip && kind != Subject::Page
+                               ? index.data(Qt::UserRole).toString()
+                               : QString(),
+                           m_delegate->actionAt(m_tree, index, pos) == k_hidesAction);
+    }
+    if (watched == m_tree->viewport() && event->type() == QEvent::Leave)
+        m_objects.setHover({});
     return QObject::eventFilter(watched, event);
 }
 

@@ -364,6 +364,12 @@ public:
      */
     void setHighlight(const QStringList& uids);
     [[nodiscard]] const QStringList& highlighted() const { return m_highlighted; }   //!< What setHighlight() marked.
+    /**
+     * \brief Marks object @p uid on the strip as the highlight is, while its row is hovered in the stack: its shape, or
+     *        a mask object's area; with @p cuts (its `hides N` chip hovered), the objects it cuts (cutBy()) instead.
+     *        Empty clears it. Selects and scrolls nothing.
+     */
+    void setHover(const QString& uid, bool cuts = false);
     //! Removes objects @p uids, their compositions with them, as one history step called @p undoText; nothing selected.
     void removeObjects(const QStringList& uids, const QString& undoText);
     void reselect();     //!< Re-applies the current selection after the scene was rebuilt.
@@ -385,6 +391,7 @@ public:
         m_dim    = nullptr;   // likewise; refreshDim() makes a new one
         m_strip  = nullptr;   // the editor's, and the scene's
         m_highlight = nullptr;   // likewise; refreshHighlight() makes a new one
+        m_hover     = nullptr;   // likewise; refreshHover() makes a new one
     }
 
     //! The item drawing the strip's pages (the editor's): what a censor reads below the objects (refreshCensors()).
@@ -617,6 +624,7 @@ protected:
 private:
     void onOverlayGeometryCommitted(const QString& uid); //!< An item settled a move/resize/tail drag.
     void refreshHighlight();   //!< Draws what setHighlight() marks where its objects are now; drops those gone.
+    void refreshHover();       //!< Draws what setHover() marks where it is now; nothing once its object is gone.
     void writePlacement(const QString& uid, bool rehome = true); //<! Writes where object @p uid now stands back into its composition — placement, width and, if @p rehome, anchor page.
     void onObjectPressed(const QString& uid, int handle); //!< A press on a tail's handle selects that tail.
     void onCompositionEdited(const QString& uid, const Composition& next); //!< A canvas drag's edit: the document first, then the object.
@@ -765,6 +773,9 @@ private:
     QGraphicsPathItem*                            m_dim    = nullptr; //!< The strip dimmed round a selected mask (refreshDim()); the scene's.
     QGraphicsPathItem*                            m_highlight = nullptr; //!< What setHighlight() marks; the scene's.
     QStringList                                   m_highlighted;   //!< The uids setHighlight() was given, still on the strip.
+    QGraphicsPathItem*                            m_hover = nullptr;   //!< What setHover() marks; the scene's.
+    QString                                       m_hovered;   //!< The uid setHover() was given, while on the strip.
+    bool                                          m_hoverCuts = false;   //!< setHover() marks what m_hovered cuts.
     //! Per mask object's uid, the objects below it whose box its box meets, top first (refreshCuts()); cutBy() reads it.
     QHash<QString, QStringList>                   m_meets;
     /**

@@ -111,18 +111,24 @@ bool Document::setEnabled(const QString& uid, bool on)
     return true;
 }
 
-bool Document::move(const QString& uid, bool forward)
+bool Document::move(const QString& uid, bool forward, bool toEnd)
 {
     const Overlay* o = overlay(uid);
     if (!o)
         return false;
     // The library draws the vector in order, so the **last** element is the front-most. Forward therefore means
     // later in the vector.
-    const auto index  = o - m_overlays.data();
-    const auto target = index + (forward ? 1 : -1);
-    if (target < 0 || target >= static_cast<std::ptrdiff_t>(m_overlays.size()))
+    const auto index = o - m_overlays.data();
+    const auto last  = static_cast<std::ptrdiff_t>(m_overlays.size()) - 1;
+    const auto target = toEnd ? (forward ? last : 0) : index + (forward ? 1 : -1);
+    if (target < 0 || target > last || target == index)
         return false;   // already at the end of the stack
-    std::swap(m_overlays[size_t(index)], m_overlays[size_t(target)]);
+    // One place is a swap; all the way, a rotation, which is the same swap repeated: the rest keep their order.
+    const auto at = m_overlays.begin();
+    if (target > index)
+        std::rotate(at + index, at + index + 1, at + target + 1);
+    else
+        std::rotate(at + target, at + index, at + index + 1);
     return true;
 }
 

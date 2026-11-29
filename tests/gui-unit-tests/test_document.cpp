@@ -55,6 +55,14 @@ TEST(Document, TheStackOrderMovesOnePlaceAndNotPastItsEnds)
     EXPECT_FALSE(d.move("b", false)) << "already at the back";
     EXPECT_FALSE(d.move("gone", true));
 
+    // All the way: the others keep their order.
+    EXPECT_TRUE(d.move("b", true, /*toEnd=*/true));
+    EXPECT_EQ(order(d), (QStringList{"a", "c", "b"}));
+    EXPECT_TRUE(d.move("b", false, /*toEnd=*/true));
+    EXPECT_EQ(order(d), (QStringList{"b", "a", "c"}));
+    EXPECT_FALSE(d.move("b", false, /*toEnd=*/true)) << "already at the back";
+    EXPECT_FALSE(d.move("c", true, /*toEnd=*/true)) << "already in front";
+
     EXPECT_EQ(d.setOrder({"c", "a", "b"}), Document::Reorder::Done);
     EXPECT_EQ(order(d), (QStringList{"c", "a", "b"}));
     EXPECT_EQ(d.setOrder({"strip", "c", "a", "b"}), Document::Reorder::Unchanged) << "a row that is no overlay drops out";

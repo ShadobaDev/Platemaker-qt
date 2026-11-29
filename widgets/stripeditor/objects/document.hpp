@@ -58,8 +58,9 @@ public:
     QStringList setBlend(const QStringList& uids, Platemaker::Models::BlendMode blend);
     //! Shows or hides overlay @p uid. True when that changed it.
     bool setEnabled(const QString& uid, bool on);
-    //! Moves overlay @p uid one place towards the front (@p forward) or the back. False at the end of the stack.
-    bool move(const QString& uid, bool forward);
+    //! Moves overlay @p uid one place towards the front (@p forward) or the back; with @p toEnd, all the way, the
+    //! others keeping their order. False at the end of the stack.
+    bool move(const QString& uid, bool forward, bool toEnd = false);
 
     //! What setOrder() did.
     enum class Reorder {

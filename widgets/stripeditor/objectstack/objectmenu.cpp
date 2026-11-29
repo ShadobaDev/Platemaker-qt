@@ -133,6 +133,10 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     connect(m_actForward, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(true); });
     m_actBackward = new QAction(tr("Send back"), this);
     connect(m_actBackward, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(false); });
+    m_actToFront = new QAction(tr("Bring to front"), this);
+    connect(m_actToFront, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(true, true); });
+    m_actToBack = new QAction(tr("Send to back"), this);
+    connect(m_actToBack, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(false, true); });
 
     // Artwork's own two. They are not on a balloon's menu, because a balloon has no "own size": its
     // drawing is generated at whatever size it is given.
@@ -228,8 +232,10 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
         w->addAction(m_actOutline);
         w->addAction(m_blendMenu->menuAction());
         w->addAction(separator());
+        w->addAction(m_actToFront);
         w->addAction(m_actForward);
         w->addAction(m_actBackward);
+        w->addAction(m_actToBack);
         w->addAction(m_actNaturalSize);
         w->addAction(m_actFitToStrip);
         w->addAction(m_actFitToText);
@@ -281,6 +287,8 @@ void ObjectMenu::updateEntries()
     if (m_blendMenu)   m_blendMenu->menuAction()->setEnabled(anyObject);
     if (m_actForward)  m_actForward->setEnabled(oneObject);
     if (m_actBackward) m_actBackward->setEnabled(oneObject);
+    if (m_actToFront)  m_actToFront->setEnabled(oneObject);
+    if (m_actToBack)   m_actToBack->setEnabled(oneObject);
     if (m_actFill)     m_actFill->setEnabled(anyObject && m_colours);
     if (m_actOutline)  m_actOutline->setEnabled(anyObject && m_colours);
     if (m_actSavePreset) m_actSavePreset->setEnabled(oneObject);

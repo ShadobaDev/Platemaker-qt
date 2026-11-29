@@ -113,6 +113,8 @@ private:
     QAction*           m_actDelete       = nullptr;
     QAction*           m_actForward      = nullptr;   //!< Bring forward — one place up the stack.
     QAction*           m_actBackward     = nullptr;   //!< Send back.
+    QAction*           m_actToFront      = nullptr;   //!< Bring to front — the top of the stack.
+    QAction*           m_actToBack       = nullptr;   //!< Send to back.
     QMenu*             m_blendMenu       = nullptr;   //!< The six blend modes, checkable, on the selection.
     QMenu*             m_convertMenu     = nullptr;   //!< The two kinds the selection can be made into.
     QAction*           m_actToText       = nullptr;   //!< Convert to ▸ Text: no silhouette at all.

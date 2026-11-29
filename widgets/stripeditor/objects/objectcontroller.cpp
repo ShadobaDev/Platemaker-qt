@@ -2126,17 +2126,18 @@ void ObjectController::setSelectionBlend(Platemaker::Models::BlendMode blend)
     pushOverlays(changed.size() == 1 ? tr("Set blend") : tr("Set blend on %n objects", "", int(changed.size())));
 }
 
-void ObjectController::moveSelectedInStack(bool forward)
+void ObjectController::moveSelectedInStack(bool forward, bool toEnd)
 {
     if (m_selection.objects().size() != 1 || !m_selection.carriers().isEmpty())
         return;
     const QString uid = m_selection.objects().first();
 
-    if (!m_document.move(uid, forward))
+    if (!m_document.move(uid, forward, toEnd))
         return;   // already at the end of the stack; nothing to report and nothing to undo
     syncItems();    // z-values come from the vector's order
     emit stackChanged();
-    pushOverlays(forward ? tr("Bring forward") : tr("Send back"));
+    pushOverlays(toEnd ? (forward ? tr("Bring to front") : tr("Send to back"))
+                       : (forward ? tr("Bring forward") : tr("Send back")));
 }
 
 void ObjectController::setOverlayEnabled(const QString& uid, bool on)

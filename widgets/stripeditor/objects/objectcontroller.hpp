@@ -220,7 +220,8 @@ public:
      */
     void convertSelectionTo(const ShapeProperties& shape);
     /**
-     * \brief Moves the selected object one place towards the front (@p forward) or the back.
+     * \brief Moves the selected object one place towards the front (@p forward) or the back; with @p toEnd, to the
+     *        front or the back of the stack.
      *
      * The stack in the list **is** the composite order, and dragging a row has always said so; this says
      * the same thing without a drag, which is what you want when the object is on the canvas and its row
@@ -229,7 +230,7 @@ public:
      * 
      * \param forward  True to move the object towards the front, false to move it towards the back.
      */
-    void moveSelectedInStack(bool forward);
+    void moveSelectedInStack(bool forward, bool toEnd = false);
     /**
      * \brief Selects the overlay with @p uid, or clears the selection if it does not exist.
      * \param uid  The uid of the overlay to select. If the overlay does not exist, the selection is cleared.

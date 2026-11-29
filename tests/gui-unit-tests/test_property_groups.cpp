@@ -4033,7 +4033,7 @@ TEST(Censor, ACensorIsItsBodyDrawnInItsColourOrHiddenForTheLibrary)
     EXPECT_EQ(bodyOf(c)->shape.kind, ShapeProperties::Kind::Box);
     EXPECT_EQ(bodyOf(c)->shape.corner.radius, 0.0) << "sharp";
     EXPECT_EQ(c.balloon->style.line.strokeWidth, 0) << "its area only";
-    EXPECT_EQ(objectLabel(c), QStringLiteral("(censor)"));
+    EXPECT_EQ(objectLabel(c), QStringLiteral("(censor · pixelate)")) << "named with its effect";
     EXPECT_TRUE(compositionFromJson(toJson(c)) == c);
 
     const QByteArray pixelated = Svg::write(c);
@@ -4046,10 +4046,12 @@ TEST(Censor, ACensorIsItsBodyDrawnInItsColourOrHiddenForTheLibrary)
     EXPECT_TRUE(ok);
 
     c.censor->effect = Censor::Effect::Blur;
+    EXPECT_EQ(objectLabel(c), QStringLiteral("(censor · blur)"));
     EXPECT_TRUE(compositionFromJson(toJson(c)) == c);
     EXPECT_TRUE(Svg::write(c).contains("platemaker-coverage"));
 
     c.censor->effect     = Censor::Effect::Solid;
+    EXPECT_EQ(objectLabel(c), QStringLiteral("(censor · solid)"));
     const QByteArray bar = Svg::write(c);
     EXPECT_FALSE(bar.contains("platemaker-coverage")) << "an ordinary overlay";
     EXPECT_TRUE(bar.contains("fill=\"#c80000\"")) << "in its fill's colour";

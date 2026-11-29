@@ -23,9 +23,8 @@ CensorEditor::CensorEditor(QWidget* parent)
     m_form->setContentsMargins(0, 0, 0, 0);
 
     m_effect = new QComboBox(this);
-    m_effect->addItem(tr("Solid"), int(Censor::Effect::Solid));
-    m_effect->addItem(tr("Pixelate"), int(Censor::Effect::Pixelate));
-    m_effect->addItem(tr("Blur"), int(Censor::Effect::Blur));
+    for (const Censor::Effect e : {Censor::Effect::Solid, Censor::Effect::Pixelate, Censor::Effect::Blur})
+        m_effect->addItem(censorEffectTitle(e), int(e));
     m_effect->setToolTip(tr("What it does to everything below it in the stack, the pages and the objects: covers it "
                             "with a colour, or breaks it into blocks, or blurs it."));
     m_form->addRow(tr("Effect:"), m_effect);

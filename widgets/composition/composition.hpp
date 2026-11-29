@@ -452,12 +452,15 @@ void topUpStyleSeed(Composition& c);
  */
 inline constexpr int k_labelChars = 32;
 
+//! What to call a censor's effect on screen: Solid, Pixelate, Blur.
+[[nodiscard]] QString censorEffectTitle(Censor::Effect e);
+
 //! The first line of @p w's text, cut to k_labelChars with an ellipsis; empty when it says nothing.
 [[nodiscard]] QString wordsLabel(const Words& w);
 
 /**
  * \brief What to call @p c in the object stack: the first line of its words (wordsLabel()), or, with none, what it
- *        is in parentheses (its balloon's shape, or text).
+ *        is in parentheses (its balloon's shape, or text; a censor with its effect).
  */
 [[nodiscard]] QString objectLabel(const Composition& c);
 

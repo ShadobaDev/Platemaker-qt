@@ -464,6 +464,16 @@ void topUpStyleSeed(Composition& c)
         c.seed = QRandomGenerator::global()->generate();
 }
 
+QString censorEffectTitle(Censor::Effect e)
+{
+    switch (e) {
+    case Censor::Effect::Solid:    return QObject::tr("Solid");
+    case Censor::Effect::Pixelate: return QObject::tr("Pixelate");
+    case Censor::Effect::Blur:     return QObject::tr("Blur");
+    }
+    return {};
+}
+
 QString wordsLabel(const Words& w)
 {
     const QString first = w.text.body.section(QLatin1Char('\n'), 0, 0).trimmed();
@@ -480,8 +490,8 @@ QString objectLabel(const Composition& c)
     // listed as "(overlay)".
     if (isMaskObject(c))
         return QObject::tr("(mask)");
-    if (isCensor(c))
-        return QObject::tr("(censor)");
+    if (isCensor(c))   // its effect too: two censors' rows are told apart, and the stack is read by eye
+        return QObject::tr("(censor · %1)").arg(censorEffectTitle(c.censor->effect).toLower());
     const Body* body = bodyOf(c);
     if (!body)
         return QObject::tr("(text)");

@@ -1462,26 +1462,6 @@ bool ObjectController::canPaintMask() const
     return item && isParametric(m_selection.primary()) && item->pickedMask();
 }
 
-void ObjectController::pickMaskAt(const QPointF& scenePos)
-{
-    // Topmost first: by the bounds, as a mask object's shape is not where its regions are unless it is seen.
-    for (QGraphicsItem* g : m_scene->items(scenePos, Qt::IntersectsItemBoundingRect, Qt::DescendingOrder)) {
-        const auto* item = dynamic_cast<const Object*>(g);
-        if (!item || !isParametric(item->uid()))
-            continue;
-        const Composition& c  = item->composition();
-        const QPointF      at = item->mapFromScene(scenePos);
-        if (isMaskObject(c) && Geometry::maskOutline(*c.mask, c.seed).contains(at)) {
-            selectOverlay(item->uid());   // a mask object is its mask
-            return;
-        }
-        if (!isMaskObject(c) && Geometry::maskHidesAt(c, at)) {
-            selectMask(item->uid(), c.mask->id);
-            return;
-        }
-    }
-}
-
 void ObjectController::paintMask(const QPainterPath& sceneArea, bool hide)
 {
     if (!canPaintMask())

@@ -34,8 +34,6 @@ public:
     [[nodiscard]] MaskStroke stroke() const;   //!< How the tool shown draws.
     [[nodiscard]] int        tolerance() const;   //!< The wand's: how far a channel may differ, 0 to 255.
     [[nodiscard]] int        grow() const;        //!< The wand's: how far its area is widened, in strip pixels.
-    //! Says that a mask must be selected, unless @p paints (ObjectController::canPaintMask()).
-    void showTarget(bool paints);
 
 signals:
     void changed();   //!< adds(), size(), stroke(), tolerance() or grow() changed.
@@ -52,7 +50,6 @@ private:
     QSpinBox*    m_tolerance = nullptr;   //!< The wand's.
     QSpinBox*    m_grow      = nullptr;   //!< The wand's.
     QLabel*      m_flat      = nullptr;   //!< What the wand can take: flat colour.
-    QLabel*      m_why       = nullptr;   //!< That a mask must be selected (showTarget()).
     MaskTool     m_tool      = MaskTool::Brush;
 };
 

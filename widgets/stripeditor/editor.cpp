@@ -89,6 +89,9 @@ constexpr int k_splitterHandlePx = 6;
  * \brief The least the tool's options may be squeezed to. Below this the panel is a heading with no controls under it, which says less than nothing about what the armed tool will do.
  */
 constexpr int k_toolOptionsFloorPx = 140;
+//! The tool column's default split, in rows of tiles (ToolRail::heightOfRows()).
+constexpr qreal k_commonRailRows      = 3.5;
+constexpr qreal k_specializedRailRows = 2.5;
 
 /**
  * \brief How wide the **right** column starts, and the least it can be dragged to.
@@ -214,7 +217,7 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     // pan and no side panel.
     {
         // TOOL RAIL: the tiles, one per row of the registry, and the colour pair under them.
-        m_rail    = new ToolRail(ui->toolRail);
+        m_rail    = new ToolRail(ui->toolRail, ui->specializedRail);
         m_colours = m_rail->colours();
 
         // TOOL OPTIONS: a page per options-page key, plus the hint page for a tool that has none. The
@@ -440,10 +443,14 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         connect(m_objects, &ObjectController::compositionCreated,          this, &Editor::compositionCreated);
         connect(m_objects, &ObjectController::overlaysCommitted,      this, &Editor::overlaysCommitted);
         connect(m_objects, &ObjectController::pictureImportRequested, this, &Editor::pictureImportRequested);
-        // A mask tool paints the mask selected, or picks one: its options say which, and its cursor shows it.
+        // The mask tools are on SPECIALIZED TOOLS while one mask is selected; one armed when it stops being
+        // selected falls back to Select.
         connect(m_objects, &ObjectController::subjectChanged,         this, [this] {
             showSubject();
-            m_maskOptions->showTarget(m_objects->canPaintMask());
+            const bool mask = m_objects->canPaintMask();
+            m_rail->showSet(mask ? std::optional(ToolSet::Mask) : std::nullopt);
+            if (const Tool* armed = toolById(m_tool); armed && armed->set == ToolSet::Mask && !mask)
+                setTool(QStringLiteral("select"));
             m_maskGesture->cancel();   // a lasso in flight was drawn for the mask selected before
             if (m_input)
                 m_input->updateCursor();
@@ -484,19 +491,21 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         ui->rightPanel->setMinimumWidth(k_rightColumnPx);
         ui->editorBody->setChildrenCollapsible(false);   // no column can be dragged out of existence
         ui->editorBody->setSizes({toolW, 700, k_rightColumnPx});
-        ui->toolColumn->setStretchFactor(0, 0);    // the tile rail takes what it needs
-        ui->toolColumn->setStretchFactor(1, 1);    // the options absorb the rest
+        ui->toolColumn->setStretchFactor(0, 0);    // the common rail keeps its height
+        ui->toolColumn->setStretchFactor(1, 0);    // the specialized rail too
+        ui->toolColumn->setStretchFactor(2, 1);    // the options absorb the rest
         // The tools are never negotiable — the rail's minimum follows its own wrapping (see
         // ToolRail) — and the options keep a floor of their own, so neither can be shut by a drag.
         ui->toolOptionsStack->setMinimumHeight(k_toolOptionsFloorPx);
-        ui->toolColumn->setSizes({120, 600});
         ui->rightPanel->setStretchFactor(0, 2);    // object properties
         ui->rightPanel->setStretchFactor(1, 1);    // the object list
         // A third of the column, and stated rather than inferred: without sizes a splitter falls back to
         // its children's size hints, and the list's hint is one row tall — which is how it ended up a
         // sliver. QSplitter reads these as proportions, so the ratio is what survives, not the numbers.
         ui->rightPanel->setSizes({2, 1});
-        restoreSplitterState();                    // ...unless the artist has already moved them
+        // The tool column's default is set once it has its real height (resizeEvent): a splitter scales the sizes
+        // it is given to the height it has, and rows of tiles must stay rows.
+        m_pendingToolSplit = !restoreSplitterState();   // ...unless the artist has already moved them
         for (QSplitter* s : {ui->editorBody, ui->toolColumn, ui->rightPanel})
             showHandles(s);
 
@@ -513,6 +522,8 @@ void Editor::setTool(const QString& id)
     const Tool* tool = toolById(id);
     if (!tool)
         return;
+    if (tool->set == ToolSet::Mask && !(m_objects && m_objects->canPaintMask()))
+        return;   // not on the rail now: nothing it could draw on
     m_tool = tool->id;
     m_rail->setCurrent(m_tool);
     m_toolOptions->show(*tool);
@@ -682,23 +693,30 @@ namespace {
 QString splitterKey(const QString& name) { return QStringLiteral("stripEditor/splitter/") + name; }
 }
 
-void Editor::restoreSplitterState()
+bool Editor::restoreSplitterState()
 {
+    bool    toolsRestored = false;
     QSettings st;
     for (const auto& [name, splitter] : {std::pair{QStringLiteral("editorBody"), ui->editorBody},
-                                         std::pair{QStringLiteral("toolColumn"), ui->toolColumn},
+                                         std::pair{QStringLiteral("toolRails"), ui->toolColumn},
                                          std::pair{QStringLiteral("rightPanel"), ui->rightPanel}}) {
         const QByteArray state = st.value(splitterKey(name)).toByteArray();
-        if (!state.isEmpty())
-            splitter->restoreState(state);
+        if (!state.isEmpty() && splitter->restoreState(state) && splitter == ui->toolColumn)
+            toolsRestored = true;
     }
+    return toolsRestored;
 }
 
 void Editor::storeSplitterState() const
 {
+    // Only what was laid out: an editor never shown has splitters with no sizes (saved as -1 each), which read back
+    // as a state and leave every pane at its minimum; nor the tool column before its default split was given.
+    if (!m_shown)
+        return;
     QSettings st;
     st.setValue(splitterKey(QStringLiteral("editorBody")), ui->editorBody->saveState());
-    st.setValue(splitterKey(QStringLiteral("toolColumn")), ui->toolColumn->saveState());
+    if (!m_pendingToolSplit)
+        st.setValue(splitterKey(QStringLiteral("toolRails")), ui->toolColumn->saveState());
     st.setValue(splitterKey(QStringLiteral("rightPanel")), ui->rightPanel->saveState());
 }
 
@@ -902,6 +920,7 @@ void Editor::hideEvent(QHideEvent *event)
 void Editor::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    m_shown = true;
     updateVisiblePages();   // what a closed editor gave back, and what it skipped while closed
 }
 
@@ -910,6 +929,18 @@ void Editor::resizeEvent(QResizeEvent *event)
     QWidget::resizeEvent(event);
     if (m_pendingFit)
         applyDefaultZoom();     // settle the default zoom as the viewport gets its real size
+    if (m_pendingToolSplit) {
+        // Common 3.5 rows of tiles, specialized 2.5: each shows its tools and half a row more; the rest is TOOL
+        // OPTIONS'. Only once the column holds all three: given less, a splitter shrinks each by its weight, and the
+        // height that comes after goes to TOOL OPTIONS alone (its stretch), leaving the rails squeezed.
+        const int common  = ToolRail::heightOfRows(k_commonRailRows);
+        const int special = ToolRail::heightOfRows(k_specializedRailRows);
+        const int rest    = ui->toolColumn->height() - common - special - 2 * ui->toolColumn->handleWidth();
+        if (rest >= k_toolOptionsFloorPx) {
+            m_pendingToolSplit = false;
+            ui->toolColumn->setSizes({common, special, rest});
+        }
+    }
     updateVisiblePages();
 }
 

@@ -24,7 +24,7 @@ enum class ToolKind {
     Grade,    //!< Edits the selected object's colour; picked with nothing selected, it takes the strip.
     Sample,   //!< A press reads the canvas instead of changing it — the eyedropper.
     Apply,    //!< A press spends the colour pair on the object it lands on.
-    Paint,    //!< Draws on the selected mask (MaskGesture); with none, a click picks a mask. Moves nothing.
+    Paint,    //!< Draws on the selected mask (MaskGesture). Moves nothing.
 };
 
 //! `Paint` only: which mask tool, so which of the mask tools' options show (MaskToolOptions).
@@ -33,6 +33,15 @@ enum class MaskTool {
     Shape,   //!< A rectangle or an ellipse, dragged.
     Lasso,   //!< An outline, freehand or a corner per click.
     Wand,    //!< A click: the page's pixels of one colour round it.
+};
+
+/**
+ * \brief Which rail a tool is on. Common: always, on COMMON TOOLS. Any other: on SPECIALIZED TOOLS, only while the
+ *        selection calls for that set (a mask selected: Mask). A multi-selection calls for none.
+ */
+enum class ToolSet {
+    Common,
+    Mask,   //!< The tools that draw on a mask: shown while one mask is selected (ObjectController::canPaintMask()).
 };
 
 //! `Create` only: what a placement puts down.
@@ -108,6 +117,7 @@ struct Tool
      */
     Places places = Places::Options;
     MaskTool maskTool = MaskTool::Brush;   //!< `Paint` only.
+    ToolSet  set      = ToolSet::Common;   //!< Which rail, and when it shows.
 };
 
 //! Every tool the rail offers, in rail order. **A tool that reuses an existing ToolKind and options page

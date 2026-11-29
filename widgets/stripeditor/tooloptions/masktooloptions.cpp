@@ -70,10 +70,6 @@ MaskToolOptions::MaskToolOptions(QWidget* parent)
     m_flat->setWordWrap(true);
     form->addRow(m_flat);
 
-    m_why = new QLabel(tr("Select a mask to paint: click one on the strip, or pick it in the object stack."), this);
-    m_why->setWordWrap(true);
-    form->addRow(m_why);
-    showTarget(false);
 
     const QSettings settings;
     (settings.value(k_subtractKey, false).toBool() ? m_subtract : m_add)->setChecked(true);
@@ -149,11 +145,6 @@ int MaskToolOptions::tolerance() const
 int MaskToolOptions::grow() const
 {
     return m_grow->value();
-}
-
-void MaskToolOptions::showTarget(bool paints)
-{
-    m_why->setVisible(!paints);
 }
 
 }  // namespace StripEdit

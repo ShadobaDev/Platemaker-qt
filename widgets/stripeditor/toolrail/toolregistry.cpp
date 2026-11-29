@@ -134,39 +134,35 @@ const QList<Tool>& tools()
          QT_TRANSLATE_NOOP("StripEdit::Tool", "Mask brush"),
          QT_TRANSLATE_NOOP("StripEdit::Tool",
                            "Paint on the selected mask: Add\n"
-                           "hides more, Subtract hides less.\n"
-                           "With none selected, a click picks a mask."),
+                           "hides more, Subtract hides less."),
          ToolKind::Paint, std::nullopt, QStringLiteral("masktools"),
-         CursorStyle::None, CursorStyle::Inherit, {}, Places::Options, MaskTool::Brush},
+         CursorStyle::None, CursorStyle::Inherit, {}, Places::Options, MaskTool::Brush, ToolSet::Mask},
         {QStringLiteral("maskshape"),
          QStringLiteral(":/icons/tools/maskshape.svg"),
          QT_TRANSLATE_NOOP("StripEdit::Tool", "Mask shape"),
          QT_TRANSLATE_NOOP("StripEdit::Tool",
                            "Drag a rectangle or an ellipse: it is\n"
-                           "added to the selected mask, or taken.\n"
-                           "With none selected, a click picks a mask."),
+                           "added to the selected mask, or taken."),
          ToolKind::Paint, std::nullopt, QStringLiteral("masktools"),
-         CursorStyle::Cross, CursorStyle::Inherit, {}, Places::Options, MaskTool::Shape},
+         CursorStyle::Cross, CursorStyle::Inherit, {}, Places::Options, MaskTool::Shape, ToolSet::Mask},
         {QStringLiteral("masklasso"),
          QStringLiteral(":/icons/tools/masklasso.svg"),
          QT_TRANSLATE_NOOP("StripEdit::Tool", "Mask lasso"),
          QT_TRANSLATE_NOOP("StripEdit::Tool",
                            "Draw round an area, freehand or a\n"
                            "corner per click: once closed, it is\n"
-                           "added to the selected mask, or taken.\n"
-                           "With none selected, a click picks a mask."),
+                           "added to the selected mask, or taken."),
          ToolKind::Paint, std::nullopt, QStringLiteral("masktools"),
-         CursorStyle::Cross, CursorStyle::Inherit, {}, Places::Options, MaskTool::Lasso},
+         CursorStyle::Cross, CursorStyle::Inherit, {}, Places::Options, MaskTool::Lasso, ToolSet::Mask},
         {QStringLiteral("maskwand"),
          QStringLiteral(":/icons/tools/maskwand.svg"),
          QT_TRANSLATE_NOOP("StripEdit::Tool", "Magic wand"),
          QT_TRANSLATE_NOOP("StripEdit::Tool",
                            "Click a flat colour on a page: the area\n"
                            "of it round the click is added to the\n"
-                           "selected mask, or taken.\n"
-                           "With none selected, a click picks a mask."),
+                           "selected mask, or taken."),
          ToolKind::Paint, std::nullopt, QStringLiteral("masktools"),
-         CursorStyle::Cross, CursorStyle::Inherit, {}, Places::Options, MaskTool::Wand},
+         CursorStyle::Cross, CursorStyle::Inherit, {}, Places::Options, MaskTool::Wand, ToolSet::Mask},
 
     };
     return table;

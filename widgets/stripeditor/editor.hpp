@@ -320,7 +320,8 @@ private:
      * and the list of objects, is a working preference — the kind that is infuriating to re-drag every
      * time the editor opens. Application config, not the workspace: it follows the artist, not the comic.
      */
-    void restoreSplitterState();
+    //! The splitters as the artist left them; whether the tool column was among them.
+    bool restoreSplitterState();
     void storeSplitterState() const;
 
     void rebuildScene();        //!< Lays the feed out via layoutPagesFromHeaders (header reads only) into one lazy StripItem.
@@ -372,6 +373,8 @@ private:
     QList<QGraphicsLineItem*> m_seamItems; //!< Slice-cut guide lines (owned by the scene).
     double m_zoom        = 1.0;              //!< Absolute zoom factor.
     bool   m_pendingFit  = false;            //!< Re-apply the default zoom on resize until the user zooms.
+    bool   m_pendingToolSplit = false;       //!< Give the tool column its default split at its first real height.
+    bool   m_shown = false;                  //!< Shown at least once: its splitters have sizes to store.
 
     /**
      * \brief Where a page's pixels come from: the feed, the proxy/sharp/graded tiers and their caches.

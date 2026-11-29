@@ -54,10 +54,7 @@ void CanvasInput::updateCursor()
     PointerTarget target = PointerTarget::BareStrip;
     if (m_objects && m_pointerPos.x() >= 0)
         target = m_objects->pointerTargetAt(m_view->mapToScene(m_pointerPos), m_view->transform());
-    // A mask tool with nothing to paint only picks a mask: the pointer, not the brush's ring.
-    const bool paints = tool->kind == ToolKind::Paint && m_objects && m_objects->canPaintMask();
-    m_view->viewport()->setCursor(tool->kind == ToolKind::Paint && !paints ? QCursor(Qt::ArrowCursor)
-                                                                            : cursorFor(*tool, target));
+    m_view->viewport()->setCursor(cursorFor(*tool, target));
     // The brush's ring is its cursor: put where the pointer is whenever the cursor is decided again.
     if (m_gesture && tool->kind == ToolKind::Paint && m_pointerPos.x() >= 0)
         m_gesture->hover(m_view->mapToScene(m_pointerPos));
@@ -120,8 +117,8 @@ bool CanvasInput::eventFilter(QObject *watched, QEvent *event)
     }
 
     // A mask tool has the left button, always: it draws on the selected mask wherever it is pressed, on the
-    // object, past it or on a grip, and in shape editing too (drawing leaves it). With no mask selected, a click
-    // picks a mask and nothing else. No press reaches an object's drag, its grips or its tails. A double click is a
+    // object, past it or on a grip, and in shape editing too (drawing leaves it); one is armed only while a mask is
+    // selected (ToolSet::Mask). No press reaches an object's drag, its grips or its tails. A double click is a
     // second press, except that it closes a polygon; a polygon also has Enter, Backspace and Esc until it closes.
     if (watched == m_view && kind == ToolKind::Paint && m_gesture && m_gesture->isDrawingPolygon()
         && (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
@@ -158,10 +155,7 @@ bool CanvasInput::eventFilter(QObject *watched, QEvent *event)
             return true;
         } else if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick)
                    && me->button() == Qt::LeftButton) {
-            if (m_objects->canPaintMask())
-                m_gesture->press(at, k_closeReachPx / m_view->transform().m11());
-            else
-                m_objects->pickMaskAt(at);
+            m_gesture->press(at, k_closeReachPx / m_view->transform().m11());
             return true;
         } else if (event->type() == QEvent::MouseButtonRelease && m_gesture->isDrawing()) {
             m_gesture->release();

@@ -525,12 +525,6 @@ public:
     //! Whether the mask tools paint: one mask selected, a mask object or an object's own mask picked.
     [[nodiscard]] bool canPaintMask() const;
     /**
-     * \brief A mask tool's click with nothing it can paint selected: the topmost mask at @p scenePos selected, a mask
-     *        object whose regions cover it or an object's own mask where it hides it (Geometry::maskHidesAt()). Never
-     *        an object of any other kind; nothing where there is no mask.
-     */
-    void pickMaskAt(const QPointF& scenePos);
-    /**
      * \brief A stroke of the mask brush on the selected object: @p sceneArea hidden (@p hide) or shown
      *        (Edits::paintMask()), fitted within half a screen pixel; one history step, the mask then picked (the
      *        object, when it was erased to nothing).

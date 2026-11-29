@@ -10,6 +10,7 @@
 
 #include "objects/selection.hpp"   // Subject: what an element row stands for
 
+class BadgeItemDelegate;
 class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -84,6 +85,13 @@ private:
     void showSubjectRow();      //!< Highlights the selected strip or page.
     void revealSelectedRow();   //!< Scrolls the first highlighted row into view, if it is not.
     void commitOrder();         //!< Hands the rows' order, read bottom-up, to the controller.
+    void showHighlight();       //!< Tints the rows of the objects the controller highlights.
+
+protected:
+    //! A press on a clickable chip (a mask object's `hides N`) is the chip's; any other press clears the highlight.
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
 
     //! The tree row of the selected strip or page, or nullptr.
     [[nodiscard]] QTreeWidgetItem* subjectRow() const;
@@ -91,6 +99,7 @@ private:
     [[nodiscard]] QIcon rowGlyph(const QString& uid);
 
     QTreeWidget*        m_tree    = nullptr;
+    BadgeItemDelegate*  m_delegate = nullptr;   //!< The rows' painter, asked which chip a press landed on; the tree's.
     ObjectController&   m_objects;
     const StripLayout&  m_layout;
     PresetStore&        m_presets;
@@ -106,6 +115,7 @@ private:
     QIcon                                 m_stripGlyph; //!< …and for the strip itself.
 
     bool    m_syncing = false;   //!< Set while this class moves the rows, so the tree's signals are its own echo.
+    bool    m_picking = false;   //!< Set while a pick in the tree is handed to the controller: no scroll to its rows.
     /**
      * \brief Coalesces a drag in the tree into one commit. A tree moves a row by taking it out and inserting it
      *        again, so one gesture can arrive as more than one model signal; they all restart this, and it
@@ -116,7 +126,6 @@ private:
      * \brief Set from the moment a drag starts taking a row out until the commit above has run. Taking a row
      *        out drops its selection, and without this the tree would report a deselection nobody asked for.
      */
-    bool    m_picking = false;   //!< Set while a pick in the tree is handed to the controller: no scroll to its rows.
     bool    m_rowsMoving = false;
 
     //! Which kind of thing a tree row stands for, beside its id in Qt::UserRole.
@@ -125,6 +134,8 @@ private:
     static constexpr int k_elementRole = Qt::UserRole + 2;
     //! The strip row's id. Overlay uids are minted as "ovl-…" and page ids are input uids, so it is free.
     static inline const QString k_stripId = QStringLiteral("strip");
+    //! The action of a mask object's `hides N` chip: highlight what it cuts.
+    static inline const QString k_hidesAction = QStringLiteral("hides");
 };
 
 }  // namespace StripEdit

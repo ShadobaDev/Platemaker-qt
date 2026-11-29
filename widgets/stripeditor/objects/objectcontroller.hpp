@@ -352,6 +352,18 @@ public:
      *        and when the selection changes.
      */
     void refreshDim();
+    /**
+     * \brief The objects mask object @p uid cuts, top first: those below it whose shape its outline meets, not only its
+     *        box (refreshCuts() pairs them by box, enough to lay a cut, too loose to count). Empty for any other
+     *        object, and for a muted or unanchored mask, which cuts nothing.
+     */
+    [[nodiscard]] QStringList cutBy(const QString& uid) const;
+    /**
+     * \brief Marks objects @p uids on the strip, apart from the selection (a tint and a hairline over each); empty
+     *        clears it. Any press on the strip clears it too, and an object removed leaves it.
+     */
+    void setHighlight(const QStringList& uids);
+    [[nodiscard]] const QStringList& highlighted() const { return m_highlighted; }   //!< What setHighlight() marked.
     //! Removes objects @p uids, their compositions with them, as one history step called @p undoText; nothing selected.
     void removeObjects(const QStringList& uids, const QString& undoText);
     void reselect();     //!< Re-applies the current selection after the scene was rebuilt.
@@ -372,6 +384,7 @@ public:
         m_chrome = nullptr;   // the scene's too; syncItems() makes a new one
         m_dim    = nullptr;   // likewise; refreshDim() makes a new one
         m_strip  = nullptr;   // the editor's, and the scene's
+        m_highlight = nullptr;   // likewise; refreshHighlight() makes a new one
     }
 
     //! The item drawing the strip's pages (the editor's): what a censor reads below the objects (refreshCensors()).
@@ -593,11 +606,17 @@ signals:
     void selectionChanged();           //!< The selected objects and tails changed (rows, menu entries).
     void subjectRowChanged();          //!< The strip or a page became the selection.
     void revealSelectionRequested();   //!< An undo selected something: bring its row into view.
+    void highlightChanged();           //!< What setHighlight() marks changed, or was cleared.
 
     void textFocusRequested();      //!< A bubble just placed, or its words pressed in shape editing: the caret to its text.
 
+protected:
+    //! A press on the strip clears the highlight (setHighlight()); the press itself goes on as it would.
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     void onOverlayGeometryCommitted(const QString& uid); //!< An item settled a move/resize/tail drag.
+    void refreshHighlight();   //!< Draws what setHighlight() marks where its objects are now; drops those gone.
     void writePlacement(const QString& uid, bool rehome = true); //<! Writes where object @p uid now stands back into its composition — placement, width and, if @p rehome, anchor page.
     void onObjectPressed(const QString& uid, int handle); //!< A press on a tail's handle selects that tail.
     void onCompositionEdited(const QString& uid, const Composition& next); //!< A canvas drag's edit: the document first, then the object.
@@ -744,6 +763,10 @@ private:
     QHash<QString, Object*>                       m_overlayItems; //!< Live scene objects, keyed by overlay uid.
     SelectionChrome*                              m_chrome = nullptr; //!< The selection's grips, above every object; owned by the scene.
     QGraphicsPathItem*                            m_dim    = nullptr; //!< The strip dimmed round a selected mask (refreshDim()); the scene's.
+    QGraphicsPathItem*                            m_highlight = nullptr; //!< What setHighlight() marks; the scene's.
+    QStringList                                   m_highlighted;   //!< The uids setHighlight() was given, still on the strip.
+    //! Per mask object's uid, the objects below it whose box its box meets, top first (refreshCuts()); cutBy() reads it.
+    QHash<QString, QStringList>                   m_meets;
     /**
      * \brief Library rasterisations of bubbles with a filter style, keyed by the SVG document itself.
      *

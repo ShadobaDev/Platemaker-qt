@@ -3,7 +3,11 @@
 
 #include <QStyledItemDelegate>
 
+#include <optional>
+
 #include "badge.hpp"
+
+class QAbstractItemView;
 
 /**
  * \brief Paints a view's row as its own text followed by chips — what the row *is*, then what is *true*
@@ -38,6 +42,15 @@ public:
 
     using QStyledItemDelegate::QStyledItemDelegate;
 
+    /**
+     * \brief The action of the clickable chip (Badge::action) at @p pos in @p view's row @p index, or empty.
+     *
+     * Asked by the host on a press, before the view selects the row or starts a drag (an event filter on its
+     * viewport): the view selects on the press, so the delegate's own editorEvent() would come too late to keep a
+     * chip's click from picking the row.
+     */
+    [[nodiscard]] QString actionAt(const QAbstractItemView* view, const QModelIndex& index, const QPoint& pos) const;
+
 protected:
     void  paint(QPainter* painter, const QStyleOptionViewItem& option,
                 const QModelIndex& index) const override;
@@ -65,6 +78,9 @@ private:
     };
 
     [[nodiscard]] Lines linesFor(const QStyleOptionViewItem& opt, const QModelIndex& index) const;
+    //! The chip at @p pos, laid out as paint() lays it out; none off every chip.
+    [[nodiscard]] std::optional<Badge> badgeAt(const QStyleOptionViewItem& option, const QModelIndex& index,
+                                               const QPoint& pos) const;
 };
 
 #endif // BADGEITEMDELEGATE_HPP

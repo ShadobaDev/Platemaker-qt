@@ -35,11 +35,14 @@ struct Badge
     QColor  fill2{};      //!< Invalid → flat. Valid → a vertical gradient from @c fill down to this.
     QColor  border{};     //!< Invalid → @c fill darkened a step.
     QColor  textColour{}; //!< Invalid → black or white, whichever reads on @c fill.
+    //! Empty → only read. Set → a painted chip can be clicked; the host's view asks which (BadgeItemDelegate::actionAt()).
+    QString action{};
 
     // Chainable overrides, so one colour can be changed without restating the others.
     Badge& withFill2(const QColor& c)      { fill2 = c;      return *this; }
     Badge& withBorder(const QColor& c)     { border = c;     return *this; }
     Badge& withTextColour(const QColor& c) { textColour = c; return *this; }
+    Badge& withAction(const QString& a)    { action = a;     return *this; }
 };
 
 //! So a chip can be carried in a model's item data, which is how a view's rows report without the
@@ -63,6 +66,10 @@ enum class BadgeTone { Info, Warning, Error, Neutral };
  */
 [[nodiscard]] Badge toneBadge(BadgeTone tone, const QString& text, const QString& detail,
                               const QPalette& palette);
+
+//! A tone's own hue, before a palette lightens it into a chip's ground; invalid for Neutral. For what is marked
+//! elsewhere in the tone of a chip (a row tinted, an object outlined on the strip), so the two read as one.
+[[nodiscard]] QColor toneHue(BadgeTone tone);
 
 //! The size one chip wants, at @p base's scale (the chip's font is derived from it).
 [[nodiscard]] QSize badgeSize(const Badge& badge, const QFont& base);

@@ -13,7 +13,10 @@
 #include "chain.hpp"
 
 #include <QAbstractItemModel>
+#include <QBrush>
+#include <QEvent>
 #include <QFileInfo>
+#include <QMouseEvent>
 #include <QJsonDocument>
 #include <QPalette>
 #include <QTimer>
@@ -49,7 +52,10 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
     // A row names its object; the chips after the name say what is true of it. The delegate hands any
     // row with nothing to report straight back to the style, so tails, pages and the strip are drawn
     // exactly as they were.
-    m_tree->setItemDelegate(new BadgeItemDelegate(m_tree));
+    m_delegate = new BadgeItemDelegate(m_tree);
+    m_tree->setItemDelegate(m_delegate);
+    // A press on a clickable chip is the chip's, before the tree picks the row; any other press clears the highlight.
+    m_tree->viewport()->installEventFilter(this);
 
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this] {
         // A drag moves a row by taking it out and putting it back, and the taking clears its selection.
@@ -126,6 +132,41 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
     connect(&m_objects, &ObjectController::selectionChanged,         this, &ObjectStack::showSelectedRows);
     connect(&m_objects, &ObjectController::subjectRowChanged,        this, &ObjectStack::showSubjectRow);
     connect(&m_objects, &ObjectController::revealSelectionRequested, this, &ObjectStack::revealSelectedRow);
+    connect(&m_objects, &ObjectController::highlightChanged,         this, &ObjectStack::showHighlight);
+}
+
+bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
+{
+    const bool press = event->type() == QEvent::MouseButtonPress;
+    if (watched == m_tree->viewport() && (press || event->type() == QEvent::MouseButtonDblClick)) {
+        const auto*       me     = static_cast<QMouseEvent*>(event);
+        const QPoint      pos    = me->position().toPoint();
+        const QModelIndex index  = m_tree->indexAt(pos);
+        const QString     action = me->button() == Qt::LeftButton ? m_delegate->actionAt(m_tree, index, pos) : QString();
+        if (action == k_hidesAction) {
+            // A mask object's `hides N`: what it cuts, highlighted. The row is neither picked nor dragged, and a
+            // double click does not bring it into view.
+            if (press)
+                m_objects.setHighlight(m_objects.cutBy(index.data(Qt::UserRole).toString()));
+            return true;
+        }
+        if (press)
+            m_objects.setHighlight({});
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+void ObjectStack::showHighlight()
+{
+    // Tinted, as the chips of the Info tone are, apart from the selection's colour; set on every row, as a row is
+    // reused. Under m_syncing: a row's data set here is not the artist ticking its box.
+    const QScopedValueRollback syncing(m_syncing, true);
+    const QBrush tint(toneBadge(BadgeTone::Info, {}, {}, m_tree->palette()).fill);
+    const QStringList& marked = m_objects.highlighted();
+    for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+        QTreeWidgetItem* row = m_tree->topLevelItem(i);
+        row->setBackground(0, marked.contains(row->data(0, Qt::UserRole).toString()) ? tint : QBrush());
+    }
 }
 
 void ObjectStack::setExcludedPages(const QSet<QString>& inputUids)
@@ -282,6 +323,24 @@ void ObjectStack::refresh()
             badges << toneBadge(BadgeTone::Neutral, blendName(o.blend).toLower(),
                                 tr("Composited with the page underneath in this blend mode rather "
                                    "than simply drawn over it."), pal);
+        // A mask object draws nothing of its own, so what it does is said here: how many objects it cuts, and
+        // a warning when it cuts none (it cannot be found on the strip then). A click highlights what it cuts.
+        if (m_objects.isParametric(uid) && isMaskObject(m_objects.compositionOf(uid))) {
+            const QStringList cut = m_objects.cutBy(uid);
+            if (cut.isEmpty()) {
+                badges << toneBadge(BadgeTone::Warning, tr("hides nothing"),
+                                    tr("No object below it meets its area, so it hides nothing. Move it over what "
+                                       "it should hide, or above that in the stack."), pal);
+            } else {
+                QStringList names;
+                for (const QString& c : cut)
+                    if (const Object* obj = m_objects.object(c))
+                        names << obj->label();
+                badges << toneBadge(BadgeTone::Neutral, tr("hides %n", nullptr, int(cut.size())),
+                                    tr("Cuts %1. Click to highlight them.").arg(names.join(QStringLiteral(", "))), pal)
+                              .withAction(k_hidesAction);
+            }
+        }
         // Set on every pass, empty included: a row is reused, and one that stopped being unanchored
         // must stop saying so.
         row->setData(0, BadgeItemDelegate::k_badgesRole, QVariant::fromValue(badges));

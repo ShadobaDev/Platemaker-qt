@@ -6,6 +6,7 @@
 #include "objects/object.hpp"
 #include "objects/seethrough.hpp"
 #include "objects/selectionchrome.hpp"
+#include "badge.hpp"   // toneHue(): the highlight on the strip in the tint of its rows
 #include "chain.hpp"
 #include "geometry.hpp"
 #include "styles.hpp"
@@ -49,6 +50,11 @@ constexpr int k_overlayZBase = 2;
 //! The dimming round a selected mask: over every object (they count up from k_overlayZBase), under the mask brush's
 //! ring and a placement's band (1000), so what is being drawn is not dimmed.
 constexpr qreal k_dimZ = 999.0;
+//! The objects highlighted from the stack (setHighlight()): over the dimming, so they show while a mask is selected,
+//! and under the mask brush's ring.
+constexpr qreal k_highlightZ = 999.5;
+//! How strongly a highlighted object is tinted: enough to find it, not so much that it cannot be read through.
+constexpr qreal k_highlightOpacity = 0.3;
 //! How far past its box a Blur reads the strip, in sigmas: as far as the library's reaches (obscureRgba()).
 constexpr qreal k_blurReachSigmas = 3.0;
 
@@ -198,6 +204,14 @@ ObjectController::ObjectController(QGraphicsScene* scene, QGraphicsView* view,
     // An object removed while selected leaves the selection without a word to the chrome from the
     // object itself — the scene's own signal covers that case.
     connect(m_scene, &QGraphicsScene::selectionChanged, this, &ObjectController::refreshChrome);
+    m_scene->installEventFilter(this);   // a press on the strip clears the highlight
+}
+
+bool ObjectController::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_scene && event->type() == QEvent::GraphicsSceneMousePress)
+        setHighlight({});
+    return QObject::eventFilter(watched, event);
 }
 
 // --- pointer and selection --------------------------------------------------
@@ -599,6 +613,7 @@ void ObjectController::refreshCuts()
     // And what each mask object hides, in the scene: the objects it cuts, where an Applied one may be pressed.
     const auto&                   overlays = m_document.overlays();
     QHash<const Object*, QPainterPath> hides;
+    m_meets.clear();
     for (std::size_t i = 0; i < overlays.size(); ++i) {
         Object* item = m_overlayItems.value(QString::fromStdString(overlays[i].uid));
         if (!item)
@@ -615,6 +630,7 @@ void ObjectController::refreshCuts()
                 cuts.append({*m.mask, m.seed, mask->sceneTransform() * item->sceneTransform().inverted(),
                              Geometry::bounds(m)});
                 hides[mask].addPath(item->mapToScene(item->shape()));
+                m_meets[mask->uid()].prepend(item->uid());   // bottom up here, so the one above lands first
             }
         }
         item->setCuts(cuts);
@@ -627,6 +643,72 @@ void ObjectController::refreshCuts()
         }
     refreshCensors();   // the same moments change what a censor obscures
     refreshDim();   // the same moments move the mask a dimming goes round
+    refreshHighlight();   // and the objects highlighted
+}
+
+QStringList ObjectController::cutBy(const QString& uid) const
+{
+    const Object* mask = m_overlayItems.value(uid);
+    if (!mask || !isMaskObject(mask->composition()))
+        return {};
+    // Counted here, when asked, and not in refreshCuts(): that runs on every move of a drag, this when the stack does.
+    const Mask&        m       = *mask->composition().mask;
+    const QPainterPath outline = mask->mapToScene(Geometry::maskOutline(m, mask->composition().seed));
+    QStringList        out;
+    for (const QString& below : m_meets.value(uid)) {
+        const Object* item = m_overlayItems.value(below);
+        if (!item)
+            continue;
+        const QPainterPath shape = item->mapToScene(item->shape());
+        // Hiding its regions, it cuts what they meet; keeping them, what is not wholly inside.
+        if (m.keepInside ? !outline.contains(shape) : outline.intersects(shape))
+            out.append(below);
+    }
+    return out;
+}
+
+void ObjectController::setHighlight(const QStringList& uids)
+{
+    if (uids == m_highlighted)
+        return;
+    m_highlighted = uids;
+    refreshHighlight();
+    emit highlightChanged();
+}
+
+void ObjectController::refreshHighlight()
+{
+    QPainterPath marked;
+    marked.setFillRule(Qt::WindingFill);
+    QStringList still;
+    for (const QString& uid : std::as_const(m_highlighted))
+        if (const Object* item = m_overlayItems.value(uid)) {
+            marked.addPath(item->mapToScene(item->shape()));
+            still.append(uid);
+        }
+    const bool gone = still.size() != m_highlighted.size();
+    m_highlighted   = still;
+    if (marked.isEmpty() || !m_scene) {
+        if (m_highlight)
+            m_highlight->hide();
+    } else {
+        if (!m_highlight) {
+            m_highlight = new SeeThrough;
+            const QColor hue = toneHue(BadgeTone::Info);   // the tint of the highlighted rows, so the two read as one
+            QPen edge(hue, 0.0);   // a hairline (SeeThrough's bounds are its path's), any zoom
+            edge.setCosmetic(true);
+            m_highlight->setPen(edge);
+            QColor tint = hue;
+            tint.setAlphaF(k_highlightOpacity);
+            m_highlight->setBrush(tint);
+            m_highlight->setZValue(k_highlightZ);
+            m_scene->addItem(m_highlight);
+        }
+        m_highlight->setPath(marked);
+        m_highlight->show();
+    }
+    if (gone)
+        emit highlightChanged();
 }
 
 void ObjectController::refreshCensors()

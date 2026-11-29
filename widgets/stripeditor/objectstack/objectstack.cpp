@@ -17,6 +17,7 @@
 #include <QJsonDocument>
 #include <QPalette>
 #include <QTimer>
+#include <QScopedValueRollback>
 #include <QTreeWidget>
 
 namespace StripEdit {
@@ -31,6 +32,9 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
     , m_palette(palette)
 {
     m_tree->setDragDropMode(QAbstractItemView::InternalMove);
+    // A drag scrolls the list once it reaches the last row shown, not only the few pixels at its edge (Qt's 16):
+    // the rows are as tall as their glyphs.
+    m_tree->setAutoScrollMargin(k_rowGlyphPx);
     // Extended: Ctrl adds, Shift takes a run — the two gestures every list in the application uses.
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setHeaderHidden(true);
@@ -52,6 +56,7 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
         // That is the tree's mechanics, not the artist deselecting, so the selection stands until the
         // move has been committed and re-shown.
         if (m_syncing || m_rowsMoving) return;
+        const QScopedValueRollback picking(m_picking, true);   // picked here: its row is already in view
         const auto sel = m_tree->selectedItems();
         if (sel.isEmpty()) {
             m_objects.selectOverlay(QString());
@@ -471,6 +476,8 @@ void ObjectStack::showSelectedRows()
         showPickedElements(row);
     }
     m_syncing = false;
+    if (!m_picking)
+        revealSelectedRow();   // picked on the strip: its row is brought into view
 }
 
 void ObjectStack::showSubjectRow()

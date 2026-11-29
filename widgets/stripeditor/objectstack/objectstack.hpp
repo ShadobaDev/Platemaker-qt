@@ -116,6 +116,7 @@ private:
      * \brief Set from the moment a drag starts taking a row out until the commit above has run. Taking a row
      *        out drops its selection, and without this the tree would report a deselection nobody asked for.
      */
+    bool    m_picking = false;   //!< Set while a pick in the tree is handed to the controller: no scroll to its rows.
     bool    m_rowsMoving = false;
 
     //! Which kind of thing a tree row stands for, beside its id in Qt::UserRole.

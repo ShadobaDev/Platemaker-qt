@@ -31,12 +31,14 @@ class Document
 {
 public:
     using Overlay = Platemaker::Models::StripOverlay;
+    using Group   = Platemaker::Models::OverlayGroup;
 
     /**
-     * \brief Adopts what the project fed: @p overlays in composite order (the last drawn on top), and the
-     *        compositions of those it has one for — every object we draw; a picture only once it was lettered.
+     * \brief Adopts what the project fed: @p overlays in composite order (the last drawn on top), the
+     *        compositions of those it has one for — every object we draw; a picture only once it was lettered —
+     *        and the project's overlay @p groups.
      */
-    void reset(std::vector<Overlay> overlays, Composition::Map compositions);
+    void reset(std::vector<Overlay> overlays, Composition::Map compositions, std::vector<Group> groups);
 
     [[nodiscard]] const std::vector<Overlay>& overlays() const { return m_overlays; }   //!< In composite order.
     [[nodiscard]] const Overlay*              overlay(const QString& uid) const;          //!< None for a uid it does not hold.
@@ -73,11 +75,55 @@ public:
     //! Removes the overlays @p uids, and their compositions.
     void remove(const QStringList& uids);
 
+    // --- groups ---------------------------------------------------------------------------------------------
+    // Every operation here that changes membership keeps each group's members standing together in composite
+    // order. A file written elsewhere may have them apart; nothing gathers them unasked.
+
+    [[nodiscard]] const std::vector<Group>& groups() const { return m_groups; }
+    //! The group @p o is in; none when it is in none, or names a group not held (then it is in none).
+    [[nodiscard]] const Group* groupOf(const Overlay& o) const;
+    //! Whether @p o is drawn: shown itself, and its group, if any, not muted.
+    [[nodiscard]] bool isShown(const Overlay& o) const;
+    //! Whether mask @p mask reaches @p below: a mask in a group cuts only its group, one in none every overlay.
+    [[nodiscard]] bool reaches(const Overlay& mask, const Overlay& below) const;
+
+    /**
+     * \brief A new group @p groupUid named @p name of the overlays @p uids, gathered next to the topmost of them,
+     *        keeping their order among themselves; each leaves the group it was in first (removeFromGroup()). The
+     *        caller mints the uid (`makeUniqueId("grp", …)`), as the owner mints an overlay's. False when it holds
+     *        none of @p uids, or has a group @p groupUid already.
+     */
+    bool group(const QStringList& uids, const QString& groupUid, const QString& name);
+    /**
+     * \brief Puts the overlays @p uids in group @p groupUid, gathered to its topmost member (to the topmost of them
+     *        when it has none), all keeping their order among themselves. False when nothing changed, or there is
+     *        no such group.
+     */
+    bool addToGroup(const QStringList& uids, const QString& groupUid);
+    /**
+     * \brief Takes the overlays @p uids out of their groups. One that stood between members of its group moves to
+     *        just above them, so the group stays together. False when none of them was in a group.
+     */
+    bool removeFromGroup(const QStringList& uids);
+    //! Removes group @p groupUid; its members stay where they are, in no group. False when there is no such group.
+    bool ungroup(const QString& groupUid);
+    //! Group @p groupUid called @p name. True when that changed it.
+    bool renameGroup(const QString& groupUid, const QString& name);
+    //! Group @p groupUid muted (@p on false) or not. True when that changed it.
+    bool setGroupEnabled(const QString& groupUid, bool on);
+    //! Group @p groupUid folded (@p on) in the stack. True when that changed it.
+    bool setGroupCollapsed(const QString& groupUid, bool on);
+
 private:
     Overlay* find(const QString& uid);
+    Group*   findGroup(const QString& uid);
+    //! Takes the overlays @p block out and puts them back together, bottom up in the order @p block gives, where
+    //! overlay @p at (one of them) stood among the others; the others keep their order.
+    void gather(const QStringList& block, const QString& at);
 
     std::vector<Overlay> m_overlays;
     Composition::Map     m_compositions;   //!< Only of overlays it holds.
+    std::vector<Group>   m_groups;
 };
 
 /**

@@ -22,18 +22,30 @@ namespace {
 
 constexpr double k_tolerance = 1e-12;   //!< Fractions are copied, not computed.
 
-//! Three overlays, back to front: "a", "b", "c", all on page "p1".
-Document three()
+//! Overlays @p ids, back to front, all on page "p1", in no group.
+Document of(const QStringList& ids)
 {
-    std::vector<Document::Overlay> list(3);
-    const char* ids[] = {"a", "b", "c"};
-    for (int i = 0; i < 3; ++i) {
-        list[size_t(i)].uid            = ids[i];
+    std::vector<Document::Overlay> list(static_cast<size_t>(ids.size()));
+    for (qsizetype i = 0; i < ids.size(); ++i) {
+        list[size_t(i)].uid            = ids.at(i).toStdString();
         list[size_t(i)].anchorInputUid = "p1";
     }
     Document d;
-    d.reset(list, {});
+    d.reset(list, {}, {});
     return d;
+}
+
+//! Three overlays, back to front: "a", "b", "c", all on page "p1".
+Document three()
+{
+    return of({"a", "b", "c"});
+}
+
+//! The uid of the group overlay @p uid of @p d is in; empty for none.
+std::string groupOf(const Document& d, const QString& uid)
+{
+    const Document::Group* g = d.groupOf(*d.overlay(uid));
+    return g ? g->uid : std::string{};
 }
 
 QStringList order(const Document& d)
@@ -517,7 +529,7 @@ TEST(Document, ItHoldsTheCompositionsOfTheOverlaysItHoldsAndNothingElse)
     fed.insert("a", balloonObject());
     fed.insert("orphan", balloonObject());   // no overlay: no object
     std::vector<Document::Overlay> list = d.overlays();
-    d.reset(list, fed);
+    d.reset(list, fed, {});
     EXPECT_TRUE(d.composition("a").has_value());
     EXPECT_FALSE(d.composition("b").has_value()) << "a picture never lettered has none";
     EXPECT_FALSE(d.composition("orphan").has_value());
@@ -533,4 +545,89 @@ TEST(Document, ItHoldsTheCompositionsOfTheOverlaysItHoldsAndNothingElse)
     d.remove({"a"});
     EXPECT_FALSE(d.composition("a").has_value());
     EXPECT_TRUE(d.compositions().isEmpty());
+}
+
+TEST(Document, AGroupGathersItsMembersAndNeverSplits)
+{
+    Document      d = of({"a", "b", "c", "d", "e"});
+    const QString g = QStringLiteral("grp-1");
+    ASSERT_TRUE(d.group({"b", "d"}, g, QStringLiteral("Group 1")));
+    EXPECT_FALSE(d.group({"a"}, g, QStringLiteral("Group 2"))) << "a uid it has";
+    EXPECT_EQ(order(d), QStringList({"a", "c", "b", "d", "e"})) << "next to the topmost of them, in their order";
+    EXPECT_EQ(groupOf(d, "b"), g.toStdString());
+    EXPECT_EQ(groupOf(d, "c"), std::string{});
+    ASSERT_EQ(d.groups().size(), 1u);
+    EXPECT_EQ(d.groups().front().name, "Group 1");
+
+    EXPECT_TRUE(d.addToGroup({"a"}, g));
+    EXPECT_EQ(order(d), QStringList({"c", "a", "b", "d", "e"})) << "to the group, which stays where it is";
+    EXPECT_FALSE(d.addToGroup({"a"}, g)) << "in it already";
+    EXPECT_FALSE(d.addToGroup({"c"}, QStringLiteral("grp-none")));
+
+    EXPECT_TRUE(d.removeFromGroup({"b"}));
+    EXPECT_EQ(order(d), QStringList({"c", "a", "d", "b", "e"})) << "from between them, to just above them";
+    EXPECT_EQ(groupOf(d, "b"), std::string{});
+    EXPECT_TRUE(d.removeFromGroup({"a"}));
+    EXPECT_EQ(order(d), QStringList({"c", "a", "d", "b", "e"})) << "at its edge, where it stood";
+    EXPECT_FALSE(d.removeFromGroup({"a", "c"})) << "in none";
+
+    Document      f = of({"a", "b", "c", "d"});
+    ASSERT_TRUE(f.group({"a"}, g, QStringLiteral("Group 1")));
+    EXPECT_TRUE(f.addToGroup({"d"}, g));
+    EXPECT_EQ(order(f), QStringList({"a", "d", "b", "c"})) << "down to the group, not the group up to it";
+
+    // Grouped again from inside another group: it leaves that one whole.
+    Document      e  = of({"a", "b", "c", "d"});
+    const QString g1 = QStringLiteral("grp-1");
+    const QString g2 = QStringLiteral("grp-2");
+    ASSERT_TRUE(e.group({"a", "b", "c"}, g1, QStringLiteral("Group 1")));
+    ASSERT_TRUE(e.group({"b"}, g2, QStringLiteral("Group 2")));
+    EXPECT_EQ(order(e), QStringList({"a", "c", "b", "d"}));
+    EXPECT_EQ(groupOf(e, "b"), g2.toStdString());
+    EXPECT_EQ(groupOf(e, "c"), g1.toStdString());
+    EXPECT_FALSE(e.group({"x"}, QStringLiteral("grp-3"), QStringLiteral("Group 3"))) << "of none it holds";
+    EXPECT_EQ(e.groups().size(), 2u);
+
+    // Its last member gone, a group stays; ungrouped, its members stay where they are.
+    EXPECT_TRUE(e.removeFromGroup({"b"}));
+    EXPECT_EQ(e.groups().size(), 2u);
+    EXPECT_TRUE(e.ungroup(g1));
+    EXPECT_FALSE(e.ungroup(g1));
+    EXPECT_EQ(order(e), QStringList({"a", "c", "b", "d"}));
+    EXPECT_EQ(groupOf(e, "a"), std::string{});
+    EXPECT_TRUE(e.overlay("a")->groupUid.empty()) << "no uid left naming a group that is gone";
+    EXPECT_EQ(e.groups().size(), 1u);
+}
+
+TEST(Document, AGroupIsMutedAndIsTheReachOfItsMasks)
+{
+    Document      d = of({"a", "b", "c", "d"});
+    const QString g = QStringLiteral("grp-1");
+    ASSERT_TRUE(d.group({"b", "c"}, g, QStringLiteral("Group 1")));
+    const auto    at = [&](const char* uid) { return *d.overlay(QString::fromLatin1(uid)); };
+
+    EXPECT_TRUE(d.reaches(at("c"), at("b"))) << "a mask in a group cuts its group";
+    EXPECT_FALSE(d.reaches(at("c"), at("a"))) << "and nothing else";
+    EXPECT_TRUE(d.reaches(at("d"), at("b"))) << "a mask in none cuts every overlay, those in groups too";
+
+    EXPECT_TRUE(d.isShown(at("b")));
+    EXPECT_TRUE(d.setGroupEnabled(g, false));
+    EXPECT_FALSE(d.setGroupEnabled(g, false));
+    EXPECT_FALSE(d.isShown(at("b"))) << "its group muted";
+    EXPECT_TRUE(d.overlay("b")->enabled) << "its own switch kept for when the group is back";
+    EXPECT_TRUE(d.isShown(at("a")));
+
+    EXPECT_TRUE(d.renameGroup(g, QStringLiteral("Sfx")));
+    EXPECT_FALSE(d.renameGroup(g, QStringLiteral("Sfx")));
+    EXPECT_TRUE(d.setGroupCollapsed(g, true));
+    EXPECT_FALSE(d.setGroupCollapsed(g, true));
+    EXPECT_EQ(d.groups().front().name, "Sfx");
+    EXPECT_TRUE(d.groups().front().collapsed);
+
+    // A group the file names but does not have is no group: shown, and reaching everything.
+    std::vector<Document::Overlay> list = d.overlays();
+    d.reset(list, {}, {});
+    EXPECT_TRUE(d.isShown(at("b")));
+    EXPECT_TRUE(d.reaches(at("c"), at("a")));
+    EXPECT_EQ(d.overlay("b")->groupUid, g.toStdString()) << "the uid kept";
 }

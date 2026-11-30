@@ -121,11 +121,11 @@ bool isInternalReorder(const QMimeData* mime)
 
 /**
  * \brief The project's own state: pages, profile links, outputs, the output directory, the grade — every
- *        part of ProjectEditor::snapshot() **but the overlays**, which are the Lettering scope's.
+ *        part of ProjectEditor::snapshot() **but the overlays and their groups**, which are the Lettering scope's.
  *
- * The library's snapshot carries the overlays, so they are set aside while it is taken (a ProjectItem cannot
- * be copied) and put straight back: the two scopes stay disjoint, and an edit to a bubble does not read as a
- * change of the project.
+ * The library's snapshot carries them, so they are set aside while it is taken (a ProjectItem cannot be copied)
+ * and put straight back: the two scopes stay disjoint, and an edit to a bubble does not read as a change of the
+ * project.
  */
 class Project::ProjectScope : public ScopeOf<QString>
 {
@@ -139,11 +139,18 @@ protected:
         ProjectItem& item = m_project.m_workspace.projectItems[m_project.m_projectIndex];
         struct Aside   // back in place however the snapshot ends
         {
-            std::vector<StripOverlay>& slot;
-            std::vector<StripOverlay>  kept;
-            ~Aside() { slot.swap(kept); }
-        } aside{item.getStripOverlays(), {}};
+            std::vector<StripOverlay>&                    slot;
+            std::vector<Platemaker::Models::OverlayGroup>& groupSlot;
+            std::vector<StripOverlay>                     kept;
+            std::vector<Platemaker::Models::OverlayGroup> keptGroups;
+            ~Aside()
+            {
+                slot.swap(kept);
+                groupSlot.swap(keptGroups);
+            }
+        } aside{item.getStripOverlays(), item.getOverlayGroups(), {}, {}};
         aside.slot.swap(aside.kept);
+        aside.groupSlot.swap(aside.keptGroups);
         return QString::fromStdString(Platemaker::Infrastructure::ProjectEditor(item).snapshot());
     }
     void install(const QString&, const QString& to, const QVariant& note) override
@@ -387,11 +394,14 @@ void Project::applyProjectSnapshot(const QString& snapshot, EditScope scope)
     // sanitize() at the next Refresh/render, exactly as for a live reorder.
     auto& item = m_workspace.projectItems[m_projectIndex];
 
-    // **The overlays are not this scope's.** The snapshot was taken without them (ProjectScope), and the
-    // library's restore would install that empty list: they are kept round it, as the Lettering scope has them.
+    // **The overlays and their groups are not this scope's.** The snapshot was taken without them (ProjectScope),
+    // and the library's restore would install those empty lists: they are kept round it, as the Lettering scope
+    // has them.
     auto overlays = item.getStripOverlays();
+    auto groups   = item.getOverlayGroups();
     Platemaker::Infrastructure::ProjectEditor(item).restore(snapshot.toStdString());
     item.getStripOverlays() = std::move(overlays);
+    item.getOverlayGroups() = std::move(groups);
 
     populate();
     emit projectModified();
@@ -439,7 +449,8 @@ namespace {
 
 OverlayState Project::overlayState() const
 {
-    return {m_workspace.projectItems[m_projectIndex].getStripOverlays(), m_compositions};
+    const auto& item = m_workspace.projectItems[m_projectIndex];
+    return {item.getStripOverlays(), m_compositions, item.getOverlayGroups()};
 }
 
 void Project::restoreOverlayState(const OverlayState& recorded)
@@ -465,6 +476,7 @@ void Project::restoreOverlayState(const OverlayState& recorded)
             rewritten << uid;
 
     m_workspace.projectItems[m_projectIndex].getStripOverlays() = state.overlays;
+    m_workspace.projectItems[m_projectIndex].getOverlayGroups() = state.groups;
     m_compositions = state.compositions;
 
     // Ahead of the views, not after them: this arms the editor to select what the step touched, and the
@@ -1071,11 +1083,13 @@ void Project::deleteOverlays(const QStringList& uids, const QString& undoText)
     for (const QString& uid : uids)
         compositions.remove(uid);
 
-    applyOverlays(std::move(kept), std::move(compositions), undoText);
+    applyOverlays(std::move(kept), std::move(compositions),
+                  m_workspace.projectItems[m_projectIndex].getOverlayGroups(), undoText);
 }
 
 void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overlays,
                             Composition::Map                                  compositions,
+                            std::vector<Platemaker::Models::OverlayGroup>    groups,
                             const QString&                               undoText,
                             const QList<Composition>&                    created)
 {
@@ -1143,6 +1157,7 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
     commitOverlayEdit(undoText, [&] {
         auto& item = m_workspace.projectItems[m_projectIndex];
         m_compositions = std::move(compositions);
+        item.getOverlayGroups() = std::move(groups);
         // The library mints each new uid; addOverlay() appends, so each is then put back at its place.
         std::vector<Platemaker::Models::StripOverlay> kept;
         std::copy_if(overlays.begin(), overlays.end(), std::back_inserter(kept), [&](const auto& o) { return !isNew(o); });
@@ -1153,9 +1168,11 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
                 continue;
             const std::string uid = item.addOverlay(assets.at(next).toStdString(), o.xFrac, o.yFrac, o.wFrac, o.blend,
                                                     o.anchorInputUid);
-            const bool enabled = o.enabled;
-            o                  = item.getStripOverlays().back();
-            o.enabled          = enabled;
+            const bool        enabled = o.enabled;
+            const std::string group   = o.groupUid;   // a piece stays in the group its balloon was in
+            o                         = item.getStripOverlays().back();
+            o.enabled                 = enabled;
+            o.groupUid                = group;
             stampRole(o, created.at(next));
             m_compositions.insert(QString::fromStdString(uid), created.at(next++));
         }

@@ -556,7 +556,8 @@ void MainWindow::refreshStripEditor(QDockWidget *dock)
     // resolves each overlay's page anchor against the layout it just built — the same arithmetic the
     // render does — so a bubble previews exactly where it will be baked.
     editor->setOverlaySource(project.getStripOverlays(),
-                             m_overlayCompositions.compositions(QString::fromStdString(project.uid)));
+                             m_overlayCompositions.compositions(QString::fromStdString(project.uid)),
+                             project.getOverlayGroups());
 }
 
 void MainWindow::reserveRoomForDocks()
@@ -648,10 +649,11 @@ void MainWindow::openStripEditorDock(int projectIndex)
     });
     connect(editor, &StripEdit::Editor::overlaysCommitted, this,
             [this, projectUid](const std::vector<Platemaker::Models::StripOverlay> &overlays,
-                                 const Composition::Map &compositions, const QString &undoText,
+                                 const Composition::Map &compositions,
+                                 const std::vector<Platemaker::Models::OverlayGroup> &groups, const QString &undoText,
                                  const QList<Composition> &created) {
         if (auto *pw = projectWidget(projectIndexForUid(projectUid)))
-            pw->applyOverlays(overlays, compositions, undoText, created);
+            pw->applyOverlays(overlays, compositions, groups, undoText, created);
     });
     // Its own advisory strip, along the bottom. Dragged out, this dock is a top-level window with no
     // status bar; maximised, it covers the one behind it. Either way the chapter's problems would be

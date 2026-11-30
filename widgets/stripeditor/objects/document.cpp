@@ -13,10 +13,11 @@
 
 namespace StripEdit {
 
-void Document::reset(std::vector<Overlay> overlays, Composition::Map compositions)
+void Document::reset(std::vector<Overlay> overlays, Composition::Map compositions, std::vector<Group> groups)
 {
     m_overlays     = std::move(overlays);
     m_compositions = std::move(compositions);
+    m_groups       = std::move(groups);
     // A composition with no overlay is no object.
     for (auto it = m_compositions.begin(); it != m_compositions.end();)
         it = overlay(it.key()) ? std::next(it) : m_compositions.erase(it);
@@ -164,6 +165,177 @@ void Document::remove(const QStringList& uids)
                      m_overlays.end());
     for (const QString& uid : uids)
         m_compositions.remove(uid);
+}
+
+// --- groups -----------------------------------------------------------------------------------------------
+
+namespace {
+
+[[nodiscard]] QString uidOf(const Document::Overlay& o)
+{
+    return QString::fromStdString(o.uid);
+}
+
+} // namespace
+
+const Document::Group* Document::groupOf(const Overlay& o) const
+{
+    return Platemaker::Models::groupOf(o, m_groups);   // the library's one reading, so the two cannot disagree
+}
+
+bool Document::isShown(const Overlay& o) const
+{
+    const Group* g = groupOf(o);
+    return o.enabled && (!g || g->enabled);
+}
+
+bool Document::reaches(const Overlay& mask, const Overlay& below) const
+{
+    const Group* g = groupOf(mask);
+    return !g || groupOf(below) == g;
+}
+
+Document::Group* Document::findGroup(const QString& uid)
+{
+    const auto it = std::find_if(m_groups.begin(), m_groups.end(),
+                                 [&](const Group& g) { return QString::fromStdString(g.uid) == uid; });
+    return it == m_groups.end() ? nullptr : &*it;
+}
+
+void Document::gather(const QStringList& block, const QString& at)
+{
+    std::vector<Overlay> others;
+    std::vector<Overlay> moved(static_cast<std::size_t>(block.size()));
+    std::size_t          place = 0;
+    for (const Overlay& o : m_overlays) {
+        if (uidOf(o) == at)
+            place = others.size();
+        const qsizetype i = block.indexOf(uidOf(o));
+        if (i < 0)
+            others.push_back(o);
+        else
+            moved[static_cast<std::size_t>(i)] = o;
+    }
+    others.insert(others.begin() + static_cast<std::ptrdiff_t>(place), moved.begin(), moved.end());
+    m_overlays = std::move(others);
+}
+
+bool Document::group(const QStringList& uids, const QString& groupUid, const QString& name)
+{
+    if (findGroup(groupUid)
+        || std::none_of(m_overlays.cbegin(), m_overlays.cend(), [&](const Overlay& o) { return uids.contains(uidOf(o)); }))
+        return false;
+    Group g;
+    g.uid  = groupUid.toStdString();
+    g.name = name.toStdString();
+    m_groups.push_back(g);
+    addToGroup(uids, groupUid);
+    return true;
+}
+
+bool Document::addToGroup(const QStringList& uids, const QString& groupUid)
+{
+    if (!findGroup(groupUid))
+        return false;
+    const std::string gid = groupUid.toStdString();
+    QStringList       joining;
+    for (const Overlay& o : m_overlays)
+        if (uids.contains(uidOf(o)) && o.groupUid != gid)
+            joining << uidOf(o);
+    if (joining.isEmpty())
+        return false;
+    removeFromGroup(joining);   // out of the groups they were in, which stay together
+
+    // The group's members and the newcomers, bottom up, gathered where the group's topmost member stands — or,
+    // for a group with none, the newcomers' topmost.
+    QStringList members;
+    QString     top;
+    for (const Overlay& o : m_overlays) {
+        const bool member = o.groupUid == gid;
+        if (member || joining.contains(uidOf(o)))
+            members << uidOf(o);
+        if (member)
+            top = uidOf(o);
+    }
+    gather(members, top.isEmpty() ? members.last() : top);
+    for (Overlay& o : m_overlays)
+        if (joining.contains(uidOf(o)))
+            o.groupUid = gid;
+    return true;
+}
+
+bool Document::removeFromGroup(const QStringList& uids)
+{
+    bool changed = false;
+    for (const Group& g : m_groups) {
+        // How far the members that stay reach; one leaving from between them moves over the top one.
+        QString     top;
+        QStringList leaving;
+        QStringList between;
+        QStringList pending;   // leaving since the last member that stays, above one already
+        for (const Overlay& o : m_overlays) {
+            if (o.groupUid != g.uid)
+                continue;
+            if (uids.contains(uidOf(o))) {
+                leaving << uidOf(o);
+                if (!top.isEmpty())
+                    pending << uidOf(o);
+            } else {
+                between << pending;   // a member that stays is above them: they stood between
+                pending.clear();
+                top = uidOf(o);
+            }
+        }
+        if (leaving.isEmpty())
+            continue;
+        changed = true;
+        for (Overlay& o : m_overlays)
+            if (leaving.contains(uidOf(o)))
+                o.groupUid.clear();
+        if (!between.isEmpty())
+            gather(QStringList{top} << between, top);
+    }
+    return changed;
+}
+
+bool Document::ungroup(const QString& groupUid)
+{
+    const Group* g = findGroup(groupUid);
+    if (!g)
+        return false;
+    const std::string gid = g->uid;
+    for (Overlay& o : m_overlays)
+        if (o.groupUid == gid)
+            o.groupUid.clear();
+    m_groups.erase(m_groups.begin() + (g - m_groups.data()));
+    return true;
+}
+
+bool Document::renameGroup(const QString& groupUid, const QString& name)
+{
+    Group* g = findGroup(groupUid);
+    if (!g || g->name == name.toStdString())
+        return false;
+    g->name = name.toStdString();
+    return true;
+}
+
+bool Document::setGroupEnabled(const QString& groupUid, bool on)
+{
+    Group* g = findGroup(groupUid);
+    if (!g || g->enabled == on)
+        return false;
+    g->enabled = on;
+    return true;
+}
+
+bool Document::setGroupCollapsed(const QString& groupUid, bool on)
+{
+    Group* g = findGroup(groupUid);
+    if (!g || g->collapsed == on)
+        return false;
+    g->collapsed = on;
+    return true;
 }
 
 namespace Edits {

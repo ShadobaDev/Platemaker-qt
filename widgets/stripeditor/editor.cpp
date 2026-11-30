@@ -953,9 +953,10 @@ void Editor::resizeEvent(QResizeEvent *event)
 // ---------------------------------------------------------------------------
 
 void Editor::setOverlaySource(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                              const Composition::Map&                                  compositions)
+                              const Composition::Map&                                  compositions,
+                              const std::vector<Platemaker::Models::OverlayGroup>&                  groups)
 {
-    m_objects->setSource(overlays, compositions);
+    m_objects->setSource(overlays, compositions, groups);
     if (m_input)
         m_input->updateCursor();   // an object may have arrived under, or vanished from beneath, a still pointer
 }

@@ -186,9 +186,11 @@ public:
      * 
      * \param overlays The overlays to show, in any order.
      * \param compositions The compositions for those overlays, keyed by uid.
+     * \param groups The project's overlay groups, which the overlays name.
      */
     void setOverlaySource(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                          const Composition::Map&                                  compositions);
+                          const Composition::Map&                                  compositions,
+                          const std::vector<Platemaker::Models::OverlayGroup>&                  groups);
 
     /**
      * \brief Select what an undone or redone step touched, when the feed carrying it arrives.
@@ -273,12 +275,14 @@ signals:
      * 
      * \param overlays The overlays to show, in any order.
      * \param compositions The compositions for those overlays, keyed by uid.
+     * \param groups The overlay groups.
      * \param undoText The text to label the undo step with.
      * \param created The compositions of the overlays with no uid, in their order: new ones made in this step (a
      *                balloon split in two), whose uids the owner has the library mint.
      */
     void overlaysCommitted(const std::vector<Platemaker::Models::StripOverlay>& overlays,
                         const Composition::Map&                                  compositions,
+                        const std::vector<Platemaker::Models::OverlayGroup>&                  groups,
                         const QString&                                      undoText,
                         const QList<Composition>&                           created);
 

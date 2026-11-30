@@ -99,9 +99,11 @@ public:
      * \brief Adopts the owner's complete state after an edit round-trips back. 
      * \param overlays  The new overlay set, in composite order.
      * \param compositions The new compositions of the overlays, keyed by uid.
+     * \param groups The project's overlay groups, which the overlays name.
      */
     void setSource(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                   const Composition::Map& compositions);
+                   const Composition::Map& compositions,
+                   const std::vector<Platemaker::Models::OverlayGroup>& groups);
 
     /**
      * \brief Select one of @p uids — the first that still exists — when the next feed arrives.
@@ -578,12 +580,14 @@ signals:
      * \brief Any other edit, as the complete new state: one channel rather than one signal per gesture.
      * \param overlays  The new overlay set, in composite order.
      * \param compositions  The new compositions of the overlays, keyed by uid.
+     * \param groups  The new overlay groups.
      * \param undoText  The text to use for the undo step that will be created
      * \param created  The compositions of the overlays with no uid yet, in their order: new ones, made in the same
      *                 step (a balloon split in two), their uids minted by the library.
      */
     void overlaysCommitted(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                        const Composition::Map& compositions, const QString& undoText,
+                        const Composition::Map& compositions,
+                        const std::vector<Platemaker::Models::OverlayGroup>& groups, const QString& undoText,
                         const QList<Composition>& created);
     /**
      * \brief Artwork drawn elsewhere should be copied into the workspace and registered here.

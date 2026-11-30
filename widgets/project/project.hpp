@@ -245,11 +245,13 @@ public:
      *
      * \param overlays The new overlays, in the order they are drawn.
      * \param compositions The new compositions for those overlays, keyed by `StripOverlay::uid`.
+     * \param groups The new overlay groups.
      * \param undoText The text to display for the undo action.
      * \param created The compositions of the overlays with no uid, in their order.
      */
     void applyOverlays(std::vector<Platemaker::Models::StripOverlay> overlays,
                        Composition::Map                                  compositions,
+                       std::vector<Platemaker::Models::OverlayGroup>    groups,
                        const QString&                               undoText,
                        const QList<Composition>&                    created = {});
 

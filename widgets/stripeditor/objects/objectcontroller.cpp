@@ -637,7 +637,8 @@ void ObjectController::onObjectDragged(const QString& uid, const QPointF& delta,
 void ObjectController::refreshCuts()
 {
     // A mask object cuts every object below it in the stack (before it in composite order) that it meets, as the
-    // render's mask role does; laid on each by the two items' transforms. A muted or unanchored one cuts nothing.
+    // render's mask role does — only its group's, when it is in one; laid on each by the two items' transforms. A
+    // muted or unanchored one, or one in a muted group, cuts nothing.
     // And what each mask object hides, in the scene: the objects it cuts, where an Applied one may be pressed.
     const auto&                   overlays = m_document.overlays();
     QHash<const Object*, QPainterPath> hides;
@@ -651,7 +652,8 @@ void ObjectController::refreshCuts()
             const QRectF box = item->sceneBoundingRect();
             for (std::size_t j = i + 1; j < overlays.size(); ++j) {
                 const Object* mask = m_overlayItems.value(QString::fromStdString(overlays[j].uid));
-                if (!overlays[j].enabled || !mask || mask->isOrphaned() || !isMaskObject(mask->composition())
+                if (!m_document.isShown(overlays[j]) || !m_document.reaches(overlays[j], overlays[i]) || !mask
+                    || mask->isOrphaned() || !isMaskObject(mask->composition())
                     || !mask->sceneBoundingRect().intersects(box))
                     continue;
                 const Composition& m = mask->composition();
@@ -887,9 +889,10 @@ void ObjectController::selectSubject(Subject subject, const QString& pageUid)
 // --- the feed: compositions in, scene items out ----------------------------------
 
 void ObjectController::setSource(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                                 const Composition::Map&                                   compositions)
+                                 const Composition::Map&                                   compositions,
+                                 const std::vector<Platemaker::Models::OverlayGroup>&                  groups)
 {
-    m_document.reset(overlays, compositions);
+    m_document.reset(overlays, compositions, groups);
 
     // **The feed's compositions reach the objects that already exist, here and nowhere else.** This is the
     // one direction a composition travels from outside — an undo, a reopened project, an edit made through
@@ -1098,7 +1101,7 @@ void ObjectController::syncItems()
         // by the bounds offset whenever a tail reaches above or left of the balloon — and that offset is
         // in the item's own units, so it scales with it.
         item->setPos(m_layout.scenePosOf(o) - item->contentBounds().topLeft() * k);
-        item->setVisible(o.enabled);
+        item->setVisible(m_document.isShown(o));   // its group muted hides it too
         item->setZValue(z++);
         // Selectable under **every** tool. It used to depend on an authoring tool being active, which
         // made the object panel depend on it too — and left an object that could be dragged but not
@@ -1973,7 +1976,7 @@ void ObjectController::applyPieces(const QString& uid, const QList<Composition>&
     // The first piece's placement, just written, into the list the new ones were put in.
     *std::find_if(overlays.begin(), overlays.end(), ofId) = *m_document.overlay(uid);
     emit stackChanged();
-    emit overlaysCommitted(overlays, m_document.compositions(), undoText, pieces.mid(1));
+    emit overlaysCommitted(overlays, m_document.compositions(), m_document.groups(), undoText, pieces.mid(1));
     m_panel->show(pieces.first());
 }
 
@@ -2219,7 +2222,7 @@ void ObjectController::duplicateSelectedOverlay()
 
 void ObjectController::pushOverlays(const QString& undoText)
 {
-    emit overlaysCommitted(m_document.overlays(), m_document.compositions(), undoText, {});
+    emit overlaysCommitted(m_document.overlays(), m_document.compositions(), m_document.groups(), undoText, {});
 }
 
 // --- a new object -----------------------------------------------------------

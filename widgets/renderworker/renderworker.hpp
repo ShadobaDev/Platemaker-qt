@@ -87,11 +87,14 @@ public:
      * Call before starting the worker.
      *
      * Their placement carries its own unit — every coordinate is a fraction of the render's target
-     * width — so there is nothing else to pass alongside them.
+     * width. With them come the project's overlay groups, which the overlays name: a muted group's overlays
+     * are not drawn, and a mask in a group cuts only its group.
      */
-    void setStripOverlays(std::vector<Platemaker::Models::StripOverlay> overlays)
+    void setStripOverlays(std::vector<Platemaker::Models::StripOverlay> overlays,
+                          std::vector<Platemaker::Models::OverlayGroup> groups)
     {
         m_stripOverlays = std::move(overlays);
+        m_overlayGroups = std::move(groups);
     }
 
 public slots:
@@ -115,6 +118,7 @@ private:
     std::string                                    m_thumbnailCacheDir; //!< Workspace thumbnail-cache dir to pre-warm during the render (empty = none).
     Platemaker::Models::ColourCorrection           m_colourCorrection;  //!< Optional page-domain colour grade (default enabled==false → no-op).
     std::vector<Platemaker::Models::StripOverlay>  m_stripOverlays;     //!< Optional strip-domain text/bubble overlays (empty → no-op).
+    std::vector<Platemaker::Models::OverlayGroup>  m_overlayGroups;     //!< The groups m_stripOverlays name.
     Platemaker::Core::ProcessingOutcome            m_outcome;           //!< Result of the run, populated by process().
 };
 

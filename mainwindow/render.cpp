@@ -452,7 +452,7 @@ void MainWindow::continueRender(int projectIndex)
     worker->setThumbnailCacheDir(workspaceCacheDir().toStdString());
     // Optional render-time processing steps, copied from the project into the worker.
     worker->setColourCorrection(project.colourCorrection);
-    worker->setStripOverlays(project.getStripOverlays());
+    worker->setStripOverlays(project.getStripOverlays(), project.getOverlayGroups());
     auto *thread = new QThread(this);
     worker->moveToThread(thread);
     m_renderWorker = worker;
@@ -849,7 +849,8 @@ void MainWindow::onRenderFinished()
             // Same for the optional processing steps: stamp the signature of the CC/overlay config that
             // produced these outputs, so a later enable/disable/tweak is detected as stale (Axis D).
             project.processingSignature =
-                Platemaker::Models::processingConfigSignature(project.colourCorrection, project.getStripOverlays());
+                Platemaker::Models::processingConfigSignature(project.colourCorrection, project.getStripOverlays(),
+                                                              project.getOverlayGroups());
             setDirty(true);
             // Repopulate both lists, not just the outputs: applyProcessingResults() also
             // moves the inputs back to Processed (and clears their out-of-sync marks), so

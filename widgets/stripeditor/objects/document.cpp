@@ -133,7 +133,7 @@ bool Document::move(const QString& uid, bool forward, bool toEnd)
     return true;
 }
 
-Document::Reorder Document::setOrder(const QStringList& bottomUp)
+Document::Reorder Document::setOrder(const QStringList& bottomUp, const QHash<QString, QString>& groups)
 {
     std::unordered_map<std::string, Overlay> byUid;
     for (const Overlay& o : m_overlays)
@@ -143,15 +143,21 @@ Document::Reorder Document::setOrder(const QStringList& bottomUp)
     reordered.reserve(m_overlays.size());
     for (const QString& uid : bottomUp) {
         const auto it = byUid.find(uid.toStdString());
-        if (it != byUid.end())
-            reordered.push_back(it->second);
+        if (it == byUid.end())
+            continue;
+        Overlay o = it->second;
+        if (const QString g = groups.value(uid); !g.isEmpty() || groupOf(o))
+            o.groupUid = g.toStdString();
+        reordered.push_back(o);
     }
     // A row landed where no overlay row belongs — among the strip's pages, say: an order that has lost
     // someone's bubble is not taken.
     if (reordered.size() != m_overlays.size())
         return Reorder::Refused;
     const bool same = std::equal(reordered.cbegin(), reordered.cend(), m_overlays.cbegin(),
-                                 [](const Overlay& a, const Overlay& b) { return a.uid == b.uid; });
+                                 [](const Overlay& a, const Overlay& b) {
+                                     return a.uid == b.uid && a.groupUid == b.groupUid;
+                                 });
     if (same)
         return Reorder::Unchanged;
     m_overlays = std::move(reordered);

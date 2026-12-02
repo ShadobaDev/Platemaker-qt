@@ -2,6 +2,7 @@
 #define STRIPEDIT_DOCUMENT_HPP
 
 #include <QColor>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
@@ -67,11 +68,15 @@ public:
     //! What setOrder() did.
     enum class Reorder {
         Refused,     //!< The order lost or gained an overlay: kept as it was.
-        Unchanged,   //!< The same order.
+        Unchanged,   //!< The same order, and the same groups.
         Done,
     };
-    //! Adopts @p bottomUp — uids from the back to the front — as the composite order; ids that are not overlays drop out.
-    Reorder setOrder(const QStringList& bottomUp);
+    /**
+     * \brief Adopts @p bottomUp — uids from the back to the front — as the composite order, each overlay in the
+     *        group @p groups gives it (none when not there); ids that are not overlays drop out. An overlay naming a
+     *        group it does not hold, given none, keeps the uid: it is shown in none, and was not taken out.
+     */
+    Reorder setOrder(const QStringList& bottomUp, const QHash<QString, QString>& groups);
     //! Removes the overlays @p uids, and their compositions.
     void remove(const QStringList& uids);
 

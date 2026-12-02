@@ -156,6 +156,12 @@ public:
 
     // --- read and driven by the OBJECT STACK (objectstack/objectstack.hpp), which this class does not know ---
     [[nodiscard]] const std::vector<Platemaker::Models::StripOverlay>& overlays() const { return m_document.overlays(); }   //!< Composite order.
+    [[nodiscard]] const std::vector<Platemaker::Models::OverlayGroup>& groups() const { return m_document.groups(); }
+    //! The group @p o is in; none when in none, or naming a group the project does not have.
+    [[nodiscard]] const Platemaker::Models::OverlayGroup* groupOf(const Platemaker::Models::StripOverlay& o) const
+    {
+        return m_document.groupOf(o);
+    }
     //! The scene object for overlay @p uid, or nullptr before the strip has a layout to place it on.
     [[nodiscard]] const Object* object(const QString& uid) const { return m_overlayItems.value(uid); }
     //! Balloons selected only because one of their tails is: not subjects, and their own row stays plain.
@@ -184,13 +190,21 @@ public:
     void selectSubjects(const QStringList& uids, const QList<ElementRef>& tails);
     void setOverlayEnabled(const QString& uid, bool on);  //!< A row's mute checkbox.
     /**
-     * \brief Adopts @p bottomUp — overlay uids read from the back to the front — as the composite order.
+     * \brief Adopts @p bottomUp — overlay uids read from the back to the front — as the composite order, each in
+     *        the group @p groups gives it (Document::setOrder()): a row dragged into a group joins it.
      *
      * Ids that are not overlays (the strip's row) are skipped. An order that has lost or gained an
      * overlay is refused and the rows are put back; an unchanged order only restores the selection the
      * drag's take-and-insert dropped.
      */
-    void setStackOrder(const QStringList& bottomUp);
+    void setStackOrder(const QStringList& bottomUp, const QHash<QString, QString>& groups);
+    void setGroupEnabled(const QString& groupUid, bool on);            //!< A group row's mute checkbox; one step.
+    void renameGroup(const QString& groupUid, const QString& name);    //!< A group row's name edited; one step.
+    /**
+     * \brief A group row folded or opened. Kept with the workspace as how the stack was left, **not an undo step**,
+     *        and not by itself a change to save (overlaysCommitted() with no undo text).
+     */
+    void setGroupCollapsed(const QString& groupUid, bool collapsed);
 
     // --- driven by the OBJECT MENU (objectstack/objectmenu.hpp), which this class does not know either ---
     [[nodiscard]] const QString& selectedOverlay() const { return m_selection.primary(); }   //!< The primary.
@@ -480,6 +494,22 @@ public:
      */
     void deleteSelectedOverlay();
 
+    // --- groups, on the selected objects (a picked group row is its members) ---
+    //! The selected objects (not carriers) made a new group, "Group N", gathered; its name then asked for.
+    void groupSelection();
+    //! The selected objects put in group @p groupUid, gathered to it.
+    void addSelectionToGroup(const QString& groupUid);
+    //! The selected objects taken out of their groups.
+    void removeSelectionFromGroup();
+    //! The groups every member of which is selected, made no groups; their members stay where they are.
+    void ungroupSelection();
+    //! The groups every member of which is selected: what Ungroup and Rename act on.
+    [[nodiscard]] QStringList wholeGroupsSelected() const;
+    //! The one whole group selected, its name asked for (groupRenameRequested()).
+    void renameSelectedGroup();
+    //! Whether a selected object is in a group: what Remove from group acts on.
+    [[nodiscard]] bool selectionInAGroup() const;
+
     //! Shape editing: its state, its input on the strip and its operations (the menu and CanvasInput drive it).
     [[nodiscard]] ShapeEditMode&       shapeEdit() { return *m_shapeEdit; }
     [[nodiscard]] const ShapeEditMode& shapeEdit() const { return *m_shapeEdit; }
@@ -577,7 +607,9 @@ signals:
     void compositionCreated(const Composition& composition, double xFrac, double yFrac, double wFrac,
                          const QString& anchorInputUid);
     /**
-     * \brief Any other edit, as the complete new state: one channel rather than one signal per gesture.
+     * \brief Any other edit, as the complete new state: one channel rather than one signal per gesture. With no
+     *        @p undoText, only how the stack is viewed changed (a group folded): kept, not a step, not a change.
+     *
      * \param overlays  The new overlay set, in composite order.
      * \param compositions  The new compositions of the overlays, keyed by uid.
      * \param groups  The new overlay groups.
@@ -613,6 +645,7 @@ signals:
     void selectionChanged();           //!< The selected objects and tails changed (rows, menu entries).
     void subjectRowChanged();          //!< The strip or a page became the selection.
     void revealSelectionRequested();   //!< An undo selected something: bring its row into view.
+    void groupRenameRequested(const QString& groupUid);   //!< Group @p groupUid's name to be edited where it shows.
     void highlightChanged();           //!< What setHighlight() marks changed, or was cleared.
 
     void textFocusRequested();      //!< A bubble just placed, or its words pressed in shape editing: the caret to its text.

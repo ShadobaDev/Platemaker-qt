@@ -475,6 +475,11 @@ void Project::restoreOverlayState(const OverlayState& recorded)
         if (m_compositions.value(uid) != state.compositions.value(uid))
             rewritten << uid;
 
+    // A group's fold is how the stack is viewed, not history: each keeps the one it has now.
+    for (auto& g : state.groups)
+        for (const auto& now : m_workspace.projectItems[m_projectIndex].getOverlayGroups())
+            if (now.uid == g.uid)
+                g.collapsed = now.collapsed;
     m_workspace.projectItems[m_projectIndex].getStripOverlays() = state.overlays;
     m_workspace.projectItems[m_projectIndex].getOverlayGroups() = state.groups;
     m_compositions = state.compositions;
@@ -1097,6 +1102,13 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
     // render reads says another is worse than an edit that did not happen.
     if (!mayWrite())
         return;
+
+    // No undo text: only how the stack is viewed changed (a group folded). Kept with the workspace, as a splitter
+    // is, but not a step and not a change to save on its own.
+    if (undoText.isEmpty()) {
+        m_workspace.projectItems[m_projectIndex].getOverlayGroups() = std::move(groups);
+        return;
+    }
 
     const QString dir = CompositionStore::ensureOverlaysDir(m_workspacePath);
     QStringList   failed;

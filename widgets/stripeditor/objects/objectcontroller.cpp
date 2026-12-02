@@ -16,6 +16,7 @@
 
 #include <QFileInfo>
 #include <platemaker/core/strip_overlay_compositor/strip_overlay_compositor.hpp>
+#include <platemaker/infrastructure/id_generator/id_generator.hpp>
 
 #include <QGuiApplication>
 #include <QCryptographicHash>
@@ -2167,10 +2168,10 @@ void ObjectController::setOverlayEnabled(const QString& uid, bool on)
     pushOverlays(on ? tr("Show overlay") : tr("Hide overlay"));
 }
 
-void ObjectController::setStackOrder(const QStringList& bottomUp)
+void ObjectController::setStackOrder(const QStringList& bottomUp, const QHash<QString, QString>& groups)
 {
     // The rows read bottom-up are the composite order: the render draws last-on-top.
-    switch (m_document.setOrder(bottomUp)) {
+    switch (m_document.setOrder(bottomUp, groups)) {
     case Document::Reorder::Refused:
         // A row landed where no overlay row belongs — among the strip's pages, say. Put the rows back as
         // the model has them rather than commit an order that has lost someone's bubble.
@@ -2187,6 +2188,124 @@ void ObjectController::setStackOrder(const QStringList& bottomUp)
     syncItems();
     pushOverlays(tr("Reorder overlays"));
     reselect();
+}
+
+namespace {
+
+//! The objects picked, not the ones carried for an element's handles.
+[[nodiscard]] QStringList pickedObjects(const QStringList& selected, const QStringList& carriers)
+{
+    QStringList out;
+    for (const QString& uid : selected)
+        if (!carriers.contains(uid))
+            out << uid;
+    return out;
+}
+
+} // namespace
+
+void ObjectController::groupSelection()
+{
+    const QStringList uids = pickedObjects(m_selection.objects(), m_selection.carriers());
+    std::vector<std::string> taken;
+    QStringList              names;
+    for (const auto& g : m_document.groups()) {
+        taken.push_back(g.uid);
+        names << QString::fromStdString(g.name);
+    }
+    int n = 1;   // the next free number
+    while (names.contains(tr("Group %1").arg(n)))
+        ++n;
+    const QString uid = QString::fromStdString(Platemaker::Infrastructure::makeUniqueId("grp", taken));
+    if (!m_document.group(uids, uid, tr("Group %1").arg(n)))
+        return;
+    syncItems();
+    pushOverlays(tr("Group"));
+    emit groupRenameRequested(uid);   // named by the artist at once; Enter keeps "Group N"
+}
+
+void ObjectController::addSelectionToGroup(const QString& groupUid)
+{
+    if (!m_document.addToGroup(pickedObjects(m_selection.objects(), m_selection.carriers()), groupUid))
+        return;
+    syncItems();
+    pushOverlays(tr("Add to group"));
+}
+
+void ObjectController::removeSelectionFromGroup()
+{
+    if (!m_document.removeFromGroup(pickedObjects(m_selection.objects(), m_selection.carriers())))
+        return;
+    syncItems();
+    pushOverlays(tr("Remove from group"));
+}
+
+void ObjectController::ungroupSelection()
+{
+    bool changed = false;
+    for (const QString& g : wholeGroupsSelected())
+        changed = m_document.ungroup(g) || changed;
+    if (!changed)
+        return;
+    syncItems();
+    pushOverlays(tr("Ungroup"));
+}
+
+QStringList ObjectController::wholeGroupsSelected() const
+{
+    const QStringList picked = pickedObjects(m_selection.objects(), m_selection.carriers());
+    QStringList       out;
+    for (const auto& g : m_document.groups()) {
+        bool any = false;
+        bool all = true;
+        for (const auto& o : m_document.overlays())
+            if (o.groupUid == g.uid) {
+                any = true;
+                all = all && picked.contains(QString::fromStdString(o.uid));
+            }
+        if (any && all)
+            out << QString::fromStdString(g.uid);
+    }
+    return out;
+}
+
+void ObjectController::renameSelectedGroup()
+{
+    const QStringList whole = wholeGroupsSelected();
+    if (whole.size() == 1)
+        emit groupRenameRequested(whole.first());
+}
+
+bool ObjectController::selectionInAGroup() const
+{
+    const QStringList picked = pickedObjects(m_selection.objects(), m_selection.carriers());
+    return std::any_of(picked.cbegin(), picked.cend(), [this](const QString& uid) {
+        const Document::Overlay* o = m_document.overlay(uid);
+        return o && m_document.groupOf(*o);
+    });
+}
+
+void ObjectController::setGroupEnabled(const QString& groupUid, bool on)
+{
+    if (!m_document.setGroupEnabled(groupUid, on))
+        return;
+    syncItems();   // its members shown or hidden, and what its masks cut
+    pushOverlays(on ? tr("Show group") : tr("Hide group"));
+}
+
+void ObjectController::renameGroup(const QString& groupUid, const QString& name)
+{
+    if (name.trimmed().isEmpty() || !m_document.renameGroup(groupUid, name.trimmed())) {
+        emit stackChanged();   // an empty name is not taken: the row says the name it has
+        return;
+    }
+    pushOverlays(tr("Rename group"));
+}
+
+void ObjectController::setGroupCollapsed(const QString& groupUid, bool collapsed)
+{
+    if (m_document.setGroupCollapsed(groupUid, collapsed))
+        pushOverlays(QString());   // no undo text: a view kept, not an edit
 }
 
 void ObjectController::duplicateSelectedOverlay()

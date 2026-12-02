@@ -138,6 +138,30 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     m_actToBack = new QAction(tr("Send to back"), this);
     connect(m_actToBack, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(false, true); });
 
+    // Groups: made of the selection, and taken apart. A group row picked in the stack is its members, so the same
+    // entries act on it.
+    m_actGroup = new QAction(tr("Group"), this);
+    m_actGroup->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+    m_actGroup->setShortcutContext(Qt::WidgetShortcut);
+    connect(m_actGroup, &QAction::triggered, &m_objects, &ObjectController::groupSelection);
+    m_addToGroupMenu = new QMenu(tr("Add to group"), dialogParent);
+    connect(m_addToGroupMenu, &QMenu::aboutToShow, this, [this] {
+        m_addToGroupMenu->clear();
+        for (const auto& g : m_objects.groups()) {
+            const QString uid = QString::fromStdString(g.uid);
+            connect(m_addToGroupMenu->addAction(QString::fromStdString(g.name)), &QAction::triggered, this,
+                    [this, uid] { m_objects.addSelectionToGroup(uid); });
+        }
+    });
+    m_actUngroupFrom = new QAction(tr("Remove from group"), this);
+    connect(m_actUngroupFrom, &QAction::triggered, &m_objects, &ObjectController::removeSelectionFromGroup);
+    m_actUngroup = new QAction(tr("Ungroup"), this);
+    m_actUngroup->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+    m_actUngroup->setShortcutContext(Qt::WidgetShortcut);
+    connect(m_actUngroup, &QAction::triggered, &m_objects, &ObjectController::ungroupSelection);
+    m_actRenameGroup = new QAction(tr("Rename group"), this);
+    connect(m_actRenameGroup, &QAction::triggered, &m_objects, &ObjectController::renameSelectedGroup);
+
     // Artwork's own two. They are not on a balloon's menu, because a balloon has no "own size": its
     // drawing is generated at whatever size it is given.
     m_actNaturalSize = new QAction(tr("Original size"), this);
@@ -236,6 +260,13 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
         w->addAction(m_actForward);
         w->addAction(m_actBackward);
         w->addAction(m_actToBack);
+        w->addAction(separator());
+        w->addAction(m_actGroup);
+        w->addAction(m_addToGroupMenu->menuAction());
+        w->addAction(m_actUngroupFrom);
+        w->addAction(m_actUngroup);
+        w->addAction(m_actRenameGroup);
+        w->addAction(separator());
         w->addAction(m_actNaturalSize);
         w->addAction(m_actFitToStrip);
         w->addAction(m_actFitToText);
@@ -292,6 +323,13 @@ void ObjectMenu::updateEntries()
     if (m_actFill)     m_actFill->setEnabled(anyObject && m_colours);
     if (m_actOutline)  m_actOutline->setEnabled(anyObject && m_colours);
     if (m_actSavePreset) m_actSavePreset->setEnabled(oneObject);
+    // Groups: of objects, never of a tail or words alone.
+    const QStringList whole = m_objects.wholeGroupsSelected();
+    if (m_actGroup)       m_actGroup->setEnabled(anyObject);
+    if (m_addToGroupMenu) m_addToGroupMenu->menuAction()->setEnabled(anyObject && !m_objects.groups().empty());
+    if (m_actUngroupFrom) m_actUngroupFrom->setVisible(m_objects.selectionInAGroup());
+    if (m_actUngroup)     m_actUngroup->setVisible(!whole.isEmpty());
+    if (m_actRenameGroup) m_actRenameGroup->setVisible(whole.size() == 1);
 
     // **A menu entry that cannot apply is not greyed, it is absent.** Greying says *not now*; these
     // never apply to a picture somebody else drew — it has no preset, no fill and no outline to give

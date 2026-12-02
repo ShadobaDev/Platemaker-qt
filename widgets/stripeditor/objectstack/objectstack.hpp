@@ -26,7 +26,9 @@ class StripLayout;
  * \brief OBJECT STACK: every object in composite order, with the strip and its pages pinned under them.
  *
  * A **stack**: row 0 is the front-most object, and a row covers every row below it wherever they
- * overlap. A bubble's words and tails are rows of their own, nested under it (a lettered picture's words
+ * overlap. A group is a folder row with its members under it, where they stand in the stack; members a file
+ * keeps apart make a row of the group for each run of them, so the rows stay the render's order. A group no
+ * object is in yet stands at the top. A bubble's words and tails are rows of their own, nested under it (a lettered picture's words
  * too); the strip's pages nest under the
  * strip. Each row wears its object drawn small, names it, and carries chips for what is true of it and
  * written nowhere else on the row (unanchored, the preset it was made from, a blend mode).
@@ -84,7 +86,7 @@ private:
     void showSelectedRows();    //!< Highlights the selected objects, words and tails (not their carrier).
     void showSubjectRow();      //!< Highlights the selected strip or page.
     void revealSelectedRow();   //!< Scrolls the first highlighted row into view, if it is not.
-    void commitOrder();         //!< Hands the rows' order, read bottom-up, to the controller.
+    void commitOrder();         //!< Hands the rows' order, read bottom-up, and their groups, to the controller.
     void showHighlight();       //!< Tints the rows of the objects the controller highlights.
 
 protected:
@@ -96,6 +98,15 @@ private:
 
     //! The tree row of the selected strip or page, or nullptr.
     [[nodiscard]] QTreeWidgetItem* subjectRow() const;
+    [[nodiscard]] static bool isGroupRow(const QTreeWidgetItem* row);
+    //! A group row's key: its group's uid and which run of the group it shows.
+    [[nodiscard]] static QString groupKey(const QTreeWidgetItem* row);
+    //! Every object's row, at the top level or under a group row, top first.
+    [[nodiscard]] QList<QTreeWidgetItem*> overlayRows() const;
+    //! The group row at @p pos in the viewport — the row itself, or the one an object row under it is in.
+    [[nodiscard]] QTreeWidgetItem* groupRowAt(const QPoint& pos) const;
+    //! Folds back the group rows a drag opened, but @p keep's.
+    void foldSpringOpened(const QString& keep = {});
     //! The glyph a row wears — the object drawn small, cached until the look it is made of changes.
     [[nodiscard]] QIcon rowGlyph(const QString& uid);
 
@@ -116,6 +127,9 @@ private:
     QIcon                                 m_stripGlyph; //!< …and for the strip itself.
 
     bool    m_syncing = false;   //!< Set while this class moves the rows, so the tree's signals are its own echo.
+    bool    m_dragging = false;  //!< A drag is over the rows: a group opening now is the drag's, not kept.
+    QSet<QString> m_springOpened;   //!< Group rows (groupKey()) a drag held over opened; folded again if it moves on.
+    QSet<QString> m_pickedGroups;   //!< Group rows picked: shown selected, not their members, while all of them are.
     bool    m_picking = false;   //!< Set while a pick in the tree is handed to the controller: no scroll to its rows.
     /**
      * \brief Coalesces a drag in the tree into one commit. A tree moves a row by taking it out and inserting it
@@ -131,8 +145,12 @@ private:
 
     //! Which kind of thing a tree row stands for, beside its id in Qt::UserRole.
     static constexpr int k_kindRole = Qt::UserRole + 1;
-    //! A words or tail row's element id, beside its object's uid in Qt::UserRole.
+    //! A words or tail row's element id, beside its object's uid in Qt::UserRole; a group row's run.
     static constexpr int k_elementRole = Qt::UserRole + 2;
+    //! A group row's kind in k_kindRole: no Subject, since a group is picked as its members.
+    static constexpr int k_groupKind = -1;
+    //! How long a dragged row is held over a folded group before it opens (QTreeView::autoExpandDelay).
+    static constexpr int k_springOpenMs = 1000;
     //! The strip row's id. Overlay uids are minted as "ovl-…" and page ids are input uids, so it is free.
     static inline const QString k_stripId = QStringLiteral("strip");
     //! The action of a mask object's `hides N` chip: highlight what it cuts.

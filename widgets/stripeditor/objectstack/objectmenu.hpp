@@ -115,6 +115,11 @@ private:
     QAction*           m_actBackward     = nullptr;   //!< Send back.
     QAction*           m_actToFront      = nullptr;   //!< Bring to front — the top of the stack.
     QAction*           m_actToBack       = nullptr;   //!< Send to back.
+    QAction*           m_actGroup        = nullptr;   //!< The selected objects made a group.
+    QMenu*             m_addToGroupMenu  = nullptr;   //!< *Add to group ▸*: one entry per group.
+    QAction*           m_actUngroupFrom  = nullptr;   //!< *Remove from group*: the selected objects out of theirs.
+    QAction*           m_actUngroup      = nullptr;   //!< The whole groups selected made no groups.
+    QAction*           m_actRenameGroup  = nullptr;   //!< The one whole group selected renamed, in the stack.
     QMenu*             m_blendMenu       = nullptr;   //!< The six blend modes, checkable, on the selection.
     QMenu*             m_convertMenu     = nullptr;   //!< The two kinds the selection can be made into.
     QAction*           m_actToText       = nullptr;   //!< Convert to ▸ Text: no silhouette at all.

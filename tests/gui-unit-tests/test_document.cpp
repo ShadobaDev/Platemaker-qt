@@ -75,10 +75,10 @@ TEST(Document, TheStackOrderMovesOnePlaceAndNotPastItsEnds)
     EXPECT_FALSE(d.move("b", false, /*toEnd=*/true)) << "already at the back";
     EXPECT_FALSE(d.move("c", true, /*toEnd=*/true)) << "already in front";
 
-    EXPECT_EQ(d.setOrder({"c", "a", "b"}), Document::Reorder::Done);
+    EXPECT_EQ(d.setOrder({"c", "a", "b"}, {}), Document::Reorder::Done);
     EXPECT_EQ(order(d), (QStringList{"c", "a", "b"}));
-    EXPECT_EQ(d.setOrder({"strip", "c", "a", "b"}), Document::Reorder::Unchanged) << "a row that is no overlay drops out";
-    EXPECT_EQ(d.setOrder({"c", "a"}), Document::Reorder::Refused) << "an order that lost one";
+    EXPECT_EQ(d.setOrder({"strip", "c", "a", "b"}, {}), Document::Reorder::Unchanged) << "a row that is no overlay drops out";
+    EXPECT_EQ(d.setOrder({"c", "a"}, {}), Document::Reorder::Refused) << "an order that lost one";
     EXPECT_EQ(order(d), (QStringList{"c", "a", "b"}));
 }
 
@@ -569,6 +569,14 @@ TEST(Document, AGroupGathersItsMembersAndNeverSplits)
     EXPECT_EQ(groupOf(d, "b"), std::string{});
     EXPECT_TRUE(d.removeFromGroup({"a"}));
     EXPECT_EQ(order(d), QStringList({"c", "a", "d", "b", "e"})) << "at its edge, where it stood";
+
+    // A row dragged into a group's rows joins it; dragged out, leaves it.
+    const QStringList rows = order(d);
+    EXPECT_EQ(d.setOrder(rows, {{"d", g}, {"b", g}}), Document::Reorder::Done);
+    EXPECT_EQ(groupOf(d, "b"), g.toStdString());
+    EXPECT_EQ(d.setOrder(rows, {{"d", g}, {"b", g}}), Document::Reorder::Unchanged);
+    EXPECT_EQ(d.setOrder(rows, {{"b", g}}), Document::Reorder::Done) << "the same order, but d left";
+    EXPECT_EQ(groupOf(d, "d"), std::string{});
     EXPECT_FALSE(d.removeFromGroup({"a", "c"})) << "in none";
 
     Document      f = of({"a", "b", "c", "d"});
@@ -630,4 +638,6 @@ TEST(Document, AGroupIsMutedAndIsTheReachOfItsMasks)
     EXPECT_TRUE(d.isShown(at("b")));
     EXPECT_TRUE(d.reaches(at("c"), at("a")));
     EXPECT_EQ(d.overlay("b")->groupUid, g.toStdString()) << "the uid kept";
+    EXPECT_EQ(d.setOrder(order(d), {}), Document::Reorder::Unchanged) << "shown in none, but not taken out";
+    EXPECT_EQ(d.overlay("b")->groupUid, g.toStdString());
 }

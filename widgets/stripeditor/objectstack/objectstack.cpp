@@ -14,6 +14,8 @@
 
 #include <QAbstractItemModel>
 #include <QBrush>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QEvent>
 #include <QFileInfo>
 #include <QMouseEvent>
@@ -21,7 +23,11 @@
 #include <QPalette>
 #include <QTimer>
 #include <QScopedValueRollback>
+#include <QStyle>
 #include <QTreeWidget>
+
+#include <algorithm>
+#include <functional>
 
 namespace StripEdit {
 
@@ -45,6 +51,22 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
     // Branch decoration, because the strip nests its pages. Rows start collapsed; what the artist opens
     // stays open, since the rows are updated in place rather than rebuilt.
     m_tree->setRootIsDecorated(true);
+    // A folded group opens under a row held over it, so it can be dropped among the members; foldSpringOpened()
+    // folds it again if the drag moves on.
+    m_tree->setAutoExpandDelay(k_springOpenMs);
+    const auto folded = [this](const QModelIndex& index, bool collapsed) {
+        QTreeWidgetItem* row = m_tree->itemFromIndex(index);
+        if (m_syncing || !isGroupRow(row))
+            return;
+        if (m_dragging && !collapsed) {
+            m_springOpened.insert(groupKey(row));   // the drag's, until it drops here
+            return;
+        }
+        const QString uid = row->data(0, Qt::UserRole).toString();
+        QTimer::singleShot(0, this, [this, uid, collapsed] { m_objects.setGroupCollapsed(uid, collapsed); });
+    };
+    connect(m_tree, &QTreeWidget::expanded, this, [folded](const QModelIndex& i) { folded(i, false); });
+    connect(m_tree, &QTreeWidget::collapsed, this, [folded](const QModelIndex& i) { folded(i, true); });
     // The row grows to fit the glyph: a column of objects, not of labels. Icons are drawn at the screen's
     // own density (see rowglyph.cpp), so this is a size in points and not a reason for anything to be
     // scaled up afterwards.
@@ -73,8 +95,15 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
         // and tails gather together — they share a position, which is what a drag acts on.
         QStringList    overlays;
         QList<ElementRef> tails;
+        m_pickedGroups.clear();
         for (const QTreeWidgetItem* row : sel) {
             const QString id = row->data(0, Qt::UserRole).toString();
+            if (isGroupRow(row)) {   // a group is picked as its members
+                m_pickedGroups.insert(groupKey(row));
+                for (int c = 0; c < row->childCount(); ++c)
+                    overlays.append(row->child(c)->data(0, Qt::UserRole).toString());
+                continue;
+            }
             switch (static_cast<Subject>(row->data(0, k_kindRole).toInt())) {
             case Subject::Strip: m_objects.selectStrip();  return;
             case Subject::Page:  m_objects.selectPage(id); return;
@@ -93,6 +122,8 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
     // for would hide it, and the arrow still does that.
     m_tree->setExpandsOnDoubleClick(false);
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* row, int) {
+        if (isGroupRow(row))
+            return;   // its name opens for editing instead (the tree's edit trigger)
         m_objects.reveal(static_cast<Subject>(row->data(0, k_kindRole).toInt()),
                          row->data(0, Qt::UserRole).toString(), row->data(0, k_elementRole).toInt());
     });
@@ -103,6 +134,21 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
         if (m_syncing || !row) return;
         const QString uid = row->data(0, Qt::UserRole).toString();
         const bool    on  = row->checkState(0) == Qt::Checked;
+        if (isGroupRow(row)) {
+            // One signal for the box and the name: whichever differs from the group is what changed.
+            const QString name = row->text(0);
+            QTimer::singleShot(0, this, [this, uid, on, name] {
+                for (const auto& g : m_objects.groups()) {
+                    if (QString::fromStdString(g.uid) != uid)
+                        continue;
+                    if (g.enabled != on)
+                        m_objects.setGroupEnabled(uid, on);
+                    else if (QString::fromStdString(g.name) != name)
+                        m_objects.renameGroup(uid, name);
+                }
+            });
+            return;
+        }
         QTimer::singleShot(0, this, [this, uid, on] { m_objects.setOverlayEnabled(uid, on); });
     });
     // Dragging a row changes the composite order, which is what the render draws bottom-to-top. Listened
@@ -134,6 +180,18 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
     connect(&m_objects, &ObjectController::subjectRowChanged,        this, &ObjectStack::showSubjectRow);
     connect(&m_objects, &ObjectController::revealSelectionRequested, this, &ObjectStack::revealSelectedRow);
     connect(&m_objects, &ObjectController::highlightChanged,         this, &ObjectStack::showHighlight);
+    connect(&m_objects, &ObjectController::groupRenameRequested, this, [this](const QString& groupUid) {
+        for (int r = 0; r < m_tree->topLevelItemCount(); ++r) {
+            QTreeWidgetItem* row = m_tree->topLevelItem(r);
+            if (!isGroupRow(row) || row->data(0, Qt::UserRole).toString() != groupUid)
+                continue;
+            m_pickedGroups.insert(groupKey(row));   // the group, picked as a group
+            showSelectedRows();
+            m_tree->scrollToItem(row);
+            m_tree->editItem(row, 0);
+            return;
+        }
+    });
 }
 
 bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
@@ -161,7 +219,8 @@ bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
         const QPoint      pos   = static_cast<QMouseEvent*>(event)->position().toPoint();
         const QModelIndex index = m_tree->indexAt(pos);
         const auto        kind  = static_cast<Subject>(index.data(k_kindRole).toInt());
-        m_objects.setHover(index.isValid() && kind != Subject::Strip && kind != Subject::Page
+        const bool group = index.data(k_kindRole).toInt() == k_groupKind;
+        m_objects.setHover(index.isValid() && !group && kind != Subject::Strip && kind != Subject::Page
                                ? index.data(Qt::UserRole).toString()
                                : QString(),
                            m_delegate->actionAt(m_tree, index, pos) == k_hidesAction, kind,
@@ -169,6 +228,34 @@ bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
     }
     if (watched == m_tree->viewport() && event->type() == QEvent::Leave)
         m_objects.setHover({});
+    if (watched == m_tree->viewport()) {
+        switch (event->type()) {
+        case QEvent::DragEnter:
+            m_dragging = true;
+            break;
+        case QEvent::DragMove: {
+            const QTreeWidgetItem* over = groupRowAt(static_cast<QDragMoveEvent*>(event)->position().toPoint());
+            foldSpringOpened(over ? groupKey(over) : QString());
+            break;
+        }
+        case QEvent::DragLeave:
+            foldSpringOpened();
+            m_dragging = false;
+            break;
+        case QEvent::Drop: {
+            // Dropped into a group: it stays open, and that is kept; the others the drag opened fold back.
+            QTreeWidgetItem* into = groupRowAt(static_cast<QDropEvent*>(event)->position().toPoint());
+            foldSpringOpened(into ? groupKey(into) : QString());
+            m_springOpened.clear();
+            m_dragging = false;
+            if (into)
+                m_objects.setGroupCollapsed(into->data(0, Qt::UserRole).toString(), false);
+            break;
+        }
+        default:
+            break;
+        }
+    }
     return QObject::eventFilter(watched, event);
 }
 
@@ -179,10 +266,8 @@ void ObjectStack::showHighlight()
     const QScopedValueRollback syncing(m_syncing, true);
     const QBrush tint(toneBadge(BadgeTone::Info, {}, {}, m_tree->palette()).fill);
     const QStringList& marked = m_objects.highlighted();
-    for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
-        QTreeWidgetItem* row = m_tree->topLevelItem(i);
+    for (QTreeWidgetItem* row : overlayRows())
         row->setBackground(0, marked.contains(row->data(0, Qt::UserRole).toString()) ? tint : QBrush());
-    }
 }
 
 void ObjectStack::setExcludedPages(const QSet<QString>& inputUids)
@@ -239,35 +324,88 @@ void ObjectStack::refresh()
     // would lose what the artist had opened, selected or scrolled to at exactly the moment they were
     // using it. Rows are matched by id — an overlay's uid, the strip's fixed id, a page's input uid — and
     // only what changed is touched.
+    // Object rows (and the strip's) by id, group rows by groupKey(): at the top level, under a group row, or under
+    // one a drag nested in another.
     QHash<QString, QTreeWidgetItem*> unused;
-    for (int r = 0; r < m_tree->topLevelItemCount(); ++r) {
-        QTreeWidgetItem* row = m_tree->topLevelItem(r);
-        unused.insert(row->data(0, Qt::UserRole).toString(), row);
-    }
+    QHash<QString, QTreeWidgetItem*> unusedGroups;
+    std::function<void(QTreeWidgetItem*)> collect = [&](QTreeWidgetItem* row) {
+        if (isGroupRow(row)) {
+            unusedGroups.insert(groupKey(row), row);
+            for (int c = 0; c < row->childCount(); ++c)
+                collect(row->child(c));
+        } else {
+            unused.insert(row->data(0, Qt::UserRole).toString(), row);
+        }
+    };
+    for (int r = 0; r < m_tree->topLevelItemCount(); ++r)
+        collect(m_tree->topLevelItem(r));
 
-    // Puts @p row at top-level position @p index, moving it only if it is not already there. A move is a
-    // take and an insert, and the view forgets whether a taken row was expanded — so that is carried
-    // across by hand, or every reorder would fold up whatever the artist had opened.
-    const auto placeTopLevel = [this](QTreeWidgetItem* row, int index) {
-        const int at = m_tree->indexOfTopLevelItem(row);
-        if (at == index)
+    // Puts @p row at position @p index under @p parent (the top level for none), moving it only if it is not
+    // already there. A move is a take and an insert, and the view forgets whether a taken row was expanded — so
+    // that is carried across by hand, or every reorder would fold up whatever the artist had opened.
+    const auto place = [this](QTreeWidgetItem* row, QTreeWidgetItem* parent, int index) {
+        QTreeWidgetItem* from = row->parent();
+        const int        at   = from ? from->indexOfChild(row) : m_tree->indexOfTopLevelItem(row);
+        if (from == parent && at == index)
             return;
         const bool open = at >= 0 && row->isExpanded();
         if (at >= 0)
-            m_tree->takeTopLevelItem(at);
-        m_tree->insertTopLevelItem(index, row);
+            from ? from->takeChild(at) : m_tree->takeTopLevelItem(at);
+        if (parent)
+            parent->insertChild(index, row);
+        else
+            m_tree->insertTopLevelItem(index, row);
         row->setExpanded(open);
     };
+    // A group's row: the folder, its name, its mute; open as the group was left.
+    const auto groupRow = [&](const Platemaker::Models::OverlayGroup& g, int run, int index) {
+        const QString    uid = QString::fromStdString(g.uid);
+        QTreeWidgetItem* row = unusedGroups.take(uid + QLatin1Char('#') + QString::number(run));
+        if (!row) {
+            row = new QTreeWidgetItem;
+            row->setData(0, Qt::UserRole, uid);
+            row->setData(0, k_kindRole, k_groupKind);
+            row->setData(0, k_elementRole, run);
+            // Objects are dropped into it; its name is edited in place.
+            row->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsUserCheckable | Qt::ItemIsEditable
+                          | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+            row->setIcon(0, m_tree->style()->standardIcon(QStyle::SP_DirIcon));
+        }
+        place(row, nullptr, index);
+        row->setText(0, QString::fromStdString(g.name));
+        row->setCheckState(0, g.enabled ? Qt::Checked : Qt::Unchecked);
+        row->setToolTip(0, tr("A group: a mask in it hides only its objects. Unticked, none of them is drawn."));
+        row->setExpanded(!g.collapsed);
+        return row;
+    };
+
+    int index = 0;   // the next top-level row
+    // A group no object is in stands at the top: it has no place of its own in the stack.
+    for (const auto& g : m_objects.groups())
+        if (std::none_of(m_objects.overlays().cbegin(), m_objects.overlays().cend(),
+                         [&](const auto& o) { return o.groupUid == g.uid; }))
+            groupRow(g, 0, index++);
 
     // The tree is a **stack**: row 0 is the front-most object, and a row covers every row below it
     // wherever they overlap. The render draws m_objects.overlays() in vector order, so the *last* element is the
     // one on top — which makes the rows that vector reversed. Reversing here rather than in the model
     // keeps the library's "composite order == vector order" rule intact and costs one iterator.
-    int index = 0;
-    for (auto rit = m_objects.overlays().rbegin(); rit != m_objects.overlays().rend(); ++rit, ++index) {
+    // Members of a group together make a run under one row of it; a group's members a file keeps apart, one row of
+    // it per run.
+    QTreeWidgetItem*     run = nullptr;
+    int                  member = 0;   // the next row under run
+    QHash<QString, int>  runs;         // per group uid, the runs shown so far
+    for (auto rit = m_objects.overlays().rbegin(); rit != m_objects.overlays().rend(); ++rit) {
         const auto&   o    = *rit;
         const QString uid  = QString::fromStdString(o.uid);
         const int     page = m_layout.pageForAnchor(QString::fromStdString(o.anchorInputUid));
+        const auto*   g    = m_objects.groupOf(o);
+        if (!g) {
+            run = nullptr;
+        } else if (!run || run->data(0, Qt::UserRole).toString() != QString::fromStdString(g->uid)) {
+            run    = groupRow(*g, runs[QString::fromStdString(g->uid)]++, index++);
+            member = 0;
+        }
 
         // The object names itself. The fallback covers the one moment there is no object to ask: rows
         // refreshed before the strip has a layout, where syncItems() has nothing to place anything against.
@@ -291,21 +429,24 @@ void ObjectStack::refresh()
             // balloon — and is not something a drag may create.
             row->setFlags((row->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
         }
-        placeTopLevel(row, index);
+        if (run)
+            place(row, run, member++);
+        else
+            place(row, nullptr, index++);
 
         row->setText(0, text);
         row->setIcon(0, rowGlyph(uid));
         row->setCheckState(0, o.enabled ? Qt::Checked : Qt::Unchecked);
         // Both set on every pass, not only when unanchored: a row is reused, and one that was greyed must
-        // stop being greyed the moment its object is re-anchored.
-        if (page < 0) {
+        // stop being greyed the moment its object is re-anchored. Greyed too while its group is muted; its own box
+        // keeps what it says, for when the group is back.
+        if (page < 0 || (g && !g->enabled))
             row->setForeground(0, m_palette->palette().brush(QPalette::Disabled, QPalette::WindowText));
-            row->setToolTip(0, tr("The page this overlay was anchored to is not in the strip. It is kept, "
-                                  "and comes back when its page does — the render skips it meanwhile."));
-        } else {
+        else
             row->setData(0, Qt::ForegroundRole, QVariant());
-            row->setToolTip(0, QString());
-        }
+        row->setToolTip(0, page < 0 ? tr("The page this overlay was anchored to is not in the strip. It is kept, "
+                                         "and comes back when its page does — the render skips it meanwhile.")
+                                    : QString());
         // What is true of this object and is written nowhere else on the row. Muting is **not** here:
         // the row's own checkbox already answers it, and a chip repeating a control next to it is a
         // second voice saying the same thing.
@@ -437,7 +578,17 @@ void ObjectStack::refresh()
     // still occupy positions above it, and the strip would be moved — taken and re-inserted — on every
     // deletion, when all that had changed was a row above it disappearing.
     QTreeWidgetItem* strip = unused.take(k_stripId);
-    qDeleteAll(unused);
+    const auto       drop  = [this](QTreeWidgetItem* row) {
+        if (QTreeWidgetItem* parent = row->parent())
+            parent->removeChild(row);
+        else if (const int at = m_tree->indexOfTopLevelItem(row); at >= 0)
+            m_tree->takeTopLevelItem(at);
+        delete row;
+    };
+    for (QTreeWidgetItem* row : std::as_const(unused))
+        drop(row);
+    for (QTreeWidgetItem* row : std::as_const(unusedGroups))
+        drop(row);
     unused.clear();
     if (m_layout.isEmpty()) {
         delete strip;
@@ -451,7 +602,7 @@ void ObjectStack::refresh()
             strip->setData(0, k_kindRole, static_cast<int>(Subject::Strip));
             strip->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled);
         }
-        placeTopLevel(strip, index);
+        place(strip, nullptr, index);
         strip->setText(0, tr("Strip · %n page(s)", "", m_layout.pageCount()));
         if (m_stripGlyph.isNull())
             m_stripGlyph = stripGlyph(m_tree->palette(), k_rowGlyphPx, m_tree->devicePixelRatioF());
@@ -548,13 +699,28 @@ void ObjectStack::showSelectedRows()
 {
     m_syncing = true;
     m_tree->clearSelection();
+    const auto picked = [this](const QTreeWidgetItem* row) {
+        const QString uid = row->data(0, Qt::UserRole).toString();
+        return m_objects.selectedOverlays().contains(uid) && !m_objects.carriers().contains(uid);
+    };
+    // A group picked as a group shows on its row while every member is still selected — which is also what lets
+    // its row be dragged, members and all.
     for (int r = 0; r < m_tree->topLevelItemCount(); ++r) {
         QTreeWidgetItem* row = m_tree->topLevelItem(r);
-        if (row->data(0, k_kindRole).toInt() != static_cast<int>(Subject::Overlay))
+        if (!isGroupRow(row) || !m_pickedGroups.contains(groupKey(row)))
             continue;
-        const QString uid = row->data(0, Qt::UserRole).toString();
+        bool all = row->childCount() > 0;
+        for (int c = 0; c < row->childCount() && all; ++c)
+            all = picked(row->child(c));
+        if (all)
+            row->setSelected(true);
+        else
+            m_pickedGroups.remove(groupKey(row));
+    }
+    for (QTreeWidgetItem* row : overlayRows()) {
         // A tail's row stands for the tail; its balloon's row is only selected when the balloon itself is.
-        row->setSelected(m_objects.selectedOverlays().contains(uid) && !m_objects.carriers().contains(uid));
+        const QTreeWidgetItem* group = row->parent();
+        row->setSelected(picked(row) && !(group && group->isSelected()));
         showPickedElements(row);
     }
     m_syncing = false;
@@ -599,11 +765,74 @@ void ObjectStack::commitOrder()
     m_rowsMoving = false;
 
     // The rows are the composite order reversed (see refresh()): row 0 is the front-most object and the
-    // render draws last-on-top, so the controller is handed the rows read bottom-up.
-    QStringList bottomUp;
-    for (int r = m_tree->topLevelItemCount() - 1; r >= 0; --r)
-        bottomUp.append(m_tree->topLevelItem(r)->data(0, Qt::UserRole).toString());
-    m_objects.setStackOrder(bottomUp);
+    // render draws last-on-top, so the controller is handed the rows read bottom-up — a group row's members where
+    // it stands, each in that group: a row dragged into a group joins it, one dragged out leaves it.
+    QStringList             bottomUp;
+    QHash<QString, QString> groups;
+    for (int r = m_tree->topLevelItemCount() - 1; r >= 0; --r) {
+        const QTreeWidgetItem* row = m_tree->topLevelItem(r);
+        if (!isGroupRow(row)) {
+            bottomUp.append(row->data(0, Qt::UserRole).toString());
+            continue;
+        }
+        const QString group = row->data(0, Qt::UserRole).toString();
+        for (int c = row->childCount() - 1; c >= 0; --c) {
+            const QTreeWidgetItem* member = row->child(c);
+            if (isGroupRow(member)) {
+                // A group dropped into a group: groups do not nest. The rows go back as they were.
+                refresh();
+                showSelectedRows();
+                return;
+            }
+            bottomUp.append(member->data(0, Qt::UserRole).toString());
+            groups.insert(bottomUp.last(), group);
+        }
+    }
+    m_objects.setStackOrder(bottomUp, groups);
+}
+
+bool ObjectStack::isGroupRow(const QTreeWidgetItem* row)
+{
+    return row && row->data(0, k_kindRole).toInt() == k_groupKind;
+}
+
+QString ObjectStack::groupKey(const QTreeWidgetItem* row)
+{
+    return row->data(0, Qt::UserRole).toString() + QLatin1Char('#') + row->data(0, k_elementRole).toString();
+}
+
+QList<QTreeWidgetItem*> ObjectStack::overlayRows() const
+{
+    QList<QTreeWidgetItem*> rows;
+    for (int r = 0; r < m_tree->topLevelItemCount(); ++r) {
+        QTreeWidgetItem* row = m_tree->topLevelItem(r);
+        if (isGroupRow(row)) {
+            for (int c = 0; c < row->childCount(); ++c)
+                if (!isGroupRow(row->child(c)))
+                    rows.append(row->child(c));
+        } else if (row->data(0, k_kindRole).toInt() == static_cast<int>(Subject::Overlay)) {
+            rows.append(row);
+        }
+    }
+    return rows;
+}
+
+QTreeWidgetItem* ObjectStack::groupRowAt(const QPoint& pos) const
+{
+    for (QTreeWidgetItem* row = m_tree->itemAt(pos); row; row = row->parent())
+        if (isGroupRow(row))
+            return row;
+    return nullptr;
+}
+
+void ObjectStack::foldSpringOpened(const QString& keep)
+{
+    const QScopedValueRollback syncing(m_syncing, true);   // folding back what the drag opened is not the artist's
+    for (int r = 0; r < m_tree->topLevelItemCount(); ++r) {
+        QTreeWidgetItem* row = m_tree->topLevelItem(r);
+        if (isGroupRow(row) && groupKey(row) != keep && m_springOpened.remove(groupKey(row)))
+            row->setExpanded(false);
+    }
 }
 
 }  // namespace StripEdit

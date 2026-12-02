@@ -246,7 +246,8 @@ public:
      * \param overlays The new overlays, in the order they are drawn.
      * \param compositions The new compositions for those overlays, keyed by `StripOverlay::uid`.
      * \param groups The new overlay groups.
-     * \param undoText The text to display for the undo action.
+     * \param undoText The text to display for the undo action. Empty: only a group's fold changed — kept, no step,
+     *                 not marked modified.
      * \param created The compositions of the overlays with no uid, in their order.
      */
     void applyOverlays(std::vector<Platemaker::Models::StripOverlay> overlays,

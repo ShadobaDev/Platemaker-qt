@@ -520,6 +520,9 @@ private:
     void showObjects(const QString& projectUid, const QStringList& uids);
     //! Deletes them, as one undoable step on that chapter's history. Offered only by the render gate.
     void deleteUnanchoredObjects(const QString& projectUid);
+    //! Asks whether to recreate the groups \p projectUid's objects name and it does not have; restores them, as one
+    //! undoable step on that chapter's history, when the answer is yes. The *missing group* advisory's action.
+    void askToRestoreGroups(const QString& projectUid);
 
     //! What the render gate decided.
     enum class RenderGate {

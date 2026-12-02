@@ -264,6 +264,12 @@ public:
      */
     void deleteOverlays(const QStringList& uids, const QString& undoText);
     /**
+     * \brief Recreates the groups the overlays name and the project does not hold, as one undo step
+     *        (`Document::restoreMissing()`), through applyOverlays(). Nothing when none is missing.
+     * \param undoText The text to display for the undo action.
+     */
+    void restoreMissingGroups(const QString& undoText);
+    /**
      * \brief Rebuilds the palette-derived views (canvas list, output combo, format controls) after a
      * workspace-level profile edit.
      * 

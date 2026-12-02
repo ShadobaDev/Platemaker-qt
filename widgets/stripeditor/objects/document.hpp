@@ -119,6 +119,16 @@ public:
     //! Group @p groupUid folded (@p on) in the stack. True when that changed it.
     bool setGroupCollapsed(const QString& groupUid, bool on);
 
+    //! @p pattern ("Group %1") with the lowest number from 1 that no group of @p groups is named with.
+    [[nodiscard]] static QString freeName(const std::vector<Group>& groups, const QString& pattern);
+    /**
+     * \brief Adds to @p groups a record for each group @p overlays name that it does not hold, in composite order of
+     *        first mention: the uid they name, shown, open, named freeName() of @p pattern. Their members, shown in
+     *        no group until then, are in it again. \return How many it added.
+     */
+    static int restoreMissing(std::vector<Group>& groups, const std::vector<Overlay>& overlays,
+                              const QString& pattern);
+
 private:
     Overlay* find(const QString& uid);
     Group*   findGroup(const QString& uid);

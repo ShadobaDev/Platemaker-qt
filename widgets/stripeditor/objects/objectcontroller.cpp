@@ -2214,16 +2214,10 @@ void ObjectController::groupSelection()
 {
     const QStringList uids = pickedObjects(m_selection.objects(), m_selection.carriers());
     std::vector<std::string> taken;
-    QStringList              names;
-    for (const auto& g : m_document.groups()) {
+    for (const auto& g : m_document.groups())
         taken.push_back(g.uid);
-        names << QString::fromStdString(g.name);
-    }
-    int n = 1;   // the next free number
-    while (names.contains(tr("Group %1").arg(n)))
-        ++n;
     const QString uid = QString::fromStdString(Platemaker::Infrastructure::makeUniqueId("grp", taken));
-    if (!m_document.group(uids, uid, tr("Group %1").arg(n)))
+    if (!m_document.group(uids, uid, Document::freeName(m_document.groups(), tr("Group %1"))))
         return;
     syncItems();
     pushOverlays(tr("Group"));

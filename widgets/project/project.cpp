@@ -1,5 +1,6 @@
 #include "project.hpp"
 #include "painter.hpp"
+#include "objects/document.hpp"
 #include "geometry.hpp"
 #include "compositionstore.hpp"
 #include "svg.hpp"
@@ -1090,6 +1091,15 @@ void Project::deleteOverlays(const QStringList& uids, const QString& undoText)
 
     applyOverlays(std::move(kept), std::move(compositions),
                   m_workspace.projectItems[m_projectIndex].getOverlayGroups(), undoText);
+}
+
+void Project::restoreMissingGroups(const QString& undoText)
+{
+    const auto& item   = m_workspace.projectItems[m_projectIndex];
+    auto        groups = item.getOverlayGroups();   // a copy, to edit
+    if (StripEdit::Document::restoreMissing(groups, item.getStripOverlays(), tr("Restored group %1")) == 0)
+        return;
+    applyOverlays(item.getStripOverlays(), m_compositions, std::move(groups), undoText);
 }
 
 void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overlays,

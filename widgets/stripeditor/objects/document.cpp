@@ -344,6 +344,33 @@ bool Document::setGroupCollapsed(const QString& groupUid, bool on)
     return true;
 }
 
+QString Document::freeName(const std::vector<Group>& groups, const QString& pattern)
+{
+    const auto taken = [&](const QString& name) {
+        return std::any_of(groups.cbegin(), groups.cend(),
+                           [&](const Group& g) { return QString::fromStdString(g.name) == name; });
+    };
+    int n = 1;
+    while (taken(pattern.arg(n)))
+        ++n;
+    return pattern.arg(n);
+}
+
+int Document::restoreMissing(std::vector<Group>& groups, const std::vector<Overlay>& overlays, const QString& pattern)
+{
+    int added = 0;
+    for (const Overlay& o : overlays) {
+        if (o.groupUid.empty() || Platemaker::Models::groupOf(o, groups))
+            continue;   // in none, or in one held (perhaps restored a moment ago, for an earlier member)
+        Group g;
+        g.uid  = o.groupUid;
+        g.name = freeName(groups, pattern).toStdString();
+        groups.push_back(std::move(g));
+        ++added;
+    }
+    return added;
+}
+
 namespace Edits {
 
 bool reroll(Composition& c, const std::function<quint32()>& random)

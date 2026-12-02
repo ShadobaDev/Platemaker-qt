@@ -647,4 +647,23 @@ TEST(Document, AGroupIsMutedAndIsTheReachOfItsMasks)
     EXPECT_EQ(d.overlay("b")->groupUid, g.toStdString()) << "the uid kept";
     EXPECT_EQ(d.setOrder(order(d), {}), Document::Reorder::Unchanged) << "shown in none, but not taken out";
     EXPECT_EQ(d.overlay("b")->groupUid, g.toStdString());
+
+    // Restored: one record per group named, under the uid named, with the next free name; its members in it again.
+    const QString                pattern = QStringLiteral("Restored group %1");
+    std::vector<Document::Group> groups(1);
+    groups.front().uid  = "grp-held";
+    groups.front().name = "Restored group 1";
+    list.front().groupUid = "grp-other";
+    EXPECT_EQ(Document::restoreMissing(groups, list, pattern), 2) << "b and c name one group, a another";
+    ASSERT_EQ(groups.size(), 3u);
+    EXPECT_EQ(groups[1].uid, "grp-other") << "in composite order of first mention";
+    EXPECT_EQ(groups[1].name, "Restored group 2") << "1 is taken";
+    EXPECT_EQ(groups[2].uid, g.toStdString());
+    EXPECT_EQ(groups[2].name, "Restored group 3");
+    EXPECT_TRUE(groups[2].enabled);
+    EXPECT_FALSE(groups[2].collapsed);
+    d.reset(list, {}, groups);
+    EXPECT_EQ(QString::fromStdString(d.groupOf(at("b"))->uid), g);
+    EXPECT_EQ(Document::restoreMissing(groups, list, pattern), 0) << "none missing any more";
+    EXPECT_EQ(Document::freeName({}, pattern), QStringLiteral("Restored group 1"));
 }

@@ -19,6 +19,7 @@
 #include <QPainterPath>
 #include <QTransform>
 
+#include "fields.hpp"
 #include "geometry.hpp"
 #include "names.hpp"
 #include "renderlist.hpp"
@@ -105,9 +106,16 @@ struct Cut
     QTransform toObject;
     QRectF     frame;   //!< What the mask object draws (Geometry::bounds()): kept inside, it hides there but its regions.
 
+    //! Its placement compared as Fields::same() compares numbers: worked out again from two items' positions on every
+    //! move, it differs in its last bits while the two move together, and an object redraws whenever its cuts differ.
     [[nodiscard]] bool operator==(const Cut& o) const
     {
-        return mask == o.mask && seed == o.seed && toObject == o.toObject && frame == o.frame;
+        const QTransform& a = toObject;
+        const QTransform& b = o.toObject;
+        return mask == o.mask && seed == o.seed && frame == o.frame && Fields::same(a.m11(), b.m11())
+            && Fields::same(a.m12(), b.m12()) && Fields::same(a.m13(), b.m13()) && Fields::same(a.m21(), b.m21())
+            && Fields::same(a.m22(), b.m22()) && Fields::same(a.m23(), b.m23()) && Fields::same(a.m31(), b.m31())
+            && Fields::same(a.m32(), b.m32()) && Fields::same(a.m33(), b.m33());
     }
 };
 

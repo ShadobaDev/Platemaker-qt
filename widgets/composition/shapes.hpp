@@ -245,6 +245,7 @@ constexpr int k_maxRegularPoints = 64;
 /**
  * \brief The area of @p regions with @p holes cut out: each hole in a region, each region in a hole an island, as
  *        deep as they nest (odd-even), and nothing outside every region (a hole dragged past its region's edge).
+ *        With holes, remembered for the last few masks asked for: cutting them is slow on a large mask.
  */
 [[nodiscard]] QPainterPath maskOutline(const QList<Body>& regions, const QList<Body>& holes, quint32 seed);
 //! The box round @p mask's regions, in the composition's frame: what its fade is laid on, what its grips resize.

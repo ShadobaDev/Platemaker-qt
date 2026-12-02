@@ -632,6 +632,9 @@ void ObjectController::onObjectDragged(const QString& uid, const QPointF& delta,
         const qreal k = item->scale() > 0.0 ? item->scale() : 1.0;
         item->moveHandle(tailIndex(tail), start + delta / k);
     }
+    // Several objects carried across the strip: the censors keep what they showed until the release, reading what is
+    // below them anew taking longer than a move. One object dragged keeps them live, to place it by what they show.
+    m_censorsHeld = true;
     refreshCuts();
 }
 
@@ -672,7 +675,8 @@ void ObjectController::refreshCuts()
             under.setFillRule(Qt::WindingFill);
             mask->setCovered(under.intersected(Geometry::maskOutline(*mask->composition().mask, mask->composition().seed)));
         }
-    refreshCensors();   // the same moments change what a censor obscures
+    if (!m_censorsHeld)
+        refreshCensors();   // the same moments change what a censor obscures
     refreshDim();   // the same moments move the mask a dimming goes round
     refreshHighlight();   // and the objects highlighted
     refreshHover();       // and the one hovered in the stack, which may be a mask whose cuts just changed
@@ -1143,6 +1147,8 @@ void ObjectController::writePlacement(const QString& uid, bool rehome)
 
 void ObjectController::onOverlayGeometryCommitted(const QString& uid)
 {
+    if (std::exchange(m_censorsHeld, false))
+        refreshCensors();   // held while several objects were carried
     // A tail released over the bubble it was held over, lit: the two balloons become one.
     if (m_joinLit && uid == m_joinFrom && joinByTail()) {
         m_dragIsGroup = false;

@@ -836,6 +836,7 @@ private:
     QHash<QString, QPointF>         m_dragStartPos;   //!< Object uid → its position at the press.
     QList<QPair<ElementRef, QPointF>> m_dragStartTips;  //!< Tail → its tip, in its balloon's own units.
     bool                            m_dragIsGroup = false;
+    bool m_censorsHeld = false;   //!< Several objects are being carried: refreshCuts() leaves the censors until the release.
 
     // --- the hold-to-join gesture: a tail's tip held over another balloon's bubble, then released ---
     QString    m_joinFrom;             //!< The balloon whose tail is aimed.

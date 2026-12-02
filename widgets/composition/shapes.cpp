@@ -1280,8 +1280,36 @@ QPainterPath maskOutline(const Mask& mask, quint32 seed)
     return maskOutline(mask.regions, mask.holes, seed);
 }
 
+namespace {
+
+/**
+ *  How many masks with holes maskOutline() remembers, per thread: those on screen while one is moved, painted, cut
+ *  and hit — a moved group's, and a censor's reading what is under it.
+ */
+constexpr qsizetype k_outlineMemo = 8;
+
+//! A mask outline with its holes cut, and what it was cut from.
+struct OutlineMemo
+{
+    QList<Body>  regions;
+    QList<Body>  holes;
+    quint32      seed = 0;
+    QPainterPath outline;
+};
+
+} // namespace
+
 QPainterPath maskOutline(const QList<Body>& regions, const QList<Body>& holes, quint32 seed)
 {
+    // Cutting the holes is a path boolean: tens of milliseconds on a wand's mask of thousands of nodes, asked for by
+    // every paint, cut and hit while it moves, when nothing it is made of changes. So it is remembered, keyed by what
+    // it is made of, compared by value: a mask edited is a new key. Per thread, as a QPainterPath is not shared.
+    thread_local QList<OutlineMemo> memo;
+    if (!holes.isEmpty())
+        for (const OutlineMemo& m : std::as_const(memo))
+            if (m.seed == seed && m.holes == holes && m.regions == regions)
+                return m.outline;
+
     // They lie apart, each a subpath of its own; the first's fill rule kept, so one region's outline is its own.
     const auto all = [seed](const QList<Body>& bodies) {
         QPainterPath out;
@@ -1300,7 +1328,10 @@ QPainterPath maskOutline(const QList<Body>& regions, const QList<Body>& holes, q
     QPainterPath nested = kept;   // a region, a hole in it, an island in that: in and out by odd-even
     nested.addPath(all(holes));
     nested.setFillRule(Qt::OddEvenFill);
-    return nested.intersected(kept);
+    memo.prepend({regions, holes, seed, nested.intersected(kept)});
+    if (memo.size() > k_outlineMemo)
+        memo.removeLast();
+    return memo.first().outline;
 }
 
 QRectF maskBox(const Mask& mask)

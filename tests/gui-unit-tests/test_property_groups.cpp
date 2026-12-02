@@ -4114,6 +4114,18 @@ TEST(Mask, AMaskObjectIsTakenFromWhatItIsLaidOn)
     EXPECT_EQ(qAlpha(img.pixel(40, 20)), 0) << "under the mask, laid 30 across and 10 down";
     EXPECT_EQ(qAlpha(img.pixel(10, 20)), 255) << "beside it";
 
+    // Laid again from two items moved together, its placement differs in the last bits: the same cut, or the
+    // object would redraw on every move. Half a pixel is another.
+    constexpr qreal k_roundingNoise = 1e-13;
+    constexpr qreal k_halfPixel     = 0.5;
+    Painter::Cut    again = cut;
+    again.toObject        = QTransform::fromTranslate(30.0 + k_roundingNoise, 10.0 - k_roundingNoise);
+    EXPECT_TRUE(again == cut) << "rounding noise";
+    again.toObject = QTransform::fromTranslate(30.0, 10.0 + k_halfPixel);
+    EXPECT_FALSE(again == cut) << "moved";
+    again.toObject = QTransform::fromTranslate(30.0, 10.0).scale(1.0 + k_halfPixel, 1.0);
+    EXPECT_FALSE(again == cut) << "stretched";
+
     cut.mask.keepInside = true;
     img                 = drawn({cut});
     EXPECT_EQ(qAlpha(img.pixel(40, 20)), 255) << "kept inside: its region shows";

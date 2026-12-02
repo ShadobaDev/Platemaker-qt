@@ -429,6 +429,13 @@ TEST(Edits, AMaskToolsAreaIsAddedAndSubtractedInRegionsApart)
         Composition past = a;
         past.mask->holes[0].place.pos += QPointF(0, 3 * k_dab);
         EXPECT_FALSE(coveredAt(past, {50, 50 + 3 * k_dab}));
+        // Its outline is remembered, being slow to cut, but never for another hole or another deal of its edge.
+        EXPECT_TRUE(coveredAt(past, {50, 50})) << "where the hole was, hidden again";
+        Composition rough = a;
+        rough.mask->holes[0].shape.edge               = ShapeProperties::Edge::Zigzag;
+        rough.mask->holes[0].shape.teeth.depth        = k_dab / 4;
+        rough.mask->holes[0].shape.teeth.irregularity = 100;
+        EXPECT_NE(Geometry::maskOutline(*rough.mask, 1), Geometry::maskOutline(*rough.mask, 2)) << "dealt anew";
     }
     ASSERT_TRUE(E::paintMask(a, dab({50, 50}, k_dab / 5), true, k_fit)) << "added inside the hole: an island";
     EXPECT_EQ(a.mask->regions.size(), 3);

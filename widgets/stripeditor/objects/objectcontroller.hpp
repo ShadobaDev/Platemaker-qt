@@ -187,7 +187,8 @@ public:
      * One tail on its own stays a selected tail: its balloon selected on the canvas so the
      * handles exist, the handle drawn hollow, and OBJECT STATE showing that tail.
      */
-    void selectSubjects(const QStringList& uids, const QList<ElementRef>& tails);
+    //! @p emptyGroups: the rows of groups with no member picked too, which only Delete and Rename act on.
+    void selectSubjects(const QStringList& uids, const QList<ElementRef>& tails, const QStringList& emptyGroups = {});
     void setOverlayEnabled(const QString& uid, bool on);  //!< A row's mute checkbox.
     /**
      * \brief Adopts @p bottomUp — overlay uids read from the back to the front — as the composite order, each in
@@ -236,15 +237,15 @@ public:
      */
     void convertSelectionTo(const ShapeProperties& shape);
     /**
-     * \brief Moves the selected object one place towards the front (@p forward) or the back; with @p toEnd, to the
-     *        front or the back of the stack.
+     * \brief Moves the selected objects one row of the stack towards the front (@p forward) or the back; with
+     *        @p toEnd, to the front or the back of their level (Document::move()).
      *
      * The stack in the list **is** the composite order, and dragging a row has always said so; this says
      * the same thing without a drag, which is what you want when the object is on the canvas and its row
-     * is somewhere off-screen. One object only: moving several needs a rule about their order among
-     * themselves, and inventing one to avoid greying a menu entry is the wrong trade.
-     * 
-     * \param forward  True to move the object towards the front, false to move it towards the back.
+     * is somewhere off-screen. Several picked rows keep their order among themselves; a whole group moves
+     * as one row, a member within its group.
+     *
+     * \param forward  True to move them towards the front, false towards the back.
      */
     void moveSelectedInStack(bool forward, bool toEnd = false);
     /**
@@ -503,8 +504,16 @@ public:
     void removeSelectionFromGroup();
     //! The groups every member of which is selected, made no groups; their members stay where they are.
     void ungroupSelection();
-    //! The groups every member of which is selected: what Ungroup and Rename act on.
+    //! The groups every member of which is selected: what Ungroup acts on.
     [[nodiscard]] QStringList wholeGroupsSelected() const;
+    //! The whole groups selected and the empty groups picked: what Delete and Rename act on as groups.
+    [[nodiscard]] QStringList pickedGroups() const;
+    //! The empty groups picked in the stack (selectSubjects()); empty for any other selection.
+    [[nodiscard]] const QStringList& emptyGroupsPicked() const { return m_emptyGroupsPicked; }
+    //! The groups picked deleted with every selected object, as one step. Asked first (groupDeleteRequested()).
+    void deletePickedGroups();
+    //! Whether moveSelectedInStack() one place towards the front (@p forward) or the back would move anything.
+    [[nodiscard]] bool canMoveSelection(bool forward) const;
     //! The one whole group selected, its name asked for (groupRenameRequested()).
     void renameSelectedGroup();
     //! Whether a selected object is in a group: what Remove from group acts on.
@@ -646,6 +655,8 @@ signals:
     void subjectRowChanged();          //!< The strip or a page became the selection.
     void revealSelectionRequested();   //!< An undo selected something: bring its row into view.
     void groupRenameRequested(const QString& groupUid);   //!< Group @p groupUid's name to be edited where it shows.
+    //! Delete met whole groups with objects: the editor asks, listing what goes, then calls deletePickedGroups().
+    void groupDeleteRequested();
     void highlightChanged();           //!< What setHighlight() marks changed, or was cleared.
 
     void textFocusRequested();      //!< A bubble just placed, or its words pressed in shape editing: the caret to its text.
@@ -829,6 +840,7 @@ private:
      */
     QHash<QString, QImage>  m_sharpCache;
     SelectionModel     m_selection;   //!< What is selected; this class draws and binds what it says.
+    QStringList        m_emptyGroupsPicked;   //!< Rows of empty groups picked in the stack: they select no object.
     PanelBinder*       m_panel = nullptr;   //!< What OBJECT STATE shows; a child of this object.
     ShapeEditMode*     m_shapeEdit = nullptr;   //!< Shape editing; a child of this object.
 

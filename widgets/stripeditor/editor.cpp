@@ -439,6 +439,34 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         };
         connect(m_objectMenu, &ObjectMenu::resetLookRequested, this, resetLook);
         connect(m_objectState, &ObjectState::resetLookRequested, this, resetLook);
+        // A group deleted whole takes its objects: said by name before it happens, wherever Delete came from.
+        connect(m_objects, &ObjectController::groupDeleteRequested, this, [this] {
+            constexpr int k_listed = 10;   // objects named; the rest counted
+            QStringList names;
+            for (const QString& uid : m_objects->pickedGroups())
+                for (const auto& g : m_objects->groups())
+                    if (QString::fromStdString(g.uid) == uid)
+                        names << QString::fromStdString(g.name);
+            QStringList objects;
+            for (const QString& uid : m_objects->selectedOverlays())
+                if (!m_objects->carriers().contains(uid))
+                    if (const Object* o = m_objects->object(uid))
+                        objects << o->label();
+            QStringList listed = objects.mid(0, k_listed);
+            if (objects.size() > k_listed)
+                listed << tr("and %n more", "", static_cast<int>(objects.size()) - k_listed);
+            QMessageBox ask(QMessageBox::Question, tr("Delete group"),
+                            tr("Delete %1 and %n object(s)?", "", static_cast<int>(objects.size()))
+                                .arg(names.join(QStringLiteral(", "))),
+                            QMessageBox::NoButton, this);
+            ask.setInformativeText(listed.join(QLatin1Char('\n')) + QStringLiteral("\n\n") + tr("Ctrl+Z undoes it."));
+            QPushButton* accept = ask.addButton(tr("Delete"), QMessageBox::AcceptRole);
+            ask.addButton(QMessageBox::Cancel);
+            ask.setDefaultButton(accept);
+            ask.exec();
+            if (ask.clickedButton() == accept)
+                m_objects->deletePickedGroups();
+        });
         m_objectMenu->setColourSource(m_colours);
         connect(m_objects, &ObjectController::compositionCreated,          this, &Editor::compositionCreated);
         connect(m_objects, &ObjectController::overlaysCommitted,      this, &Editor::overlaysCommitted);

@@ -95,11 +95,14 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
         // and tails gather together — they share a position, which is what a drag acts on.
         QStringList    overlays;
         QList<ElementRef> tails;
+        QStringList    emptyGroups;   // a group with no member is picked as itself
         m_pickedGroups.clear();
         for (const QTreeWidgetItem* row : sel) {
             const QString id = row->data(0, Qt::UserRole).toString();
             if (isGroupRow(row)) {   // a group is picked as its members
                 m_pickedGroups.insert(groupKey(row));
+                if (row->childCount() == 0)
+                    emptyGroups << id;
                 for (int c = 0; c < row->childCount(); ++c)
                     overlays.append(row->child(c)->data(0, Qt::UserRole).toString());
                 continue;
@@ -115,7 +118,7 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
             default:             overlays.append(id); break;
             }
         }
-        m_objects.selectSubjects(overlays, tails);
+        m_objects.selectSubjects(overlays, tails, emptyGroups);
     });
     // A double click brings the row's subject to the middle of the strip's view; its first click has
     // already selected it. It does not open or close the row as well: folding away what was just asked
@@ -379,12 +382,46 @@ void ObjectStack::refresh()
         return row;
     };
 
+    // A group no object is in has no place of its own in the file. One whose row the stack shows already (just
+    // emptied, or left empty earlier) keeps its place while the stack lives: above the first row that stood below
+    // it and is still shown, else last. One the stack has not shown yet (a file just opened) stands at the top.
+    const auto rowKey = [](const QTreeWidgetItem* row) {
+        return isGroupRow(row) ? groupKey(row) : row->data(0, Qt::UserRole).toString();
+    };
+    QHash<QString, QStringList> below;   // per empty group shown, the keys of the top-level rows below its row
+    QList<const Platemaker::Models::OverlayGroup*> kept;   // empty groups placed where their row stood
     int index = 0;   // the next top-level row
-    // A group no object is in stands at the top: it has no place of its own in the stack.
-    for (const auto& g : m_objects.groups())
-        if (std::none_of(m_objects.overlays().cbegin(), m_objects.overlays().cend(),
-                         [&](const auto& o) { return o.groupUid == g.uid; }))
+    for (const auto& g : m_objects.groups()) {
+        if (std::any_of(m_objects.overlays().cbegin(), m_objects.overlays().cend(),
+                        [&](const auto& o) { return o.groupUid == g.uid; }))
+            continue;
+        const QString uid = QString::fromStdString(g.uid);
+        for (int r = 0; r < m_tree->topLevelItemCount(); ++r) {
+            const QTreeWidgetItem* row = m_tree->topLevelItem(r);
+            if (isGroupRow(row) && row->data(0, Qt::UserRole).toString() == uid) {
+                QStringList keys;
+                for (int b = r + 1; b < m_tree->topLevelItemCount(); ++b)
+                    keys << rowKey(m_tree->topLevelItem(b));
+                below.insert(uid, keys);
+                break;
+            }
+        }
+        if (below.contains(uid))
+            kept << &g;
+        else
             groupRow(g, 0, index++);
+    }
+    // Places, before the top-level row keyed @p key, every kept group that stood above it; all that are left for none.
+    const auto settle = [&](const QString& key) {
+        for (auto it = kept.begin(); it != kept.end();) {
+            if (key.isNull() || below.value(QString::fromStdString((*it)->uid)).contains(key)) {
+                groupRow(**it, 0, index++);
+                it = kept.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    };
 
     // The tree is a **stack**: row 0 is the front-most object, and a row covers every row below it
     // wherever they overlap. The render draws m_objects.overlays() in vector order, so the *last* element is the
@@ -403,7 +440,9 @@ void ObjectStack::refresh()
         if (!g) {
             run = nullptr;
         } else if (!run || run->data(0, Qt::UserRole).toString() != QString::fromStdString(g->uid)) {
-            run    = groupRow(*g, runs[QString::fromStdString(g->uid)]++, index++);
+            const QString gid = QString::fromStdString(g->uid);
+            settle(gid + QLatin1Char('#') + QString::number(runs.value(gid)));
+            run    = groupRow(*g, runs[gid]++, index++);
             member = 0;
         }
 
@@ -429,10 +468,12 @@ void ObjectStack::refresh()
             // balloon — and is not something a drag may create.
             row->setFlags((row->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
         }
-        if (run)
+        if (run) {
             place(row, run, member++);
-        else
+        } else {
+            settle(uid);
             place(row, nullptr, index++);
+        }
 
         row->setText(0, text);
         row->setIcon(0, rowGlyph(uid));
@@ -577,8 +618,9 @@ void ObjectStack::refresh()
     // Rows for overlays that are gone go *before* the strip is placed. Left in until the end they would
     // still occupy positions above it, and the strip would be moved — taken and re-inserted — on every
     // deletion, when all that had changed was a row above it disappearing.
+    settle(QString());   // above the strip, the kept groups nothing they stood above is left for
     QTreeWidgetItem* strip = unused.take(k_stripId);
-    const auto       drop  = [this](QTreeWidgetItem* row) {
+    const auto       drop  =[this](QTreeWidgetItem* row) {
         if (QTreeWidgetItem* parent = row->parent())
             parent->removeChild(row);
         else if (const int at = m_tree->indexOfTopLevelItem(row); at >= 0)
@@ -709,7 +751,7 @@ void ObjectStack::showSelectedRows()
         QTreeWidgetItem* row = m_tree->topLevelItem(r);
         if (!isGroupRow(row) || !m_pickedGroups.contains(groupKey(row)))
             continue;
-        bool all = row->childCount() > 0;
+        bool all = row->childCount() > 0 || m_objects.emptyGroupsPicked().contains(row->data(0, Qt::UserRole).toString());
         for (int c = 0; c < row->childCount() && all; ++c)
             all = picked(row->child(c));
         if (all)

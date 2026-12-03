@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -112,25 +113,100 @@ bool Document::setEnabled(const QString& uid, bool on)
     return true;
 }
 
-bool Document::move(const QString& uid, bool forward, bool toEnd)
+namespace {
+
+/**
+ * \brief The rows @p picked of @p rows (bottom up) moved one place towards the end (@p forward) or the start, each past
+ *        the next row not picked; with @p toEnd, all the way. Picked rows keep their order, and a picked block at
+ *        the end stays. \return Whether a row moved.
+ */
+template <typename Row>
+bool shift(std::vector<Row>& rows, std::vector<bool> picked, bool forward, bool toEnd)
 {
-    const Overlay* o = overlay(uid);
-    if (!o)
+    if (!forward) {   // the same walk, the other way round
+        std::reverse(rows.begin(), rows.end());
+        std::reverse(picked.begin(), picked.end());
+    }
+    bool moved = false;
+    if (toEnd) {
+        std::vector<std::pair<bool, Row>> tagged;
+        for (std::size_t i = 0; i < rows.size(); ++i)
+            tagged.emplace_back(picked[i], std::move(rows[i]));
+        moved = !std::is_partitioned(tagged.cbegin(), tagged.cend(), [](const auto& t) { return !t.first; });
+        std::stable_partition(tagged.begin(), tagged.end(), [](const auto& t) { return !t.first; });
+        for (std::size_t i = 0; i < rows.size(); ++i)
+            rows[i] = std::move(tagged[i].second);
+    } else {
+        // From the end down, so a block moves as one and one at the end holds those behind it.
+        for (std::size_t i = rows.size(); i-- > 1;)
+            if (picked[i - 1] && !picked[i]) {
+                std::swap(rows[i - 1], rows[i]);
+                picked[i - 1] = false;   // the two flags trade places
+                picked[i]     = true;
+                moved = true;
+            }
+    }
+    if (!forward)
+        std::reverse(rows.begin(), rows.end());
+    return moved;
+}
+
+} // namespace
+
+bool Document::reorder(std::vector<Overlay>& overlays, const QStringList& uids, bool forward, bool toEnd) const
+{
+    // The library draws the vector in order, so the **last** element is the front-most: forward is later in it.
+    // A row of the stack's top level: a run of one group's members, or an object in none.
+    struct Row {
+        const Group*         group = nullptr;
+        std::vector<Overlay> overlays;
+    };
+    const auto picked = [&](const Overlay& o) { return uids.contains(QString::fromStdString(o.uid)); };
+    const auto whole  = [&](const Group* g) {
+        return std::all_of(overlays.cbegin(), overlays.cend(), [&](const Overlay& o) { return groupOf(o) != g || picked(o); });
+    };
+
+    std::vector<Row> rows;
+    for (const Overlay& o : overlays) {
+        const Group* g = groupOf(o);
+        if (!g || rows.empty() || rows.back().group != g)
+            rows.push_back({g, {}});
+        rows.back().overlays.push_back(o);
+    }
+    bool              moved = false;
+    std::vector<bool> top;
+    for (Row& row : rows) {
+        if (!row.group) {
+            top.push_back(picked(row.overlays.front()));
+        } else if (whole(row.group)) {
+            top.push_back(true);   // the group moves as one row
+        } else {
+            top.push_back(false);  // its members move among themselves, and stop at its edge
+            std::vector<bool> inner;
+            for (const Overlay& o : row.overlays)
+                inner.push_back(picked(o));
+            moved = shift(row.overlays, inner, forward, toEnd) || moved;
+        }
+    }
+    moved = shift(rows, top, forward, toEnd) || moved;
+    if (!moved)
         return false;
-    // The library draws the vector in order, so the **last** element is the front-most. Forward therefore means
-    // later in the vector.
-    const auto index = o - m_overlays.data();
-    const auto last  = static_cast<std::ptrdiff_t>(m_overlays.size()) - 1;
-    const auto target = toEnd ? (forward ? last : 0) : index + (forward ? 1 : -1);
-    if (target < 0 || target > last || target == index)
-        return false;   // already at the end of the stack
-    // One place is a swap; all the way, a rotation, which is the same swap repeated: the rest keep their order.
-    const auto at = m_overlays.begin();
-    if (target > index)
-        std::rotate(at + index, at + index + 1, at + target + 1);
-    else
-        std::rotate(at + target, at + index, at + index + 1);
+    overlays.clear();
+    for (Row& row : rows)
+        std::move(row.overlays.begin(), row.overlays.end(), std::back_inserter(overlays));
     return true;
+}
+
+bool Document::move(const QStringList& uids, bool forward, bool toEnd)
+{
+    return reorder(m_overlays, uids, forward, toEnd);
+}
+
+bool Document::canMove(const QStringList& uids, bool forward) const
+{
+    // A copy of the overlays, not the document: what the menu asks on every change of the selection.
+    std::vector<Overlay> overlays = m_overlays;
+    return reorder(overlays, uids, forward, /*toEnd=*/false);
 }
 
 Document::Reorder Document::setOrder(const QStringList& bottomUp, const QHash<QString, QString>& groups)

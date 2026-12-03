@@ -61,19 +61,33 @@ QStringList order(const Document& d)
 TEST(Document, TheStackOrderMovesOnePlaceAndNotPastItsEnds)
 {
     Document d = three();
-    EXPECT_TRUE(d.move("a", true));
+    EXPECT_TRUE(d.canMove({"a"}, true));
+    EXPECT_TRUE(d.move({"a"}, true));
     EXPECT_EQ(order(d), (QStringList{"b", "a", "c"}));
-    EXPECT_FALSE(d.move("c", true)) << "already in front";
-    EXPECT_FALSE(d.move("b", false)) << "already at the back";
-    EXPECT_FALSE(d.move("gone", true));
+    EXPECT_FALSE(d.canMove({"c"}, true));
+    EXPECT_FALSE(d.move({"c"}, true)) << "already in front";
+    EXPECT_FALSE(d.move({"b"}, false)) << "already at the back";
+    EXPECT_FALSE(d.move({"gone"}, true));
 
     // All the way: the others keep their order.
-    EXPECT_TRUE(d.move("b", true, /*toEnd=*/true));
+    EXPECT_TRUE(d.move({"b"}, true, /*toEnd=*/true));
     EXPECT_EQ(order(d), (QStringList{"a", "c", "b"}));
-    EXPECT_TRUE(d.move("b", false, /*toEnd=*/true));
+    EXPECT_TRUE(d.move({"b"}, false, /*toEnd=*/true));
     EXPECT_EQ(order(d), (QStringList{"b", "a", "c"}));
-    EXPECT_FALSE(d.move("b", false, /*toEnd=*/true)) << "already at the back";
-    EXPECT_FALSE(d.move("c", true, /*toEnd=*/true)) << "already in front";
+    EXPECT_FALSE(d.move({"b"}, false, /*toEnd=*/true)) << "already at the back";
+    EXPECT_FALSE(d.move({"c"}, true, /*toEnd=*/true)) << "already in front";
+
+    // Several: each passes the next one not picked, keeping their order; a block at the end holds.
+    Document m = of({"a", "b", "c", "d", "e"});
+    EXPECT_TRUE(m.move({"a", "c"}, true));
+    EXPECT_EQ(order(m), (QStringList{"b", "a", "d", "c", "e"}));
+    EXPECT_FALSE(m.move({"c", "e"}, true)) << "e at the front holds c behind it";
+    EXPECT_EQ(order(m), (QStringList{"b", "a", "d", "c", "e"}));
+    EXPECT_FALSE(m.canMove({"c", "e"}, true));
+    EXPECT_TRUE(m.move({"b", "d"}, true, /*toEnd=*/true));
+    EXPECT_EQ(order(m), (QStringList{"a", "c", "e", "b", "d"}));
+    EXPECT_TRUE(m.move({"e", "d"}, false));
+    EXPECT_EQ(order(m), (QStringList{"a", "e", "c", "d", "b"}));
 
     EXPECT_EQ(d.setOrder({"c", "a", "b"}, {}), Document::Reorder::Done);
     EXPECT_EQ(order(d), (QStringList{"c", "a", "b"}));
@@ -612,6 +626,30 @@ TEST(Document, AGroupGathersItsMembersAndNeverSplits)
     EXPECT_EQ(groupOf(e, "a"), std::string{});
     EXPECT_TRUE(e.overlay("a")->groupUid.empty()) << "no uid left naming a group that is gone";
     EXPECT_EQ(e.groups().size(), 1u);
+}
+
+TEST(Document, AGroupMovesAsOneRowAndItsMembersWithinIt)
+{
+    // Back to front: a, [b, c in g], d.
+    Document      d = of({"a", "b", "c", "d"});
+    const QString g = QStringLiteral("grp-1");
+    ASSERT_TRUE(d.group({"b", "c"}, g, QStringLiteral("Group 1")));
+    ASSERT_EQ(order(d), (QStringList{"a", "b", "c", "d"}));
+
+    EXPECT_FALSE(d.canMove({"c"}, true)) << "a member stops at its group's edge";
+    EXPECT_FALSE(d.move({"c"}, true, /*toEnd=*/true));
+    EXPECT_FALSE(d.move({"b"}, false));
+    EXPECT_TRUE(d.move({"b"}, true)) << "among its members";
+    EXPECT_EQ(order(d), (QStringList{"a", "c", "b", "d"}));
+
+    EXPECT_TRUE(d.move({"a"}, true)) << "an object in none passes the whole group";
+    EXPECT_EQ(order(d), (QStringList{"c", "b", "a", "d"}));
+    EXPECT_TRUE(d.move({"b", "c"}, true, /*toEnd=*/true)) << "the whole group, as one row";
+    EXPECT_EQ(order(d), (QStringList{"a", "d", "c", "b"}));
+    EXPECT_TRUE(d.move({"b", "c", "d"}, false)) << "a group and an object, keeping their order";
+    EXPECT_EQ(order(d), (QStringList{"d", "c", "b", "a"}));
+    EXPECT_EQ(groupOf(d, "c"), g.toStdString());
+    EXPECT_EQ(groupOf(d, "a"), std::string{}) << "nobody joined or left";
 }
 
 TEST(Document, AGroupIsMutedAndIsTheReachOfItsMasks)

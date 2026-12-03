@@ -61,9 +61,16 @@ public:
     QStringList setBlend(const QStringList& uids, Platemaker::Models::BlendMode blend);
     //! Shows or hides overlay @p uid. True when that changed it.
     bool setEnabled(const QString& uid, bool on);
-    //! Moves overlay @p uid one place towards the front (@p forward) or the back; with @p toEnd, all the way, the
-    //! others keeping their order. False at the end of the stack.
-    bool move(const QString& uid, bool forward, bool toEnd = false);
+    /**
+     * \brief Moves the overlays @p uids one row of the stack towards the front (@p forward) or the back; with @p toEnd,
+     *        all the way. A row is one of a group's members among them (it stops at the group's edge), or, at the top
+     *        level, an overlay in none or a whole group, which moves as one when all its members are in @p uids. Each
+     *        picked row passes the next one not picked; they keep their order. No move splits a group. False when
+     *        nothing moved.
+     */
+    bool move(const QStringList& uids, bool forward, bool toEnd = false);
+    //! Whether move() of @p uids one place towards the front (@p forward) or the back would move anything.
+    [[nodiscard]] bool canMove(const QStringList& uids, bool forward) const;
 
     //! What setOrder() did.
     enum class Reorder {
@@ -130,6 +137,8 @@ public:
                               const QString& pattern);
 
 private:
+    //! move()'s work on @p overlays, this document's or a copy.
+    bool reorder(std::vector<Overlay>& overlays, const QStringList& uids, bool forward, bool toEnd) const;
     Overlay* find(const QString& uid);
     Group*   findGroup(const QString& uid);
     //! Takes the overlays @p block out and puts them back together, bottom up in the order @p block gives, where

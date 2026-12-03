@@ -308,18 +308,21 @@ void ObjectMenu::updateEntries()
     const QList<ElementRef>& pickedTails = m_objects.selectedTails();
     const bool oneObject = picked.size() == 1 && pickedTails.isEmpty();
     if (m_actDuplicate) m_actDuplicate->setEnabled(oneObject);
-    if (m_actDelete)    m_actDelete->setEnabled(!picked.isEmpty());
+    const QStringList groups = m_objects.pickedGroups();   // whole, or empty and picked by their row
+    if (m_actDelete)    m_actDelete->setEnabled(!picked.isEmpty() || !groups.isEmpty());
     if (m_presetMenu)   m_presetMenu->menuAction()->setEnabled(m_objects.presetTargetCount() > 0);
     if (m_actResetLook) m_actResetLook->setEnabled(m_objects.presetTargetCount() > 0);
     if (m_reanchorMenu) m_reanchorMenu->menuAction()->setEnabled(oneObject);
-    // Blend is a property every object has, so a set can take it; the stack order is one object's place
-    // among the others, so it is not a thing several can be told at once.
+    // Blend is a property every object has, so a set can take it. So is a place in the stack: several picked rows
+    // move together, greyed where none can go further (the end of the stack, or of a member's group).
     const bool anyObject = picked.size() > m_objects.carriers().size();
+    const bool forward   = anyObject && m_objects.canMoveSelection(true);
+    const bool backward  = anyObject && m_objects.canMoveSelection(false);
     if (m_blendMenu)   m_blendMenu->menuAction()->setEnabled(anyObject);
-    if (m_actForward)  m_actForward->setEnabled(oneObject);
-    if (m_actBackward) m_actBackward->setEnabled(oneObject);
-    if (m_actToFront)  m_actToFront->setEnabled(oneObject);
-    if (m_actToBack)   m_actToBack->setEnabled(oneObject);
+    if (m_actForward)  m_actForward->setEnabled(forward);
+    if (m_actBackward) m_actBackward->setEnabled(backward);
+    if (m_actToFront)  m_actToFront->setEnabled(forward);
+    if (m_actToBack)   m_actToBack->setEnabled(backward);
     if (m_actFill)     m_actFill->setEnabled(anyObject && m_colours);
     if (m_actOutline)  m_actOutline->setEnabled(anyObject && m_colours);
     if (m_actSavePreset) m_actSavePreset->setEnabled(oneObject);
@@ -329,7 +332,7 @@ void ObjectMenu::updateEntries()
     if (m_addToGroupMenu) m_addToGroupMenu->menuAction()->setEnabled(anyObject && !m_objects.groups().empty());
     if (m_actUngroupFrom) m_actUngroupFrom->setVisible(m_objects.selectionInAGroup());
     if (m_actUngroup)     m_actUngroup->setVisible(!whole.isEmpty());
-    if (m_actRenameGroup) m_actRenameGroup->setVisible(whole.size() == 1);
+    if (m_actRenameGroup) m_actRenameGroup->setVisible(groups.size() == 1);
 
     // **A menu entry that cannot apply is not greyed, it is absent.** Greying says *not now*; these
     // never apply to a picture somebody else drew — it has no preset, no fill and no outline to give
@@ -421,9 +424,14 @@ void ObjectMenu::updateEntries()
         m_actReroll->setVisible(allParametric);
         m_actReroll->setEnabled(m_objects.canReroll());
     }
-    // Delete says what it will take: the picked node, in shape editing.
-    if (m_actDelete)
-        m_actDelete->setText(m_objects.shapeEdit().hasPickedNode() ? tr("Delete point") : tr("Delete"));
+    // Delete says what it will take: the picked node, in shape editing; a group picked whole, with its objects.
+    if (m_actDelete) {
+        const bool onlyEmpty = picked.isEmpty();   // nothing goes with them
+        m_actDelete->setText(m_objects.shapeEdit().hasPickedNode() ? tr("Delete point")
+                             : groups.isEmpty()                     ? tr("Delete")
+                             : onlyEmpty                            ? tr("Delete %n group(s)", "", groups.size())
+                                                                    : tr("Delete %n group(s) with their objects", "", groups.size()));
+    }
 }
 
 void ObjectMenu::setColourSource(const ColourPair* pair)

@@ -157,6 +157,16 @@ int wordsPressedAt(const Composition& c, const QPointF& local)
     return 0;
 }
 
+//! The objects picked, not the ones carried for an element's handles.
+[[nodiscard]] QStringList pickedObjects(const QStringList& selected, const QStringList& carriers)
+{
+    QStringList out;
+    for (const QString& uid : selected)
+        if (!carriers.contains(uid))
+            out << uid;
+    return out;
+}
+
 } // namespace
 
 ObjectController::ObjectController(QGraphicsScene* scene, QGraphicsView* view,
@@ -347,6 +357,7 @@ void ObjectController::selectWords(const QString& uid, int id)
         selectOverlay(uid);   // gone: the object is what is left to hold
         return;
     }
+    m_emptyGroupsPicked.clear();
     m_selection.selectWords({uid, id}, [this](const QString& u, int words) { return hasWords({u, words}); });
     showSelection();
 }
@@ -357,6 +368,7 @@ void ObjectController::selectBody(const QString& uid, int id)
         selectOverlay(uid);   // gone: the balloon is what is left to hold
         return;
     }
+    m_emptyGroupsPicked.clear();
     m_selection.selectBody({uid, id}, [this](const QString& u, int body) { return hasBody({u, body}); });
     showSelection();
 }
@@ -367,6 +379,7 @@ void ObjectController::selectMask(const QString& uid, int id)
         selectOverlay(uid);   // gone: the object is what is left to hold
         return;
     }
+    m_emptyGroupsPicked.clear();
     m_selection.selectMask({uid, id}, [this](const QString& u, int mask) { return hasMask({u, mask}); });
     showSelection();
 }
@@ -1241,8 +1254,10 @@ int ObjectController::tailIndex(const ElementRef& ref) const
     return -1;
 }
 
-void ObjectController::selectSubjects(const QStringList& uids, const QList<ElementRef>& tails)
+void ObjectController::selectSubjects(const QStringList& uids, const QList<ElementRef>& tails,
+                                      const QStringList& emptyGroups)
 {
+    m_emptyGroupsPicked = emptyGroups;
     // What is gone drops out: an object no longer on the strip, a tail its balloon no longer has.
     m_selection.select(uids, tails, [this](const QString& uid, int element) {
         return m_overlayItems.contains(uid) && (element == 0 || tailIndex({uid, element}) >= 0);
@@ -2008,6 +2023,14 @@ void ObjectController::deleteSelectedOverlay()
         deleteSelectedMask();
         return;
     }
+    // A whole group picked goes with its objects, after a question listing them; an empty one at once.
+    if (const QStringList groups = pickedGroups(); !groups.isEmpty()) {
+        if (pickedObjects(m_selection.objects(), m_selection.carriers()).isEmpty())
+            deletePickedGroups();
+        else
+            emit groupDeleteRequested();
+        return;
+    }
     if (m_selection.objects().isEmpty())
         return;
 
@@ -2154,12 +2177,8 @@ void ObjectController::setSelectionBlend(Platemaker::Models::BlendMode blend)
 
 void ObjectController::moveSelectedInStack(bool forward, bool toEnd)
 {
-    if (m_selection.objects().size() != 1 || !m_selection.carriers().isEmpty())
-        return;
-    const QString uid = m_selection.objects().first();
-
-    if (!m_document.move(uid, forward, toEnd))
-        return;   // already at the end of the stack; nothing to report and nothing to undo
+    if (!m_document.move(pickedObjects(m_selection.objects(), m_selection.carriers()), forward, toEnd))
+        return;   // already at the end of the stack, or of its group; nothing to report and nothing to undo
     syncItems();    // z-values come from the vector's order
     emit stackChanged();
     pushOverlays(toEnd ? (forward ? tr("Bring to front") : tr("Send to back"))
@@ -2195,20 +2214,6 @@ void ObjectController::setStackOrder(const QStringList& bottomUp, const QHash<QS
     pushOverlays(tr("Reorder overlays"));
     reselect();
 }
-
-namespace {
-
-//! The objects picked, not the ones carried for an element's handles.
-[[nodiscard]] QStringList pickedObjects(const QStringList& selected, const QStringList& carriers)
-{
-    QStringList out;
-    for (const QString& uid : selected)
-        if (!carriers.contains(uid))
-            out << uid;
-    return out;
-}
-
-} // namespace
 
 void ObjectController::groupSelection()
 {
@@ -2251,6 +2256,36 @@ void ObjectController::ungroupSelection()
     pushOverlays(tr("Ungroup"));
 }
 
+bool ObjectController::canMoveSelection(bool forward) const
+{
+    return m_document.canMove(pickedObjects(m_selection.objects(), m_selection.carriers()), forward);
+}
+
+QStringList ObjectController::pickedGroups() const
+{
+    QStringList out = wholeGroupsSelected();
+    for (const QString& g : m_emptyGroupsPicked)
+        if (std::any_of(m_document.groups().cbegin(), m_document.groups().cend(),
+                        [&](const Document::Group& h) { return QString::fromStdString(h.uid) == g; }))
+            out << g;
+    return out;
+}
+
+void ObjectController::deletePickedGroups()
+{
+    const QStringList groups = pickedGroups();
+    if (groups.isEmpty())
+        return;
+    const QStringList doomed = pickedObjects(m_selection.objects(), m_selection.carriers());
+    m_document.remove(doomed);
+    for (const QString& g : groups)
+        m_document.ungroup(g);   // no member left to ungroup: the record goes
+    selectOverlay(QString());
+    syncItems();
+    emit stackChanged();
+    pushOverlays(tr("Delete %n group(s)", "", static_cast<int>(groups.size())));
+}
+
 QStringList ObjectController::wholeGroupsSelected() const
 {
     const QStringList picked = pickedObjects(m_selection.objects(), m_selection.carriers());
@@ -2271,7 +2306,7 @@ QStringList ObjectController::wholeGroupsSelected() const
 
 void ObjectController::renameSelectedGroup()
 {
-    const QStringList whole = wholeGroupsSelected();
+    const QStringList whole = pickedGroups();
     if (whole.size() == 1)
         emit groupRenameRequested(whole.first());
 }

@@ -63,6 +63,7 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
             return;
         }
         const QString uid = row->data(0, Qt::UserRole).toString();
+        m_pickOpened.remove(uid);   // the artist's arrow: the group is theirs again
         QTimer::singleShot(0, this, [this, uid, collapsed] { m_objects.setGroupCollapsed(uid, collapsed); });
     };
     connect(m_tree, &QTreeWidget::expanded, this, [folded](const QModelIndex& i) { folded(i, false); });
@@ -251,8 +252,10 @@ bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
             foldSpringOpened(into ? groupKey(into) : QString());
             m_springOpened.clear();
             m_dragging = false;
-            if (into)
+            if (into) {
+                m_pickOpened.remove(into->data(0, Qt::UserRole).toString());
                 m_objects.setGroupCollapsed(into->data(0, Qt::UserRole).toString(), false);
+            }
             break;
         }
         default:
@@ -378,7 +381,7 @@ void ObjectStack::refresh()
         row->setText(0, QString::fromStdString(g.name));
         row->setCheckState(0, g.enabled ? Qt::Checked : Qt::Unchecked);
         row->setToolTip(0, tr("A group: a mask in it hides only its objects. Unticked, none of them is drawn."));
-        row->setExpanded(!g.collapsed);
+        row->setExpanded(!g.collapsed || m_pickOpened.contains(uid));
         return row;
     };
 
@@ -765,6 +768,21 @@ void ObjectStack::showSelectedRows()
         row->setSelected(picked(row) && !(group && group->isSelected()));
         showPickedElements(row);
     }
+    // A group opened for a pick folds again once nothing in it is picked; the artist's open groups stay as they are.
+    const std::function<bool(const QTreeWidgetItem*)> holdsPick = [&](const QTreeWidgetItem* row) {
+        for (int c = 0; c < row->childCount(); ++c)
+            if (row->child(c)->isSelected() || holdsPick(row->child(c)))
+                return true;
+        return false;
+    };
+    for (int r = 0; r < m_tree->topLevelItemCount(); ++r) {
+        QTreeWidgetItem* row = m_tree->topLevelItem(r);
+        const QString    uid = row->data(0, Qt::UserRole).toString();
+        if (isGroupRow(row) && m_pickOpened.contains(uid) && !holdsPick(row)) {
+            row->setExpanded(false);
+            m_pickOpened.remove(uid);
+        }
+    }
     m_syncing = false;
     if (!m_picking)
         revealSelectedRow();   // picked on the strip: its row is brought into view
@@ -781,8 +799,19 @@ void ObjectStack::showSubjectRow()
 void ObjectStack::revealSelectedRow()
 {
     const QList<QTreeWidgetItem*> rows = m_tree->selectedItems();
-    if (!rows.isEmpty())
-        m_tree->scrollToItem(rows.first());
+    if (rows.isEmpty())
+        return;
+    // The view would open a folded group itself to show the row, and that would read as the artist's. Opened here
+    // instead, as the pick's: showSelectedRows() folds it again when the pick leaves it.
+    {
+        const QScopedValueRollback syncing(m_syncing, true);
+        for (QTreeWidgetItem* up = rows.first()->parent(); up; up = up->parent())
+            if (isGroupRow(up) && !up->isExpanded()) {
+                up->setExpanded(true);
+                m_pickOpened.insert(up->data(0, Qt::UserRole).toString());
+            }
+    }
+    m_tree->scrollToItem(rows.first());
 }
 
 QTreeWidgetItem* ObjectStack::subjectRow() const

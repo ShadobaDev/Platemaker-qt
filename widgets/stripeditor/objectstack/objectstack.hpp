@@ -85,7 +85,8 @@ private:
     bool showPickedElements(QTreeWidgetItem* parent);
     void showSelectedRows();    //!< Highlights the selected objects, words and tails (not their carrier).
     void showSubjectRow();      //!< Highlights the selected strip or page.
-    void revealSelectedRow();   //!< Scrolls the first highlighted row into view, if it is not.
+    //! Scrolls the first highlighted row into view, if it is not, opening its group for as long as it is picked.
+    void revealSelectedRow();
     void commitOrder();         //!< Hands the rows' order, read bottom-up, and their groups, to the controller.
     void showHighlight();       //!< Tints the rows of the objects the controller highlights.
 
@@ -129,6 +130,8 @@ private:
     bool    m_syncing = false;   //!< Set while this class moves the rows, so the tree's signals are its own echo.
     bool    m_dragging = false;  //!< A drag is over the rows: a group opening now is the drag's, not kept.
     QSet<QString> m_springOpened;   //!< Group rows (groupKey()) a drag held over opened; folded again if it moves on.
+    //! Groups (uid) opened to show a row picked on the strip; not the artist's, folded again when the pick leaves them.
+    QSet<QString> m_pickOpened;
     QSet<QString> m_pickedGroups;   //!< Group rows picked: shown selected, not their members, while all of them are.
     bool    m_picking = false;   //!< Set while a pick in the tree is handed to the controller: no scroll to its rows.
     /**

@@ -787,6 +787,7 @@ void ObjectState::onControlChanged()
     } else if (m_maskId != 0) {
         m_groups.shape()->applyTo(m_composition);   // the mask's shape and fade, nothing else about the object
         m_mask->applyTo(m_composition);
+        topUpStyleSeed(m_composition);   // a Torn transition or edge is dealt: an unseeded object gets its own deal
     } else if (m_bodyId != 0) {
         m_groups.shape()->applyTo(m_composition);   // that body's shape and tails, nothing else about the balloon
         m_tailList->applyTo(m_composition);

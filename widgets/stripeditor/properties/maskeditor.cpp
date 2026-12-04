@@ -98,16 +98,17 @@ MaskEditor::MaskEditor(QWidget* parent)
     m_transition->addItem(tr("Hatch"), int(Mask::Transition::Hatch));
     m_transition->addItem(tr("Cross-hatch"), int(Mask::Transition::CrossHatch));
     m_transition->addItem(tr("Zigzag"), int(Mask::Transition::Zigzag));
+    m_transition->addItem(tr("Torn"), int(Mask::Transition::Torn));
     m_transition->setToolTip(tr("How the mask goes from hidden to shown where it fades: smoothly; or what it leaves "
-                                "breaking into dots, lines or a grid; or cut off by teeth reaching from where the "
-                                "fade starts to where it ends."));
+                                "breaking into dots, lines or a grid; or cut off by teeth, or torn off by a ragged "
+                                "edge, reaching from where the fade starts to where it ends."));
     form->addRow(tr("Transition:"), m_transition);
 
     m_spacing = new QDoubleSpinBox(this);
     m_spacing->setRange(k_spacingMinPx, k_spacingMaxPx);
     m_spacing->setDecimals(k_pxDecimals);
     m_spacing->setSuffix(tr(" px"));
-    m_spacing->setToolTip(tr("From one dot, line or tooth to the next."));
+    m_spacing->setToolTip(tr("From one dot, line or tooth to the next; how long a torn edge's wobble is."));
     form->addRow(tr("Spacing:"), m_spacing);
 
     m_angle = new QSpinBox(this);
@@ -165,7 +166,8 @@ void MaskEditor::showRows()
     const bool crossed = m_fadeShape == Mask::Fade::Rectangle || m_fadeShape == Mask::Fade::Ellipse;
     m_form->setRowVisible(m_width, m_fadeShape == Mask::Fade::Edge);
     m_form->setRowVisible(m_transition, fades);
-    m_form->setRowVisible(m_spacing, pattern || (fades && m_kind == Mask::Transition::Zigzag));
+    const bool front   = m_kind == Mask::Transition::Zigzag || m_kind == Mask::Transition::Torn;
+    m_form->setRowVisible(m_spacing, pattern || (fades && front));
     m_form->setRowVisible(m_angle, pattern);
     m_fadeRows.setVisible(m_form, crossed);
 }

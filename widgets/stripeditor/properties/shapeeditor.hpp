@@ -99,7 +99,7 @@ private:
     SectionRows<ShapeProperties> m_sections;   //!< Every family's numbers; those of the kind shown.
     QPushButton*                m_regular = nullptr;   //!< Opens *Regular polygon / star…*, on a Polygon.
     QComboBox*                  m_edge = nullptr;   //!< The edge's modulation, any family.
-    FieldRows<EdgeParams>       m_edgeRows;         //!< Its teeth: spacing, depth and irregularity.
+    FieldRows<EdgeParams>       m_edgeRows;         //!< Whether the tails wear it, and its teeth: spacing, depth, irregularity.
     ShapeProperties             m_values;
     int                         m_body = 0;   //!< See setBody().
     bool                        m_tailless = false;   //!< See setTailless().

@@ -108,6 +108,17 @@ struct EdgeInfo
 //! The entry for @p kind. Every kind up to `ShapeProperties::k_lastEdge` has one.
 [[nodiscard]] const EdgeInfo& edgeInfo(ShapeProperties::Edge kind);
 
+//! How many points a torn front has per Spacing: its fine jag is this much finer than its wobble.
+inline constexpr int k_tornPointsPerPitch = 4;
+
+/**
+ * \brief How deep a torn front lies at its point @p index, from 0 to 1, seeded by @p seed: a wobble one Spacing
+ *        long (k_tornPointsPerPitch points) with a finer jag on it, from point to point. With @p period above 0 the
+ *        points go round (an outline, an ellipse), index @p period being index 0 again; a multiple of
+ *        k_tornPointsPerPitch. The same index and seed give the same depth, so a front stays put as it is extended.
+ */
+[[nodiscard]] qreal tornDepth(qint64 index, qint64 period, quint32 seed);
+
 //! How far in from the outline @p shape's edge reaches: its depth, or 0 with no edge.
 [[nodiscard]] qreal edgeInset(const ShapeProperties& shape);
 

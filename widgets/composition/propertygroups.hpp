@@ -551,6 +551,7 @@ struct EdgeParams
     qreal pitch        = 16.0;   //!< One tooth every this many pixels along the edge.
     qreal depth        = 6.0;    //!< How far in a tooth's valley reaches.
     int   irregularity = 0;      //!< How much each tooth's depth and place vary, in %.
+    bool  tails        = false;  //!< Whether the body's tails (and a chain's bridges from it) wear the edge too.
 
     template <class V>
     static void fields(V&& v)
@@ -558,6 +559,7 @@ struct EdgeParams
         v("edgePitch",        &EdgeParams::pitch);
         v("edgeDepth",        &EdgeParams::depth);
         v("edgeIrregularity", &EdgeParams::irregularity);
+        v("edgeTails",        &EdgeParams::tails);
     }
     [[nodiscard]] static const Fields::Section& section();
     [[nodiscard]] bool operator==(const EdgeParams& o) const { return Fields::equal(*this, o); }
@@ -588,12 +590,13 @@ struct ShapeProperties
 
     /**
      * \brief What is done to the outline's edge: pushed in along it in a pattern, any
-     * family alike, before the tails are united into it so a tail stays smooth. The table is in
+     * family alike, before the tails are united into it: a tail stays smooth unless `teeth.tails`, and then wears
+     * the edge on its own outline, dealt apart, so moving it leaves the body's edge as it was. The table is in
      * shapes.cpp; persisted by name (edgeName()).
      */
-    enum class Edge { None, Zigzag, Wave, Scallop, Spike };
+    enum class Edge { None, Zigzag, Wave, Scallop, Spike, Torn };
     //! The enum's last value. **Adding an edge moves this**: edgeFromName() reads up to it.
-    static constexpr Edge k_lastEdge = Edge::Spike;
+    static constexpr Edge k_lastEdge = Edge::Torn;
 
     //! Decimal places a node is saved with in the SVG; a template's nodes are rounded to them, so a
     //! placed template reads back as itself. 4 is a fifth of a pixel on a 2000 px balloon.

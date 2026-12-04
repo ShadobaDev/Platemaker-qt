@@ -1886,6 +1886,60 @@ QPainterPath zigzagRound(const MaskShade& s, qreal spacing)
     return out;
 }
 
+/**
+ * \brief zigzagAlong()'s torn twin: a front k_tornPointsPerPitch points to a @p spacing, each as far from where
+ *        the shade hides most towards where it hides least as tornDepth() says, seeded by @p seed. Counted from
+ *        the line's start, as the teeth are, so it stays put as @p bounds change.
+ */
+QPainterPath tornAlong(const QLineF& line, qreal from, qreal to, const QRectF& bounds, qreal spacing, quint32 seed)
+{
+    const QPointF most  = from >= to ? line.p1() : line.p2();
+    const QPointF least = from >= to ? line.p2() : line.p1();
+    const qreal   depth = QLineF(most, least).length();
+    if (depth <= 0.0)
+        return {};
+    const QPointF in = (most - least) / depth;
+    const QPointF across(-in.y(), in.x());
+    qreal low = std::numeric_limits<qreal>::max(), high = std::numeric_limits<qreal>::lowest(), back = 0.0;
+    for (const QPointF& corner : {bounds.topLeft(), bounds.topRight(), bounds.bottomLeft(), bounds.bottomRight()}) {
+        const qreal t = QPointF::dotProduct(corner - most, across);
+        low           = qMin(low, t);
+        high          = qMax(high, t);
+        back          = qMax(back, QPointF::dotProduct(corner - most, in));
+    }
+    const qreal  step  = spacing / Geometry::k_tornPointsPerPitch;
+    const qint64 first = qFloor(low / step) - 1, last = qCeil(high / step) + 1;
+    QPolygonF    front;
+    for (qint64 k = first; k <= last; ++k)
+        front << most + (least - most) * Geometry::tornDepth(k, 0, seed) + across * (qreal(k) * step);
+    const QPointF behind = in * (back + spacing);
+    front << most + across * (qreal(last) * step) + behind << most + across * (qreal(first) * step) + behind;
+    QPainterPath out;
+    out.addPolygon(front);
+    out.closeSubpath();
+    return out;
+}
+
+//! zigzagRound()'s torn twin: the ellipse of @p s with a front between its start's ellipse and its own, by tornDepth().
+QPainterPath tornRound(const MaskShade& s, qreal spacing, quint32 seed)
+{
+    QPainterPath ellipse;
+    ellipse.addEllipse(s.centre, s.axes.width(), s.axes.height());
+    const qint64 n = qint64(qMax(k_fewestRoundTeeth, qRound(ellipse.length() / spacing))) * Geometry::k_tornPointsPerPitch;
+    const bool   atCentre = s.from >= s.to;   // hides most inside: depth 0 on the start's ellipse
+    QPolygonF    front;
+    for (qint64 i = 0; i < n; ++i) {
+        const qreal angle = 2.0 * M_PI * qreal(i) / qreal(n);
+        const qreal d     = Geometry::tornDepth(i, n, seed);
+        const qreal scale = atCentre ? s.start + (1.0 - s.start) * d : 1.0 - (1.0 - s.start) * d;
+        front << s.centre + QPointF(std::cos(angle) * s.axes.width(), std::sin(angle) * s.axes.height()) * scale;
+    }
+    QPainterPath out;
+    out.addPolygon(front);
+    out.closeSubpath();
+    return out;
+}
+
 //! How far @p at lies from the nearest side of @p rings.
 qreal distanceToRings(const QList<QPolygonF>& rings, const QPointF& at)
 {
@@ -1908,15 +1962,16 @@ qreal edgeCover(const QList<QPolygonF>& rings, qreal width, const QPointF& at)
 }
 
 /**
- * \brief What @p mask hides with a zigzag front: by an Edge fade, @p region inside teeth along its outline, as deep as
- *        the width (the Shape section's zigzag edge); else shade by shade (maskShades()), a solid one wholly or not at
- *        all, a gradient's up to its teeth; within @p region.
+ * \brief What @p mask hides with a zigzag or torn front (its transition): by an Edge fade, @p region inside teeth (or
+ *        a rip) along its outline, as deep as the width (the Shape section's edge of that name); else shade by shade
+ *        (maskShades()), a solid one wholly or not at all, a gradient's up to its front; within @p region.
  */
-QPainterPath zigzagHidden(const Mask& mask, quint32 seed, const QPainterPath& region)
+QPainterPath frontHidden(const Mask& mask, quint32 seed, const QPainterPath& region)
 {
+    const bool torn = mask.transition == Mask::Transition::Torn;
     if (mask.shape == Mask::Fade::Edge) {
         ShapeProperties teeth;
-        teeth.edge        = ShapeProperties::Edge::Zigzag;
+        teeth.edge        = torn ? ShapeProperties::Edge::Torn : ShapeProperties::Edge::Zigzag;
         teeth.teeth.pitch = qMax(mask.tone.spacing, k_minPatternSpacing);
         teeth.teeth.depth = mask.edgeWidth;
         return region.intersected(edgeInfo(teeth.edge).modulate(region, teeth, seed));
@@ -1931,10 +1986,11 @@ QPainterPath zigzagHidden(const Mask& mask, quint32 seed, const QPainterPath& re
                 hidden = hidden.united(s.area);
             break;
         case MaskShade::Kind::Linear:
-            hidden = hidden.united(s.area.intersected(zigzagAlong(s.line, s.from, s.to, bounds, spacing)));
+            hidden = hidden.united(s.area.intersected(torn ? tornAlong(s.line, s.from, s.to, bounds, spacing, seed)
+                                                           : zigzagAlong(s.line, s.from, s.to, bounds, spacing)));
             break;
         case MaskShade::Kind::Radial: {
-            const QPainterPath round = zigzagRound(s, spacing);
+            const QPainterPath round = torn ? tornRound(s, spacing, seed) : zigzagRound(s, spacing);
             hidden = hidden.united(s.from >= s.to ? s.area.intersected(round) : s.area.subtracted(round));
             break;
         }
@@ -1953,8 +2009,8 @@ MaskMarks maskMarks(const Mask& mask, quint32 seed)
     const QPainterPath region = maskOutline(mask, seed);
     if (region.isEmpty())
         return out;
-    if (mask.transition == Mask::Transition::Zigzag) {   // hidden or shown, never between: no marks over it
-        out.hidden = zigzagHidden(mask, seed, region);
+    if (mask.transition == Mask::Transition::Zigzag || mask.transition == Mask::Transition::Torn) {
+        out.hidden = frontHidden(mask, seed, region);   // hidden or shown, never between: no marks over it
         return out;
     }
 

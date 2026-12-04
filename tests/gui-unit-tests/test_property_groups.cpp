@@ -55,6 +55,7 @@ Composition loadedBalloon()
     shapeOf(a).teeth.pitch        = 12.5;
     shapeOf(a).teeth.depth        = 4.5;
     shapeOf(a).teeth.irregularity = 25;
+    shapeOf(a).teeth.tails        = true;
     boxOf(a)              = QSize(321, 123);
 
     Tail t;
@@ -200,7 +201,7 @@ Composition loadedBalloon()
 
 struct ShapeMirror {
     ShapeProperties::Kind kind; qreal cornerRadius; QList<ShapeNode> nodes; int lobes, lobeSize, bow, bowIrregularity;
-    ShapeProperties::Edge edge; qreal edgePitch, edgeDepth; int edgeIrregularity;
+    ShapeProperties::Edge edge; qreal edgePitch, edgeDepth; int edgeIrregularity; bool edgeTails;
 };
 static_assert(sizeof(ShapeProperties) == sizeof(ShapeMirror),
               "ShapeProperties grew a field: place it (see above), then mirror it");
@@ -341,6 +342,7 @@ void expectUntouched(Group applied, const Composition& before, const Composition
         EXPECT_DOUBLE_EQ(shapeOf(after).teeth.pitch, shapeOf(before).teeth.pitch);
         EXPECT_DOUBLE_EQ(shapeOf(after).teeth.depth, shapeOf(before).teeth.depth);
         EXPECT_EQ(shapeOf(after).teeth.irregularity, shapeOf(before).teeth.irregularity);
+        EXPECT_EQ(shapeOf(after).teeth.tails, shapeOf(before).teeth.tails);
     }
 
     if (applied != Group::Skin) {
@@ -2101,6 +2103,33 @@ TEST(Shapes, AnEdgeGoesInAndTheLetteringGivesUpItsDepth)
         seedOf(edged) = 8;
         EXPECT_FALSE(once == Geometry::outlineOf(*bodyOf(edged), body, edged.seed)) << id << " " << edgeName(edge);
     }
+
+    // The tails stay smooth unless the edge includes them; then each wears it, and a tail moved leaves the body's
+    // edge as it was.
+    for (int e = int(ShapeProperties::Edge::Zigzag); e <= int(ShapeProperties::k_lastEdge); ++e) {
+        const auto edge = static_cast<ShapeProperties::Edge>(e);
+        Composition smooth = balloonObject();
+        shapeOf(smooth)    = Geometry::shapeTemplate("speech").shape;
+        Tail t;
+        t.tip = QPointF(60, 230);
+        setTails(smooth, {t});
+        seedOf(smooth)  = 7;
+        const int  tail = smooth.balloon->tails.first().id;
+        Composition edged            = smooth;
+        shapeOf(edged).edge          = edge;
+        shapeOf(edged).teeth.depth   = 4.0;
+        const QPainterPath plain     = Geometry::tailOutline(*edged.balloon, tail, edged.seed);
+        shapeOf(edged).teeth.tails = true;
+        EXPECT_FALSE(Geometry::tailOutline(*edged.balloon, tail, edged.seed) == plain) << edgeName(edge);
+        // Read back by its own value: a group's == compares only the fields it lists, so a key dropped from the
+        // list would pass a round trip by ==.
+        EXPECT_TRUE(shapeOf(compositionFromJson(toJson(edged))).teeth.tails) << edgeName(edge);
+        const QRectF       body  = Geometry::balloonRect(*edged.balloon, *bodyOf(edged));
+        const QPainterPath outer = Geometry::outlineOf(*bodyOf(edged), body, edged.seed);
+        Composition moved = edged;
+        tailsOf(moved).first().tail.tip = QPointF(240, 230);
+        EXPECT_TRUE(Geometry::outlineOf(*bodyOf(moved), body, moved.seed) == outer) << edgeName(edge);
+    }
 }
 
 /**
@@ -3611,12 +3640,12 @@ TEST(Mask, HidesWhatItCoversAndFadesAlongItsLine)
         EXPECT_NEAR(sum / n, 0.5, k_meanTolerance);
     }
     // A zigzag, by the cross and along a line: hidden at the left, whole at the right; on the way hidden or shown as
-    // the teeth pass, about half over whole teeth. Its mask reads back.
-    {
+    // the teeth pass, about half over whole teeth. Its mask reads back. Torn alike, by a ragged front its seed deals.
+    for (const Mask::Transition front : {Mask::Transition::Zigzag, Mask::Transition::Torn}) {
         Composition z    = a;
-        z.mask->transition = Mask::Transition::Zigzag;
+        z.mask->transition = front;
         for (const Mask::Fade shape : {Mask::Fade::Rectangle, Mask::Fade::Linear}) {
-            SCOPED_TRACE(int(shape));
+            SCOPED_TRACE(int(shape) * 10 + int(front));
             z.mask->shape = shape;
             z.mask->fade  = QLineF(0.0, 0.5, 1.0, 0.5);
             const QImage jagged = Painter::render(z);
@@ -3629,12 +3658,22 @@ TEST(Mask, HidesWhatItCoversAndFadesAlongItsLine)
             };
             EXPECT_LT(shownDown(162.5), k_meanTolerance);
             EXPECT_GT(shownDown(237.5), 1.0 - k_meanTolerance);
-            qreal sum = 0.0;
-            int   n   = 0;
-            for (int x = 180; x < 220; ++x)
-                for (int y = 64; y < 96; ++y, ++n)
-                    sum += alphaAt(jagged, z, QPointF(x + 0.5, y + 0.5)) / 255.0;
-            EXPECT_NEAR(sum / n, 0.5, k_meanTolerance);
+            if (front == Mask::Transition::Zigzag) {   // whole teeth: half; a rip's mean is what its seed dealt
+                qreal sum = 0.0;
+                int   n   = 0;
+                for (int x = 180; x < 220; ++x)
+                    for (int y = 64; y < 96; ++y, ++n)
+                        sum += alphaAt(jagged, z, QPointF(x + 0.5, y + 0.5)) / 255.0;
+                EXPECT_NEAR(sum / n, 0.5, k_meanTolerance);
+            } else {
+                EXPECT_TRUE(Geometry::maskMarks(*z.mask, 1).hidden == Geometry::maskMarks(*z.mask, 1).hidden);
+                EXPECT_FALSE(Geometry::maskMarks(*z.mask, 1).hidden == Geometry::maskMarks(*z.mask, 2).hidden)
+                    << "another seed, another rip";
+                Mask zigzag       = *z.mask;
+                zigzag.transition = Mask::Transition::Zigzag;
+                EXPECT_FALSE(Geometry::maskMarks(*z.mask, 1).hidden == Geometry::maskMarks(zigzag, 1).hidden)
+                    << "a rip, not teeth";
+            }
             // Down the middle of the fade: teeth, not a gradient's half everywhere.
             int hidden = 0, shown = 0;
             for (int y = 41; y < 119; ++y) {
@@ -3704,9 +3743,17 @@ TEST(Mask, HidesWhatItCoversAndFadesAlongItsLine)
         EXPECT_NEAR(sum / n, 0.5, k_meanTolerance);
         EXPECT_EQ(alphaAt(dotted, e, inside), 0);
 
-        e.mask->transition = Mask::Transition::Zigzag;
+        for (const Mask::Transition front : {Mask::Transition::Zigzag, Mask::Transition::Torn}) {
+        SCOPED_TRACE(int(front));
+        e.mask->transition = front;
         e.mask->tone.spacing = 8.0;
         const QImage torn  = Painter::render(e);
+        if (front == Mask::Transition::Torn) {
+            Mask zigzag       = *e.mask;
+            zigzag.transition = Mask::Transition::Zigzag;
+            EXPECT_FALSE(Geometry::maskMarks(*e.mask, 1).hidden == Geometry::maskMarks(zigzag, 1).hidden)
+                << "a rip along the outline, not teeth";
+        }
         EXPECT_EQ(alphaAt(torn, e, inside), 0);
         int hidden = 0, shown = 0;   // down the left side half way in: teeth, not a straight inset
         for (int y = 60; y < 100; ++y) {
@@ -3726,6 +3773,7 @@ TEST(Mask, HidesWhatItCoversAndFadesAlongItsLine)
                 before = hiddenHere;
             }
             EXPECT_EQ(changes, 1);
+        }
         }
     }
 

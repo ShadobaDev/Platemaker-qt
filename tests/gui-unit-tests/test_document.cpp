@@ -143,6 +143,14 @@ TEST(Edits, EachSaysWhetherItChangedTheObject)
     EXPECT_EQ(rough.seed, 9u);
     Composition plain = balloonObject();
     EXPECT_FALSE(E::reroll(plain, [] { return 1u; }));
+    // A torn edge is dealt even when it is not irregular, and so is a mask's Torn transition.
+    Composition torn        = balloonObject();
+    shapeOf(torn).edge      = ShapeProperties::Edge::Torn;
+    EXPECT_TRUE(E::reroll(torn, [] { return 1u; }));
+    Composition tornMask    = balloonObject();
+    tornMask.mask.emplace();
+    tornMask.mask->transition = Mask::Transition::Torn;
+    EXPECT_TRUE(E::reroll(tornMask, [] { return 1u; }));
 
     // Paint lands on a part the object has; a text object has no line.
     Composition text = textObject();

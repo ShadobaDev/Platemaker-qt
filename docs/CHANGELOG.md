@@ -21,7 +21,7 @@ Requires libplatemaker **0.7.0**.
   *Effects*, *Text* and tails, only the sections that apply.
 - **Shapes:** a box with a corner radius (speech, caption), an ellipse, a polygon (shout, hexagon,
   octagon, diamond, caption plate, banner), a cloud with lobes (thought) and a curve (scroll), any of them
-  with a zigzag, wave, scallop or spike **edge**. A polygon's sides can **bow** in, unevenly if you like,
+  with a zigzag, wave, scallop, spike or torn **edge**, on the tails too if you like. A polygon's sides can **bow** in, unevenly if you like,
   and *Regular polygon / star…* gives it the points of a regular polygon or a star, irregular if you like.
   Double-click a balloon, or pick *Edit shape*, to edit it on the strip: round its corners, move, add and
   delete points, bend a curve's handles and set their point type, drag the text's frame and its edges. Pick

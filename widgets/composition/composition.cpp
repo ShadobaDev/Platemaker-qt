@@ -446,14 +446,21 @@ Composition withoutBalloon(Composition c)
 
 bool usesSeed(const Composition& c)
 {
+    // A torn edge is dealt whatever its irregularity; another edge only when it is irregular.
+    const auto dealtEdge = [](const QList<Body>& bodies) {
+        return std::any_of(bodies.cbegin(), bodies.cend(), [](const Body& body) {
+            return body.shape.edge == ShapeProperties::Edge::Torn
+                || (body.shape.edge != ShapeProperties::Edge::None && body.shape.teeth.irregularity > 0);
+        });
+    };
+    if (c.mask && (c.mask->transition == Mask::Transition::Torn || dealtEdge(c.mask->regions)
+                   || dealtEdge(c.mask->holes)))
+        return true;
     if (!bodyOf(c))
         return false;
     const BalloonStyle& s = c.balloon->style;
-    bool irregularEdge = false;
-    for (const Body& body : c.balloon->bodies)
-        irregularEdge |= body.shape.edge != ShapeProperties::Edge::None && body.shape.teeth.irregularity > 0;
     return s.line.line != StyleProperties::Line::Clean || s.texture.kind != TextureProperties::Kind::None
-        || irregularEdge;
+        || dealtEdge(c.balloon->bodies);
 }
 
 void topUpStyleSeed(Composition& c)
@@ -686,7 +693,8 @@ namespace {
 //! A mask's transition in a file, by name; Smooth for a name it does not know.
 const std::pair<Mask::Transition, const char*> k_maskTransitionNames[] = {
     {Mask::Transition::Smooth, "smooth"}, {Mask::Transition::Halftone, "halftone"}, {Mask::Transition::Hatch, "hatch"},
-    {Mask::Transition::CrossHatch, "crossHatch"}, {Mask::Transition::Zigzag, "zigzag"}};
+    {Mask::Transition::CrossHatch, "crossHatch"}, {Mask::Transition::Zigzag, "zigzag"},
+    {Mask::Transition::Torn, "torn"}};
 
 Mask::Transition maskTransitionFromName(QStringView name)
 {

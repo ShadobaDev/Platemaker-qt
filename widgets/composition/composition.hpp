@@ -233,12 +233,13 @@ struct Mask
      */
     Paint tone;
     //! How it goes from hidden to shown. Persisted by name.
-    enum class Transition { Smooth, Halftone, Hatch, CrossHatch, Zigzag };
+    enum class Transition { Smooth, Halftone, Hatch, CrossHatch, Zigzag, Torn };
     /**
      * Smooth, the default: gradually (gradients). Halftone, Hatch and CrossHatch break what it leaves into dots,
      * lines or a grid (`tone`'s spacing and angle). Zigzag cuts what it hides off by teeth `tone.spacing` wide, from
-     * where it hides wholly to where it hides nothing: hidden or shown, never between. All by its fade
-     * (maskMarks()); with no fade it hides evenly whatever this is.
+     * where it hides wholly to where it hides nothing: hidden or shown, never between. Torn likewise, by a ragged
+     * front (tornDepth()), its wobble `tone.spacing` long. All by its fade (maskMarks()); with no fade it hides
+     * evenly whatever this is.
      */
     Transition transition = Transition::Smooth;
     /**
@@ -432,8 +433,8 @@ inline constexpr QSize k_defaultObjectSize{280, 160};
 
 /**
  * \brief Whether @p c draws anything at random from its seed: a balloon whose line is not the solid one, with a
- *        texture, or with an irregular edge on any body — so it needs a seed, and *Re-roll* has something to
- *        deal again.
+ *        texture, or with an irregular or torn edge on any body; a mask with a Torn transition, or an irregular or
+ *        torn edge on a region or hole — so it needs a seed, and *Re-roll* has something to deal again.
  */
 [[nodiscard]] bool usesSeed(const Composition& c);
 

@@ -816,6 +816,66 @@ QPainterPath spikeEdge(const QPainterPath& outline, const ShapeProperties& shape
                      [](qreal f) { return qMax(0.0, (f - (1.0 - k_spikeShare)) / k_spikeShare); }, true);
 }
 
+//! Mixed into a torn front's seed for its jag, so the jag and the wobble are dealt apart.
+constexpr quint32 k_tornJagStream  = 0x27D4EB2Fu;
+//! How much of a torn front's depth is its wobble; the rest is the finer jag on it.
+constexpr qreal   k_tornWobbleShare = 0.7;
+// SplitMix64's constants (Steele, Lea, Flood, 2014): its step, and its two mixing multipliers.
+constexpr quint64 k_splitMixStep  = 0x9E3779B97F4A7C15ull;
+constexpr quint64 k_splitMixMul1  = 0xBF58476D1CE4E5B9ull;
+constexpr quint64 k_splitMixMul2  = 0x94D049BB133111EBull;
+constexpr int     k_doubleMantissa = 53;   //!< The bits of a double's mantissa: what a dealt number keeps.
+
+/**
+ * \brief A number in [0, 1) dealt from @p seed and @p index, the same for the same two. Hashed rather than drawn
+ *        from a generator: a torn front asks for one per point, on every drag step.
+ */
+qreal dealt(quint32 seed, qint64 index)
+{
+    quint64 z = ((quint64(seed) << 32) ^ quint64(index)) + k_splitMixStep;
+    z = (z ^ (z >> 30)) * k_splitMixMul1;
+    z = (z ^ (z >> 27)) * k_splitMixMul2;
+    z ^= z >> 31;
+    return qreal(z >> (64 - k_doubleMantissa)) / qreal(quint64(1) << k_doubleMantissa);
+}
+
+/**
+ * \brief A torn edge: every ring of @p outline pushed in by tornDepth() at points a quarter of a tooth apart
+ *        (teethOf(), so a whole number of wobbles goes round), as deep as `teeth.depth` at most, straight from point
+ *        to point. Each ring is dealt apart. Irregular by itself, so `teeth.irregularity` is not read.
+ */
+QPainterPath tornEdge(const QPainterPath& outline, const ShapeProperties& shape, quint32 seed)
+{
+    const qreal depth = qMax(shape.teeth.depth, 0.0);
+    if (depth <= 0.0)
+        return outline;
+    QPainterPath out;
+    out.setFillRule(Qt::WindingFill);
+    quint32 ringSeed = seed ^ k_edgeStream;
+    for (const QPolygonF& ring : outline.toSubpathPolygons()) {
+        const EdgeWalk walk(ring);
+        ++ringSeed;
+        if (walk.length() <= 0.0)
+            continue;
+        const qint64 points = qint64(teethOf(walk.length(), shape).first) * k_tornPointsPerPitch;
+        const qreal  step   = walk.length() / qreal(points);
+        std::vector<qreal> stations;
+        stations.reserve(size_t(points));
+        for (qint64 k = 0; k < points; ++k)
+            stations.push_back(qreal(k) * step);
+        const quint32 rs      = ringSeed;
+        const auto    depthAt = [&](qreal s) {   // between two points, a straight line (corners fall there)
+            const qreal  at = s / step;
+            const qint64 k  = qFloor(at);
+            const qreal  f  = at - qreal(k);
+            return depth * ((1.0 - f) * tornDepth(k, points, rs) + f * tornDepth(k + 1, points, rs));
+        };
+        out.addPolygon(pushedIn(walk, signedArea2(ring) > 0.0, stations, depth, depthAt));
+        out.closeSubpath();
+    }
+    return out;
+}
+
 //! In the enum's order; edgeInfo() checks every entry names its kind.
 const std::array<EdgeInfo, int(ShapeProperties::k_lastEdge) + 1> k_edges{{
     {ShapeProperties::Edge::None,   "none",   QT_TRANSLATE_NOOP("QObject", "None"),   nullptr},
@@ -823,6 +883,7 @@ const std::array<EdgeInfo, int(ShapeProperties::k_lastEdge) + 1> k_edges{{
     {ShapeProperties::Edge::Wave,    "wave",    QT_TRANSLATE_NOOP("QObject", "Wave"),    waveEdge},
     {ShapeProperties::Edge::Scallop, "scallop", QT_TRANSLATE_NOOP("QObject", "Scallop"), scallopEdge},
     {ShapeProperties::Edge::Spike,   "spike",   QT_TRANSLATE_NOOP("QObject", "Spike"),   spikeEdge},
+    {ShapeProperties::Edge::Torn,    "torn",    QT_TRANSLATE_NOOP("QObject", "Torn"),    tornEdge},
 }};
 
 /**
@@ -873,6 +934,10 @@ const Fields::RowSpec k_bowRows[] = {
      PM_TR("How much each edge's bow varies, deeper or flatter. Moving a point deals its two edges again.")},
 };
 const Fields::RowSpec k_edgeRows[] = {
+    // First, under the Edge combo: whether it reaches the tails is part of which edge it is.
+    {"edgeTails",        PM_TR("Include tails"), 0, 1,   "",
+     PM_TR("The tails wear the edge too, each its own, so moving a tail leaves the balloon's edge as it was. Off, "
+           "the tails stay smooth.")},
     // Whole pixels: the spacing is fitted to a whole number of teeth round the edge (teethOf()), so a tenth
     // of a pixel seldom changes the count, and nothing shows.
     {"edgePitch",        PM_TR("Spacing:"),      2, 200, " px",
@@ -992,6 +1057,19 @@ QList<QPointF> starNodes(int spikes, qreal inner)
 }
 
 } // namespace
+
+qreal tornDepth(qint64 index, qint64 period, quint32 seed)
+{
+    const auto floorDiv = [](qint64 a, qint64 b) { return a >= 0 ? a / b : -((-a + b - 1) / b); };
+    const auto wrap     = [](qint64 i, qint64 n) { return n > 0 ? ((i % n) + n) % n : i; };
+    const qint64 cells  = period / k_tornPointsPerPitch;
+    const qint64 cell   = floorDiv(index, k_tornPointsPerPitch);
+    const qreal  f      = qreal(index - cell * k_tornPointsPerPitch) / k_tornPointsPerPitch;
+    const qreal  ease   = f * f * (3.0 - 2.0 * f);   // smoothstep: the wobble bends rather than kinks
+    const qreal  wobble = (1.0 - ease) * dealt(seed, wrap(cell, cells)) + ease * dealt(seed, wrap(cell + 1, cells));
+    const qreal  jag    = dealt(seed ^ k_tornJagStream, wrap(index, period));
+    return k_tornWobbleShare * wobble + (1.0 - k_tornWobbleShare) * jag;
+}
 
 QList<ShapeNode> regularNodes(int points, qreal inner, qreal turn, qreal irregularity, quint32 seed)
 {

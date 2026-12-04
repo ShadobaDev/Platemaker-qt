@@ -587,21 +587,34 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
     to one number, in `artifactsvg.hpp` and in the specification: the URI's `/1` changes only on a
     break, where an old reader *should* fail to recognise the file at all.
 
-- [ ] **Mask object.** Some bubbles and texts are meant to sit **behind** a comic object (a character's
-  arm, a panel edge, a foreground prop). A mask cuts away part of a bubble or text the way a layer mask
-  hides part of a layer in a graphics program.
-  - **Open decision — to check before building:** is the mask a property of each object (every bubble or
-    text owns its mask), or a separate object of its own applied to the objects it covers? Compare what
-    each costs in the workspace file, in rendering and in editing (one mask shared by several bubbles is
-    only possible with the second).
-  - **Needed regardless:** a **paint tool** to draw the mask by hand (this repository), and a **gradient
-    fade** of the mask, so its edge can fade out instead of cutting hard.
-  - **Lib gate:** rendering and the stored form of the mask belong to libplatemaker — see *Mask object*
-    in its `docs/TODO.md`.
+- [x] **Mask object** — *Done 2026-12-04.* Built both answers to the open decision: an object's own mask
+  (*Add mask to object*) and a mask object that hides the objects below it, rendered by libplatemaker 0.7.0.
+  Painted by brush, shape, lasso and magic wand, adding or subtracting; faded along a line, from a centre or
+  in from the outline, smoothly, through a pattern, by zigzag teeth or a torn edge. With it: the censor, and
+  groups that scope masks. What is left is the next items.
+
+- [ ] **Masks: what is left.**
   - **Snapping a traced node to the page's ink.** While a mask's node is dragged in shape editing, it
     jumps onto the nearest edge of the page's ink within a few screen pixels, so a region traced along a
     panel's frame lies exactly on it. It helps only along a continuous line: on a ragged or broken
     outline (hair, sketchy ink) the node would jump between strands.
+  - **The magic wand:** a mode that takes every area of the colour, not only the one clicked, if it is
+    wanted; screentone is out of its reach (sampling a blurred copy of the page might reach it); its time
+    on a real page in a Release build is not measured.
+  - **Alt swaps Add / Subtract for one gesture;** a double click where a mask hides enters its Edit shape.
+  - **A pattern's marks that fade as well as grow,** and an easing of the fade's tone.
+  - **A fade's pattern cached per object** (`maskMarks()`), if a strip of fine patterned masks scrolls
+    slowly.
+
+- [ ] **A censor that moves with its balloon.** Today a censor over a balloon is an object of its own,
+  placed above it.
+
+- [ ] **A render advisory for a mask that cuts a censor:** where it does, what is below shows uncensored.
+  Also when it starts to because an object joined or left a group.
+
+- [ ] **Groups: what is left.** Nested groups; *Group by page*, one group per page from each object's
+  anchor; a group's row showing its first members instead of a folder (measure the object list's refresh
+  during a slider drag first).
 
 ---
 

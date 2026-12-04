@@ -58,8 +58,24 @@ Requires libplatemaker **0.7.0**.
   to its text or give tails; Esc steps back. A bridge has a tail's width, bend and breaks, and both its ends can
   be moved. Deleting a bubble or a bridge in the middle splits the balloon in two.
 - **Patterns and shadows:** fill, line and shadow can be halftone dots, lines or a grid in a second
-  colour, and a fill's pattern can fade out, set by dragging on the strip. A drop shadow under the whole
-  balloon has a spread, an offset and a softness. Colours may be transparent.
+  colour, and a fill's pattern can fade out, set by dragging on the strip, from a centre you can move
+  (*Cross at*). A drop shadow under the whole balloon has a spread, an offset and a softness. Colours
+  may be transparent.
+- **Masks:** *Add mask to object* hides part of an object and moves, resizes and duplicates with it; a
+  **mask object** (the *Add mask object* tool) hides the objects below it in the object list, where it
+  covers them. A selected mask is painted with its own tools: a brush, a rectangle or ellipse, a
+  freehand or polygonal lasso and a magic wand, each adding or subtracting, holes included. A mask can
+  fade, along a line, from a centre as a fill does, or in from its outline, and the fade can be smooth,
+  halftone dots, hatching, a cross-hatch, zigzag teeth or a torn edge. *Keep inside* keeps only what is
+  inside it, for a balloon tucked into a panel. While a mask is selected the rest of the strip is
+  dimmed; a mask object can be shown *Hued*, to see where it lies.
+- **Censor:** the Censor tool's object pixelates, blurs or covers in one colour everything below it,
+  pages and objects alike, in any of the balloon shapes; a mask trims it.
+- **Groups:** *Group* (Ctrl+G) gathers objects into a folder in the object list, which can be named,
+  muted and folded; *Ungroup* (Ctrl+Shift+G), *Add to group ▸* and *Remove from group*, or drag rows in
+  and out. A mask in a group hides only the group's objects. A group moves as one row, and deleting one
+  asks first, listing what goes with it. Picking an object on the strip opens its folded group until the
+  pick moves on.
 - **Presets:** a named look, for balloons or for text, shared by every strip editor. Pick one in the
   tool's options for the next object, or apply one to existing objects, one or many, from the panel or
   *Apply preset ▸*, after a question; *Reset to default* takes it back. Save one from an object (*Save as
@@ -71,12 +87,15 @@ Requires libplatemaker **0.7.0**.
   Tails can be selected and moved with their balloon, and several tails share their width, bend and
   style.
 - **Object list:** the strip's objects front to back, each with a drawing of itself and chips for an
-  unanchored object or a blend mode. Drag to reorder, tick to mute, double-click to bring the object
-  into view, *Duplicate* (Ctrl+D) and *Delete* from the context menu. A balloon's texts and tails are
-  listed under it. The strip and its pages sit at the bottom.
+  unanchored object or a blend mode, and for a mask object how many objects it hides (click it to see
+  them). Drag to reorder, tick to mute, double-click to bring the object into view, *Duplicate* (Ctrl+D)
+  and *Delete* from the context menu. Hovering a row marks its object on the strip. A balloon's texts,
+  named by their first line, and its tails are listed under it. The strip and its pages sit at the
+  bottom.
 - **More on an object's context menu:** *Blend ▸* (Normal, Multiply, Screen, Overlay, Darken, Lighten;
-  also in the properties panel), *Bring forward / Send back*, *Fill with primary colour*, *Outline with
-  secondary colour*, *Reset to default*, *Save as preset…* and *Convert to ▸ Text / Balloon*.
+  also in the properties panel), *Bring forward / Send back* and *to front / to back*, for several
+  objects at once too, *Fill with primary colour*, *Outline with secondary colour*, *Reset to default*,
+  *Save as preset…* and *Convert to ▸ Text / Balloon*.
 - **Colour pair, eyedropper and colour tool.** A primary and a secondary colour under the tools (**X**
   swaps them, **D** resets to black and white). The eyedropper takes a colour as it appears on the
   strip. The colour tool paints the lettering, the outline or the fill, whichever you click.

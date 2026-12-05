@@ -15,13 +15,12 @@ work happens in.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.4.3 released (2026-08-23), 1.5.0 in progress** (`CMakeLists.txt`): the strip editor, with
-masks, censors and groups, and the lib pin at **0.7.0**. What each release brought is in the CHANGELOG. The
-next patch bucket is **1.4.4** while 1.5.0 is unreleased, and re-derives to **1.5.1** once it ships.
+Baseline: **1.5.0 released (2026-12-05)** (`CMakeLists.txt`), lib pin **0.7.0**. What each release brought
+is in the CHANGELOG.
 
 ---
 
-## PATCH — next: 1.4.4
+## PATCH — next: 1.5.1
 
 Bug fixes, cosmetics and internal cleanups — no new capability, no change to an existing workflow.
 
@@ -117,7 +116,7 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
 
 ---
 
-## MINOR — next: 1.5.0
+## MINOR — next: 1.6.0
 
 New, backward-compatible features. Several are gated on a lib version, noted in the item body.
 (The `[x]` items below shipped/ready to ship; the open ones re-derive to the next MINOR.)

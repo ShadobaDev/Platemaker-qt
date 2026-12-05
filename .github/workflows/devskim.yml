@@ -27,6 +27,10 @@ jobs:
 
       - name: Run DevSkim scanner
         uses: microsoft/DevSkim-Action@v1
+        with:
+          # The action's defaults, plus the SBOM: generated data, where an SPDX verification hash reads as a
+          # token and a package's http homepage as an insecure URL.
+          ignore-globs: "**/.git/**,**/bin/**,**/sbom/**"
 
       - name: Upload DevSkim scan results to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v4

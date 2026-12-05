@@ -20,6 +20,7 @@
 #include "project.hpp"
 
 #include <QFileInfo>
+#include <QMessageBox>
 #include <QDockWidget>
 #include <QUndoGroup>
 #include <QWidget>
@@ -35,6 +36,7 @@ const QString k_unanchoredKey   = QStringLiteral("unanchored/");
 const QString k_missingFontsKey = QStringLiteral("missingFonts/");
 const QString k_templatesKey    = QStringLiteral("templates/");
 const QString k_duplicatesKey   = QStringLiteral("duplicateProfiles/");
+const QString k_missingGroupsKey = QStringLiteral("missingGroups/");
 
 //! The uids of this project's overlays that have no page under them, in composite order.
 [[nodiscard]] QStringList unanchoredUids(const Platemaker::Models::ProjectItem& project)
@@ -51,6 +53,21 @@ const QString k_duplicatesKey   = QStringLiteral("duplicateProfiles/");
         // than by a page going missing, and the artist needs to hear about it the same way.
         if (overlay.anchorInputUid.empty() || !pages.count(overlay.anchorInputUid))
             out << QString::fromStdString(overlay.uid);
+    }
+    return out;
+}
+
+//! The uids of this project's overlays that name a group it does not hold (the render draws them in none), and in
+//! @p groups the groups they name.
+[[nodiscard]] QStringList inMissingGroups(const Platemaker::Models::ProjectItem& project, QStringList* groups)
+{
+    QStringList out;
+    for (const auto& overlay : project.getStripOverlays()) {
+        if (overlay.groupUid.empty() || Platemaker::Models::groupOf(overlay, project.getOverlayGroups()))
+            continue;
+        out << QString::fromStdString(overlay.uid);
+        if (const QString g = QString::fromStdString(overlay.groupUid); !groups->contains(g))
+            *groups << g;
     }
     return out;
 }
@@ -116,6 +133,26 @@ void MainWindow::refreshAdvisoriesFor(int projectIndex)
         a.projectUid = uid;
         a.action     = [this, uid, inStandIns] { showObjects(uid, inStandIns); };
         m_advisories->raise(k_missingFontsKey + uid, a);
+    }
+
+    // --- objects naming a group the chapter does not have ------------------
+    // A file written elsewhere, or edited by hand. The render draws them in no group, and so does the stack: a
+    // mask among them now cuts everything below it, and a mute meant for them does not reach them.
+    QStringList       missing;
+    const QStringList orphans = inMissingGroups(project, &missing);
+    if (orphans.isEmpty()) {
+        m_advisories->clear(k_missingGroupsKey + uid);
+    } else {
+        Advisory a;
+        a.level      = Advisory::Level::Warning;
+        a.text       = tr("%n group(s) missing", "", missing.size());
+        a.detail     = tr("%1: %2 of this chapter's objects are in groups the chapter does not have, so they "
+                          "render as in no group: a mask among them cuts everything below it.")
+                           .arg(name).arg(orphans.size());
+        a.actionText = tr("Restore groups…");
+        a.projectUid = uid;
+        a.action     = [this, uid] { askToRestoreGroups(uid); };
+        m_advisories->raise(k_missingGroupsKey + uid, a);
     }
 
     // --- this chapter's canvas profiles: their templates, and duplicates ----
@@ -246,6 +283,31 @@ void MainWindow::deleteUnanchoredObjects(const QString& projectUid)
     openProjectDock(idx);
     if (Project* pw = projectWidget(idx))
         pw->deleteOverlays(stranded, tr("Delete %n unanchored object(s)", "", stranded.size()));
+}
+
+void MainWindow::askToRestoreGroups(const QString& projectUid)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (idx < 0)
+        return;
+    QStringList       missing;
+    const QStringList orphans = inMissingGroups(m_workspace.projectItems[static_cast<std::size_t>(idx)], &missing);
+    if (orphans.isEmpty())
+        return;
+
+    // Objects in groups that are not there. Asked, not done on open: restoring adds to the file.
+    const QString question = tr("There are %n object(s) referencing %1 group(s) this chapter does not have.",
+                                "", orphans.size()).arg(missing.size())
+                           + QStringLiteral("\n\n") + tr("Do you want to restore the groups?");
+    if (QMessageBox::question(this, tr("Missing groups"), question) != QMessageBox::Yes)
+        return;
+
+    // Through the project, as one undoable step. Its tab is opened only when it is not: asked from the strip, the
+    // artist stays on the strip, where the groups come back.
+    if (!projectWidget(idx))
+        openProjectDock(idx);
+    if (Project* pw = projectWidget(idx))
+        pw->restoreMissingGroups(tr("Restore %n group(s)", "", missing.size()));
 }
 
 int MainWindow::projectIndexForUid(const QString& projectUid) const

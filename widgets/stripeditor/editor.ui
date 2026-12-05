@@ -201,6 +201,7 @@
         </size>
        </property>
       </widget>
+      <widget class="QWidget" name="specializedRail"/>
       <widget class="QStackedWidget" name="toolOptionsStack"/>
      </widget>
      <widget class="QGraphicsView" name="graphicsView"/>

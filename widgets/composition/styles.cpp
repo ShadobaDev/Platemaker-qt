@@ -1516,6 +1516,56 @@ constexpr qreal k_minPatternSpacing = 1.0;
 constexpr qreal k_minMark = 0.1;
 
 /**
+ * A mask's dots at their fade's end, as a fraction of their spacing: the square's diagonal, so they meet at its
+ * corners and show everything. A bar is as wide as its spacing (halftoneMarks() caps it).
+ */
+constexpr qreal k_maskDotsCover = M_SQRT2;
+//! How often a mask's bars are sampled along their length, as a fraction of their spacing.
+constexpr qreal k_maskBarStep = 0.25;
+//! Halvings that find a dot's tone for a share of its cell: far below what a pixel shows.
+constexpr int k_maskToneHalvings = 24;
+//! How far past a body an arm that does not fade reaches (fadeExtent()), in the body's diagonals.
+constexpr qreal k_fadeExtentFar = 1000.0;
+//! The shortest a smooth mask's gradient runs, in pixels: an end on its start is a step, drawn over this.
+constexpr qreal k_maskStepPx = 1e-3;
+//! A Smooth Edge fade's width in its blur's deviations: two to each side of the outline, 95 % of the change.
+constexpr qreal k_edgeWidthDeviations = 4.0;
+
+/**
+ * How much of its cell a mask's dot covers at @p tone (0 to 1), its diameter k_maskDotsCover of the cell's side
+ * at a tone of 1: a disc, less the four caps past the cell's sides once it is wider than the cell.
+ */
+qreal dotCover(qreal tone)
+{
+    const qreal r = k_maskDotsCover / 2.0 * std::sqrt(tone);   // in sides of the cell
+    constexpr qreal k_half = 0.5;
+    qreal cover = M_PI * r * r;
+    if (r > k_half)
+        cover -= 4.0 * (r * r * std::acos(k_half / r) - k_half * std::sqrt(r * r - k_half * k_half));
+    return std::clamp(cover, 0.0, 1.0);
+}
+
+/**
+ * The tone at which @p kind's marks cover @p shown of their cell, so a patterned fade shows as much as the
+ * smooth one does at each place: a bar's width is its share already, a grid's two bars cover 1 - (1 - t)^2, a
+ * dot's share is found by halving (dotCover()).
+ */
+qreal maskTone(Paint::Kind kind, qreal shown)
+{
+    shown = std::clamp(shown, 0.0, 1.0);
+    if (kind == Paint::Kind::Grid)
+        return 1.0 - std::sqrt(1.0 - shown);
+    if (kind != Paint::Kind::Dots)
+        return shown;
+    qreal low = 0.0, high = 1.0;
+    for (int i = 0; i < k_maskToneHalvings; ++i) {
+        const qreal mid = (low + high) / 2.0;
+        (dotCover(mid) < shown ? low : high) = mid;
+    }
+    return (low + high) / 2.0;
+}
+
+/**
  * \brief How far points lie from a shape's edge, up to a limit: positive inside, negative outside, in
  *        balloon pixels; a point further than the limit is given the limit, with its sign.
  *
@@ -1770,6 +1820,249 @@ PatternCell patternCell(const Paint& p)
     return cell;
 }
 
+namespace {
+
+//! A zigzag tooth's points: one where the shade hides most, then one where it hides least, and so on.
+constexpr int k_pointsPerTooth = 2;
+//! The fewest teeth round an ellipse: fewer would not read as a zigzag.
+constexpr int k_fewestRoundTeeth = 4;
+
+/**
+ * \brief What a shade fading along @p line, from @p from hidden at its start to @p to at its end, hides with a
+ *        zigzag front over @p bounds: everything on the side hiding more, and teeth @p spacing wide reaching from the
+ *        line's end hiding more to the other. The teeth are counted from the line's start, so they stay put as
+ *        @p bounds change.
+ */
+QPainterPath zigzagAlong(const QLineF& line, qreal from, qreal to, const QRectF& bounds, qreal spacing)
+{
+    const QPointF most  = from >= to ? line.p1() : line.p2();
+    const QPointF least = from >= to ? line.p2() : line.p1();
+    const qreal   depth = QLineF(most, least).length();
+    if (depth <= 0.0)
+        return {};
+    const QPointF in = (most - least) / depth;   // towards where it hides more
+    const QPointF across(-in.y(), in.x());
+    qreal low = std::numeric_limits<qreal>::max(), high = std::numeric_limits<qreal>::lowest(), back = 0.0;
+    for (const QPointF& corner : {bounds.topLeft(), bounds.topRight(), bounds.bottomLeft(), bounds.bottomRight()}) {
+        const qreal t = QPointF::dotProduct(corner - most, across);
+        low           = qMin(low, t);
+        high          = qMax(high, t);
+        back          = qMax(back, QPointF::dotProduct(corner - most, in));
+    }
+    const qreal half  = spacing / k_pointsPerTooth;
+    const int   first = qFloor(low / half) - 1, last = qCeil(high / half) + 1;
+    QPolygonF   front;
+    for (int k = first; k <= last; ++k)
+        front << (k % k_pointsPerTooth == 0 ? most : least) + across * (k * half);
+    const QPointF behind = in * (back + spacing);   // past the bounds on the side hiding more
+    front << most + across * (last * half) + behind << most + across * (first * half) + behind;
+    QPainterPath out;
+    out.addPolygon(front);
+    out.closeSubpath();
+    return out;
+}
+
+/**
+ * \brief The ellipse of a radial shade (@p s) with a zigzag front: teeth @p spacing wide round its centre, from the
+ *        ellipse where the fade starts to its end; what lies inside when it hides most at the centre.
+ */
+QPainterPath zigzagRound(const MaskShade& s, qreal spacing)
+{
+    QPainterPath ellipse;
+    ellipse.addEllipse(s.centre, s.axes.width(), s.axes.height());
+    const int teeth = qMax(k_fewestRoundTeeth, qRound(ellipse.length() / spacing));
+    const int n     = teeth * k_pointsPerTooth;
+    const bool atCentre = s.from >= s.to;   // hides most inside: the valleys on the start's ellipse
+    QPolygonF front;
+    for (int i = 0; i < n; ++i) {
+        const qreal angle = 2.0 * M_PI * i / n;
+        const bool  most  = i % k_pointsPerTooth == 0;
+        const qreal scale = most == atCentre ? s.start : 1.0;
+        front << s.centre + QPointF(std::cos(angle) * s.axes.width(), std::sin(angle) * s.axes.height()) * scale;
+    }
+    QPainterPath out;
+    out.addPolygon(front);
+    out.closeSubpath();
+    return out;
+}
+
+/**
+ * \brief zigzagAlong()'s torn twin: a front k_tornPointsPerPitch points to a @p spacing, each as far from where
+ *        the shade hides most towards where it hides least as tornDepth() says, seeded by @p seed. Counted from
+ *        the line's start, as the teeth are, so it stays put as @p bounds change.
+ */
+QPainterPath tornAlong(const QLineF& line, qreal from, qreal to, const QRectF& bounds, qreal spacing, quint32 seed)
+{
+    const QPointF most  = from >= to ? line.p1() : line.p2();
+    const QPointF least = from >= to ? line.p2() : line.p1();
+    const qreal   depth = QLineF(most, least).length();
+    if (depth <= 0.0)
+        return {};
+    const QPointF in = (most - least) / depth;
+    const QPointF across(-in.y(), in.x());
+    qreal low = std::numeric_limits<qreal>::max(), high = std::numeric_limits<qreal>::lowest(), back = 0.0;
+    for (const QPointF& corner : {bounds.topLeft(), bounds.topRight(), bounds.bottomLeft(), bounds.bottomRight()}) {
+        const qreal t = QPointF::dotProduct(corner - most, across);
+        low           = qMin(low, t);
+        high          = qMax(high, t);
+        back          = qMax(back, QPointF::dotProduct(corner - most, in));
+    }
+    const qreal  step  = spacing / Geometry::k_tornPointsPerPitch;
+    const qint64 first = qFloor(low / step) - 1, last = qCeil(high / step) + 1;
+    QPolygonF    front;
+    for (qint64 k = first; k <= last; ++k)
+        front << most + (least - most) * Geometry::tornDepth(k, 0, seed) + across * (qreal(k) * step);
+    const QPointF behind = in * (back + spacing);
+    front << most + across * (qreal(last) * step) + behind << most + across * (qreal(first) * step) + behind;
+    QPainterPath out;
+    out.addPolygon(front);
+    out.closeSubpath();
+    return out;
+}
+
+//! zigzagRound()'s torn twin: the ellipse of @p s with a front between its start's ellipse and its own, by tornDepth().
+QPainterPath tornRound(const MaskShade& s, qreal spacing, quint32 seed)
+{
+    QPainterPath ellipse;
+    ellipse.addEllipse(s.centre, s.axes.width(), s.axes.height());
+    const qint64 n = qint64(qMax(k_fewestRoundTeeth, qRound(ellipse.length() / spacing))) * Geometry::k_tornPointsPerPitch;
+    const bool   atCentre = s.from >= s.to;   // hides most inside: depth 0 on the start's ellipse
+    QPolygonF    front;
+    for (qint64 i = 0; i < n; ++i) {
+        const qreal angle = 2.0 * M_PI * qreal(i) / qreal(n);
+        const qreal d     = Geometry::tornDepth(i, n, seed);
+        const qreal scale = atCentre ? s.start + (1.0 - s.start) * d : 1.0 - (1.0 - s.start) * d;
+        front << s.centre + QPointF(std::cos(angle) * s.axes.width(), std::sin(angle) * s.axes.height()) * scale;
+    }
+    QPainterPath out;
+    out.addPolygon(front);
+    out.closeSubpath();
+    return out;
+}
+
+//! How far @p at lies from the nearest side of @p rings.
+qreal distanceToRings(const QList<QPolygonF>& rings, const QPointF& at)
+{
+    qreal nearest = std::numeric_limits<qreal>::max();
+    for (const QPolygonF& ring : rings)
+        for (qsizetype i = 0; i < ring.size(); ++i) {
+            const QPointF a    = ring[i];
+            const QPointF ab   = ring[(i + 1) % ring.size()] - a;
+            const qreal   len2 = QPointF::dotProduct(ab, ab);
+            const qreal   t    = len2 > 0.0 ? std::clamp(QPointF::dotProduct(at - a, ab) / len2, 0.0, 1.0) : 0.0;
+            nearest            = qMin(nearest, QLineF(at, a + ab * t).length());
+        }
+    return nearest;
+}
+
+//! A Fade Edge's cover at @p at inside the regions, @p rings their outline: how deep it lies over @p width, at most 1.
+qreal edgeCover(const QList<QPolygonF>& rings, qreal width, const QPointF& at)
+{
+    return width > 0.0 ? qMin(1.0, distanceToRings(rings, at) / width) : 1.0;
+}
+
+/**
+ * \brief What @p mask hides with a zigzag or torn front (its transition): by an Edge fade, @p region inside teeth (or
+ *        a rip) along its outline, as deep as the width (the Shape section's edge of that name); else shade by shade
+ *        (maskShades()), a solid one wholly or not at all, a gradient's up to its front; within @p region.
+ */
+QPainterPath frontHidden(const Mask& mask, quint32 seed, const QPainterPath& region)
+{
+    const bool torn = mask.transition == Mask::Transition::Torn;
+    if (mask.shape == Mask::Fade::Edge) {
+        ShapeProperties teeth;
+        teeth.edge        = torn ? ShapeProperties::Edge::Torn : ShapeProperties::Edge::Zigzag;
+        teeth.teeth.pitch = qMax(mask.tone.spacing, k_minPatternSpacing);
+        teeth.teeth.depth = mask.edgeWidth;
+        return region.intersected(edgeInfo(teeth.edge).modulate(region, teeth, seed));
+    }
+    const qreal  spacing = qMax(mask.tone.spacing, k_minPatternSpacing);
+    const QRectF bounds  = region.boundingRect();
+    QPainterPath hidden;
+    for (const MaskShade& s : maskShades(mask, seed)) {
+        switch (s.kind) {
+        case MaskShade::Kind::Solid:
+            if (s.from >= 0.5)
+                hidden = hidden.united(s.area);
+            break;
+        case MaskShade::Kind::Linear:
+            hidden = hidden.united(s.area.intersected(torn ? tornAlong(s.line, s.from, s.to, bounds, spacing, seed)
+                                                           : zigzagAlong(s.line, s.from, s.to, bounds, spacing)));
+            break;
+        case MaskShade::Kind::Radial: {
+            const QPainterPath round = torn ? tornRound(s, spacing, seed) : zigzagRound(s, spacing);
+            hidden = hidden.united(s.from >= s.to ? s.area.intersected(round) : s.area.subtracted(round));
+            break;
+        }
+        }
+    }
+    return region.intersected(hidden);
+}
+
+}  // namespace
+
+MaskMarks maskMarks(const Mask& mask, quint32 seed)
+{
+    MaskMarks out;
+    if (mask.transition == Mask::Transition::Smooth)
+        return out;
+    const QPainterPath region = maskOutline(mask, seed);
+    if (region.isEmpty())
+        return out;
+    if (mask.transition == Mask::Transition::Zigzag || mask.transition == Mask::Transition::Torn) {
+        out.hidden = frontHidden(mask, seed, region);   // hidden or shown, never between: no marks over it
+        return out;
+    }
+
+    // Where the fade hides anything: before its line's end, or inside its cross's ends (outside its starts when
+    // turned over). Past it nothing is hidden, where marks that meet would leave seams.
+    const QRectF box = maskBox(mask);
+    if (mask.shape == Mask::Fade::Linear) {
+        const std::optional<QLineF> fade = maskFade(mask);
+        if (!fade || fade->length() <= 0.0)
+            return out;
+        const qreal   length = fade->length();
+        const QPointF along  = (fade->p2() - fade->p1()) / length;
+        const QPointF across(-along.y(), along.x());
+        const QRectF  bounds = region.boundingRect();
+        const qreal   reach  = std::hypot(bounds.width(), bounds.height()) + length
+                            + QLineF(bounds.center(), fade->p2()).length();
+        QPainterPath before;
+        before.addPolygon(QPolygonF{fade->p2() + across * reach, fade->p2() - across * reach,
+                                    fade->p2() - across * reach - along * reach,
+                                    fade->p2() + across * reach - along * reach});
+        before.closeSubpath();
+        out.hidden = region.intersected(before);
+    } else if (mask.shape == Mask::Fade::Rectangle || mask.shape == Mask::Fade::Ellipse) {
+        const Paint cross = maskCross(mask);
+        if (!crossFades(cross))
+            return out;
+        out.hidden = cross.fadeReversed ? region.subtracted(fadeExtent(cross, box, false))
+                                        : region.intersected(fadeExtent(cross, box, true));
+    } else if (mask.shape == Mask::Fade::Edge) {
+        out.hidden = region;   // it fades from every side of it
+    } else {
+        return out;
+    }
+
+    Paint cell;
+    cell.kind    = mask.transition == Mask::Transition::Halftone ? Paint::Kind::Dots
+                 : mask.transition == Mask::Transition::Hatch    ? Paint::Kind::Lines
+                                                                 : Paint::Kind::Grid;
+    cell.spacing = qMax(mask.tone.spacing, k_minPatternSpacing);
+    cell.size    = cell.spacing * (cell.kind == Paint::Kind::Dots ? k_maskDotsCover : 1.0);
+    cell.angle   = mask.tone.angle;
+    // The marks show what the fade leaves (1 - maskCover()); an Edge fade's outline found once, not at every mark.
+    const QList<QPolygonF> rings = mask.shape == Mask::Fade::Edge ? region.toSubpathPolygons() : QList<QPolygonF>();
+    const auto cover = [&](const QPointF& at) {
+        return mask.shape == Mask::Fade::Edge ? edgeCover(rings, mask.edgeWidth, at) : maskCover(mask, seed, at);
+    };
+    out.shown = halftoneMarks(
+        cell, out.hidden.boundingRect(), [&](const QPointF& at) { return maskTone(cell.kind, 1.0 - cover(at)); },
+        cell.spacing * k_maskBarStep);
+    return out;
+}
+
 QPainterPath halftoneMarks(const Paint& p, const QRectF& area, const std::function<qreal(const QPointF&)>& tone,
                            qreal step)
 {
@@ -1945,14 +2238,48 @@ qreal fadedRound(const Paint& p, const FadeArm& h, const FadeArm& v, qreal reach
 
 } // namespace
 
-bool fades(const Paint& p)
+bool crossFades(const Paint& p)
 {
-    if (p.kind == Paint::Kind::Solid)
-        return false;
     for (const FadeArm& arm : k_fadeArms)
         if (p.*arm.from < 100.0)
             return true;
     return false;
+}
+
+bool fades(const Paint& p)
+{
+    return p.kind != Paint::Kind::Solid && crossFades(p);
+}
+
+QPainterPath fadeExtent(const Paint& p, const QRectF& body, bool ends)
+{
+    const QPointF centre = fadeCentre(p, body);
+    // Past anything drawn: an arm that does not fade reaches it. Far enough that a quarter ellipse this tall is
+    // straight across the body to well below a pixel.
+    const qreal far   = k_fadeExtentFar * (std::hypot(body.width(), body.height()) + 1.0);
+    const auto  reach = [&](const FadeArm& arm) {
+        if (p.*arm.from >= 100.0)
+            return far;
+        // Its end; past an end short of its start the tone is gone at the start (fadedAlong()).
+        return armReach(arm, body, centre) * (ends ? qMax(p.*arm.from, p.*arm.to) : p.*arm.from) / 100.0;
+    };
+    const qreal  left = reach(k_fadeArms[0]), right = reach(k_fadeArms[1]);
+    const qreal  top = reach(k_fadeArms[2]), bottom = reach(k_fadeArms[3]);
+    QPainterPath out;
+    out.setFillRule(Qt::WindingFill);
+    if (!p.fadeRound) {
+        out.addRect(QRectF(centre.x() - left, centre.y() - top, left + right, top + bottom));
+        return out;
+    }
+    // Each quarter of its own ellipse, as fadedRound() measures it: a pie from the centre, anticlockwise from the right.
+    const struct { qreal across, down, from; } quarters[] = {
+        {right, top, 0.0}, {left, top, 90.0}, {left, bottom, 180.0}, {right, bottom, 270.0}};
+    for (const auto& q : quarters) {
+        out.moveTo(centre);
+        out.arcTo(QRectF(centre.x() - q.across, centre.y() - q.down, 2.0 * q.across, 2.0 * q.down), q.from, 90.0);
+        out.closeSubpath();
+    }
+    return out;
 }
 
 qreal fadeTone(const Paint& p, const QRectF& body, const QPointF& at)
@@ -1969,10 +2296,136 @@ qreal fadeTone(const Paint& p, const QRectF& body, const QPointF& at)
     } else {
         const qreal fx = reachX > 0.0 ? fadedAlong(std::abs(d.x()) / reachX, p.*h.from, p.*h.to) : 0.0;
         const qreal fy = reachY > 0.0 ? fadedAlong(std::abs(d.y()) / reachY, p.*v.from, p.*v.to) : 0.0;
-        // As a distance: one arm alone is a straight fade, two neighbours round the corner between them.
-        faded = qMin(1.0, std::hypot(fx, fy));
+        // The larger: one arm alone is a straight fade, two neighbours keep the corner between them square.
+        faded = qMin(1.0, qMax(fx, fy));
     }
     return p.fadeReversed ? faded : 1.0 - faded;
+}
+
+Paint maskCross(const Mask& mask)
+{
+    Paint cross     = mask.tone;
+    cross.fadeRound = mask.shape == Mask::Fade::Ellipse;
+    return cross;
+}
+
+qreal maskBlur(const Mask& mask)
+{
+    return mask.shape == Mask::Fade::Edge && mask.transition == Mask::Transition::Smooth
+               ? qMax(mask.edgeWidth, 0.0) / k_edgeWidthDeviations
+               : 0.0;
+}
+
+qreal maskReach(const Mask& mask)
+{
+    return k_blurReach * maskBlur(mask);
+}
+
+qreal maskCover(const Mask& mask, quint32 seed, const QPointF& at)
+{
+    if (mask.shape == Mask::Fade::Edge) {
+        const qreal depth = distanceToRings(maskOutline(mask, seed).toSubpathPolygons(), at);
+        // Smooth, a straight outline blurred: half on it (std::erf, the normal distribution's).
+        if (const qreal sigma = maskBlur(mask); sigma > 0.0)
+            return 0.5 * (1.0 + std::erf(depth / (sigma * M_SQRT2)));
+        return mask.edgeWidth > 0.0 ? qMin(1.0, depth / mask.edgeWidth) : 1.0;
+    }
+    if (mask.shape == Mask::Fade::Linear) {
+        const std::optional<QLineF> fade = maskFade(mask);
+        if (!fade || fade->length() <= 0.0)
+            return 1.0;
+        const QPointF along = (fade->p2() - fade->p1()) / fade->length();
+        return 1.0 - std::clamp(QPointF::dotProduct(at - fade->p1(), along) / fade->length(), 0.0, 1.0);
+    }
+    if (mask.shape == Mask::Fade::Rectangle || mask.shape == Mask::Fade::Ellipse) {
+        const Paint cross = maskCross(mask);
+        if (crossFades(cross))
+            return fadeTone(cross, maskBox(mask), at);
+    }
+    return 1.0;
+}
+
+QList<MaskShade> maskShades(const Mask& mask, quint32 seed)
+{
+    QList<MaskShade>   out;
+    const QPainterPath region = maskOutline(mask, seed);
+    if (region.isEmpty())
+        return out;
+    MaskShade whole;
+    whole.area.addRect(region.boundingRect());   // cut to the region by the writers
+
+    if (mask.shape == Mask::Fade::Linear) {
+        if (const std::optional<QLineF> fade = maskFade(mask); fade && fade->length() > 0.0) {
+            whole.kind = MaskShade::Kind::Linear;
+            whole.line = *fade;
+        }
+        return {whole};
+    }
+    const Paint cross = maskCross(mask);
+    if ((mask.shape != Mask::Fade::Rectangle && mask.shape != Mask::Fade::Ellipse) || !crossFades(cross))
+        return {whole};
+
+    // Quarter by quarter round the cross's centre, each the region within its quarter.
+    const QRectF  box = maskBox(mask);
+    const QPointF c    = fadeCentre(cross, box);
+    const qreal   far  = k_fadeExtentFar * (std::hypot(box.width(), box.height()) + 1.0);
+    const qreal   from = cross.fadeReversed ? 0.0 : 1.0;   // hidden at the centre, or, turned over, past the ends
+    for (const QPoint q : {QPoint(1, -1), QPoint(-1, -1), QPoint(-1, 1), QPoint(1, 1)}) {
+        QPainterPath quarter;
+        quarter.addRect(QRectF(c, c + QPointF(q.x() * far, q.y() * far)).normalized());
+        MaskShade shade;
+        shade.area = quarter;   // cut to the region by the writers
+        shade.from = from;
+        shade.to   = 1.0 - from;
+        if (!region.intersects(quarter))
+            continue;
+        const FadeArm& h      = k_fadeArms[q.x() < 0 ? 0 : 1];
+        const FadeArm& v      = k_fadeArms[q.y() < 0 ? 2 : 3];
+        const bool     hFades = cross.*h.from < 100.0, vFades = cross.*v.from < 100.0;
+        // Each arm's start and end from the centre, an end short of its start a step there (fadedAlong()).
+        const auto span = [&](const FadeArm& arm) {
+            const qreal reach = armReach(arm, box, c);
+            const qreal start = reach * cross.*arm.from / 100.0;
+            return std::pair{start, qMax(reach * qMax(cross.*arm.from, cross.*arm.to) / 100.0, start + k_maskStepPx)};
+        };
+        const QPointF xAxis(q.x(), 0.0), yAxis(0.0, q.y());
+        const auto along = [&](const QPainterPath& area, const QPointF& axis, std::pair<qreal, qreal> s) {
+            MaskShade one = shade;
+            one.area      = area;
+            one.kind      = MaskShade::Kind::Linear;
+            one.line      = QLineF(c + axis * s.first, c + axis * s.second);
+            return one;
+        };
+        if (!hFades && !vFades) {
+            shade.to = shade.from;   // neither arm fades here: as at the centre
+            out.append(shade);
+        } else if (hFades != vFades) {
+            out.append(hFades ? along(shade.area, xAxis, span(h)) : along(shade.area, yAxis, span(v)));
+        } else if (!cross.fadeRound) {
+            // The larger way out is the tone: split where the two are equal, the line through the starts' corner
+            // and the ends' corner; the side nearer the horizontal arm fades along it, the other along the vertical.
+            const auto [sx, ex] = span(h);
+            const auto [sy, ey] = span(v);
+            const QPointF corner = c + QPointF(q.x() * sx, q.y() * sy);
+            const QPointF slope(q.x() * (ex - sx), q.y() * (ey - sy));
+            const qreal   run    = far / qMax(std::abs(slope.x()), k_maskStepPx);
+            QPainterPath  nearX;
+            nearX.addPolygon(QPolygonF{c, c + QPointF(q.x() * far, 0.0), corner + slope * run,
+                                       corner, QPointF(c.x(), corner.y())});
+            nearX.closeSubpath();
+            out.append(along(quarter.intersected(nearX), xAxis, {sx, ex}));
+            out.append(along(quarter.subtracted(nearX), yAxis, {sy, ey}));
+        } else {
+            const auto [sx, ex] = span(h);
+            const auto [sy, ey] = span(v);
+            shade.kind   = MaskShade::Kind::Radial;
+            shade.centre = c;
+            shade.axes   = QSizeF(ex, ey);
+            shade.start  = (sx / ex + sy / ey) / 2.0;
+            out.append(shade);
+        }
+    }
+    return out;
 }
 
 QPainterPath fillTone(const Balloon& b, const QPainterPath& silhouette)
@@ -1986,10 +2439,10 @@ QPainterPath fillTone(const Balloon& b, const QPainterPath& silhouette)
                          qMax(p.spacing, k_minPatternSpacing) / 2.0);
 }
 
-QList<Handle> fadeHandles(const Paint& p, const QRectF& body)
+QList<Handle> fadeHandles(const Paint& p, const QRectF& body, qreal clearance)
 {
     QList<Handle> out;
-    if (p.kind == Paint::Kind::Solid || body.isEmpty())
+    if (body.isEmpty())
         return out;
     const QPointF centre = fadeCentre(p, body);
     // Every start before every end: where the two sit together (a side that does not fade), a press takes
@@ -1997,20 +2450,27 @@ QList<Handle> fadeHandles(const Paint& p, const QRectF& body)
     const auto point = [&](const FadeArm& arm, qreal pct) {
         return centre + arm.axis * armReach(arm, body, centre) * pct / 100.0;
     };
+    // Kept clear of the centre, so a press there is the centre's.
+    const auto drawn = [&](const FadeArm& arm, qreal pct) {
+        const qreal reach = armReach(arm, body, centre);
+        return centre + arm.axis * qMax(reach * pct / 100.0, qMin(clearance, reach));
+    };
     for (const FadePart part : {FadePart::From, FadePart::To})
         for (int i = 0; i < int(k_fadeArms.size()); ++i) {
             const FadeArm& arm = k_fadeArms[size_t(i)];
-            Handle         h;
+            if (armReach(arm, body, centre) <= 0.0)
+                continue;   // the centre on this side: nothing to drag along (dragFadeHandle())
+            Handle h;
             h.part   = int(part);
             h.index  = i;
-            h.at     = point(arm, p.*(part == FadePart::From ? arm.from : arm.to));
+            h.at     = drawn(arm, p.*(part == FadePart::From ? arm.from : arm.to));
             h.axis   = arm.axis;
             h.origin = centre;
             h.glyph  = part == FadePart::From ? Handle::Glyph::FadeStart : Handle::Glyph::FadeEnd;
             h.start  = point(arm, p.*arm.from);
             out.append(h);
         }
-    // The centre last: a start pulled all the way in sits on it, and must still come out again.
+    // The centre last: under the dots, which keep clear of it.
     Handle middle;
     middle.part   = int(FadePart::Centre);
     middle.at     = centre;
@@ -2046,6 +2506,27 @@ Paint dragFadeHandle(const Paint& p, const QRectF& body, const Handle& handle, c
     } else if (partOf<FadePart>(handle) == FadePart::To) {
         next.*arm.to   = at;
         next.*arm.from = qMin(next.*arm.from, at);
+    }
+    return next;
+}
+
+Paint crossMoved(const Paint& p, const QRectF& from, const QRectF& to)
+{
+    if (from.isEmpty() || to.isEmpty() || from == to)
+        return p;
+    Paint         next   = p;
+    const QPointF centre = fadeCentre(p, from);
+    next.fadeCentreX     = tenth(std::clamp((centre.x() - to.left()) / to.width() * 100.0, 0.0, 100.0));
+    next.fadeCentreY     = tenth(std::clamp((centre.y() - to.top()) / to.height() * 100.0, 0.0, 100.0));
+    const QPointF moved  = fadeCentre(next, to);
+    for (const FadeArm& arm : k_fadeArms) {
+        const qreal was = armReach(arm, from, centre);
+        const qreal now = armReach(arm, to, moved);
+        if (p.*arm.from >= 100.0 || now <= 0.0)
+            continue;   // a side that does not fade, or no arm left to lay it on
+        const auto same = [&](qreal pct) { return tenth(std::clamp(was * pct / now, 0.0, 100.0)); };
+        next.*arm.from = same(p.*arm.from);
+        next.*arm.to   = same(p.*arm.to);
     }
     return next;
 }

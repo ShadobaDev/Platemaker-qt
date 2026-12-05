@@ -70,6 +70,16 @@ QPixmap shapeThumbnail(const ShapeProperties& shape, const QPalette& pal)
                            pal.color(QPalette::WindowText));
 }
 
+QPixmap areaThumbnail(const ShapeProperties& shape, const QPalette& pal)
+{
+    const QSize size(k_bubbleThumbW * k_shapeIconScale, k_bubbleThumbH * k_shapeIconScale);
+    Composition a = censorObject(size, Censor{Censor::Effect::Solid});
+    bodyOf(a)->shape                  = shape;
+    a.balloon->style.fill.fill.colour = pal.color(QPalette::WindowText);
+    return QPixmap::fromImage(Painter::render(a).scaled(QSize(k_bubbleThumbW, k_bubbleThumbH), Qt::KeepAspectRatio,
+                                                       Qt::SmoothTransformation));
+}
+
 // ---------------------------------------------------------------------------
 
 ShapeEditor::ShapeEditor(QWidget* parent)
@@ -120,8 +130,8 @@ ShapeEditor::ShapeEditor(QWidget* parent)
     for (int i = 0; i <= int(ShapeProperties::k_lastEdge); ++i)
         m_edge->addItem(edgeTitle(static_cast<ShapeProperties::Edge>(i)), i);
     m_edge->setToolTip(tr("What is done to the outline's edge, pushed in along it: straight teeth, soft "
-                          "waves, arcs bowing in, or narrow notches. The tails stay smooth, and the edge stays "
-                          "when another shape is picked."));
+                          "waves, arcs bowing in, narrow notches, or a ragged tear. The edge stays when another "
+                          "shape is picked."));
     m_form->addRow(tr("Edge:"), m_edge);
     const Fields::Section& teeth = EdgeParams::section();
     m_edgeRows.build(this, m_form, "", teeth.rows, teeth.rowCount, Fields::k_trContext, m_values.teeth, m_populating,
@@ -185,6 +195,10 @@ void ShapeEditor::syncFromValues()
     }
     m_edgeRows.show(m_values.teeth);
     m_edgeRows.setVisible(m_form, Geometry::edgeInfo(m_values.edge).modulate != nullptr);
+    if (m_tailless)
+        m_edgeRows.setRowsVisible(m_form, "Tails", false);   // a shape with no tail has none to include
+    if (m_values.edge == ShapeProperties::Edge::Torn)
+        m_edgeRows.setRowsVisible(m_form, "Irregularity", false);   // a torn edge is irregular by itself
     m_populating = false;
 }
 
@@ -228,12 +242,22 @@ void ShapeEditor::updateRows()
     m_parameters->setVisible(shows(Row::ShapeParameters));
 }
 
+void ShapeEditor::setTailless(bool tailless)
+{
+    if (tailless == m_tailless)
+        return;
+    m_tailless = tailless;
+    refreshTiles();
+}
+
 void ShapeEditor::refreshTiles()
 {
     if (!m_tiles)
         return;
-    for (QAbstractButton* b : m_tiles->buttons())
-        b->setIcon(QIcon(shapeThumbnail(Geometry::shapeTemplates().at(m_tiles->id(b)).shape, palette())));
+    for (QAbstractButton* b : m_tiles->buttons()) {
+        const ShapeProperties& shape = Geometry::shapeTemplates().at(m_tiles->id(b)).shape;
+        b->setIcon(QIcon(m_tailless ? areaThumbnail(shape, palette()) : shapeThumbnail(shape, palette())));
+    }
 }
 
 }  // namespace StripEdit

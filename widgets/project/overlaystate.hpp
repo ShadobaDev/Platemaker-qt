@@ -8,7 +8,8 @@
 #include "composition.hpp"
 
 /**
- * \brief A project's text & bubbles, whole — the strip editor's half of the document.
+ * \brief A project's text & bubbles, whole — the strip editor's half of the document: the overlays, their
+ *        compositions and the groups they are gathered in.
  *
  * The two halves travel together and are never split from each other: the overlay says *which*
  * file renders, its composition says what that file contains, and restoring one without the other would
@@ -22,6 +23,7 @@ struct OverlayState
 {
     std::vector<Platemaker::Models::StripOverlay> overlays;     //!< The strip's overlays, in the order they are drawn.
     Composition::Map                              compositions;    //!< The compositions of those overlays, keyed by `StripOverlay::uid`.
+    std::vector<Platemaker::Models::OverlayGroup> groups;          //!< The groups the overlays name.
 
     /**
      * \brief Compares two overlay states for equality.
@@ -30,7 +32,7 @@ struct OverlayState
      */
     [[nodiscard]] bool operator==(const OverlayState& o) const
     {
-        return overlays == o.overlays && compositions == o.compositions;
+        return overlays == o.overlays && compositions == o.compositions && groups == o.groups;
     }
     /**
      * \brief Compares two overlay states for inequality.

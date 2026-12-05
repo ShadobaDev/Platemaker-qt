@@ -9,6 +9,7 @@
 #include <QToolTip>
 
 #include <limits>
+#include <optional>
 
 namespace {
 
@@ -60,15 +61,15 @@ QList<QRect> layOutLine(QPainter* painter, const QFont& base, const QString& tex
                         lineH, line.right());
 }
 
-//! The detail behind whichever chip @p pos is in, or empty when it is in none of them.
-[[nodiscard]] QString tipAt(const QPoint& pos, const QFont& base, const QString& text,
-                            const QList<Badge>& badges, const QRect& line, int lineH)
+//! Whichever chip @p pos is in, or null when it is in none of them.
+[[nodiscard]] const Badge* chipAt(const QPoint& pos, const QFont& base, const QString& text,
+                                  const QList<Badge>& badges, const QRect& line, int lineH)
 {
     const QList<QRect> chips = layOutLine(nullptr, base, text, QColor(), badges, line, lineH);
     for (int i = 0; i < chips.size(); ++i)
         if (chips.at(i).contains(pos))
-            return badges.at(i).detail;
-    return {};
+            return &badges.at(i);
+    return nullptr;
 }
 
 } // namespace
@@ -148,21 +149,47 @@ QSize BadgeItemDelegate::sizeHint(const QStyleOptionViewItem& option, const QMod
     return {0, qMax(base.height(), lineH * 2 + k_lineGap + k_twoLinePad)};
 }
 
+std::optional<Badge> BadgeItemDelegate::badgeAt(const QStyleOptionViewItem& option, const QModelIndex& index,
+                                                const QPoint& pos) const
+{
+    QStyleOptionViewItem opt = option;
+    initStyleOption(&opt, index);
+    const Lines        lines  = linesFor(opt, index);
+    const QList<Badge> badges = badgesAt(index, k_badgesRole);
+    if (const Badge* b = chipAt(pos, opt.font, opt.text, badges, lines.line, lines.height))
+        return *b;
+    if (lines.two) {
+        const QList<Badge> sub = badgesAt(index, k_subtitleBadgesRole);
+        if (const Badge* b = chipAt(pos, opt.font, index.data(k_subtitleRole).toString(), sub, lines.subtitle,
+                                    lines.height))
+            return *b;
+    }
+    return std::nullopt;
+}
+
+QString BadgeItemDelegate::actionAt(const QAbstractItemView* view, const QModelIndex& index, const QPoint& pos) const
+{
+    if (!view || !index.isValid())
+        return {};
+    // The option the view paints the row with, as far as a chip's place depends on it: the font, the icon's size,
+    // the row's rect. Qt's own, initViewItemOption(), is protected.
+    QStyleOptionViewItem opt;
+    opt.initFrom(view);
+    opt.widget         = view;
+    opt.font           = view->font();
+    opt.decorationSize = view->iconSize();
+    opt.rect           = view->visualRect(index);
+    const std::optional<Badge> chip = badgeAt(opt, index, pos);
+    return chip ? chip->action : QString();
+}
+
 bool BadgeItemDelegate::helpEvent(QHelpEvent* event, QAbstractItemView* view,
                                   const QStyleOptionViewItem& option, const QModelIndex& index)
 {
     if (event && event->type() == QEvent::ToolTip) {
-        QStyleOptionViewItem opt = option;
-        initStyleOption(&opt, index);
-        const Lines lines = linesFor(opt, index);
-
-        QString tip = tipAt(event->pos(), opt.font, opt.text, badgesAt(index, k_badgesRole),
-                            lines.line, lines.height);
-        if (tip.isEmpty() && lines.two)
-            tip = tipAt(event->pos(), opt.font, index.data(k_subtitleRole).toString(),
-                        badgesAt(index, k_subtitleBadgesRole), lines.subtitle, lines.height);
-        if (!tip.isEmpty()) {
-            QToolTip::showText(event->globalPos(), tip, view);
+        const std::optional<Badge> chip = badgeAt(option, index, event->pos());
+        if (chip && !chip->detail.isEmpty()) {
+            QToolTip::showText(event->globalPos(), chip->detail, view);
             return true;
         }
     }

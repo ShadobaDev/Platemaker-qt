@@ -70,7 +70,8 @@ a **preset**. (Caption was a rail tool and was removed for exactly this.)
 
 1. `toolrail/toolregistry.cpp`: one row in `tools()`, in rail order — id, icon, name and hint
    (`QT_TRANSLATE_NOOP`), `ToolKind`, a fixed shape or `std::nullopt`, the options page key (`""`,
-   `"grade"`, `"bubble"`, `"artwork"`), two cursors.
+   `"grade"`, `"bubble"`, `"artwork"`), two cursors, and its `ToolSet`: `Common` (always on the common rail)
+   or the set of the selection it acts on (on the specialized rail while that selection lasts).
 2. `icons/tools/<id>.svg` and `app/resources.qrc`.
 
 Beyond that it is no longer a row: a **new options page** goes in `tooloptions/` and is registered in

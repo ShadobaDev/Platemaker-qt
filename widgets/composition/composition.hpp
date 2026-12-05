@@ -3,6 +3,7 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QLineF>
 #include <QList>
 #include <QPointF>
 #include <QRectF>
@@ -194,6 +195,109 @@ struct Picture
 };
 
 /**
+ * \brief A cut out of the object's own drawing: where it hides what the object draws, as a layer mask does.
+ *
+ * Its \c regions are bodies' geometry (each a place, a size and a shape, outlined by Geometry::outlineOf()), in the
+ * composition's frame, so they move with the object; resize() scales them with the object's box. They lie apart,
+ * as few as can be: regions that meet are one. Inside them, but in their \c holes, the object is hidden. It fades by a shape (\c shape:
+ * along a line, or by the fill's cross, a rectangle or ellipses, once over all of them on the box round them,
+ * Geometry::maskBox(); or inwards from their outline), smoothly, through a pattern or a zigzag (\c transition).
+ */
+struct Mask
+{
+    int         id = 0;          //!< The mask's, as an element of the composition: what selects it.
+    QList<Body> regions;         //!< Where it hides, each with an id of its own (whose nodes are edited).
+    //! Cut out of the regions, each with an id of its own as a region has; one inside a region may hold a region again.
+    QList<Body> holes;
+    //! Fade Edge's width when a mask starts fading so: about a letter's stroke on a page, a soft edge.
+    static constexpr qreal k_defaultEdgeWidth = 20.0;
+    qreal edgeWidth = k_defaultEdgeWidth;   //!< Fade Edge: how deep from the outline it is hidden wholly, in pixels.
+    //! The fade's shape. Persisted by name.
+    enum class Fade { None, Linear, Rectangle, Ellipse, Edge };
+    /**
+     * How it fades. None, the default, hides the regions evenly. Linear, along `line`. Rectangle and Ellipse, by the
+     * fill's cross on the regions' box (`tone`'s `fade…` fields, Geometry::fadeTone()): hidden wholly at the cross's
+     * centre, not at all past its arms' ends, its corners square or on ellipses; turned over by `fadeReversed`. Edge,
+     * inwards from the regions' outline: not at all on it, wholly `edgeWidth` deep and deeper.
+     */
+    Fade shape = Fade::None;
+    /**
+     * The Linear fade, as fractions of the regions' box: hidden wholly at its start, not at all at its end. Kept
+     * while another shape is picked, so picking Linear again gives it back.
+     */
+    std::optional<QLineF> fade;
+    /**
+     * The transition's cell and the cross. Its `spacing` is from one mark, or tooth, to the next, its `angle` how far
+     * a pattern is turned; its `fade…` fields are the cross. Its kind is not read (`transition` says it), nor its
+     * `fadeRound` (the shape says it), nor its colours.
+     */
+    Paint tone;
+    //! How it goes from hidden to shown. Persisted by name.
+    enum class Transition { Smooth, Halftone, Hatch, CrossHatch, Zigzag, Torn };
+    /**
+     * Smooth, the default: gradually (gradients). Halftone, Hatch and CrossHatch break what it leaves into dots,
+     * lines or a grid (`tone`'s spacing and angle). Zigzag cuts what it hides off by teeth `tone.spacing` wide, from
+     * where it hides wholly to where it hides nothing: hidden or shown, never between. Torn likewise, by a ragged
+     * front (tornDepth()), its wobble `tone.spacing` long. All by its fade (maskMarks()); with no fade it hides
+     * evenly whatever this is.
+     */
+    Transition transition = Transition::Smooth;
+    /**
+     * The other way round: the regions are what shows, and everything of the object outside is hidden, as a
+     * balloon tucked into a panel keeps what is inside the panel. A fade then shows wholly at its start and not at
+     * all at its end.
+     */
+    bool keepInside = false;
+    /**
+     * A mask object's view on the strip: Hued draws what it covers at half opacity (black where it hides, white
+     * where it keeps), Applied (false) only its effect. The editor's alone: kept with the object, never in the file
+     * the render reads, which a mask always hides by and never shows.
+     */
+    bool hued = false;
+
+    [[nodiscard]] bool operator==(const Mask& o) const
+    {
+        return id == o.id && regions == o.regions && holes == o.holes && qFuzzyCompare(1.0 + edgeWidth, 1.0 + o.edgeWidth) && fade == o.fade
+            && shape == o.shape && tone == o.tone && keepInside == o.keepInside && hued == o.hued
+            && transition == o.transition;
+    }
+    [[nodiscard]] bool operator!=(const Mask& o) const { return !(*this == o); }
+};
+
+/**
+ * \brief What a censor does to what is below it on the strip, inside its balloon's body (cut by its own mask): covers
+ *        it with the balloon's fill colour, or pixelates or blurs it (the library's censor role).
+ */
+struct Censor
+{
+    //! Persisted by name.
+    enum class Effect { Solid, Pixelate, Blur };
+    Effect effect = Effect::Pixelate;
+    //! What the Censor tool starts each effect with, and how far it goes, in the composition's pixels.
+    static constexpr qreal k_defaultPixelate = 16.0;
+    static constexpr qreal k_defaultBlur     = 12.0;
+    static constexpr qreal k_minSize         = 1.0;
+    static constexpr qreal k_maxSize         = 200.0;
+    /**
+     * Pixelate's block, Blur's sigma, in the composition's pixels: scaled with the object, as its line's width is, so
+     * the overlay's `censorSizeFrac` is this at the overlay's scale over the target width. Not read for Solid.
+     */
+    qreal size = k_defaultPixelate;
+
+    //! @p e's starting size (Solid has none to start with; Pixelate's is given).
+    [[nodiscard]] static constexpr qreal defaultSize(Effect e)
+    {
+        return e == Effect::Blur ? k_defaultBlur : k_defaultPixelate;
+    }
+
+    [[nodiscard]] bool operator==(const Censor& o) const
+    {
+        return effect == o.effect && qFuzzyCompare(1.0 + size, 1.0 + o.size);
+    }
+    [[nodiscard]] bool operator!=(const Censor& o) const { return !(*this == o); }
+};
+
+/**
  * \brief One object on the strip: one overlay, one SVG.
  *
  * At most one background: a balloon or a picture. Element ids are unique across the whole composition and
@@ -204,6 +308,8 @@ struct Composition
     std::optional<Balloon> balloon;
     std::optional<Picture> picture;
     QList<Words>           words;
+    std::optional<Mask>    mask;          //!< What of its drawing it hides; none by default.
+    std::optional<Censor>  censor;        //!< What its balloon does to the strip below it (isCensor()); none by default.
     quint32                seed   = 0;   //!< The style seed (topUpStyleSeed()).
     PresetOrigin           preset;
     int                    nextId = 1;
@@ -213,8 +319,8 @@ struct Composition
 
     [[nodiscard]] bool operator==(const Composition& o) const
     {
-        return balloon == o.balloon && picture == o.picture && words == o.words && seed == o.seed
-            && preset == o.preset && nextId == o.nextId;
+        return balloon == o.balloon && picture == o.picture && words == o.words && mask == o.mask
+            && censor == o.censor && seed == o.seed && preset == o.preset && nextId == o.nextId;
     }
     [[nodiscard]] bool operator!=(const Composition& o) const { return !(*this == o); }
 };
@@ -247,25 +353,68 @@ void tidyRuns(TextProperties& t);
 //! @p c's body @p id, its first for 0; none without a balloon or with no such body.
 [[nodiscard]] const Body* bodyOf(const Composition& c, int id);
 [[nodiscard]] Body*       bodyOf(Composition& c, int id);
+/**
+ * \brief @p c's mask's region @p id; for the mask's own id, its region when it has one alone (what the Shape section
+ *        edits); none otherwise.
+ */
+[[nodiscard]] const Body* maskRegion(const Composition& c, int id);
+[[nodiscard]] Body*       maskRegion(Composition& c, int id);
+
+/**
+ * \brief Whether @p c is a **mask object**: a mask and nothing else, no balloon, picture or words. It draws nothing;
+ *        its overlay hides the overlays below it where its regions are (the library's mask role).
+ */
+[[nodiscard]] bool isMaskObject(const Composition& c);
+
+/**
+ * \brief Whether @p c is a **censor**: a balloon's body with a censor, no words. Solid, it is drawn as its balloon
+ *        (its fill's colour, no line); Pixelate and Blur, its file draws its body hidden, what the library obscures.
+ */
+[[nodiscard]] bool isCensor(const Composition& c);
+//! Whether @p c is a censor that **obscures** (Pixelate, Blur): the library's patch, not its own drawing.
+[[nodiscard]] bool isObscuring(const Composition& c);
 
 /**
  * \brief The rectangle the author dragged: the bodies', the picture's, and the box of words with no seat, as
- *        one. Not what is drawn, which a tail may take past it (Geometry::bounds()).
+ *        one; a mask object's, the box round its regions. Not what is drawn, which a tail may take past it
+ *        (Geometry::bounds()).
  */
 [[nodiscard]] QRectF frameOf(const Composition& c);
 
 /**
- * \brief The size the grips drag: the first body's, or the picture's, or the first words' own box.
+ * \brief The size the grips drag: the first body's, or the picture's, or the first words' own box; a mask object's
+ *        frame.
  */
 [[nodiscard]] QSize sizeOf(const Composition& c);
-//! Sets sizeOf(): the first body's size; or the picture's; and the box of the words with no seat.
+//! Sets sizeOf(): the first body's size; or the picture's; and the box of the words with no seat. A mask's
+//! regions are scaled with it, from its top-left corner, so they keep their place on the object; a mask object's
+//! are its size.
 void resize(Composition& c, const QSize& size);
+//! Scales @p mask's regions together, so the box round them (Geometry::maskBox()) becomes @p to.
+void resizeMask(Mask& mask, const QRectF& to);
 
 //! The size an object has before it is drawn on the strip: what a preset and the tool options show.
 inline constexpr QSize k_defaultObjectSize{280, 160};
 
 //! Words and nothing else: a text object, its words empty, in a box of @p size at the origin.
 [[nodiscard]] Composition textObject(const QSize& size = k_defaultObjectSize);
+
+//! A mask and nothing else: a mask object (isMaskObject()), one plain rectangle of @p size at the origin.
+[[nodiscard]] Composition maskObject(const QSize& size = k_defaultObjectSize);
+
+/**
+ * \brief A censor (isCensor()) of @p censor: one sharp Box of @p size at the origin, its balloon drawing only its area
+ *        (no line, filled black: Solid's colour).
+ */
+[[nodiscard]] Composition censorObject(const QSize& size, const Censor& censor);
+
+/**
+ * \brief A mask's region @p id: the rectangle @p rect as a Curve of its four sharp corners.
+ *
+ * A Curve from the start, so shape editing offers its nodes and their "+" as after a mask tool's stroke: a Box would
+ * offer a corner radius, which a mask has not.
+ */
+[[nodiscard]] Body rectRegion(int id, const QRectF& rect);
 
 //! A picture of @p file at @p size (its own pixels), with empty words seated on it.
 [[nodiscard]] Composition pictureObject(const QString& file, const QSize& size);
@@ -284,8 +433,8 @@ inline constexpr QSize k_defaultObjectSize{280, 160};
 
 /**
  * \brief Whether @p c draws anything at random from its seed: a balloon whose line is not the solid one, with a
- *        texture, or with an irregular edge on any body — so it needs a seed, and *Re-roll* has something to
- *        deal again.
+ *        texture, or with an irregular or torn edge on any body; a mask with a Torn transition, or an irregular or
+ *        torn edge on a region or hole — so it needs a seed, and *Re-roll* has something to deal again.
  */
 [[nodiscard]] bool usesSeed(const Composition& c);
 
@@ -304,21 +453,32 @@ void topUpStyleSeed(Composition& c);
  */
 inline constexpr int k_labelChars = 32;
 
+//! What to call a censor's effect on screen: Solid, Pixelate, Blur.
+[[nodiscard]] QString censorEffectTitle(Censor::Effect e);
+
+//! The first line of @p w's text, cut to k_labelChars with an ellipsis; empty when it says nothing.
+[[nodiscard]] QString wordsLabel(const Words& w);
+
 /**
- * \brief What to call @p c in the object stack: the first line of its words, or, with none, what it is in
- *        parentheses (its balloon's shape, or text).
+ * \brief What to call @p c in the object stack: the first line of its words (wordsLabel()), or, with none, what it
+ *        is in parentheses (its balloon's shape, or text; a censor with its effect).
  */
 [[nodiscard]] QString objectLabel(const Composition& c);
 
 /**
  * \brief The composition as its content: the JSON the workspace keeps with the overlay and the SVG copies.
  *
- * `{balloon: {id, style, bodies, tails}, picture, words, seed, preset, nextId}`, each
+ * `{balloon: {id, style, bodies, tails}, picture, words, mask, censor, seed, preset, nextId}`, each
  * group an object and each section an object inside its group (a section's numbers left out while they are their
  * defaults). A body is `{id, place, size, shape}`, a tail `{id, root, tip, width, bend, look}` and a bridge `to`
  * too, words
  * `{id, text, seat, frame}` or, with no seat, `{id, text, place, box}`; a place is `{pos}`, with `rotation` and `scale`
- * only when they are not their defaults.
+ * only when they are not their defaults. A mask is `{id, regions}`, each region a body, with `holes` (bodies too) only when it has any, `fade`
+ * (`[x1, y1, x2, y2]`) only when it has one, `fadeShape` (`linear`, `rectangle`, `ellipse`, `edge`) unless None,
+ * `edgeWidth` unless its default, `transition` unless smooth, `tone` (`{spacing, angle, cross: [left from, to, right from,
+ * to, top from, to, bottom from, to, centre x, y], reversed}`) unless it is its default, and `keepInside`
+ * and `hued` only when true. A censor is `{effect, size}`, the effect `solid`, `pixelate` or `blur`; read only beside
+ * a balloon.
  */
 [[nodiscard]] QJsonObject toJson(const Composition& c);
 /**

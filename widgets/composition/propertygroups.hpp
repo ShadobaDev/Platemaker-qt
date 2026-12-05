@@ -232,10 +232,10 @@ struct Paint
      * @name A fade: a cross in the balloon's rectangle, at `fadeCentreX`, `fadeCentreY`
      * (% of its width and height, the middle by default), an arm towards each side. Along an arm the
      * pattern is whole up to `…From` and gone past `…To`, in % of the way from the centre to that side (100
-     * is the side); the ground stays. The two directions combine as a distance, so fading towards two
-     * neighbouring sides rounds the corner between them, and all four make a round fade. A side whose
+     * is the side); the ground stays. The two directions combine by the larger, so fading towards two
+     * neighbouring sides keeps the corner between them square, and all four make a rectangle. A side whose
      * `…From` is 100 does not fade. `fadeRound` lays the fade on ellipses instead: the starts on one, the
-     * ends on another, so all four arms make an ellipse and not a rounded rectangle. `fadeReversed` turns
+     * ends on another, so all four arms make an ellipse and not a rectangle. `fadeReversed` turns
      * the tone over: gone at the centre, whole past the ends. Read only while `kind` is not Solid, and only
      * where a group lists these fields (the fill). Set on the strip, by the cross in shape editing, all but
      * the shape and the reversal (the panel's).
@@ -551,6 +551,7 @@ struct EdgeParams
     qreal pitch        = 16.0;   //!< One tooth every this many pixels along the edge.
     qreal depth        = 6.0;    //!< How far in a tooth's valley reaches.
     int   irregularity = 0;      //!< How much each tooth's depth and place vary, in %.
+    bool  tails        = false;  //!< Whether the body's tails (and a chain's bridges from it) wear the edge too.
 
     template <class V>
     static void fields(V&& v)
@@ -558,6 +559,7 @@ struct EdgeParams
         v("edgePitch",        &EdgeParams::pitch);
         v("edgeDepth",        &EdgeParams::depth);
         v("edgeIrregularity", &EdgeParams::irregularity);
+        v("edgeTails",        &EdgeParams::tails);
     }
     [[nodiscard]] static const Fields::Section& section();
     [[nodiscard]] bool operator==(const EdgeParams& o) const { return Fields::equal(*this, o); }
@@ -588,12 +590,13 @@ struct ShapeProperties
 
     /**
      * \brief What is done to the outline's edge: pushed in along it in a pattern, any
-     * family alike, before the tails are united into it so a tail stays smooth. The table is in
+     * family alike, before the tails are united into it: a tail stays smooth unless `teeth.tails`, and then wears
+     * the edge on its own outline, dealt apart, so moving it leaves the body's edge as it was. The table is in
      * shapes.cpp; persisted by name (edgeName()).
      */
-    enum class Edge { None, Zigzag, Wave, Scallop, Spike };
+    enum class Edge { None, Zigzag, Wave, Scallop, Spike, Torn };
     //! The enum's last value. **Adding an edge moves this**: edgeFromName() reads up to it.
-    static constexpr Edge k_lastEdge = Edge::Spike;
+    static constexpr Edge k_lastEdge = Edge::Torn;
 
     //! Decimal places a node is saved with in the SVG; a template's nodes are rounded to them, so a
     //! placed template reads back as itself. 4 is a fifth of a pixel on a 2000 px balloon.
@@ -635,9 +638,10 @@ struct ShapeProperties
     }
 
     //! The same on a composition (composition.cpp): the first body's shape (kind None with no balloon); nothing written where there is none.
-    //! The shape of @p c's body @p body, its first for 0; Kind::None without a balloon.
+    //! The shape of @p c's body @p body, its first for 0, or of its mask's region when @p body is that; Kind::None
+    //! without a balloon.
     [[nodiscard]] static ShapeProperties from(const Composition& c, int body = 0);
-    //! Written to @p c's body @p body, its first for 0.
+    //! Written to @p c's body @p body, its first for 0, or to its mask's region when @p body is that.
     void applyTo(Composition& c, int body = 0) const;
 
     [[nodiscard]] bool operator==(const ShapeProperties& o) const { return Fields::equal(*this, o); }

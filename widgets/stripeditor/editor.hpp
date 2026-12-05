@@ -60,6 +60,9 @@ class PresetStore;
 class BubbleToolOptions;
 class ObjectController;
 class Placement;
+class MaskGesture;
+class MaskToolOptions;
+class CensorToolOptions;
 
 /**
  * \brief Continuous "infinite strip" editor for a project — the authoring surface for the optional
@@ -183,9 +186,11 @@ public:
      * 
      * \param overlays The overlays to show, in any order.
      * \param compositions The compositions for those overlays, keyed by uid.
+     * \param groups The project's overlay groups, which the overlays name.
      */
     void setOverlaySource(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                          const Composition::Map&                                  compositions);
+                          const Composition::Map&                                  compositions,
+                          const std::vector<Platemaker::Models::OverlayGroup>&                  groups);
 
     /**
      * \brief Select what an undone or redone step touched, when the feed carrying it arrives.
@@ -270,12 +275,14 @@ signals:
      * 
      * \param overlays The overlays to show, in any order.
      * \param compositions The compositions for those overlays, keyed by uid.
+     * \param groups The overlay groups.
      * \param undoText The text to label the undo step with.
      * \param created The compositions of the overlays with no uid, in their order: new ones made in this step (a
      *                balloon split in two), whose uids the owner has the library mint.
      */
     void overlaysCommitted(const std::vector<Platemaker::Models::StripOverlay>& overlays,
                         const Composition::Map&                                  compositions,
+                        const std::vector<Platemaker::Models::OverlayGroup>&                  groups,
                         const QString&                                      undoText,
                         const QList<Composition>&                           created);
 
@@ -317,7 +324,8 @@ private:
      * and the list of objects, is a working preference — the kind that is infuriating to re-drag every
      * time the editor opens. Application config, not the workspace: it follows the artist, not the comic.
      */
-    void restoreSplitterState();
+    //! The splitters as the artist left them; whether the tool column was among them.
+    bool restoreSplitterState();
     void storeSplitterState() const;
 
     void rebuildScene();        //!< Lays the feed out via layoutPagesFromHeaders (header reads only) into one lazy StripItem.
@@ -369,6 +377,8 @@ private:
     QList<QGraphicsLineItem*> m_seamItems; //!< Slice-cut guide lines (owned by the scene).
     double m_zoom        = 1.0;              //!< Absolute zoom factor.
     bool   m_pendingFit  = false;            //!< Re-apply the default zoom on resize until the user zooms.
+    bool   m_pendingToolSplit = false;       //!< Give the tool column its default split at its first real height.
+    bool   m_shown = false;                  //!< Shown at least once: its splitters have sizes to store.
 
     /**
      * \brief Where a page's pixels come from: the feed, the proxy/sharp/graded tiers and their caches.
@@ -387,6 +397,8 @@ private:
      * \brief The Artwork tool's options: which picture a placement puts down. See `setTool()`.
      */
     PictureToolOptions *m_pictureOptions = nullptr;
+    MaskToolOptions* m_maskOptions = nullptr;   //!< The mask tools': Add or Subtract, and each tool's own.
+    CensorToolOptions* m_censorOptions = nullptr;   //!< The next censor's shape and effect.
     AdvisoryBar       *m_advisoryBar  = nullptr;   //!< Bottom edge of this editor; absent until setAdvisories().
     QString            m_tool;                     //!< The active tool's registry id.
 
@@ -427,6 +439,7 @@ private:
      */
     ObjectController* m_objects = nullptr;
     Placement*        m_placement = nullptr;   //!< A Create tool's drag, and the object it places.
+    MaskGesture*      m_maskGesture = nullptr;   //!< A mask tool's gesture, and the area it paints.
 };
 
 }  // namespace StripEdit

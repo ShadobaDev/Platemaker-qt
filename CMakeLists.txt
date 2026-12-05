@@ -79,6 +79,9 @@ qt_add_executable(Platemaker
     widgets/stripeditor/canvas/sampling.cpp widgets/stripeditor/canvas/sampling.hpp
     widgets/stripeditor/objects/objectcontroller.cpp widgets/stripeditor/objects/objectcontroller.hpp
     widgets/stripeditor/objects/placement.cpp widgets/stripeditor/objects/placement.hpp
+    widgets/stripeditor/objects/maskarea.cpp widgets/stripeditor/objects/maskarea.hpp
+    widgets/stripeditor/objects/maskgesture.cpp widgets/stripeditor/objects/maskgesture.hpp
+    widgets/stripeditor/objects/seethrough.hpp
     widgets/stripeditor/toolrail/toolregistry.cpp widgets/stripeditor/toolrail/toolregistry.hpp
     widgets/stripeditor/toolrail/toolrail.cpp widgets/stripeditor/toolrail/toolrail.hpp
     widgets/stripeditor/toolrail/colourpair.cpp widgets/stripeditor/toolrail/colourpair.hpp
@@ -89,6 +92,7 @@ qt_add_executable(Platemaker
     widgets/stripeditor/presetstore.cpp widgets/stripeditor/presetstore.hpp
     widgets/stripeditor/presets/presetsdialog.cpp widgets/stripeditor/presets/presetsdialog.hpp widgets/stripeditor/presets/presetsdialog.ui
     widgets/stripeditor/scrolledpage.hpp
+    widgets/stripeditor/segmented.hpp
     widgets/stripeditor/properties/propertygroup.hpp
     widgets/stripeditor/properties/propertygroupeditor.hpp
     widgets/stripeditor/properties/fieldrows.hpp
@@ -105,12 +109,16 @@ qt_add_executable(Platemaker
     widgets/stripeditor/properties/nexttaileditor.cpp widgets/stripeditor/properties/nexttaileditor.hpp
     widgets/stripeditor/properties/taillisteditor.cpp widgets/stripeditor/properties/taillisteditor.hpp
     widgets/stripeditor/properties/taileditor.cpp widgets/stripeditor/properties/taileditor.hpp
+    widgets/stripeditor/properties/maskeditor.cpp widgets/stripeditor/properties/maskeditor.hpp
+    widgets/stripeditor/properties/censoreditor.cpp widgets/stripeditor/properties/censoreditor.hpp
     widgets/stripeditor/properties/texteditor.cpp widgets/stripeditor/properties/texteditor.hpp
     widgets/stripeditor/properties/colouradjustment.cpp widgets/stripeditor/properties/colouradjustment.hpp
     widgets/stripeditor/tooloptions/gradetooloptions.cpp widgets/stripeditor/tooloptions/gradetooloptions.hpp widgets/stripeditor/tooloptions/gradetooloptions.ui
     widgets/stripeditor/tooloptions/bubbletooloptions.cpp widgets/stripeditor/tooloptions/bubbletooloptions.hpp
     widgets/stripeditor/tooloptions/tooloptionsstack.cpp widgets/stripeditor/tooloptions/tooloptionsstack.hpp
     widgets/stripeditor/tooloptions/picturetooloptions.cpp widgets/stripeditor/tooloptions/picturetooloptions.hpp
+    widgets/stripeditor/tooloptions/masktooloptions.cpp widgets/stripeditor/tooloptions/masktooloptions.hpp
+    widgets/stripeditor/tooloptions/censortooloptions.cpp widgets/stripeditor/tooloptions/censortooloptions.hpp
     widgets/stripeditor/objectstate/objectstate.cpp widgets/stripeditor/objectstate/objectstate.hpp
     widgets/stripeditor/objectstate/stripstate.cpp widgets/stripeditor/objectstate/stripstate.hpp
     widgets/stripeditor/objectstate/objectstatestack.cpp widgets/stripeditor/objectstate/objectstatestack.hpp

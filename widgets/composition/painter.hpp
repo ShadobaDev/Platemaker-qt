@@ -14,9 +14,12 @@
 #define RECORDPAINTER_HPP
 
 #include <QBrush>
+#include <functional>
 #include <QImage>
 #include <QPainterPath>
+#include <QTransform>
 
+#include "fields.hpp"
 #include "geometry.hpp"
 #include "names.hpp"
 #include "renderlist.hpp"
@@ -76,6 +79,54 @@ void paintPaths(QPainter& painter, const Composition& c, const Paths& paths);
  *        Render::Item says: a filter, a bleed, an item that only a filter needs; a mask clips instead.
  */
 void play(QPainter& painter, const QList<Render::Item>& items);
+/**
+ * \brief Runs @p draw, which draws @p c, with @p c's mask cut out of it, as the SVG's mask does; with no mask,
+ *        straight onto @p painter.
+ *
+ * Drawn into a layer over @p bounds (in the painter's coordinates), its region then taken away from it: so a
+ * blend mode the painter is set to applies to what is left, once.
+ */
+void paintCut(QPainter& painter, const Composition& c, const QRectF& bounds,
+              const std::function<void(QPainter&)>& draw);
+
+/**
+ * \brief Mask object @p c's Hued view (Mask::hued): over its drawn box, black where it hides and white where it keeps,
+ *        as a layer mask is shown, the whole at @p opacity.
+ */
+void paintHued(QPainter& painter, const Composition& c, qreal opacity);
+
+/**
+ * \brief A mask cutting an object it is not part of: a mask object above it, laid on the object by @p toObject (from
+ *        the mask object's frame to the object's).
+ */
+struct Cut
+{
+    Mask       mask;
+    quint32    seed = 0;
+    QTransform toObject;
+    QRectF     frame;   //!< What the mask object draws (Geometry::bounds()): kept inside, it hides there but its regions.
+
+    //! Its placement compared as Fields::same() compares numbers: worked out again from two items' positions on every
+    //! move, it differs in its last bits while the two move together, and an object redraws whenever its cuts differ.
+    [[nodiscard]] bool operator==(const Cut& o) const
+    {
+        const QTransform& a = toObject;
+        const QTransform& b = o.toObject;
+        return mask == o.mask && seed == o.seed && frame == o.frame && Fields::same(a.m11(), b.m11())
+            && Fields::same(a.m12(), b.m12()) && Fields::same(a.m13(), b.m13()) && Fields::same(a.m21(), b.m21())
+            && Fields::same(a.m22(), b.m22()) && Fields::same(a.m23(), b.m23()) && Fields::same(a.m31(), b.m31())
+            && Fields::same(a.m32(), b.m32()) && Fields::same(a.m33(), b.m33());
+    }
+};
+
+/**
+ * \brief Runs @p draw with each of @p cuts taken away from what it draws, as the library's mask role cuts a mask
+ *        object out of the overlays below it; with none, straight onto @p painter.
+ *
+ * Drawn into a layer over @p bounds, as paintCut() is, so a blend mode applies once to what is left.
+ */
+void paintCuts(QPainter& painter, const QRectF& bounds, const QList<Cut>& cuts,
+               const std::function<void(QPainter&)>& draw);
 
 } // namespace Painter
 

@@ -420,10 +420,14 @@ TailShape tailPath(const QPainterPath& outline, const QRectF& body, const Tail& 
 //! A body's rectangle and bare outline, which its tails are aimed at.
 struct BodyOutline
 {
-    int          id = 0;
-    QRectF       rect;
-    QPainterPath outline;
+    int                    id = 0;
+    QRectF                 rect;
+    QPainterPath           outline;
+    const ShapeProperties* shape = nullptr;   //!< Its shape: the edge its tails wear when `teeth.tails`.
 };
+
+//! Mixed with a tail's id into the style seed, so each tail's edge is dealt apart from the body's and the others'.
+constexpr quint32 k_tailEdgeStream = 0x85EBCA6Bu;
 
 //! A bridge's end width, in per cent of its base: as wide at both ends.
 constexpr int k_evenWidth = 100;
@@ -482,7 +486,7 @@ QList<BodyOutline> bodyOutlines(const Balloon& b, quint32 seed)
         const QRectF       rect    = balloonRect(b, body);
         const QPainterPath outline = outlineOf(body, rect, seed);
         if (!outline.isEmpty())
-            out.append({body.id, rect, outline});
+            out.append({body.id, rect, outline, &body.shape});
     }
     return out;
 }
@@ -548,20 +552,40 @@ BalloonTail fittedOn(const QList<BodyOutline>& bodies, BalloonTail t)
     return t;
 }
 
-//! What @p t draws: a tail aimed at its root's bare outline, or a bridge between its two bodies.
-TailShape tailShapeOf(const QList<BodyOutline>& bodies, const BalloonTail& set)
+/**
+ * \brief What @p t draws: a tail aimed at its root's bare outline, or a bridge between its two bodies; wearing its
+ *        root's edge when that includes the tails, dealt from @p seed and the tail's id.
+ */
+TailShape tailShapeOf(const QList<BodyOutline>& bodies, const BalloonTail& set, quint32 seed)
 {
     const BalloonTail  t    = fittedOn(bodies, set);
     const BodyOutline* root = rootOf(bodies, t.root);
     if (!root)
         return {};
-    if (!t.isBridge())
-        return tailPath(root->outline, root->rect, t.tail);
-    const BodyOutline* to = rootOf(bodies, t.to);
-    return to ? bridgePath(*root, *to, t) : TailShape{};
+    TailShape shape;
+    if (!t.isBridge()) {
+        shape = tailPath(root->outline, root->rect, t.tail);
+    } else {
+        const BodyOutline* to = rootOf(bodies, t.to);
+        if (!to)
+            return {};
+        shape = bridgePath(*root, *to, t);
+    }
+    if (root->shape && root->shape->teeth.tails && !shape.path.isEmpty())
+        if (const auto modulate = edgeInfo(root->shape->edge).modulate)
+            shape.path = modulate(shape.path, *root->shape, seed ^ (quint32(t.id) * k_tailEdgeStream));
+    return shape;
 }
 
 } // namespace
+
+QPainterPath tailOutline(const Balloon& b, int id, quint32 seed)
+{
+    for (const BalloonTail& t : b.tails)
+        if (t.id == id)
+            return tailShapeOf(bodyOutlines(b, seed), t, seed).path;
+    return {};
+}
 
 QList<QPainterPath> silhouetteParts(const Balloon& b, quint32 seed)
 {
@@ -572,7 +596,7 @@ QList<QPainterPath> silhouetteParts(const Balloon& b, quint32 seed)
     for (const BodyOutline& body : bodies)
         parts.append(body.outline);
     for (const BalloonTail& t : b.tails) {
-        const QPainterPath tp = tailShapeOf(bodies, t).path;
+        const QPainterPath tp = tailShapeOf(bodies, t, seed).path;
         if (!tp.isEmpty())
             parts.append(tp);
     }
@@ -599,7 +623,7 @@ OutlineModel outlineModel(const Balloon& b, quint32 seed, const QPainterPath& si
         partEnds.append(std::nullopt);
     }
     for (const BalloonTail& t : b.tails) {
-        TailShape tail = tailShapeOf(bodies, t);
+        TailShape tail = tailShapeOf(bodies, t, seed);
         if (tail.path.isEmpty())
             continue;
         parts.append(tail.path);
@@ -647,7 +671,7 @@ QList<bool> tailsDrawn(const Balloon& b, quint32 seed)
     QList<bool>              drawn;
     drawn.reserve(b.tails.size());
     for (const BalloonTail& t : b.tails)
-        drawn.append(!tailShapeOf(bodies, t).path.isEmpty());
+        drawn.append(!tailShapeOf(bodies, t, seed).path.isEmpty());
     return drawn;
 }
 
@@ -731,9 +755,10 @@ QRectF boundsOf(const Composition& c, const QPainterPath& silhouette, const QLis
 
     // The stroke straddles the path, so half of it lies outside, and the line's ink, the texture and the
     // shadow reach further; one more pixel keeps antialiasing off the edge of the buffer. A balloon's only:
-    // what an object without one carries of them is not drawn.
+    // what an object without one carries of them is not drawn. A mask object's blur hides past its regions.
     const qreal balloon = c.balloon ? c.balloon->style.line.strokeWidth / 2.0 + styleMargin(*c.balloon) : 0.0;
-    const qreal pad     = balloon + 1.0;
+    const qreal blur    = isMaskObject(c) ? maskReach(*c.mask) : 0.0;
+    const qreal pad     = balloon + blur + 1.0;
     r = r.adjusted(-pad, -pad, pad, pad);
 
     // Whole pixels, so the rasterised buffer and the SVG viewBox describe the same rectangle rather

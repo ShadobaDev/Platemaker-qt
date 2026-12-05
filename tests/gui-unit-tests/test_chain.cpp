@@ -414,6 +414,19 @@ TEST(Chain, ABubblesTailsAreItsOwnAndABridgeIsNeverOneOfThem)
     EXPECT_EQ(TailsProperties::from(c).items.size(), 1);
     EXPECT_TRUE(TailsProperties::from(c, bodyId(c, 0)).items.isEmpty());
 
+    // Each is drawn on its own, as part of the balloon: what a hovered row of it marks.
+    constexpr qreal    k_edge   = 1.0;   // a part's box may touch the whole's, rounded either way
+    const QRectF       whole    = Geometry::silhouette(*c.balloon, c.seed).boundingRect().adjusted(-k_edge, -k_edge,
+                                                                                                    k_edge, k_edge);
+    const QPainterPath bridgeAt = Geometry::tailOutline(*c.balloon, c.balloon->tails.first().id, c.seed);
+    const QPainterPath tailAt   = Geometry::tailOutline(*c.balloon, c.balloon->tails.last().id, c.seed);
+    EXPECT_FALSE(bridgeAt.isEmpty());
+    EXPECT_FALSE(tailAt.isEmpty());
+    EXPECT_NE(bridgeAt.boundingRect(), tailAt.boundingRect());
+    EXPECT_TRUE(whole.contains(bridgeAt.boundingRect()));
+    EXPECT_TRUE(whole.contains(tailAt.boundingRect()));
+    EXPECT_TRUE(Geometry::tailOutline(*c.balloon, c.nextId + 1, c.seed).isEmpty()) << "no such tail";
+
     // The first bubble's group, emptied, leaves the second's tail and the bridge alone.
     TailsProperties first = TailsProperties::from(c, bodyId(c, 0));
     first.applyTo(c, bodyId(c, 0));

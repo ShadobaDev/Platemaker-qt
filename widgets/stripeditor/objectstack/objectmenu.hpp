@@ -113,6 +113,13 @@ private:
     QAction*           m_actDelete       = nullptr;
     QAction*           m_actForward      = nullptr;   //!< Bring forward — one place up the stack.
     QAction*           m_actBackward     = nullptr;   //!< Send back.
+    QAction*           m_actToFront      = nullptr;   //!< Bring to front — the top of the stack.
+    QAction*           m_actToBack       = nullptr;   //!< Send to back.
+    QAction*           m_actGroup        = nullptr;   //!< The selected objects made a group.
+    QMenu*             m_addToGroupMenu  = nullptr;   //!< *Add to group ▸*: one entry per group.
+    QAction*           m_actUngroupFrom  = nullptr;   //!< *Remove from group*: the selected objects out of theirs.
+    QAction*           m_actUngroup      = nullptr;   //!< The whole groups selected made no groups.
+    QAction*           m_actRenameGroup  = nullptr;   //!< The one whole group selected renamed, in the stack.
     QMenu*             m_blendMenu       = nullptr;   //!< The six blend modes, checkable, on the selection.
     QMenu*             m_convertMenu     = nullptr;   //!< The two kinds the selection can be made into.
     QAction*           m_actToText       = nullptr;   //!< Convert to ▸ Text: no silhouette at all.
@@ -122,6 +129,8 @@ private:
     QAction*           m_actFitToText    = nullptr;   //!< The box sized to the lettering — OBJECT STATE's *Fit*.
     QAction*           m_actAddWords     = nullptr;   //!< More words on a balloon or a picture — OBJECT STATE's too.
     QAction*           m_actAddBubble    = nullptr;   //!< One more bubble at the end of a balloon's chain.
+    QAction*           m_actAddMask      = nullptr;   //!< A mask of the object's own, when it has none.
+    QAction*           m_actHued         = nullptr;   //!< A mask object's Hued, toggled (Mask::hued).
     QAction*           m_actJoin         = nullptr;   //!< Two balloons made one, bridged where they are nearest.
     QAction*           m_actEditShape    = nullptr;   //!< Shape editing of one balloon, on and off.
     QAction*           m_actResetLook    = nullptr;   //!< *Reset to default*: the default look, no origin.

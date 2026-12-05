@@ -8,6 +8,7 @@
 #include "objects/object.hpp"
 #include "objects/objectcontroller.hpp"
 #include "objects/placement.hpp"
+#include "objects/maskgesture.hpp"
 #include "canvas/pagesource.hpp"
 #include "canvas/canvasinput.hpp"
 #include "canvas/sampling.hpp"
@@ -22,6 +23,8 @@
 #include "properties/shapeeditor.hpp"
 #include "objectstate/stripstate.hpp"
 #include "tooloptions/picturetooloptions.hpp"
+#include "tooloptions/masktooloptions.hpp"
+#include "tooloptions/censortooloptions.hpp"
 #include "tooloptions/bubbletooloptions.hpp"
 
 #include <platemaker/models/colour_correction.hpp>
@@ -86,6 +89,9 @@ constexpr int k_splitterHandlePx = 6;
  * \brief The least the tool's options may be squeezed to. Below this the panel is a heading with no controls under it, which says less than nothing about what the armed tool will do.
  */
 constexpr int k_toolOptionsFloorPx = 140;
+//! The tool column's default split, in rows of tiles (ToolRail::heightOfRows()).
+constexpr qreal k_commonRailRows      = 3.5;
+constexpr qreal k_specializedRailRows = 2.5;
 
 /**
  * \brief How wide the **right** column starts, and the least it can be dragged to.
@@ -165,6 +171,8 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     connect(m_pages, &PageSource::pageReady, this, [this](int index) {
         if (m_item)
             m_item->update(m_layout.pageRect(index));
+        if (m_objects)
+            m_objects->refreshCensors();   // a censor over it read its proxy
     });
 
     // Toolbar buttons + the graphics view come from the Designer form; the runtime wiring is here.
@@ -209,7 +217,7 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     // pan and no side panel.
     {
         // TOOL RAIL: the tiles, one per row of the registry, and the colour pair under them.
-        m_rail    = new ToolRail(ui->toolRail);
+        m_rail    = new ToolRail(ui->toolRail, ui->specializedRail);
         m_colours = m_rail->colours();
 
         // TOOL OPTIONS: a page per options-page key, plus the hint page for a tool that has none. The
@@ -246,6 +254,11 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
             if (m_placement && armed && armed->optionsPage == k_picturePage)
                 m_placement->setPicture(f);
         });
+
+        m_maskOptions = new MaskToolOptions(ui->toolOptionsStack);
+        m_toolOptions->addPage(QStringLiteral("masktools"), m_maskOptions);
+        m_censorOptions = new CensorToolOptions(ui->toolOptionsStack);
+        m_toolOptions->addPage(QStringLiteral("censor"), m_censorOptions);
 
         m_toolOptions->assertEveryToolHasAPage();
 
@@ -343,6 +356,7 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         connect(&m_objects->panel(), &PanelBinder::boundToTail,        m_objectState, &OS::setTail);
         connect(&m_objects->panel(), &PanelBinder::boundToWords,       m_objectState, &OS::setWords);
         connect(&m_objects->panel(), &PanelBinder::boundToBody,        m_objectState, &OS::setBody);
+        connect(&m_objects->panel(), &PanelBinder::boundToMask,        m_objectState, &OS::setMask);
         connect(&m_objects->panel(), &PanelBinder::boundToCompositions,     m_objectState, &OS::setCompositions);
         connect(&m_objects->panel(), &PanelBinder::boundToMixed,       m_objectState, &OS::setMixedSubjects);
         connect(&m_objects->panel(), &PanelBinder::boundToTails,       m_objectState, &OS::setTails);
@@ -358,6 +372,30 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         // describes, or the picture the Artwork tool is armed with.
         m_placement = new Placement(m_scene, *m_objects, m_layout, this, this);
         m_placement->setPrototype([this] { return m_bubbleOptions->prototype(); });
+        // A mask tool's gesture on the strip, drawn as TOOL OPTIONS says.
+        m_maskGesture = new MaskGesture(m_scene, *m_objects, this, this);
+        const auto maskOptions = [this] {
+            m_maskGesture->setAdds(m_maskOptions->adds());
+            m_maskGesture->setSize(m_maskOptions->size());
+            m_maskGesture->setStroke(m_maskOptions->stroke());
+            m_maskGesture->setWand(m_maskOptions->tolerance(), m_maskOptions->grow());
+        };
+        maskOptions();
+        connect(m_maskOptions, &MaskToolOptions::changed, this, maskOptions);
+        // The wand reads the page as the strip shows it (graded when the grade is on), never a balloon over it.
+        m_maskGesture->setPageReader([this](const QPointF& at) -> PagePixels {
+            const int page = m_layout.pageAtSceneY(at.y());
+            if (page < 0 || !m_layout.pageRect(page).contains(at))
+                return {};   // between two pages
+            QPixmap shown = m_pages->gradedOf(page);
+            if (shown.isNull())
+                shown = m_pages->pageOf(page);
+            if (shown.isNull()) {
+                m_pages->request(page);   // its blurry proxy has no pixels worth reading: the next click has them
+                return {};
+            }
+            return {shown.toImage(), m_layout.pageRect(page).topLeft()};
+        });
         // OBJECT STACK: the rows. A view of the controller, built before any feed can arrive.
         m_objectStack = new ObjectStack(ui->objectStack, *m_objects, m_layout, *m_presets, this, this);
         // The object menu, on the stack and the canvas alike. It spends the same pair the bucket does —
@@ -401,16 +439,55 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         };
         connect(m_objectMenu, &ObjectMenu::resetLookRequested, this, resetLook);
         connect(m_objectState, &ObjectState::resetLookRequested, this, resetLook);
+        // A group deleted whole takes its objects: said by name before it happens, wherever Delete came from.
+        connect(m_objects, &ObjectController::groupDeleteRequested, this, [this] {
+            constexpr int k_listed = 10;   // objects named; the rest counted
+            QStringList names;
+            for (const QString& uid : m_objects->pickedGroups())
+                for (const auto& g : m_objects->groups())
+                    if (QString::fromStdString(g.uid) == uid)
+                        names << QString::fromStdString(g.name);
+            QStringList objects;
+            for (const QString& uid : m_objects->selectedOverlays())
+                if (!m_objects->carriers().contains(uid))
+                    if (const Object* o = m_objects->object(uid))
+                        objects << o->label();
+            QStringList listed = objects.mid(0, k_listed);
+            if (objects.size() > k_listed)
+                listed << tr("and %n more", "", static_cast<int>(objects.size()) - k_listed);
+            QMessageBox ask(QMessageBox::Question, tr("Delete group"),
+                            tr("Delete %1 and %n object(s)?", "", static_cast<int>(objects.size()))
+                                .arg(names.join(QStringLiteral(", "))),
+                            QMessageBox::NoButton, this);
+            ask.setInformativeText(listed.join(QLatin1Char('\n')) + QStringLiteral("\n\n") + tr("Ctrl+Z undoes it."));
+            QPushButton* accept = ask.addButton(tr("Delete"), QMessageBox::AcceptRole);
+            ask.addButton(QMessageBox::Cancel);
+            ask.setDefaultButton(accept);
+            ask.exec();
+            if (ask.clickedButton() == accept)
+                m_objects->deletePickedGroups();
+        });
         m_objectMenu->setColourSource(m_colours);
         connect(m_objects, &ObjectController::compositionCreated,          this, &Editor::compositionCreated);
         connect(m_objects, &ObjectController::overlaysCommitted,      this, &Editor::overlaysCommitted);
         connect(m_objects, &ObjectController::pictureImportRequested, this, &Editor::pictureImportRequested);
-        connect(m_objects, &ObjectController::subjectChanged,         this, [this] { showSubject(); });
+        // The mask tools are on SPECIALIZED TOOLS while one mask is selected; one armed when it stops being
+        // selected falls back to Select.
+        connect(m_objects, &ObjectController::subjectChanged,         this, [this] {
+            showSubject();
+            const bool mask = m_objects->canPaintMask();
+            m_rail->showSet(mask ? std::optional(ToolSet::Mask) : std::nullopt);
+            if (const Tool* armed = toolById(m_tool); armed && armed->set == ToolSet::Mask && !mask)
+                setTool(QStringLiteral("select"));
+            m_maskGesture->cancel();   // a lasso in flight was drawn for the mask selected before
+            if (m_input)
+                m_input->updateCursor();
+        });
 
         // CANVAS: what a press, a drag, a drop or a wheel on the strip does under the armed tool. It does
         // the canvas's own part and reports the rest, which is wired here because it belongs elsewhere:
         // the colour pair to the rail, zoom to this shell, a dropped picture to the objects' import.
-        m_input = new CanvasInput(m_view, m_objects, m_placement, this);
+        m_input = new CanvasInput(m_view, m_objects, m_placement, m_maskGesture, this);
         connect(m_input, &CanvasInput::pictureDropped, this, [this](const QString& file, QPointF at) {
             m_objects->placePictureAt(file, at);
         });
@@ -442,19 +519,21 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         ui->rightPanel->setMinimumWidth(k_rightColumnPx);
         ui->editorBody->setChildrenCollapsible(false);   // no column can be dragged out of existence
         ui->editorBody->setSizes({toolW, 700, k_rightColumnPx});
-        ui->toolColumn->setStretchFactor(0, 0);    // the tile rail takes what it needs
-        ui->toolColumn->setStretchFactor(1, 1);    // the options absorb the rest
+        ui->toolColumn->setStretchFactor(0, 0);    // the common rail keeps its height
+        ui->toolColumn->setStretchFactor(1, 0);    // the specialized rail too
+        ui->toolColumn->setStretchFactor(2, 1);    // the options absorb the rest
         // The tools are never negotiable — the rail's minimum follows its own wrapping (see
         // ToolRail) — and the options keep a floor of their own, so neither can be shut by a drag.
         ui->toolOptionsStack->setMinimumHeight(k_toolOptionsFloorPx);
-        ui->toolColumn->setSizes({120, 600});
         ui->rightPanel->setStretchFactor(0, 2);    // object properties
         ui->rightPanel->setStretchFactor(1, 1);    // the object list
         // A third of the column, and stated rather than inferred: without sizes a splitter falls back to
         // its children's size hints, and the list's hint is one row tall — which is how it ended up a
         // sliver. QSplitter reads these as proportions, so the ratio is what survives, not the numbers.
         ui->rightPanel->setSizes({2, 1});
-        restoreSplitterState();                    // ...unless the artist has already moved them
+        // The tool column's default is set once it has its real height (resizeEvent): a splitter scales the sizes
+        // it is given to the height it has, and rows of tiles must stay rows.
+        m_pendingToolSplit = !restoreSplitterState();   // ...unless the artist has already moved them
         for (QSplitter* s : {ui->editorBody, ui->toolColumn, ui->rightPanel})
             showHandles(s);
 
@@ -471,6 +550,8 @@ void Editor::setTool(const QString& id)
     const Tool* tool = toolById(id);
     if (!tool)
         return;
+    if (tool->set == ToolSet::Mask && !(m_objects && m_objects->canPaintMask()))
+        return;   // not on the rail now: nothing it could draw on
     m_tool = tool->id;
     m_rail->setCurrent(m_tool);
     m_toolOptions->show(*tool);
@@ -487,6 +568,13 @@ void Editor::setTool(const QString& id)
     m_view->setDragMode(tool->kind == ToolKind::Pan      ? QGraphicsView::ScrollHandDrag
                         : tool->kind == ToolKind::Select ? QGraphicsView::RubberBandDrag
                                                          : QGraphicsView::NoDrag);
+    if (m_maskGesture) {
+        if (tool->kind == ToolKind::Paint) {
+            m_maskOptions->setTool(tool->maskTool);
+            m_maskGesture->setStroke(m_maskOptions->stroke());
+        }
+        m_maskGesture->setArmed(tool->kind == ToolKind::Paint);   // before the cursor: the brush's ring is its cursor
+    }
     if (m_input)
         m_input->updateCursor();
 
@@ -516,6 +604,14 @@ void Editor::setTool(const QString& id)
             picture = m_pictureOptions->file();
         }
         m_placement->setPicture(picture);
+        // What a placement builds: a mask object or a censor for the tool that places one, else TOOL OPTIONS'
+        // balloon.
+        if (tool->places == Places::MaskObject)
+            m_placement->setPrototype([] { return maskObject(); });
+        else if (tool->places == Places::Censor)
+            m_placement->setPrototype([this] { return m_censorOptions->prototype(); });
+        else
+            m_placement->setPrototype([this] { return m_bubbleOptions->prototype(); });
     }
 
     // The right column stays put under every tool, and **live** under every tool. It was briefly
@@ -583,6 +679,7 @@ void Editor::showSubject()
     case Subject::Tail:
     case Subject::Words:
     case Subject::Body:
+    case Subject::Mask:
         break;
     }
     m_stateStack->showObject();
@@ -601,6 +698,8 @@ void Editor::refreshGradePreview()
     if (m_item)
         m_item->update();
     updateVisiblePages();      // re-grade what's on screen (produceGraded runs for visible pages)
+    if (m_objects)
+        m_objects->refreshCensors();   // what a censor obscures was graded
 }
 
 Editor::~Editor()
@@ -622,23 +721,30 @@ namespace {
 QString splitterKey(const QString& name) { return QStringLiteral("stripEditor/splitter/") + name; }
 }
 
-void Editor::restoreSplitterState()
+bool Editor::restoreSplitterState()
 {
+    bool    toolsRestored = false;
     QSettings st;
     for (const auto& [name, splitter] : {std::pair{QStringLiteral("editorBody"), ui->editorBody},
-                                         std::pair{QStringLiteral("toolColumn"), ui->toolColumn},
+                                         std::pair{QStringLiteral("toolRails"), ui->toolColumn},
                                          std::pair{QStringLiteral("rightPanel"), ui->rightPanel}}) {
         const QByteArray state = st.value(splitterKey(name)).toByteArray();
-        if (!state.isEmpty())
-            splitter->restoreState(state);
+        if (!state.isEmpty() && splitter->restoreState(state) && splitter == ui->toolColumn)
+            toolsRestored = true;
     }
+    return toolsRestored;
 }
 
 void Editor::storeSplitterState() const
 {
+    // Only what was laid out: an editor never shown has splitters with no sizes (saved as -1 each), which read back
+    // as a state and leave every pane at its minimum; nor the tool column before its default split was given.
+    if (!m_shown)
+        return;
     QSettings st;
     st.setValue(splitterKey(QStringLiteral("editorBody")), ui->editorBody->saveState());
-    st.setValue(splitterKey(QStringLiteral("toolColumn")), ui->toolColumn->saveState());
+    if (!m_pendingToolSplit)
+        st.setValue(splitterKey(QStringLiteral("toolRails")), ui->toolColumn->saveState());
     st.setValue(splitterKey(QStringLiteral("rightPanel")), ui->rightPanel->saveState());
 }
 
@@ -661,6 +767,7 @@ void Editor::rebuildScene()
     // The objects only show the document, so nothing is lost; but after clear() every tracked pointer is
     // dangling, so they are dropped first.
     m_objects->forgetItems();
+    m_maskGesture->forgetItems();
     m_objects->setSyncing(true);  // scene->clear() drops the selection; that is not a user action
     m_scene->clear();           // deletes every item (incl. the StripItem)
     m_objects->setSyncing(false);
@@ -686,6 +793,7 @@ void Editor::rebuildScene()
     // page memory, and the editor's palette for a page that has none yet.
     m_item = new StripItem(m_layout, *m_pages, this);
     m_scene->addItem(m_item);
+    m_objects->setStrip(m_item);
     addSeamItems();
 
     // Overlays are placed against the layout above, so they can only be built once it exists. The
@@ -726,6 +834,7 @@ void Editor::addSeamItems()
 void Editor::showEmptyState()
 {
     m_objects->forgetItems();   // before clear(), for the reason given in rebuildScene()
+    m_maskGesture->forgetItems();
     m_objects->setSyncing(true);
     m_scene->clear();
     m_objects->setSyncing(false);
@@ -839,6 +948,7 @@ void Editor::hideEvent(QHideEvent *event)
 void Editor::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    m_shown = true;
     updateVisiblePages();   // what a closed editor gave back, and what it skipped while closed
 }
 
@@ -847,6 +957,18 @@ void Editor::resizeEvent(QResizeEvent *event)
     QWidget::resizeEvent(event);
     if (m_pendingFit)
         applyDefaultZoom();     // settle the default zoom as the viewport gets its real size
+    if (m_pendingToolSplit) {
+        // Common 3.5 rows of tiles, specialized 2.5: each shows its tools and half a row more; the rest is TOOL
+        // OPTIONS'. Only once the column holds all three: given less, a splitter shrinks each by its weight, and the
+        // height that comes after goes to TOOL OPTIONS alone (its stretch), leaving the rails squeezed.
+        const int common  = ToolRail::heightOfRows(k_commonRailRows);
+        const int special = ToolRail::heightOfRows(k_specializedRailRows);
+        const int rest    = ui->toolColumn->height() - common - special - 2 * ui->toolColumn->handleWidth();
+        if (rest >= k_toolOptionsFloorPx) {
+            m_pendingToolSplit = false;
+            ui->toolColumn->setSizes({common, special, rest});
+        }
+    }
     updateVisiblePages();
 }
 
@@ -859,9 +981,10 @@ void Editor::resizeEvent(QResizeEvent *event)
 // ---------------------------------------------------------------------------
 
 void Editor::setOverlaySource(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                              const Composition::Map&                                  compositions)
+                              const Composition::Map&                                  compositions,
+                              const std::vector<Platemaker::Models::OverlayGroup>&                  groups)
 {
-    m_objects->setSource(overlays, compositions);
+    m_objects->setSource(overlays, compositions, groups);
     if (m_input)
         m_input->updateCursor();   // an object may have arrived under, or vanished from beneath, a still pointer
 }

@@ -28,6 +28,7 @@
 
 #include <vector>
 
+class QGraphicsPathItem;
 class QGraphicsScene;
 class QGraphicsView;
 class QTimer;
@@ -98,9 +99,11 @@ public:
      * \brief Adopts the owner's complete state after an edit round-trips back. 
      * \param overlays  The new overlay set, in composite order.
      * \param compositions The new compositions of the overlays, keyed by uid.
+     * \param groups The project's overlay groups, which the overlays name.
      */
     void setSource(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                   const Composition::Map& compositions);
+                   const Composition::Map& compositions,
+                   const std::vector<Platemaker::Models::OverlayGroup>& groups);
 
     /**
      * \brief Select one of @p uids — the first that still exists — when the next feed arrives.
@@ -135,7 +138,12 @@ public:
     void selectWords(const QString& uid, int id);
     //! Selects body @p id of balloon @p uid, one bubble of several, the Shape section its own; the balloon when it is gone.
     void selectBody(const QString& uid, int id);
-    //! Esc: from words or a bubble picked on its own back to their object; whether there was one to leave.
+    //! Selects object @p uid's own mask, its id @p id, the Shape and Mask sections its own; the object when it is gone.
+    void selectMask(const QString& uid, int id);
+    //! Whether Esc has something to leave: words, a bubble or a mask picked on its own, or one mask object selected.
+    [[nodiscard]] bool canLeaveElement() const;
+    //! Esc: from words, a bubble or a mask picked on its own back to their object, from a mask object to nothing
+    //! selected; whether there was one to leave.
     bool leaveElement();
     /**
      * \brief Scrolls the strip to a subject: an object or a tail centred in the view, a page with its top
@@ -148,6 +156,12 @@ public:
 
     // --- read and driven by the OBJECT STACK (objectstack/objectstack.hpp), which this class does not know ---
     [[nodiscard]] const std::vector<Platemaker::Models::StripOverlay>& overlays() const { return m_document.overlays(); }   //!< Composite order.
+    [[nodiscard]] const std::vector<Platemaker::Models::OverlayGroup>& groups() const { return m_document.groups(); }
+    //! The group @p o is in; none when in none, or naming a group the project does not have.
+    [[nodiscard]] const Platemaker::Models::OverlayGroup* groupOf(const Platemaker::Models::StripOverlay& o) const
+    {
+        return m_document.groupOf(o);
+    }
     //! The scene object for overlay @p uid, or nullptr before the strip has a layout to place it on.
     [[nodiscard]] const Object* object(const QString& uid) const { return m_overlayItems.value(uid); }
     //! Balloons selected only because one of their tails is: not subjects, and their own row stays plain.
@@ -160,6 +174,8 @@ public:
     [[nodiscard]] ElementRef selectedWords() const { return m_selection.words(); }
     //! The body picked on its own (Subject::Body); none otherwise.
     [[nodiscard]] ElementRef selectedBody() const { return m_selection.body(); }
+    //! The mask picked on its own (Subject::Mask); none otherwise.
+    [[nodiscard]] ElementRef selectedMask() const { return m_selection.mask(); }
     void selectOverlay(const QString& uid);   //!< Selects one in the scene and the stack, and loads the panel.
     /**
      * \brief Selects @p uids and @p tails together — the general form, of which everything else is a case.
@@ -171,16 +187,25 @@ public:
      * One tail on its own stays a selected tail: its balloon selected on the canvas so the
      * handles exist, the handle drawn hollow, and OBJECT STATE showing that tail.
      */
-    void selectSubjects(const QStringList& uids, const QList<ElementRef>& tails);
+    //! @p emptyGroups: the rows of groups with no member picked too, which only Delete and Rename act on.
+    void selectSubjects(const QStringList& uids, const QList<ElementRef>& tails, const QStringList& emptyGroups = {});
     void setOverlayEnabled(const QString& uid, bool on);  //!< A row's mute checkbox.
     /**
-     * \brief Adopts @p bottomUp — overlay uids read from the back to the front — as the composite order.
+     * \brief Adopts @p bottomUp — overlay uids read from the back to the front — as the composite order, each in
+     *        the group @p groups gives it (Document::setOrder()): a row dragged into a group joins it.
      *
      * Ids that are not overlays (the strip's row) are skipped. An order that has lost or gained an
      * overlay is refused and the rows are put back; an unchanged order only restores the selection the
      * drag's take-and-insert dropped.
      */
-    void setStackOrder(const QStringList& bottomUp);
+    void setStackOrder(const QStringList& bottomUp, const QHash<QString, QString>& groups);
+    void setGroupEnabled(const QString& groupUid, bool on);            //!< A group row's mute checkbox; one step.
+    void renameGroup(const QString& groupUid, const QString& name);    //!< A group row's name edited; one step.
+    /**
+     * \brief A group row folded or opened. Kept with the workspace as how the stack was left, **not an undo step**,
+     *        and not by itself a change to save (overlaysCommitted() with no undo text).
+     */
+    void setGroupCollapsed(const QString& groupUid, bool collapsed);
 
     // --- driven by the OBJECT MENU (objectstack/objectmenu.hpp), which this class does not know either ---
     [[nodiscard]] const QString& selectedOverlay() const { return m_selection.primary(); }   //!< The primary.
@@ -212,16 +237,17 @@ public:
      */
     void convertSelectionTo(const ShapeProperties& shape);
     /**
-     * \brief Moves the selected object one place towards the front (@p forward) or the back.
+     * \brief Moves the selected objects one row of the stack towards the front (@p forward) or the back; with
+     *        @p toEnd, to the front or the back of their level (Document::move()).
      *
      * The stack in the list **is** the composite order, and dragging a row has always said so; this says
      * the same thing without a drag, which is what you want when the object is on the canvas and its row
-     * is somewhere off-screen. One object only: moving several needs a rule about their order among
-     * themselves, and inventing one to avoid greying a menu entry is the wrong trade.
-     * 
-     * \param forward  True to move the object towards the front, false to move it towards the back.
+     * is somewhere off-screen. Several picked rows keep their order among themselves; a whole group moves
+     * as one row, a member within its group.
+     *
+     * \param forward  True to move them towards the front, false towards the back.
      */
-    void moveSelectedInStack(bool forward);
+    void moveSelectedInStack(bool forward, bool toEnd = false);
     /**
      * \brief Selects the overlay with @p uid, or clears the selection if it does not exist.
      * \param uid  The uid of the overlay to select. If the overlay does not exist, the selection is cleared.
@@ -329,6 +355,42 @@ public:
     void reanchorSelection(const QString& pageUid);
 
     void syncItems();    //!< Reconciles the scene items with the overlay set, by uid.
+    //! Gives every object the mask objects above it that meet it (Object::setCuts()): after a sync and during a drag.
+    void refreshCuts();
+    /**
+     * \brief Gives every censor that obscures its patch (BubbleObject::setPatch()): the strip and the objects below it,
+     *        as they are drawn, read round its box (a block's worth for Pixelate, the blur's reach), obscured by the
+     *        library's \c obscureRgba() at its size on the strip. Bottom first, so a censor reads the patches below it.
+     *        With refreshCuts(), and when a page's pixels arrive.
+     */
+    void refreshCensors();
+    /**
+     * \brief While a mask is selected (an object's own, picked, or a mask object), the strip round its regions is
+     *        dimmed, so which mask is worked on can be seen; otherwise nothing. At the moments refreshCuts() is called,
+     *        and when the selection changes.
+     */
+    void refreshDim();
+    /**
+     * \brief The objects mask object @p uid cuts, top first: those below it whose shape its outline meets, not only its
+     *        box (refreshCuts() pairs them by box, enough to lay a cut, too loose to count). Empty for any other
+     *        object, and for a muted or unanchored mask, which cuts nothing.
+     */
+    [[nodiscard]] QStringList cutBy(const QString& uid) const;
+    /**
+     * \brief Marks objects @p uids on the strip, apart from the selection (a tint and a hairline over each); empty
+     *        clears it. Any press on the strip clears it too, and an object removed leaves it.
+     */
+    void setHighlight(const QStringList& uids);
+    [[nodiscard]] const QStringList& highlighted() const { return m_highlighted; }   //!< What setHighlight() marked.
+    /**
+     * \brief Marks object @p uid on the strip as the highlight is, while its row is hovered in the stack: its shape, or
+     *        a mask object's area; with @p cuts (its `hides N` chip hovered), the objects it cuts (cutBy()) instead;
+     *        an element row (@p part not Overlay), only element @p element: words' frame, a tail or bridge, a bubble,
+     *        its own mask's area. Empty clears it. Selects and scrolls nothing.
+     */
+    void setHover(const QString& uid, bool cuts = false, Subject part = Subject::Overlay, int element = 0);
+    //! Removes objects @p uids, their compositions with them, as one history step called @p undoText; nothing selected.
+    void removeObjects(const QStringList& uids, const QString& undoText);
     void reselect();     //!< Re-applies the current selection after the scene was rebuilt.
 
     /**
@@ -345,7 +407,14 @@ public:
     {
         m_overlayItems.clear();
         m_chrome = nullptr;   // the scene's too; syncItems() makes a new one
+        m_dim    = nullptr;   // likewise; refreshDim() makes a new one
+        m_strip  = nullptr;   // the editor's, and the scene's
+        m_highlight = nullptr;   // likewise; refreshHighlight() makes a new one
+        m_hover     = nullptr;   // likewise; refreshHover() makes a new one
     }
+
+    //! The item drawing the strip's pages (the editor's): what a censor reads below the objects (refreshCensors()).
+    void setStrip(QGraphicsItem* strip) { m_strip = strip; }
 
     /**
      * \brief Re-reads where the selection's grips are. The objects report their own changes; the zoom is
@@ -394,6 +463,8 @@ public:
      * \param commit   False while the spin box is moving — the object resizes, the history does not.
      */
     void scaleSelectedPicture(double percent, bool commit = true);
+    //! The selected artwork as wide as the strip and moved onto it, its left edge the strip's: one history step.
+    void fitSelectedPictureToStrip();
 
     [[nodiscard]] double selectedPicturePercent() const; //! What that percentage currently is, or 0 when the selection is not one piece of artwork.
 
@@ -425,6 +496,30 @@ public:
      * it is showing. What it deletes is the selection, which is the only thing any of them mean by it.
      */
     void deleteSelectedOverlay();
+
+    // --- groups, on the selected objects (a picked group row is its members) ---
+    //! The selected objects (not carriers) made a new group, "Group N", gathered; its name then asked for.
+    void groupSelection();
+    //! The selected objects put in group @p groupUid, gathered to it.
+    void addSelectionToGroup(const QString& groupUid);
+    //! The selected objects taken out of their groups.
+    void removeSelectionFromGroup();
+    //! The groups every member of which is selected, made no groups; their members stay where they are.
+    void ungroupSelection();
+    //! The groups every member of which is selected: what Ungroup acts on.
+    [[nodiscard]] QStringList wholeGroupsSelected() const;
+    //! The whole groups selected and the empty groups picked: what Delete and Rename act on as groups.
+    [[nodiscard]] QStringList pickedGroups() const;
+    //! The empty groups picked in the stack (selectSubjects()); empty for any other selection.
+    [[nodiscard]] const QStringList& emptyGroupsPicked() const { return m_emptyGroupsPicked; }
+    //! The groups picked deleted with every selected object, as one step. Asked first (groupDeleteRequested()).
+    void deletePickedGroups();
+    //! Whether moveSelectedInStack() one place towards the front (@p forward) or the back would move anything.
+    [[nodiscard]] bool canMoveSelection(bool forward) const;
+    //! The one whole group selected, its name asked for (groupRenameRequested()).
+    void renameSelectedGroup();
+    //! Whether a selected object is in a group: what Remove from group acts on.
+    [[nodiscard]] bool selectionInAGroup() const;
 
     //! Shape editing: its state, its input on the strip and its operations (the menu and CanvasInput drive it).
     [[nodiscard]] ShapeEditMode&       shapeEdit() { return *m_shapeEdit; }
@@ -462,6 +557,22 @@ public:
      *        to it, with empty words in its lettering (Chain::addBody()); picked.
      */
     void addBubble();
+    //! Whether *Add mask to object* applies: one object selected, or an element of it, with no mask of its own yet.
+    [[nodiscard]] bool canAddMask() const;
+    //! *Add mask to object*: a mask of the selected object's own (Edits::addMask()); picked.
+    void addMask();
+    //! The one mask object selected: whether it is Hued (Mask::hued). None for any other selection.
+    [[nodiscard]] std::optional<bool> selectionHued() const;
+    //! Shows the one mask object selected Hued or Applied (Mask::hued), one history step; the render is unchanged.
+    void setSelectionHued(bool hued);
+    //! Whether the mask tools paint: one mask selected, a mask object or an object's own mask picked.
+    [[nodiscard]] bool canPaintMask() const;
+    /**
+     * \brief A stroke of the mask brush on the selected object: @p sceneArea hidden (@p hide) or shown
+     *        (Edits::paintMask()), fitted within half a screen pixel; one history step, the mask then picked (the
+     *        object, when it was erased to nothing).
+     */
+    void paintMask(const QPainterPath& sceneArea, bool hide);
     //! Whether *Join* applies: two balloons selected, whole (not as a tail's carrier), each with a chain end.
     [[nodiscard]] bool canJoin() const;
     /**
@@ -507,15 +618,19 @@ signals:
     void compositionCreated(const Composition& composition, double xFrac, double yFrac, double wFrac,
                          const QString& anchorInputUid);
     /**
-     * \brief Any other edit, as the complete new state: one channel rather than one signal per gesture.
+     * \brief Any other edit, as the complete new state: one channel rather than one signal per gesture. With no
+     *        @p undoText, only how the stack is viewed changed (a group folded): kept, not a step, not a change.
+     *
      * \param overlays  The new overlay set, in composite order.
      * \param compositions  The new compositions of the overlays, keyed by uid.
+     * \param groups  The new overlay groups.
      * \param undoText  The text to use for the undo step that will be created
      * \param created  The compositions of the overlays with no uid yet, in their order: new ones, made in the same
      *                 step (a balloon split in two), their uids minted by the library.
      */
     void overlaysCommitted(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                        const Composition::Map& compositions, const QString& undoText,
+                        const Composition::Map& compositions,
+                        const std::vector<Platemaker::Models::OverlayGroup>& groups, const QString& undoText,
                         const QList<Composition>& created);
     /**
      * \brief Artwork drawn elsewhere should be copied into the workspace and registered here.
@@ -541,11 +656,21 @@ signals:
     void selectionChanged();           //!< The selected objects and tails changed (rows, menu entries).
     void subjectRowChanged();          //!< The strip or a page became the selection.
     void revealSelectionRequested();   //!< An undo selected something: bring its row into view.
+    void groupRenameRequested(const QString& groupUid);   //!< Group @p groupUid's name to be edited where it shows.
+    //! Delete met whole groups with objects: the editor asks, listing what goes, then calls deletePickedGroups().
+    void groupDeleteRequested();
+    void highlightChanged();           //!< What setHighlight() marks changed, or was cleared.
 
     void textFocusRequested();      //!< A bubble just placed, or its words pressed in shape editing: the caret to its text.
 
+protected:
+    //! A press on the strip clears the highlight (setHighlight()); the press itself goes on as it would.
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     void onOverlayGeometryCommitted(const QString& uid); //!< An item settled a move/resize/tail drag.
+    void refreshHighlight();   //!< Draws what setHighlight() marks where its objects are now; drops those gone.
+    void refreshHover();       //!< Draws what setHover() marks where it is now; nothing once its object is gone.
     void writePlacement(const QString& uid, bool rehome = true); //<! Writes where object @p uid now stands back into its composition — placement, width and, if @p rehome, anchor page.
     void onObjectPressed(const QString& uid, int handle); //!< A press on a tail's handle selects that tail.
     void onCompositionEdited(const QString& uid, const Composition& next); //!< A canvas drag's edit: the document first, then the object.
@@ -636,6 +761,8 @@ private:
     void deleteSelectedWords();
     //! Delete with a bubble picked: that bubble, its words and tails; a middle one splits the chain (applyPieces()).
     void deleteSelectedBubble();
+    //! Delete with a mask picked: the mask (Edits::removeMask()); its object is what is left to hold.
+    void deleteSelectedMask();
     //! The two balloons @p keep and @p other as @p joined, in @p keep: @p other's overlay removed, one undo step.
     void commitJoin(const QString& keep, const QString& other, const Composition& joined);
     /**
@@ -660,6 +787,8 @@ private:
     [[nodiscard]] bool hasWords(const ElementRef& ref) const;
     //! Whether @p ref's object still has that body.
     [[nodiscard]] bool hasBody(const ElementRef& ref) const;
+    //! Whether @p ref's object still has a mask, that region its.
+    [[nodiscard]] bool hasMask(const ElementRef& ref) const;
 
     //! A press in body @p id of @p uid's balloon, already selected: picks it, unless the same press picked words.
     void onBodyPressed(const QString& uid, int id);
@@ -678,6 +807,7 @@ private:
 
     // --- collaborators, not owned ---
     QGraphicsScene* m_scene        = nullptr;   //!< The scene that draws the strip and its overlays.
+    QGraphicsItem*  m_strip        = nullptr;   //!< The pages' item (setStrip()); the scene owns it.
     QGraphicsView*  m_view         = nullptr;   //!< The view that shows the scene, and whose transform is used for hit-testing. 
     ToolDefaults       m_toolDefaults;                //!< What TOOL OPTIONS says the next object is.
     PresetStore&      m_presets;                //!< The store of named presets, which the menu reads from and the save action writes to.
@@ -686,6 +816,16 @@ private:
     Document                                      m_document;   //!< The objects: their overlays and compositions.
     QHash<QString, Object*>                       m_overlayItems; //!< Live scene objects, keyed by overlay uid.
     SelectionChrome*                              m_chrome = nullptr; //!< The selection's grips, above every object; owned by the scene.
+    QGraphicsPathItem*                            m_dim    = nullptr; //!< The strip dimmed round a selected mask (refreshDim()); the scene's.
+    QGraphicsPathItem*                            m_highlight = nullptr; //!< What setHighlight() marks; the scene's.
+    QStringList                                   m_highlighted;   //!< The uids setHighlight() was given, still on the strip.
+    QGraphicsPathItem*                            m_hover = nullptr;   //!< What setHover() marks; the scene's.
+    QString                                       m_hovered;   //!< The uid setHover() was given, while on the strip.
+    bool                                          m_hoverCuts = false;   //!< setHover() marks what m_hovered cuts.
+    Subject                                       m_hoverPart = Subject::Overlay;   //!< The hovered row's kind.
+    int                                           m_hoverElement = 0;   //!< Its element's id, for an element row.
+    //! Per mask object's uid, the objects below it whose box its box meets, top first (refreshCuts()); cutBy() reads it.
+    QHash<QString, QStringList>                   m_meets;
     /**
      * \brief Library rasterisations of bubbles with a filter style, keyed by the SVG document itself.
      *
@@ -702,6 +842,7 @@ private:
      */
     QHash<QString, QImage>  m_sharpCache;
     SelectionModel     m_selection;   //!< What is selected; this class draws and binds what it says.
+    QStringList        m_emptyGroupsPicked;   //!< Rows of empty groups picked in the stack: they select no object.
     PanelBinder*       m_panel = nullptr;   //!< What OBJECT STATE shows; a child of this object.
     ShapeEditMode*     m_shapeEdit = nullptr;   //!< Shape editing; a child of this object.
 
@@ -709,6 +850,7 @@ private:
     QHash<QString, QPointF>         m_dragStartPos;   //!< Object uid → its position at the press.
     QList<QPair<ElementRef, QPointF>> m_dragStartTips;  //!< Tail → its tip, in its balloon's own units.
     bool                            m_dragIsGroup = false;
+    bool m_censorsHeld = false;   //!< Several objects are being carried: refreshCuts() leaves the censors until the release.
 
     // --- the hold-to-join gesture: a tail's tip held over another balloon's bubble, then released ---
     QString    m_joinFrom;             //!< The balloon whose tail is aimed.
@@ -718,6 +860,10 @@ private:
     bool       m_joinLit  = false;     //!< The bubble is lit: releasing now joins, where the two may join.
     //! How far off a hairline outline or a thin letter a press may land and still count, in screen px.
     static constexpr qreal k_pickSlackPx = 3.0;
+    //! How near a mask brush stroke's regions keep to it, in screen px: closer than the eye can tell.
+    static constexpr qreal k_maskFitPx = 0.5;
+    //! How many screen pixels one of @p item's own pixels is, at the zoom shown.
+    [[nodiscard]] qreal screenScale(const Object& item) const;
 
     bool               m_syncingList     = false;           //!< Guards the scene's selection round-trip.
     /**

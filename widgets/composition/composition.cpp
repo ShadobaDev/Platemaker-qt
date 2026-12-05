@@ -253,8 +253,25 @@ Body* bodyOf(Composition& c)
     return c.balloon && !c.balloon->bodies.isEmpty() ? &c.balloon->bodies.first() : nullptr;
 }
 
+bool isMaskObject(const Composition& c)
+{
+    return c.mask && !c.balloon && !c.picture && c.words.isEmpty();
+}
+
+bool isCensor(const Composition& c)
+{
+    return c.censor && c.balloon && c.words.isEmpty();
+}
+
+bool isObscuring(const Composition& c)
+{
+    return isCensor(c) && c.censor->effect != Censor::Effect::Solid;
+}
+
 QSize sizeOf(const Composition& c)
 {
+    if (isMaskObject(c))
+        return frameOf(c).size().toSize();
     if (const Body* b = bodyOf(c))
         return b->size;
     if (c.picture)
@@ -263,8 +280,56 @@ QSize sizeOf(const Composition& c)
     return w ? w->box : QSize();
 }
 
+namespace {
+
+//! Where the grips' box (sizeOf()) is: the first body's place, or the picture's, or the first words' own.
+QPointF sizedCorner(const Composition& c)
+{
+    if (isMaskObject(c))
+        return frameOf(c).topLeft();
+    if (const Body* b = bodyOf(c))
+        return b->place.pos;
+    if (c.picture)
+        return c.picture->place.pos;
+    const Words* w = wordsOf(c);
+    return w ? w->place.pos : QPointF();
+}
+
+//! @p mask's regions and holes scaled as a box at @p corner goes from @p was to @p now, from that corner.
+void scaleMask(Mask& mask, const QPointF& corner, const QSize& was, const QSize& now)
+{
+    if (was.isEmpty())
+        return;
+    const qreal sx = qreal(now.width()) / was.width();
+    const qreal sy = qreal(now.height()) / was.height();
+    for (QList<Body>* list : {&mask.regions, &mask.holes}) {
+        for (Body& r : *list) {
+            const QPointF off = r.place.pos - corner;
+            r.place.pos       = corner + QPointF(off.x() * sx, off.y() * sy);
+            r.size            = QSize(qRound(r.size.width() * sx), qRound(r.size.height() * sy));
+        }
+    }
+}
+
+}  // namespace
+
+void resizeMask(Mask& mask, const QRectF& to)
+{
+    const QRectF was = Geometry::maskBox(mask);
+    scaleMask(mask, was.topLeft(), was.size().toSize(), to.size().toSize());
+    for (QList<Body>* list : {&mask.regions, &mask.holes})
+        for (Body& r : *list)
+            r.place.pos += to.topLeft() - was.topLeft();
+}
+
 void resize(Composition& c, const QSize& size)
 {
+    if (isMaskObject(c)) {   // its regions are the object
+        resizeMask(*c.mask, QRectF(sizedCorner(c), QSizeF(size)));
+        return;
+    }
+    if (c.mask)
+        scaleMask(*c.mask, sizedCorner(c), sizeOf(c), size);
     if (Body* b = bodyOf(c)) {
         b->size = size;
         return;
@@ -284,6 +349,46 @@ Composition textObject(const QSize& size)
     w.box = size;
     c.words.append(w);
     return c;
+}
+
+Composition maskObject(const QSize& size)
+{
+    Composition c;
+    Mask        m;
+    m.id = c.nextId++;
+    m.regions.append(rectRegion(c.nextId++, QRectF(QPointF(), size)));
+    c.mask = m;
+    return c;
+}
+
+Composition censorObject(const QSize& size, const Censor& censor)
+{
+    Composition c;
+    Balloon     b;
+    b.id                     = c.nextId++;
+    b.style.line.strokeWidth = 0;   // its area only
+    b.style.fill.fill.colour = Qt::black;
+    Body body;
+    body.id                  = c.nextId++;
+    body.size                = size;
+    body.shape.kind          = ShapeProperties::Kind::Box;
+    body.shape.corner.radius = 0.0;
+    b.bodies.append(body);
+    c.balloon = b;
+    c.censor  = censor;
+    return c;
+}
+
+Body rectRegion(int id, const QRectF& rect)
+{
+    Body r;
+    r.id                  = id;
+    r.place               = Place{rect.topLeft()};
+    r.size                = rect.size().toSize();
+    r.shape.kind          = ShapeProperties::Kind::Curve;
+    r.shape.corner.radius = 0.0;
+    r.shape.nodes         = {ShapeNode(0.0, 0.0), ShapeNode(1.0, 0.0), ShapeNode(1.0, 1.0), ShapeNode(0.0, 1.0)};
+    return r;
 }
 
 Composition pictureObject(const QString& file, const QSize& size)
@@ -341,14 +446,21 @@ Composition withoutBalloon(Composition c)
 
 bool usesSeed(const Composition& c)
 {
+    // A torn edge is dealt whatever its irregularity; another edge only when it is irregular.
+    const auto dealtEdge = [](const QList<Body>& bodies) {
+        return std::any_of(bodies.cbegin(), bodies.cend(), [](const Body& body) {
+            return body.shape.edge == ShapeProperties::Edge::Torn
+                || (body.shape.edge != ShapeProperties::Edge::None && body.shape.teeth.irregularity > 0);
+        });
+    };
+    if (c.mask && (c.mask->transition == Mask::Transition::Torn || dealtEdge(c.mask->regions)
+                   || dealtEdge(c.mask->holes)))
+        return true;
     if (!bodyOf(c))
         return false;
     const BalloonStyle& s = c.balloon->style;
-    bool irregularEdge = false;
-    for (const Body& body : c.balloon->bodies)
-        irregularEdge |= body.shape.edge != ShapeProperties::Edge::None && body.shape.teeth.irregularity > 0;
     return s.line.line != StyleProperties::Line::Clean || s.texture.kind != TextureProperties::Kind::None
-        || irregularEdge;
+        || dealtEdge(c.balloon->bodies);
 }
 
 void topUpStyleSeed(Composition& c)
@@ -359,14 +471,34 @@ void topUpStyleSeed(Composition& c)
         c.seed = QRandomGenerator::global()->generate();
 }
 
+QString censorEffectTitle(Censor::Effect e)
+{
+    switch (e) {
+    case Censor::Effect::Solid:    return QObject::tr("Solid");
+    case Censor::Effect::Pixelate: return QObject::tr("Pixelate");
+    case Censor::Effect::Blur:     return QObject::tr("Blur");
+    }
+    return {};
+}
+
+QString wordsLabel(const Words& w)
+{
+    const QString first = w.text.body.section(QLatin1Char('\n'), 0, 0).trimmed();
+    return first.length() > k_labelChars ? first.left(k_labelChars - 1) + QStringLiteral("…") : first;
+}
+
 QString objectLabel(const Composition& c)
 {
     const Words*  w     = wordsOf(c);
-    const QString first = w ? w->text.body.section(QLatin1Char('\n'), 0, 0).trimmed() : QString();
+    const QString first = w ? wordsLabel(*w) : QString();
     if (!first.isEmpty())
-        return first.length() > k_labelChars ? first.left(k_labelChars - 1) + QStringLiteral("…") : first;
+        return first;
     // No words: what it is instead — its template's title, or its kind's when it matches none, so none is
     // listed as "(overlay)".
+    if (isMaskObject(c))
+        return QObject::tr("(mask)");
+    if (isCensor(c))   // its effect too: two censors' rows are told apart, and the stack is read by eye
+        return QObject::tr("(censor · %1)").arg(censorEffectTitle(c.censor->effect).toLower());
     const Body* body = bodyOf(c);
     if (!body)
         return QObject::tr("(text)");
@@ -377,6 +509,8 @@ QString objectLabel(const Composition& c)
 
 QRectF frameOf(const Composition& c)
 {
+    if (isMaskObject(c))
+        return Geometry::maskBox(*c.mask);
     QRectF r;
     const auto add = [&r](const Place& p, const QSize& s) {
         const QRectF one(p.pos, QSizeF(s));
@@ -554,6 +688,73 @@ void tidyRuns(TextProperties& t)
     t.runs = out;
 }
 
+namespace {
+
+//! A mask's transition in a file, by name; Smooth for a name it does not know.
+const std::pair<Mask::Transition, const char*> k_maskTransitionNames[] = {
+    {Mask::Transition::Smooth, "smooth"}, {Mask::Transition::Halftone, "halftone"}, {Mask::Transition::Hatch, "hatch"},
+    {Mask::Transition::CrossHatch, "crossHatch"}, {Mask::Transition::Zigzag, "zigzag"},
+    {Mask::Transition::Torn, "torn"}};
+
+Mask::Transition maskTransitionFromName(QStringView name)
+{
+    for (const auto& [transition, n] : k_maskTransitionNames)
+        if (name == QLatin1String(n))
+            return transition;
+    return Mask::Transition::Smooth;
+}
+
+const char* maskTransitionName(Mask::Transition t)
+{
+    for (const auto& [transition, name] : k_maskTransitionNames)
+        if (transition == t)
+            return name;
+    return "smooth";
+}
+
+//! A mask's fade shape in a file, by name; None for a name it does not know.
+const std::pair<Mask::Fade, const char*> k_maskFadeNames[] = {
+    {Mask::Fade::None, "none"}, {Mask::Fade::Linear, "linear"}, {Mask::Fade::Rectangle, "rectangle"},
+    {Mask::Fade::Ellipse, "ellipse"}, {Mask::Fade::Edge, "edge"}};
+
+const char* maskFadeName(Mask::Fade f)
+{
+    for (const auto& [fade, name] : k_maskFadeNames)
+        if (fade == f)
+            return name;
+    return "none";
+}
+
+Mask::Fade maskFadeFromName(QStringView name)
+{
+    for (const auto& [fade, n] : k_maskFadeNames)
+        if (name == QLatin1String(n))
+            return fade;
+    return Mask::Fade::None;
+}
+
+//! A censor's effect in a file, by name; Pixelate for a name it does not know.
+const std::pair<Censor::Effect, const char*> k_censorEffectNames[] = {
+    {Censor::Effect::Solid, "solid"}, {Censor::Effect::Pixelate, "pixelate"}, {Censor::Effect::Blur, "blur"}};
+
+const char* censorEffectName(Censor::Effect e)
+{
+    for (const auto& [effect, name] : k_censorEffectNames)
+        if (effect == e)
+            return name;
+    return "pixelate";
+}
+
+Censor::Effect censorEffectFromName(QStringView name)
+{
+    for (const auto& [effect, n] : k_censorEffectNames)
+        if (name == QLatin1String(n))
+            return effect;
+    return Censor::Effect::Pixelate;
+}
+
+} // namespace
+
 QJsonObject toJson(const Composition& c)
 {
     QJsonObject j{{QStringLiteral("seed"), double(c.seed)}, {QStringLiteral("nextId"), c.nextId}};
@@ -611,6 +812,49 @@ QJsonObject toJson(const Composition& c)
         words.append(o);
     }
     j.insert(QStringLiteral("words"), words);
+    if (c.mask) {
+        const Mask& m = *c.mask;
+        const auto bodies = [](const QList<Body>& list) {
+            QJsonArray out;
+            for (const Body& r : list)
+                out.append(QJsonObject{
+                    {QStringLiteral("id"),    r.id},
+                    {QStringLiteral("place"), placeToJson(r.place)},
+                    {QStringLiteral("size"),  sizeToJson(r.size)},
+                    {QStringLiteral("shape"), toJson(r.shape)},
+                });
+            return out;
+        };
+        QJsonObject o{{QStringLiteral("id"), m.id}, {QStringLiteral("regions"), bodies(m.regions)}};
+        if (!m.holes.isEmpty())
+            o.insert(QStringLiteral("holes"), bodies(m.holes));
+        if (m.fade)
+            o.insert(QStringLiteral("fade"), QJsonArray{m.fade->x1(), m.fade->y1(), m.fade->x2(), m.fade->y2()});
+        if (m.shape != Mask::Fade::None)
+            o.insert(QStringLiteral("fadeShape"), QString::fromLatin1(maskFadeName(m.shape)));
+        if (m.edgeWidth != Mask::k_defaultEdgeWidth)   // kept while another shape is picked, as the line is
+            o.insert(QStringLiteral("edgeWidth"), m.edgeWidth);
+        if (m.transition != Mask::Transition::Smooth)
+            o.insert(QStringLiteral("transition"), QString::fromLatin1(maskTransitionName(m.transition)));
+        if (const Paint& t = m.tone; t != Paint{})   // its cross kept while another shape is picked
+            o.insert(QStringLiteral("tone"),
+                     QJsonObject{{QStringLiteral("spacing"), t.spacing},
+                                 {QStringLiteral("angle"), t.angle},
+                                 {QStringLiteral("cross"), QJsonArray{t.fadeLeftFrom, t.fadeLeftTo, t.fadeRightFrom,
+                                                                      t.fadeRightTo, t.fadeTopFrom, t.fadeTopTo,
+                                                                      t.fadeBottomFrom, t.fadeBottomTo, t.fadeCentreX,
+                                                                      t.fadeCentreY}},
+                                 {QStringLiteral("reversed"), t.fadeReversed}});
+        if (m.keepInside)
+            o.insert(QStringLiteral("keepInside"), true);
+        if (m.hued)
+            o.insert(QStringLiteral("hued"), true);
+        j.insert(QStringLiteral("mask"), o);
+    }
+    if (c.censor)
+        j.insert(QStringLiteral("censor"),
+                 QJsonObject{{QStringLiteral("effect"), QString::fromLatin1(censorEffectName(c.censor->effect))},
+                             {QStringLiteral("size"), c.censor->size}});
     if (!c.preset.isEmpty())
         j.insert(QStringLiteral("preset"), QJsonObject{{QStringLiteral("uid"), c.preset.uid},
                                                        {QStringLiteral("name"), c.preset.name}});
@@ -676,6 +920,43 @@ Composition compositionFromJson(const QJsonObject& j)
                 *edge = v.toDouble();
         c.words.append(w);
     }
+    if (const QJsonObject o = j.value(QStringLiteral("mask")).toObject(); !o.isEmpty()) {
+        Mask m;
+        m.id = id(o);
+        for (const auto& [key, list] : {std::pair{"regions", &m.regions}, std::pair{"holes", &m.holes}})
+            for (const QJsonValue v : o.value(QLatin1String(key)).toArray()) {
+                const QJsonObject r = v.toObject();
+                Body              b;
+                b.id    = id(r);
+                b.place = placeFromJson(r.value(QStringLiteral("place")).toObject());
+                sizeFromJson(r.value(QStringLiteral("size")), b.size);
+                b.shape = shapeFromJson(r.value(QStringLiteral("shape")).toObject());
+                list->append(b);
+            }
+        m.edgeWidth = o.value(QStringLiteral("edgeWidth")).toDouble(Mask::k_defaultEdgeWidth);
+        if (const QJsonArray f = o.value(QStringLiteral("fade")).toArray(); f.size() == 4)
+            m.fade = QLineF(f.at(0).toDouble(), f.at(1).toDouble(), f.at(2).toDouble(), f.at(3).toDouble());
+        if (const QJsonObject t = o.value(QStringLiteral("tone")).toObject(); !t.isEmpty()) {
+            Paint& p     = m.tone;
+            p.spacing    = t.value(QStringLiteral("spacing")).toDouble(p.spacing);
+            p.angle      = t.value(QStringLiteral("angle")).toInt(p.angle);
+            p.fadeReversed = t.value(QStringLiteral("reversed")).toBool(p.fadeReversed);
+            const QJsonArray cross = t.value(QStringLiteral("cross")).toArray();
+            qreal* const fields[] = {&p.fadeLeftFrom, &p.fadeLeftTo, &p.fadeRightFrom, &p.fadeRightTo, &p.fadeTopFrom,
+                                     &p.fadeTopTo, &p.fadeBottomFrom, &p.fadeBottomTo, &p.fadeCentreX, &p.fadeCentreY};
+            for (qsizetype i = 0; i < cross.size() && i < qsizetype(std::size(fields)); ++i)
+                *fields[i] = cross.at(i).toDouble(*fields[i]);
+        }
+        m.keepInside = o.value(QStringLiteral("keepInside")).toBool(false);
+        m.hued       = o.value(QStringLiteral("hued")).toBool(false);
+        m.transition = maskTransitionFromName(o.value(QStringLiteral("transition")).toString());
+        m.shape      = maskFadeFromName(o.value(QStringLiteral("fadeShape")).toString());
+        if (!m.regions.isEmpty())   // a mask with nowhere to hide is none
+            c.mask = m;
+    }
+    if (const QJsonObject o = j.value(QStringLiteral("censor")).toObject(); !o.isEmpty() && c.balloon)
+        c.censor = Censor{censorEffectFromName(o.value(QStringLiteral("effect")).toString()),
+                          o.value(QStringLiteral("size")).toDouble()};
     const QJsonObject preset = j.value(QStringLiteral("preset")).toObject();
     c.preset = {preset.value(QStringLiteral("uid")).toString(), preset.value(QStringLiteral("name")).toString()};
     // Never below an id in use, so an id is never given twice whatever the file says.
@@ -723,8 +1004,31 @@ auto* bodyById(C& c, int id)
 const Body* bodyOf(const Composition& c, int id) { return bodyById(c, id); }
 Body*       bodyOf(Composition& c, int id) { return bodyById(c, id); }
 
+namespace {
+
+template <class C>
+auto regionById(C& c, int id) -> decltype(&c.mask->regions.first())
+{
+    if (!c.mask || id == 0)
+        return nullptr;
+    if (id == c.mask->id)
+        return c.mask->regions.size() == 1 ? &c.mask->regions.first() : nullptr;
+    for (auto* list : {&c.mask->regions, &c.mask->holes})
+        for (auto& r : *list)
+            if (r.id == id)
+                return &r;
+    return nullptr;
+}
+
+} // namespace
+
+const Body* maskRegion(const Composition& c, int id) { return regionById(c, id); }
+Body*       maskRegion(Composition& c, int id) { return regionById(c, id); }
+
 ShapeProperties ShapeProperties::from(const Composition& c, int body)
 {
+    if (const Body* r = maskRegion(c, body))
+        return r->shape;
     if (const Body* b = bodyById(c, body))
         return b->shape;
     ShapeProperties none;
@@ -734,7 +1038,9 @@ ShapeProperties ShapeProperties::from(const Composition& c, int body)
 
 void ShapeProperties::applyTo(Composition& c, int body) const
 {
-    if (Body* b = bodyById(c, body))
+    if (Body* r = maskRegion(c, body))
+        r->shape = *this;
+    else if (Body* b = bodyById(c, body))
         b->shape = *this;
 }
 

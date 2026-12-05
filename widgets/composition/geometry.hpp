@@ -52,6 +52,9 @@ namespace Geometry {
  */
 [[nodiscard]] QList<QPainterPath> silhouetteParts(const Balloon& b, quint32 seed);
 
+//! Tail (or bridge) @p id of @p b as it is drawn, in the composition's frame; empty when it draws nothing, or is none.
+[[nodiscard]] QPainterPath tailOutline(const Balloon& b, int id, quint32 seed);
+
 /**
  * \brief The outline a line is drawn round (outline.hpp): @p silhouette's rings with their corners, and
  *        silhouetteParts() each with its own, what covers it marked; the ends the tails report placed on both.

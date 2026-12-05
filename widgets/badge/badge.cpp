@@ -94,19 +94,24 @@ private:
 
 } // namespace
 
+QColor toneHue(BadgeTone tone)
+{
+    // The three hues, and nothing else in this application names one.
+    switch (tone) {
+    case BadgeTone::Info:    return QColor(0x3B, 0x82, 0xF6);   // blue — a remark
+    case BadgeTone::Warning: return QColor(0xE0, 0x87, 0x2C);   // amber — worth knowing
+    case BadgeTone::Error:   return QColor(0xD2, 0x3F, 0x3F);   // red — this will not do what you meant
+    case BadgeTone::Neutral: break;
+    }
+    return {};
+}
+
 Badge toneBadge(BadgeTone tone, const QString& text, const QString& detail, const QPalette& palette)
 {
-    // The four hues, and nothing else in this application names one.
-    QColor hue;
-    switch (tone) {
-    case BadgeTone::Info:    hue = QColor(0x3B, 0x82, 0xF6); break;   // blue — a remark
-    case BadgeTone::Warning: hue = QColor(0xE0, 0x87, 0x2C); break;   // amber — worth knowing
-    case BadgeTone::Error:   hue = QColor(0xD2, 0x3F, 0x3F); break;   // red — this will not do what you meant
-    case BadgeTone::Neutral:
-        // Reporting rather than advising, so it takes the window's own colour and claims no severity.
+    // Neutral reports rather than advises, so it takes the window's own colour and claims no severity.
+    if (tone == BadgeTone::Neutral)
         return Badge{text, palette.color(QPalette::Button), detail, {}, {}, {}};
-    }
-    return Badge{text, tonedFill(hue, palette), detail, {}, {}, {}};
+    return Badge{text, tonedFill(toneHue(tone), palette), detail, {}, {}, {}};
 }
 
 QSize badgeSize(const Badge& badge, const QFont& base)

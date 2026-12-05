@@ -158,13 +158,95 @@ struct PatternCell
 [[nodiscard]] QPainterPath halftoneMarks(const Paint& p, const QRectF& area,
                                          const std::function<qreal(const QPointF&)>& tone, qreal step);
 
-//! @p p's pattern fades by its cross (an arm's start short of its side): drawn as halftoneMarks(), not a tile.
+/**
+ * \brief Part of a smooth mask: an area, and how much it hides there (1 wholly, 0 nothing), evenly or along a
+ *        gradient SVG and QPainter both draw. maskShades() gives them; the SVG writes them into its mask, the painter
+ *        cuts them from the object.
+ *
+ * The areas are not cut to the mask's region: the writers draw them without smoothing their edges and cut the
+ * whole to the region, smoothed. Where two areas meet their tone is the same, so the unsmoothed edge between them
+ * cannot be seen, where two smoothed edges would leave a seam of half coverage twice.
+ */
+struct MaskShade
+{
+    enum class Kind { Solid, Linear, Radial };
+    QPainterPath area;
+    Kind         kind = Kind::Solid;
+    qreal        from = 1.0;   //!< Hidden at the gradient's start (Solid: everywhere).
+    qreal        to   = 0.0;   //!< ...and at its end, and past it.
+    QLineF       line;         //!< Linear: from its start to its end.
+    QPointF      centre;       //!< Radial: the ellipses' centre...
+    QSizeF       axes;         //!< ...the end's half-axes...
+    qreal        start = 0.0;  //!< ...and where the fade starts, as a fraction of them.
+};
+
+//! @p mask's tone as its cross: its `fade…` fields, round when its shape is Ellipse.
+[[nodiscard]] Paint maskCross(const Mask& mask);
+
+/**
+ * \brief A Smooth Edge fade's blur (Mask::Fade::Edge): the regions blurred across their outline, by a Gaussian of this
+ *        deviation, a quarter of the width; 0 for any other fade or transition. Drawn by an SVG filter and, on screen,
+ *        by blurring the cover.
+ */
+[[nodiscard]] qreal maskBlur(const Mask& mask);
+//! How far past its regions @p mask hides anything: its blur's reach. 0 without one.
+[[nodiscard]] qreal maskReach(const Mask& mask);
+
+/**
+ * \brief How much @p mask hides at @p at inside its region, 1 to 0, smoothly: by its line (Linear), by its cross
+ *        (Rectangle, Ellipse; fadeTone()), by its depth from the outline (Edge, the regions outlined with @p seed:
+ *        over the width, or Smooth, as a straight outline blurred, half on it), wholly with no fade. A pattern's marks
+ *        are not counted.
+ */
+[[nodiscard]] qreal maskCover(const Mask& mask, quint32 seed, const QPointF& at);
+
+/**
+ * \brief @p mask drawn smoothly: its region hiding wholly; or along its line; or, by its cross, quarter by
+ *        quarter round the cross's centre: a quarter with one arm fading a linear gradient along it; with both, a
+ *        Rectangle's split along the line through the two arms' starts and ends into two linear gradients (exact:
+ *        the larger way out is the tone), an Ellipse's a radial gradient on the ends' ellipse (exact when both arms
+ *        start at the same fraction of their ends, else started at the two fractions' mean).
+ */
+[[nodiscard]] QList<MaskShade> maskShades(const Mask& mask, quint32 seed);
+
+//! What a mask with a pattern hides (maskMarks()), in the composition's frame.
+struct MaskMarks
+{
+    QPainterPath hidden;   //!< The region where its cross hides anything (fadeExtent()): past it nothing is hidden.
+    QPainterPath shown;    //!< The pattern's marks over it, which show what they cover: non-zero filled.
+};
+
+/**
+ * \brief A mask's pattern: the region hidden where its fade hides anything (before its line's end, or inside its
+ *        cross's reach), less the marks of the pattern (halftoneMarks()), which grow from nothing where it hides
+ *        wholly until they meet where it hides nothing (maskCover()). A Zigzag transition: what its shades
+ *        hide, cut off by teeth across each shade's front, and no marks; a Torn one likewise, by a ragged front. Empty for a smooth mask, or a pattern's that
+ *        does not fade: those are maskShades().
+ *
+ * What the mask leaves of its object breaks into that pattern: a halftone's dots, a hatch's lines, a
+ * cross-hatch's grid. The SVG draws `hidden` black and `shown` white in its mask; the painter takes `hidden` less
+ * `shown` away.
+ */
+[[nodiscard]] MaskMarks maskMarks(const Mask& mask, quint32 seed);
+
+//! @p p's cross fades: an arm's start short of its side, whatever its kind.
+[[nodiscard]] bool crossFades(const Paint& p);
+
+//! @p p's pattern fades by its cross (crossFades()): drawn as halftoneMarks(), not a tile.
 [[nodiscard]] bool fades(const Paint& p);
+
+/**
+ * \brief Where @p p's cross on @p body reaches: up to its arms' ends (@p ends), so its tone is above nothing
+ *        inside; or up to their starts, so its tone is whole inside. A rectangle, or, round, four quarters of
+ *        ellipses; an arm that does not fade reaches as far as anything is drawn.
+ */
+[[nodiscard]] QPainterPath fadeExtent(const Paint& p, const QRectF& body, bool ends);
 
 /**
  * \brief How much of @p p's pattern is left at @p at, 1 to 0, by its fade's cross on @p body (the balloon's
  *        rectangle, balloonRect()): along each arm from the cross's centre, whole up to its start and gone
- *        past its end, the two directions combined as a distance; the other way round when reversed. Laid
+ *        past its end, the two directions combined by the larger (a rectangle, its corners square), or on
+ *        ellipses when round; the other way round when reversed. Laid
  *        on the balloon, so moving a tail does not move it.
  */
 [[nodiscard]] qreal fadeTone(const Paint& p, const QRectF& body, const QPointF& at);
@@ -175,11 +257,6 @@ struct PatternCell
  */
 [[nodiscard]] QPainterPath fillTone(const Balloon& b, const QPainterPath& silhouette);
 
-/**
- * \brief The fade's cross for @p p on @p body, as shape-editing handles: on each arm a dot where the fade
- *        starts and one where it ends, then the centre; none for a solid Paint. At rest every dot is on
- *        its side, which is no fade, wherever the centre is.
- */
 //! The fade's handles (fadeHandles()), told apart by Handle::part.
 enum class FadePart {
     From,     //!< Side `index` (left, right, top, bottom): where it starts.
@@ -187,10 +264,26 @@ enum class FadePart {
     Centre,   //!< The cross's centre.
 };
 
-[[nodiscard]] QList<Handle> fadeHandles(const Paint& p, const QRectF& body);
+/**
+ * \brief The fade's cross for @p p on @p body, as shape-editing handles: on each arm a dot where the fade
+ *        starts and one where it ends, then the centre, whatever @p p's kind (a fill asks only with a pattern).
+ *        At rest every dot is on its side, which is no fade, wherever the centre is.
+ *
+ * The centre can always be pressed: a dot nearer it than @p clearance (balloon pixels) is drawn that far out along
+ * its arm, where a press takes it and a drag puts it where it is drawn; an arm with no length (the centre on its
+ * side) offers no dots, as it has nothing to drag along.
+ */
+[[nodiscard]] QList<Handle> fadeHandles(const Paint& p, const QRectF& body, qreal clearance = 0.0);
 
 //! @p p with fade @p handle dragged to @p to (balloon coordinates): fadeHandles()' inverse.
 [[nodiscard]] Paint dragFadeHandle(const Paint& p, const QRectF& body, const Handle& handle, const QPointF& to);
+
+/**
+ * \brief @p p's cross, laid on @p from, moved onto @p to where it stands the same: its centre and its arms' starts
+ *        and ends where they were, as far as @p to reaches (clamped to its sides). A side that does not fade still
+ *        does not.
+ */
+[[nodiscard]] Paint crossMoved(const Paint& p, const QRectF& from, const QRectF& to);
 
 //! The entry for @p kind. Every kind up to `StyleProperties::k_lastLine` has one.
 [[nodiscard]] const LineInfo& lineInfo(StyleProperties::Line kind);
@@ -205,7 +298,7 @@ enum class FadePart {
 [[nodiscard]] TextureProperties inkRough(TextureProperties t);
 
 /**
- * \brief \p c has an SVG filter anywhere, which only the library draws: a texture, or a
+ * \brief \p c has an SVG filter anywhere, which only the library draws: a texture, a
  *        soft shadow, the balloon's or its letters'. The one question the controller asks to decide how a
  *        balloon is previewed.
  */

@@ -16,9 +16,11 @@ namespace {
 //! How far a node may sit from the box's edge, as a fraction of it, and the box still count as fitted.
 constexpr qreal k_fitsBox = 1e-9;
 
-//! The body @p h belongs to.
+//! The body @p h belongs to, or the mask's region it does.
 Body* bodyFor(Composition& c, const Handle& h)
 {
+    if (Body* r = maskRegion(c, h.element))
+        return r;
     if (!c.balloon)
         return nullptr;
     for (Body& b : c.balloon->bodies)
@@ -91,6 +93,44 @@ QPointF dragBody(Composition& next, const Handle& h, const QPointF& to, const Ha
     else
         own->shape = dragShapeHandle(own->shape, rect, h, to, context.clearance);
     return node ? fitToOutline(next, *own, rect) : QPointF();
+}
+
+//! A mask's region's outline, in its own box: several picked nodes move together. Its box stays: a region has no
+//! stroke to fit, and a node past its box is drawn there all the same.
+QPointF dragMask(Composition& next, const Handle& h, const QPointF& to, const HandleContext& context)
+{
+    Body* own = maskRegion(next, h.element);
+    if (!own)
+        return {};
+    const QRectF rect(own->place.pos, QSizeF(own->size));
+    if (partOf<ShapePart>(h) == ShapePart::Vertex && context.pickedOf == own->id && context.picked.size() > 1)
+        own->shape = withNodesMoved(own->shape, rect, context.picked, to - h.at);
+    else
+        own->shape = dragShapeHandle(own->shape, rect, h, to, context.clearance);
+    return {};
+}
+
+//! The two ends of a mask's fade (maskFade()), told apart by Handle::part.
+enum class MaskFadePart { Start, End };
+
+//! The mask's cross: the fill's, on the regions' box.
+QPointF dragMaskCross(Composition& next, const Handle& h, const QPointF& to, const HandleContext&)
+{
+    if (next.mask)
+        next.mask->tone = dragFadeHandle(maskCross(*next.mask), maskBox(*next.mask), h, to);
+    return {};
+}
+
+//! The mask's line: the end dragged, anywhere, as a fraction of the regions' box.
+QPointF dragMaskFade(Composition& next, const Handle& h, const QPointF& to, const HandleContext&)
+{
+    const QRectF box = next.mask ? maskBox(*next.mask) : QRectF();
+    if (!next.mask || !next.mask->fade || box.isEmpty())
+        return {};
+    const QPointF at((to.x() - box.x()) / box.width(), (to.y() - box.y()) / box.height());
+    QLineF&       fade = *next.mask->fade;
+    (partOf<MaskFadePart>(h) == MaskFadePart::Start ? fade.setP1(at) : fade.setP2(at));
+    return {};
 }
 
 //! A "+" adds its node at once, and the drag that follows is that node's.
@@ -289,10 +329,52 @@ QList<Handle> owned(QList<Handle> list, int element, Handle::Drag drag)
     return list;
 }
 
+/**
+ * \brief The mask's handles: its fade's (the cross, the fill's, or the line's two ends), then each region's outline's.
+ *
+ * The fade's first, so where one lies on a node a press takes the fade's (a press takes the first handle under it):
+ * the node is had back by moving the fade's handle off it. A new fade's ends lie off the outline's handles.
+ */
+QList<Handle> maskHandles(const Composition& c, const HandleContext& context)
+{
+    QList<Handle> out;
+    if (c.mask->shape == Mask::Fade::Rectangle || c.mask->shape == Mask::Fade::Ellipse) {
+        out.append(owned(fadeHandles(maskCross(*c.mask), maskBox(*c.mask), context.clearance), c.mask->id,
+                         &dragMaskCross));
+    } else if (const std::optional<QLineF> fade = maskFade(*c.mask)) {
+        Handle start;
+        start.part   = int(MaskFadePart::Start);
+        start.at     = fade->p1();
+        start.origin = fade->p1();
+        start.glyph  = Handle::Glyph::FadeStart;
+        Handle end   = start;
+        end.part     = int(MaskFadePart::End);
+        end.at       = fade->p2();
+        end.start    = fade->p1();
+        end.glyph    = Handle::Glyph::FadeEnd;
+        if (fade->length() > 0.0)
+            end.axis = (fade->p2() - fade->p1()) / fade->length();
+        out.append(owned({start, end}, c.mask->id, &dragMaskFade));
+    }
+    for (const Body& own : c.mask->regions + c.mask->holes) {   // a hole's nodes edited as a region's
+        QList<Handle> outline = owned(shapeHandles(own.shape, QRectF(own.place.pos, QSizeF(own.size)),
+                                                   context.clearance, context.lastPicked(own.id)),
+                                      own.id, &dragMask);
+        for (Handle& h : outline)
+            if (partOf<ShapePart>(h) == ShapePart::AddVertex)
+                h.press = &addNode;
+        out.append(outline);
+    }
+    return out;
+}
+
 } // namespace
 
 QList<Handle> handlesOf(const Composition& c, const HandleContext& context)
 {
+    // The mask picked: its handles alone, the object's own lie under it and are not what is edited.
+    if (c.mask && context.body != 0 && context.body == c.mask->id)
+        return maskHandles(c, context);
     QList<Handle> out;
     if (const Body* own = bodyOf(c, context.body)) {
         const QRectF rect = balloonRect(*c.balloon, *own);
@@ -300,7 +382,9 @@ QList<Handle> handlesOf(const Composition& c, const HandleContext& context)
         for (Handle& h : out)
             if (partOf<ShapePart>(h) == ShapePart::AddVertex)
                 h.press = &addNode;
-        out.append(owned(fadeHandles(c.balloon->style.fill.fill, fillBox(*c.balloon)), c.balloon->id, &dragFill));
+        if (c.balloon->style.fill.fill.kind != Paint::Kind::Solid)   // a solid fill does not fade
+            out.append(owned(fadeHandles(c.balloon->style.fill.fill, fillBox(*c.balloon), context.clearance),
+                             c.balloon->id, &dragFill));
     }
     // Every words' frame; the picked words' first, so where two frames lie over each other a press takes theirs.
     QList<const Words*> words;

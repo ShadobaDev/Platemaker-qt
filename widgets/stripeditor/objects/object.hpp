@@ -13,6 +13,7 @@
 #include "composition.hpp"
 #include "handles.hpp"
 #include "objects/resize.hpp"
+#include "painter.hpp"   // Painter::Cut: a mask object taken from what this draws
 #include "shapes.hpp"
 
 namespace StripEdit {
@@ -98,6 +99,12 @@ public:
     void setBlend(Platemaker::Models::BlendMode blend);
 
     /**
+     * \brief The mask objects above this one that meet it, each laid on it: taken away from what it draws, as the
+     *        render's mask role takes them (Painter::paintCuts()). Repaints only when they changed.
+     */
+    void setCuts(const QList<Painter::Cut>& cuts);
+
+    /**
      * \brief Greys the object out and stops interaction: its anchor page is not in the strip (see the list).
      * \param orphaned Whether the object is orphaned.
      */
@@ -139,12 +146,20 @@ public:
 
     //! Marks the words @p id as picked: their frame drawn marked, its handles first. 0: none, the first words marked.
     void setPickedWords(int id);
-    //! The body picked on its own, one bubble of several (Subject::Body); 0 for none. Its box is the chrome's.
+    /**
+     * \brief The body picked on its own, one bubble of several (Subject::Body), or the mask, by its id (Subject::Mask);
+     *        0 for none. Its box is the chrome's, its grips resize it, a press in it moves it, and shape editing
+     *        edits its outline.
+     */
     void setPickedBody(int id);
     [[nodiscard]] int pickedBody() const { return m_pickedBody; }
+    //! The drag a press began ends before anything moves: the press only picked (ObjectController::onObjectPressed()).
+    void holdStill();
+    //! The mask, when it is what pickedBody() names, or the object is a mask object; none otherwise.
+    [[nodiscard]] const Mask* pickedMask() const;
     /**
-     * \brief The box the selection chrome draws: the picked body's (pickedBody()), or the body the picked words
-     *        sit on, else the object's (frameBox()), in scene coordinates.
+     * \brief The box the selection chrome draws: the picked body's or mask's (pickedBody()), or the body the picked
+     *        words sit on, else the object's (frameBox()), in scene coordinates.
      */
     [[nodiscard]] QRectF chromeBox() const;
     //! The words marked: those picked, or the first; 0 with no words.
@@ -465,11 +480,13 @@ private:
     QString m_uid;                   //!< The unique identifier for this object, used to track it in the library and persist its state.
     QRectF  m_bounds;                //!< Cached content bounds — see refreshBounds().
     Platemaker::Models::BlendMode m_blend = Platemaker::Models::BlendMode::Over; //!< How this object blends onto the strip — mapped to the matching QPainter composition mode.
+    QList<Painter::Cut> m_cuts;   //!< The mask objects above it that meet it (setCuts()).
 
     Grip    m_active = Grip::None;  //!< Grip being dragged (None = not resizing/aiming).
     int     m_activeHandle = -1;    //!< Which handle is being dragged, while m_active == Grip::Handle.
     QRectF  m_startRect;            //!< Scene box at press — resizing works against it, not per-delta.
     QPointF m_startScenePos;        //!< Cursor at press, in scene coordinates.
+    QPoint  m_pressScreenPos;       //!< ...and on the screen, where the drag distance is measured.
     bool    m_moved    = false;     //!< Whether this press actually changed anything worth reporting.
     bool    m_orphaned = false;     //!< True when the anchor page is not in the strip, so the object is greyed out and cannot be moved.
     QList<int> m_focusedHandles;   //!< The selected tails' handles, drawn hollow.

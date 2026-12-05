@@ -18,6 +18,8 @@
 
 #include <cmath>
 
+#include <platemaker/models/strip_overlay.hpp>   // k_maskCoverageClass: what a mask object's file covers
+
 namespace Svg {
 
 namespace {
@@ -177,7 +179,12 @@ QString contentElement(const Composition& c)
             break;
         }
     // Element text, not an attribute: only what would end it or start markup is escaped, so the JSON reads.
-    QString text = contentOf(c);
+    // A mask object's Hued is the editor's view and nothing the render reads: kept out, so toggling it leaves the
+    // file, and its hash, as they were.
+    Composition written = c;
+    if (written.mask)
+        written.mask->hued = false;
+    QString text = contentOf(written);
     text.replace(QLatin1Char('&'), QLatin1String("&amp;"));   // first, or it double-escapes the rest
     text.replace(QLatin1Char('<'), QLatin1String("&lt;"));
     text.replace(QLatin1Char('>'), QLatin1String("&gt;"));
@@ -284,6 +291,98 @@ QString itemsOf(const QList<Render::Item>& items, const QString& indent)
     return out;
 }
 
+//! The ids of a mask's definitions.
+const QString k_maskId        = QStringLiteral("pm-mask");
+const QString k_maskFadeId    = QStringLiteral("pm-mask-fade");
+const QString k_maskClipId    = QStringLiteral("pm-mask-clip");
+const QString k_maskBlurId    = QStringLiteral("pm-mask-blur");
+
+/**
+ * \brief @p c's mask defined over @p area (the viewBox) as k_maskId, or nothing without one.
+ *
+ * A luminance mask: white keeps, black hides. Its region is black, or its shades (Geometry::maskShades(): its
+ * line's gradient, or its cross's, quarter by quarter, linear and radial, or an Edge fade's bands, each a grey), or
+ * with a pattern or a zigzag black where it hides and the pattern's marks white over it (Geometry::maskMarks()). Kept
+ * inside (Mask::keepInside), black and white swap: the whole viewBox black, the region white. The mask covers the
+ * whole viewBox in user space, so it is not cut at the region's box, as SVG's default regions (the element's box and
+ * a tenth round it) would.
+ */
+QString maskDefs(const Composition& c, const QRectF& area)
+{
+    if (!c.mask)
+        return {};
+    const QPainterPath region = Geometry::maskOutline(*c.mask, c.seed);
+    if (region.isEmpty())
+        return {};
+    const QString box = QStringLiteral("x=\"%1\" y=\"%2\" width=\"%3\" height=\"%4\"")
+                            .arg(num(area.left()), num(area.top()), num(area.width()), num(area.height()));
+    QString d = QStringLiteral("  <defs>\n");
+    // What hides and what keeps: black and white, or the other way round to keep what is inside.
+    const QString hide = c.mask->keepInside ? QStringLiteral("white") : QStringLiteral("black");
+    const QString keep = c.mask->keepInside ? QStringLiteral("black") : QStringLiteral("white");
+    // The fade: a pattern's marks over where it hides, or its shades (Geometry::maskShades()), each solid or a
+    // gradient of its own, from how much it hides at the gradient's start to how much at its end.
+    const auto colourOf = [&](qreal hidden) { return hidden >= 0.5 ? hide : keep; };
+    QString shapes;
+    const Geometry::MaskMarks marks = Geometry::maskMarks(*c.mask, c.seed);
+    QString filter;
+    if (const qreal sigma = Geometry::maskBlur(*c.mask); sigma > 0.0) {
+        // A Smooth Edge: the region, blurred across its outline, not cut to it.
+        d += QStringLiteral("    <filter id=\"%1\" filterUnits=\"userSpaceOnUse\" %2>"
+                            "<feGaussianBlur stdDeviation=\"%3\"/></filter>\n")
+                 .arg(k_maskBlurId, box, num(sigma));
+        filter = QStringLiteral(" filter=\"url(#%1)\"").arg(k_maskBlurId);
+        shapes = QStringLiteral("<path d=\"%1\" fill-rule=\"%2\" fill=\"%3\"/>")
+                     .arg(pathData(region), fillRule(region), hide);
+    } else if (!marks.hidden.isEmpty()) {
+        shapes = QStringLiteral("<path d=\"%1\" fill-rule=\"%2\" fill=\"%3\"/>")
+                     .arg(pathData(marks.hidden), fillRule(marks.hidden), hide);
+        if (!marks.shown.isEmpty())   // a zigzag has none
+            shapes += QStringLiteral("<path d=\"%1\" fill-rule=\"nonzero\" fill=\"%2\"/>").arg(pathData(marks.shown), keep);
+    } else {
+        int n = 0;
+        for (const Geometry::MaskShade& s : Geometry::maskShades(*c.mask, c.seed)) {
+            QString fill = colourOf(s.from);
+            const QString id = QStringLiteral("%1-%2").arg(k_maskFadeId).arg(n++);
+            if (s.kind == Geometry::MaskShade::Kind::Linear) {
+                d += QStringLiteral("    <linearGradient id=\"%1\" gradientUnits=\"userSpaceOnUse\" "
+                                    "x1=\"%2\" y1=\"%3\" x2=\"%4\" y2=\"%5\">"
+                                    "<stop offset=\"0\" stop-color=\"%6\"/><stop offset=\"1\" stop-color=\"%7\"/>"
+                                    "</linearGradient>\n")
+                         .arg(id, num(s.line.x1()), num(s.line.y1()), num(s.line.x2()), num(s.line.y2()),
+                              colourOf(s.from), colourOf(s.to));
+                fill = QStringLiteral("url(#%1)").arg(id);
+            } else if (s.kind == Geometry::MaskShade::Kind::Radial) {
+                // A unit circle at the origin, scaled to the ends' ellipse and moved to its centre.
+                d += QStringLiteral("    <radialGradient id=\"%1\" gradientUnits=\"userSpaceOnUse\" cx=\"0\" cy=\"0\" r=\"1\" "
+                                    "gradientTransform=\"matrix(%2 0 0 %3 %4 %5)\">"
+                                    "<stop offset=\"0\" stop-color=\"%6\"/><stop offset=\"%8\" stop-color=\"%6\"/>"
+                                    "<stop offset=\"1\" stop-color=\"%7\"/></radialGradient>\n")
+                         .arg(id, num(s.axes.width()), num(s.axes.height()), num(s.centre.x()), num(s.centre.y()),
+                              colourOf(s.from), colourOf(s.to), num(s.start));
+                fill = QStringLiteral("url(#%1)").arg(id);
+            }
+            // Unsmoothed: where two meet their tone is the same, and smoothed edges would leave a seam there.
+            shapes += QStringLiteral("<path d=\"%1\" fill-rule=\"%2\" fill=\"%3\" shape-rendering=\"crispEdges\"/>")
+                          .arg(pathData(s.area), fillRule(s.area), fill);
+        }
+        // ...and the whole cut to the region, smoothed.
+        d += QStringLiteral("    <clipPath id=\"%1\"><path d=\"%2\" clip-rule=\"%3\"/></clipPath>\n")
+                 .arg(k_maskClipId, pathData(region), fillRule(region));
+        shapes = QStringLiteral("<g clip-path=\"url(#%1)\">%2</g>").arg(k_maskClipId, shapes);
+    }
+    const QString hidden = QStringLiteral("<g%1>%2</g>").arg(filter, shapes);
+    d += QStringLiteral("    <mask id=\"%1\" maskUnits=\"userSpaceOnUse\" %2><rect %2 fill=\"%4\"/>%3</mask>\n")
+             .arg(k_maskId, box, hidden, keep);
+    return d + QStringLiteral("  </defs>\n");
+}
+
+//! The group everything is drawn in: masked by @p c's mask when it has one (maskDefs()).
+QString contentGroup(const Composition& c)
+{
+    return c.mask ? QStringLiteral("  <g mask=\"url(#%1)\">\n").arg(k_maskId) : QStringLiteral("  <g>\n");
+}
+
 } // namespace
 
 QByteArray write(const Composition& c, const QByteArray& picture, const QString& mime)
@@ -306,11 +405,11 @@ QByteArray write(const Composition& c, const QByteArray& picture, const QString&
                               "     width=\"%2\" height=\"%3\" viewBox=\"0 0 %2 %3\">\n")
                    .arg(QLatin1String(k_pmNamespace))
                    .arg(num(size.width()), num(size.height()));
-        svg += defsOf(words);
+        svg += defsOf(words) + maskDefs(c, QRectF(QPointF(), QSizeF(size)));
 
         // The same content every file of ours carries, so an import can tell it is ours (see read).
         svg += contentElement(c);
-        svg += QStringLiteral("  <g>\n");
+        svg += contentGroup(c);
 
         Render::Item image;
         image.kind    = Render::Item::Kind::Image;
@@ -339,17 +438,46 @@ QByteArray write(const Composition& c, const QByteArray& picture, const QString&
                .arg(num(bounds.width()), num(bounds.height()),
                     num(bounds.left()),  num(bounds.top()));
 
+    // **A mask object** draws what it covers, black, as opaque as it hides: its own mask's definition with black and
+    // white swapped (so its fade and its transition are the object mask's), laid on a black rect. Hidden
+    // under the library's coverage class, so only a library that knows masks sees it; anything else, a transparent
+    // image.
+    if (isMaskObject(c)) {
+        Composition covered      = c;
+        covered.mask->keepInside = !c.mask->keepInside;
+        svg += maskDefs(covered, bounds);
+        svg += contentElement(c);
+        svg += QStringLiteral("  <g class=\"%1\" opacity=\"0\">\n"
+                              "    <rect x=\"%2\" y=\"%3\" width=\"%4\" height=\"%5\" fill=\"black\" mask=\"url(#%6)\"/>\n"
+                              "  </g>\n</svg>\n")
+                   .arg(QLatin1String(Platemaker::Models::k_maskCoverageClass), num(bounds.left()), num(bounds.top()),
+                        num(bounds.width()), num(bounds.height()), k_maskId);
+        return svg.toUtf8();
+    }
+
+    // **A censor that obscures** draws its body black, hidden under the library's coverage class, as a mask object
+    // draws what it covers: only a library that knows censors sees it, and pixelates or blurs the strip there. A Solid
+    // one is drawn as its balloon.
+    const bool obscures = isObscuring(c);
+    std::optional<Balloon> drawn = c.balloon;
+    if (obscures) {
+        drawn->style.fill.fill        = Paint{};
+        drawn->style.fill.fill.colour = Qt::black;
+    }
+
     // The balloon and the words, as the painter draws them (renderlist.hpp); their definitions first.
-    const QPainterPath silhouette = c.balloon ? Geometry::silhouette(*c.balloon, c.seed) : QPainterPath();
-    const Render::List balloon    = c.balloon ? Render::balloon(*c.balloon, c.seed, silhouette) : Render::List();
+    const QPainterPath silhouette = drawn ? Geometry::silhouette(*drawn, c.seed) : QPainterPath();
+    const Render::List balloon    = drawn ? Render::balloon(*drawn, c.seed, silhouette) : Render::List();
     const Render::List words      = Render::lettering(c, Geometry::textOutlines(c), Geometry::textFillsOf(c));
-    svg += defsOf(balloon) + defsOf(words);
+    svg += defsOf(balloon) + defsOf(words) + maskDefs(c, bounds);
 
     // A copy of the bubble's content, in a namespace no renderer looks at: what *Import* reads to make this
     // file a bubble again in another workspace. Losing it leaves a perfectly good drawing that simply cannot be
     // re-typed — the intended degradation.
     svg += contentElement(c);
-    svg += QStringLiteral("  <g>\n");
+    if (obscures)
+        svg += QStringLiteral("  <g class=\"%1\" opacity=\"0\">\n").arg(QLatin1String(Platemaker::Models::k_maskCoverageClass));
+    svg += contentGroup(c);
 
     // Two groups: the balloon, and the lettering. The texture's filter hangs on the balloon's: a displacement
     // on the lettering would drag the words about with the outline.
@@ -357,7 +485,10 @@ QByteArray write(const Composition& c, const QByteArray& picture, const QString&
     if (!words.items.isEmpty())
         svg += QLatin1String("    <g>\n") + itemsOf(words.items, QStringLiteral("      ")) + QLatin1String("    </g>\n");
 
-    svg += QLatin1String("  </g>\n</svg>\n");
+    svg += QLatin1String("  </g>\n");
+    if (obscures)
+        svg += QLatin1String("  </g>\n");
+    svg += QLatin1String("</svg>\n");
     return svg.toUtf8();
 }
 

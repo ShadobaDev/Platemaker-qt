@@ -1,6 +1,5 @@
 #include "objectstack/objectmenu.hpp"
 
-#include "objects/pictureobject.hpp"
 #include "objects/object.hpp"
 #include "objects/objectcontroller.hpp"
 #include "objects/striplayout.hpp"
@@ -133,17 +132,41 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     connect(m_actForward, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(true); });
     m_actBackward = new QAction(tr("Send back"), this);
     connect(m_actBackward, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(false); });
+    m_actToFront = new QAction(tr("Bring to front"), this);
+    connect(m_actToFront, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(true, true); });
+    m_actToBack = new QAction(tr("Send to back"), this);
+    connect(m_actToBack, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(false, true); });
+
+    // Groups: made of the selection, and taken apart. A group row picked in the stack is its members, so the same
+    // entries act on it.
+    m_actGroup = new QAction(tr("Group"), this);
+    m_actGroup->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+    m_actGroup->setShortcutContext(Qt::WidgetShortcut);
+    connect(m_actGroup, &QAction::triggered, &m_objects, &ObjectController::groupSelection);
+    m_addToGroupMenu = new QMenu(tr("Add to group"), dialogParent);
+    connect(m_addToGroupMenu, &QMenu::aboutToShow, this, [this] {
+        m_addToGroupMenu->clear();
+        for (const auto& g : m_objects.groups()) {
+            const QString uid = QString::fromStdString(g.uid);
+            connect(m_addToGroupMenu->addAction(QString::fromStdString(g.name)), &QAction::triggered, this,
+                    [this, uid] { m_objects.addSelectionToGroup(uid); });
+        }
+    });
+    m_actUngroupFrom = new QAction(tr("Remove from group"), this);
+    connect(m_actUngroupFrom, &QAction::triggered, &m_objects, &ObjectController::removeSelectionFromGroup);
+    m_actUngroup = new QAction(tr("Ungroup"), this);
+    m_actUngroup->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+    m_actUngroup->setShortcutContext(Qt::WidgetShortcut);
+    connect(m_actUngroup, &QAction::triggered, &m_objects, &ObjectController::ungroupSelection);
+    m_actRenameGroup = new QAction(tr("Rename group"), this);
+    connect(m_actRenameGroup, &QAction::triggered, &m_objects, &ObjectController::renameSelectedGroup);
 
     // Artwork's own two. They are not on a balloon's menu, because a balloon has no "own size": its
     // drawing is generated at whatever size it is given.
     m_actNaturalSize = new QAction(tr("Original size"), this);
     connect(m_actNaturalSize, &QAction::triggered, this, [this] { m_objects.scaleSelectedPicture(100.0); });
     m_actFitToStrip = new QAction(tr("Fit to strip width"), this);
-    connect(m_actFitToStrip, &QAction::triggered, this, [this] {
-        const auto* art = qobject_cast<const PictureObject*>(m_objects.object(m_objects.selectedOverlay()));
-        if (art && m_layout.targetWidth() > 0 && art->pixmap().width() > 0)
-            m_objects.scaleSelectedPicture(m_layout.percentOf(1.0, art->pixmap().width()));   // the strip's width
-    });
+    connect(m_actFitToStrip, &QAction::triggered, &m_objects, &ObjectController::fitSelectedPictureToStrip);
 
     // The same two OBJECT STATE offers under the panel — a right-click is where sizing an object is
     // looked for, beside the artwork's own two.
@@ -153,6 +176,15 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     connect(m_actAddWords, &QAction::triggered, &m_objects, &ObjectController::addWords);
     m_actAddBubble = new QAction(tr("Add bubble"), this);
     connect(m_actAddBubble, &QAction::triggered, &m_objects, &ObjectController::addBubble);
+    m_actAddMask = new QAction(tr("Add mask to object"), this);
+    m_actAddMask->setToolTip(tr("Hide part of this object: a region of its own, which moves and resizes with it."));
+    connect(m_actAddMask, &QAction::triggered, &m_objects, &ObjectController::addMask);
+    // A mask object's view on the strip, toggled here; set in its Mask section too. The render applies it either way.
+    m_actHued = new QAction(tr("Hued"), this);
+    m_actHued->setCheckable(true);
+    m_actHued->setToolTip(tr("Show where the mask lies, black where it hides, half see-through; off, only what it "
+                             "does. Only on the strip: the render applies the mask."));
+    connect(m_actHued, &QAction::triggered, this, [this](bool on) { m_objects.setSelectionHued(on); });
     m_actJoin = new QAction(tr("Join"), this);
     connect(m_actJoin, &QAction::triggered, &m_objects, &ObjectController::joinSelection);
 
@@ -219,13 +251,24 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
         w->addAction(m_actOutline);
         w->addAction(m_blendMenu->menuAction());
         w->addAction(separator());
+        w->addAction(m_actToFront);
         w->addAction(m_actForward);
         w->addAction(m_actBackward);
+        w->addAction(m_actToBack);
+        w->addAction(separator());
+        w->addAction(m_actGroup);
+        w->addAction(m_addToGroupMenu->menuAction());
+        w->addAction(m_actUngroupFrom);
+        w->addAction(m_actUngroup);
+        w->addAction(m_actRenameGroup);
+        w->addAction(separator());
         w->addAction(m_actNaturalSize);
         w->addAction(m_actFitToStrip);
         w->addAction(m_actFitToText);
         w->addAction(m_actAddWords);
         w->addAction(m_actAddBubble);
+        w->addAction(m_actAddMask);
+        w->addAction(m_actHued);
         w->addAction(m_actJoin);
         w->addAction(m_actEditShape);
         w->addAction(m_nodeTypeMenu->menuAction());
@@ -260,19 +303,31 @@ void ObjectMenu::updateEntries()
     const QList<ElementRef>& pickedTails = m_objects.selectedTails();
     const bool oneObject = picked.size() == 1 && pickedTails.isEmpty();
     if (m_actDuplicate) m_actDuplicate->setEnabled(oneObject);
-    if (m_actDelete)    m_actDelete->setEnabled(!picked.isEmpty());
+    const QStringList groups = m_objects.pickedGroups();   // whole, or empty and picked by their row
+    if (m_actDelete)    m_actDelete->setEnabled(!picked.isEmpty() || !groups.isEmpty());
     if (m_presetMenu)   m_presetMenu->menuAction()->setEnabled(m_objects.presetTargetCount() > 0);
     if (m_actResetLook) m_actResetLook->setEnabled(m_objects.presetTargetCount() > 0);
     if (m_reanchorMenu) m_reanchorMenu->menuAction()->setEnabled(oneObject);
-    // Blend is a property every object has, so a set can take it; the stack order is one object's place
-    // among the others, so it is not a thing several can be told at once.
+    // Blend is a property every object has, so a set can take it. So is a place in the stack: several picked rows
+    // move together, greyed where none can go further (the end of the stack, or of a member's group).
     const bool anyObject = picked.size() > m_objects.carriers().size();
+    const bool forward   = anyObject && m_objects.canMoveSelection(true);
+    const bool backward  = anyObject && m_objects.canMoveSelection(false);
     if (m_blendMenu)   m_blendMenu->menuAction()->setEnabled(anyObject);
-    if (m_actForward)  m_actForward->setEnabled(oneObject);
-    if (m_actBackward) m_actBackward->setEnabled(oneObject);
+    if (m_actForward)  m_actForward->setEnabled(forward);
+    if (m_actBackward) m_actBackward->setEnabled(backward);
+    if (m_actToFront)  m_actToFront->setEnabled(forward);
+    if (m_actToBack)   m_actToBack->setEnabled(backward);
     if (m_actFill)     m_actFill->setEnabled(anyObject && m_colours);
     if (m_actOutline)  m_actOutline->setEnabled(anyObject && m_colours);
     if (m_actSavePreset) m_actSavePreset->setEnabled(oneObject);
+    // Groups: of objects, never of a tail or words alone.
+    const QStringList whole = m_objects.wholeGroupsSelected();
+    if (m_actGroup)       m_actGroup->setEnabled(anyObject);
+    if (m_addToGroupMenu) m_addToGroupMenu->menuAction()->setEnabled(anyObject && !m_objects.groups().empty());
+    if (m_actUngroupFrom) m_actUngroupFrom->setVisible(m_objects.selectionInAGroup());
+    if (m_actUngroup)     m_actUngroup->setVisible(!whole.isEmpty());
+    if (m_actRenameGroup) m_actRenameGroup->setVisible(groups.size() == 1);
 
     // **A menu entry that cannot apply is not greyed, it is absent.** Greying says *not now*; these
     // never apply to a picture somebody else drew — it has no preset, no fill and no outline to give
@@ -283,9 +338,17 @@ void ObjectMenu::updateEntries()
     // selection of a balloon and a picture would be offering to do it to both, and it would quietly
     // do it to one: a menu that acts on part of what is selected is a menu that lied about its
     // subject.
+    // A mask object has no look: it draws nothing. A censor's is its effect, in its own section.
+    const auto drawsALook = [this](const QString& uid) {
+        const Composition c = m_objects.compositionOf(uid);
+        return !isMaskObject(c) && !isCensor(c);
+    };
+    const bool allCensors = !picked.isEmpty() && pickedTails.isEmpty()
+        && std::all_of(picked.cbegin(), picked.cend(),
+                       [this](const QString& uid) { return isCensor(m_objects.compositionOf(uid)); });
     const bool allParametric = !picked.isEmpty()
-        && std::all_of(picked.cbegin(), picked.cend(), [this](const QString& uid) {
-               return m_objects.isParametric(uid) || m_objects.carriers().contains(uid);
+        && std::all_of(picked.cbegin(), picked.cend(), [&](const QString& uid) {
+               return (m_objects.isParametric(uid) && drawsALook(uid)) || m_objects.carriers().contains(uid);
            });
     for (QAction* a : {m_actSavePreset, m_actFill, m_actOutline})
         if (a)
@@ -308,20 +371,32 @@ void ObjectMenu::updateEntries()
         m_actAddWords->setVisible(m_objects.canAddWords());
     if (m_actAddBubble)
         m_actAddBubble->setVisible(m_objects.canAddBubble());
+    if (m_actAddMask)
+        m_actAddMask->setVisible(m_objects.canAddMask());
+    // A mask object's view: absent for anything else. It has no blend either: it is not drawn.
+    const std::optional<bool> hued = m_objects.selectionHued();
+    // ...nor a censor that obscures: the library lays its patch Over.
+    const bool obscures = isObscuring(one);
+    if (m_blendMenu)
+        m_blendMenu->menuAction()->setVisible(!hued.has_value() && !obscures);
+    if (m_actHued) {
+        m_actHued->setVisible(hued.has_value());
+        m_actHued->setChecked(hued.value_or(false));
+    }
     if (m_actJoin)
         m_actJoin->setVisible(m_objects.canJoin());
     // A kind is something only an authored object has. One that is not — imported artwork, or a tail —
     // can reach nothing, and the intersection of "everything" with "nothing" is what greys this out.
     const bool authoredOnly =
         !picked.isEmpty() && pickedTails.isEmpty()
-        && std::all_of(picked.cbegin(), picked.cend(), [this](const QString& uid) {
-               return m_objects.isParametric(uid) && !m_objects.carriers().contains(uid);
+        && std::all_of(picked.cbegin(), picked.cend(), [&](const QString& uid) {
+               return m_objects.isParametric(uid) && drawsALook(uid) && !m_objects.carriers().contains(uid);
            });
     if (m_convertMenu) m_convertMenu->menuAction()->setEnabled(authoredOnly);
 
     // A balloon's, like Fit to text: absent for a picture, greyed for a shape with no handles yet.
     if (m_actEditShape) {
-        m_actEditShape->setVisible(allParametric);
+        m_actEditShape->setVisible(allParametric || allCensors);   // a censor's outline is edited as a balloon's
         m_actEditShape->setEnabled(m_objects.shapeEdit().canEdit());
         m_actEditShape->setChecked(m_objects.shapeEdit().isOn());
     }
@@ -344,9 +419,14 @@ void ObjectMenu::updateEntries()
         m_actReroll->setVisible(allParametric);
         m_actReroll->setEnabled(m_objects.canReroll());
     }
-    // Delete says what it will take: the picked node, in shape editing.
-    if (m_actDelete)
-        m_actDelete->setText(m_objects.shapeEdit().hasPickedNode() ? tr("Delete point") : tr("Delete"));
+    // Delete says what it will take: the picked node, in shape editing; a group picked whole, with its objects.
+    if (m_actDelete) {
+        const bool onlyEmpty = picked.isEmpty();   // nothing goes with them
+        m_actDelete->setText(m_objects.shapeEdit().hasPickedNode() ? tr("Delete point")
+                             : groups.isEmpty()                     ? tr("Delete")
+                             : onlyEmpty                            ? tr("Delete %n group(s)", "", groups.size())
+                                                                    : tr("Delete %n group(s) with their objects", "", groups.size()));
+    }
 }
 
 void ObjectMenu::setColourSource(const ColourPair* pair)
@@ -463,7 +543,7 @@ bool ObjectMenu::eventFilter(QObject* watched, QEvent* e)
         return false;
     const bool join      = m_objects.joinHeld();
     const bool shapeEdit = m_objects.shapeEdit().isOn();
-    const bool element   = m_objects.subject() == Subject::Words || m_objects.subject() == Subject::Body;
+    const bool element   = m_objects.canLeaveElement();
     if (!join && !shapeEdit && !element)
         return false;   // nothing to step out of: the key is the window's
     if (e->type() == QEvent::ShortcutOverride) {

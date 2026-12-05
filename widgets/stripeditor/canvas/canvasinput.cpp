@@ -1,5 +1,6 @@
 #include "canvas/canvasinput.hpp"
 
+#include "objects/maskgesture.hpp"
 #include "objects/objectcontroller.hpp"
 #include "objects/placement.hpp"
 #include "toolrail/cursors.hpp"
@@ -21,12 +22,20 @@
 
 namespace StripEdit {
 
-CanvasInput::CanvasInput(QGraphicsView* view, ObjectController* objects, Placement* placement,
+namespace {
+
+//! How near a lasso's first corner, in screen pixels, a click closes it there.
+constexpr qreal k_closeReachPx = 8.0;
+
+} // namespace
+
+CanvasInput::CanvasInput(QGraphicsView* view, ObjectController* objects, Placement* placement, MaskGesture* gesture,
                          QObject* parent)
     : QObject(parent)
     , m_view(view)
     , m_objects(objects)
     , m_placement(placement)
+    , m_gesture(gesture)
 {
     m_view->viewport()->installEventFilter(this);   // Ctrl+wheel zoom, and the pointer's own answer
     m_view->installEventFilter(this);               // the arrows, in shape editing
@@ -46,6 +55,9 @@ void CanvasInput::updateCursor()
     if (m_objects && m_pointerPos.x() >= 0)
         target = m_objects->pointerTargetAt(m_view->mapToScene(m_pointerPos), m_view->transform());
     m_view->viewport()->setCursor(cursorFor(*tool, target));
+    // The brush's ring is its cursor: put where the pointer is whenever the cursor is decided again.
+    if (m_gesture && tool->kind == ToolKind::Paint && m_pointerPos.x() >= 0)
+        m_gesture->hover(m_view->mapToScene(m_pointerPos));
 }
 
 bool CanvasInput::eventFilter(QObject *watched, QEvent *event)
@@ -101,6 +113,55 @@ bool CanvasInput::eventFilter(QObject *watched, QEvent *event)
             m_panFrom = {-1, -1};
             updateCursor();
             return true;
+        }
+    }
+
+    // A mask tool has the left button, always: it draws on the selected mask wherever it is pressed, on the
+    // object, past it or on a grip, and in shape editing too (drawing leaves it); one is armed only while a mask is
+    // selected (ToolSet::Mask). No press reaches an object's drag, its grips or its tails. A double click is a
+    // second press, except that it closes a polygon; a polygon also has Enter, Backspace and Esc until it closes.
+    if (watched == m_view && kind == ToolKind::Paint && m_gesture && m_gesture->isDrawingPolygon()
+        && (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        const bool polygonKey = key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Backspace
+                             || key == Qt::Key_Escape;
+        if (polygonKey) {
+            // Taken before any shortcut (Esc steps out of a selection, Backspace deletes), as ObjectMenu takes Esc.
+            event->accept();
+            if (event->type() == QEvent::KeyPress) {
+                if (key == Qt::Key_Escape)
+                    m_gesture->cancel();
+                else if (key == Qt::Key_Backspace)
+                    m_gesture->undoCorner();
+                else
+                    m_gesture->close();
+            }
+            return true;
+        }
+    }
+    if (watched == m_view->viewport() && kind == ToolKind::Paint && m_gesture) {
+        const auto* me = dynamic_cast<QMouseEvent*>(event);
+        const QPointF at = me ? m_view->mapToScene(me->position().toPoint()) : QPointF();
+        if (event->type() == QEvent::MouseMove) {
+            m_gesture->hover(at);
+            if (m_gesture->isDrawing()) {
+                m_gesture->moveTo(at, me->modifiers().testFlag(Qt::ShiftModifier),
+                                  me->modifiers().testFlag(Qt::AltModifier));
+                return true;
+            }
+        } else if (event->type() == QEvent::MouseButtonDblClick && me->button() == Qt::LeftButton
+                   && m_gesture->isDrawingPolygon()) {
+            m_gesture->close();
+            return true;
+        } else if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick)
+                   && me->button() == Qt::LeftButton) {
+            m_gesture->press(at, k_closeReachPx / m_view->transform().m11());
+            return true;
+        } else if (event->type() == QEvent::MouseButtonRelease && m_gesture->isDrawing()) {
+            m_gesture->release();
+            return true;
+        } else if (event->type() == QEvent::Leave) {
+            m_gesture->leave();
         }
     }
 
@@ -195,13 +256,15 @@ bool CanvasInput::eventFilter(QObject *watched, QEvent *event)
     }
 
     // Bubble / Text: the left button draws a new bubble on empty strip. A press that lands on an
-    // existing overlay is left alone, so the item's own move/resize handling still runs.
+    // existing overlay is left alone, so the item's own move/resize handling still runs; but for a mask object.
     if (watched == m_view->viewport() && kind == ToolKind::Create) {
         if (event->type() == QEvent::MouseButtonPress) {
             auto* me = static_cast<QMouseEvent*>(event);
             if (me->button() == Qt::LeftButton) {
                 const QPointF scenePos = m_view->mapToScene(me->position().toPoint());
-                if (!m_objects->objectAt(scenePos, m_view->transform())) {
+                // A mask is drawn over what it hides, and a censor over what it covers: their placement starts on an
+                // object too.
+                if (m_tool->places != Places::Options || !m_objects->objectAt(scenePos, m_view->transform())) {
                     m_placement->begin(scenePos);
                     return true;
                 }

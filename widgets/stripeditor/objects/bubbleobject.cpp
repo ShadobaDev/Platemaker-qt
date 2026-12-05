@@ -19,6 +19,10 @@ const QColor k_joinLightColour(220, 40, 40);
 constexpr qreal k_joinLightWidth = 3.0;
 //! The outline of a bubble a held tail cannot join (Chain::canJoinByTail()): grey, dashed, as a disabled control.
 const QColor k_joinRefusedColour(128, 128, 128);
+//! A Hued mask object's black and white over the strip: half, the author's (Mask::hued).
+constexpr qreal k_huedOpacity = 0.5;
+//! A censor that obscures with no patch yet: its area, this see-through.
+constexpr qreal k_censorMarkOpacity = 0.5;
 
 }  // namespace
 
@@ -83,6 +87,15 @@ void BubbleObject::setSharpRaster(const QImage& img)
     update();
 }
 
+void BubbleObject::setPatch(const QImage& patch, const QPoint& at)
+{
+    if (m_patch.cacheKey() == patch.cacheKey() && m_patchAt == at)
+        return;
+    m_patch   = patch;
+    m_patchAt = at;
+    update();
+}
+
 void BubbleObject::setBoxSize(QSizeF size, const QPointF& handleShift)
 {
     const QSize newBox(qRound(size.width()), qRound(size.height()));
@@ -142,6 +155,10 @@ QRectF BubbleObject::frameBox() const
 
 QPainterPath BubbleObject::hitArea() const
 {
+    // A mask object is pressed where it is seen: all of it when selected or Hued; Applied, only where it hides
+    // something (setCovered()), so a press on the bare strip cannot take a mask nobody sees.
+    if (isMaskObject(m_composition))
+        return isSelected() || m_composition.mask->hued ? Object::hitArea() : m_covered;
     if (!isChain())
         return Object::hitArea();
     // Every bubble's box, and the outline the bridges join them into: a press on a bridge reaches the object.
@@ -183,6 +200,8 @@ bool BubbleObject::canEditShape() const
     // A patterned fill has its fade's cross, and words their text area's arrows, so a balloon
     // with no handles of its own is edited for those.
     // Lettering has the curve it is bent along, or would be: a bare text object's too.
+    if (const Mask* m = pickedMask())
+        return Geometry::hasShapeHandles(*m);
     const Body* body = bodyOf(m_composition, pickedBody());
     return lettered(m_composition)
         || (body
@@ -192,6 +211,8 @@ bool BubbleObject::canEditShape() const
 
 QPainterPath BubbleObject::editOutline() const
 {
+    if (const Mask* m = pickedMask())
+        return Geometry::maskOutline(*m, m_composition.seed);
     QPainterPath out = Geometry::warpCurves(m_composition, markedWords());
     if (const Body* own = bodyOf(m_composition, pickedBody()))
         out.addPath(Geometry::outlineOf(*own, Geometry::balloonRect(*m_composition.balloon, *own), m_composition.seed));
@@ -200,13 +221,36 @@ QPainterPath BubbleObject::editOutline() const
 
 void BubbleObject::paintContent(QPainter& painter)
 {
+    // A mask object draws nothing of its own, but Hued. Selected, the strip is dimmed round it (the controller's).
+    if (isMaskObject(m_composition)) {
+        if (m_composition.mask->hued)
+            Painter::paintHued(painter, m_composition, k_huedOpacity);
+        return;
+    }
     // Styled: show the library's rendering, at rest and while the whole object is carried, which moves
     // it and changes nothing it draws. A drag that reshapes it (a tail, a grip, a node) shows the paths
     // instead: they follow the mouse, and a rasterisation cannot be produced per mouse-move anyway.
-    if (!m_sharp.isNull() && (!isDragging() || dragGrip() == Grip::Body))
+    // The library's rendering has the mask cut already; the paths are cut here, as it cuts them.
+    // A censor that obscures: its patch through its area, the patch laid where it was read on the strip.
+    const bool obscures = isObscuring(m_composition);
+    if (obscures && !m_patch.isNull()) {
+        QBrush patch(m_patch);
+        patch.setTransform(QTransform::fromTranslate(m_patchAt.x(), m_patchAt.y()) * sceneTransform().inverted());
+        Painter::paintCut(painter, m_composition, contentBounds(), [&](QPainter& p) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(patch);
+            p.drawPath(m_paths.silhouette);
+        });
+    } else if (!m_sharp.isNull() && !obscures && (!isDragging() || dragGrip() == Grip::Body)) {
         painter.drawImage(contentBounds().topLeft(), m_sharp);
-    else
-        Painter::paintPaths(painter, m_composition, m_paths);
+    } else {
+        painter.save();
+        if (obscures)
+            painter.setOpacity(k_censorMarkOpacity);
+        Painter::paintCut(painter, m_composition, contentBounds(),
+                          [this](QPainter& p) { Painter::paintPaths(p, m_composition, m_paths); });
+        painter.restore();
+    }
 
     // The bubble a held tail would join, or cannot, outlined over the drawing.
     const Body* lit = m_joinLight != 0 ? bodyOf(m_composition, m_joinLight) : nullptr;

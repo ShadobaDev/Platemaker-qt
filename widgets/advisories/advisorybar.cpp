@@ -9,7 +9,9 @@
 namespace {
 
 constexpr int k_spacing = 6;   //!< Between chips. The gap is layout, never a drawn separator.
-constexpr int k_margin  = 4;   //!< Around the run, so a bar along a window edge is not flush with it.
+constexpr int k_margin  = 4;   //!< Either side of the run, so a bar along a window edge is not flush with it.
+// None above and below: a chip fits in a status bar's line, a chip with a margin does not, and the bar then grows
+// when a chip comes and resizes every dock above it.
 
 [[nodiscard]] BadgeTone toneFor(Advisory::Level level)
 {
@@ -28,7 +30,7 @@ AdvisoryBar::AdvisoryBar(Advisories* registry, QWidget* parent)
     , m_advisories(registry)
 {
     m_chips = new QHBoxLayout(this);
-    m_chips->setContentsMargins(k_margin, k_margin, k_margin, k_margin);
+    m_chips->setContentsMargins(k_margin, 0, k_margin, 0);
     m_chips->setSpacing(k_spacing);
     // The bar is exactly as wide as its chips and no wider, so **where it sits is the host's to say** —
     // a status bar pins it right by itself, a layout is told to. Maximum rather than Fixed so a narrow
@@ -82,7 +84,7 @@ void AdvisoryBar::rebuild()
     // layout, but a QStatusBar re-shows the permanent widgets it holds whenever it reformats, and a
     // surface that can be shown behind our back had better be zero-sized when it has nothing to say.
     const int m = m_hasAny ? k_margin : 0;
-    m_chips->setContentsMargins(m, m, m, m);
+    m_chips->setContentsMargins(m, 0, m, 0);
     updateVisibility();
 }
 

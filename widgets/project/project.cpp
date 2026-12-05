@@ -1,5 +1,7 @@
 #include "project.hpp"
 #include "painter.hpp"
+#include "objects/document.hpp"
+#include "geometry.hpp"
 #include "compositionstore.hpp"
 #include "svg.hpp"
 #include "ui_project.h"
@@ -120,11 +122,11 @@ bool isInternalReorder(const QMimeData* mime)
 
 /**
  * \brief The project's own state: pages, profile links, outputs, the output directory, the grade — every
- *        part of ProjectEditor::snapshot() **but the overlays**, which are the Lettering scope's.
+ *        part of ProjectEditor::snapshot() **but the overlays and their groups**, which are the Lettering scope's.
  *
- * The library's snapshot carries the overlays, so they are set aside while it is taken (a ProjectItem cannot
- * be copied) and put straight back: the two scopes stay disjoint, and an edit to a bubble does not read as a
- * change of the project.
+ * The library's snapshot carries them, so they are set aside while it is taken (a ProjectItem cannot be copied)
+ * and put straight back: the two scopes stay disjoint, and an edit to a bubble does not read as a change of the
+ * project.
  */
 class Project::ProjectScope : public ScopeOf<QString>
 {
@@ -138,11 +140,18 @@ protected:
         ProjectItem& item = m_project.m_workspace.projectItems[m_project.m_projectIndex];
         struct Aside   // back in place however the snapshot ends
         {
-            std::vector<StripOverlay>& slot;
-            std::vector<StripOverlay>  kept;
-            ~Aside() { slot.swap(kept); }
-        } aside{item.getStripOverlays(), {}};
+            std::vector<StripOverlay>&                    slot;
+            std::vector<Platemaker::Models::OverlayGroup>& groupSlot;
+            std::vector<StripOverlay>                     kept;
+            std::vector<Platemaker::Models::OverlayGroup> keptGroups;
+            ~Aside()
+            {
+                slot.swap(kept);
+                groupSlot.swap(keptGroups);
+            }
+        } aside{item.getStripOverlays(), item.getOverlayGroups(), {}, {}};
         aside.slot.swap(aside.kept);
+        aside.groupSlot.swap(aside.keptGroups);
         return QString::fromStdString(Platemaker::Infrastructure::ProjectEditor(item).snapshot());
     }
     void install(const QString&, const QString& to, const QVariant& note) override
@@ -386,11 +395,14 @@ void Project::applyProjectSnapshot(const QString& snapshot, EditScope scope)
     // sanitize() at the next Refresh/render, exactly as for a live reorder.
     auto& item = m_workspace.projectItems[m_projectIndex];
 
-    // **The overlays are not this scope's.** The snapshot was taken without them (ProjectScope), and the
-    // library's restore would install that empty list: they are kept round it, as the Lettering scope has them.
+    // **The overlays and their groups are not this scope's.** The snapshot was taken without them (ProjectScope),
+    // and the library's restore would install those empty lists: they are kept round it, as the Lettering scope
+    // has them.
     auto overlays = item.getStripOverlays();
+    auto groups   = item.getOverlayGroups();
     Platemaker::Infrastructure::ProjectEditor(item).restore(snapshot.toStdString());
     item.getStripOverlays() = std::move(overlays);
+    item.getOverlayGroups() = std::move(groups);
 
     populate();
     emit projectModified();
@@ -438,7 +450,8 @@ namespace {
 
 OverlayState Project::overlayState() const
 {
-    return {m_workspace.projectItems[m_projectIndex].getStripOverlays(), m_compositions};
+    const auto& item = m_workspace.projectItems[m_projectIndex];
+    return {item.getStripOverlays(), m_compositions, item.getOverlayGroups()};
 }
 
 void Project::restoreOverlayState(const OverlayState& recorded)
@@ -463,7 +476,13 @@ void Project::restoreOverlayState(const OverlayState& recorded)
         if (m_compositions.value(uid) != state.compositions.value(uid))
             rewritten << uid;
 
+    // A group's fold is how the stack is viewed, not history: each keeps the one it has now.
+    for (auto& g : state.groups)
+        for (const auto& now : m_workspace.projectItems[m_projectIndex].getOverlayGroups())
+            if (now.uid == g.uid)
+                g.collapsed = now.collapsed;
     m_workspace.projectItems[m_projectIndex].getStripOverlays() = state.overlays;
+    m_workspace.projectItems[m_projectIndex].getOverlayGroups() = state.groups;
     m_compositions = state.compositions;
 
     // Ahead of the views, not after them: this arms the editor to select what the step touched, and the
@@ -869,6 +888,27 @@ void Project::addDroppedUrls(const QList<QUrl>& urls)
 // sends.
 // ---------------------------------------------------------------------------
 
+namespace {
+
+/**
+ * What an overlay drawn from @p c does to the strip, set on @p o after its placement: a mask object hides the overlays
+ * below it; a censor that obscures pixelates or blurs what is below it, by its size. A Solid censor is an ordinary
+ * overlay.
+ */
+void stampRole(Platemaker::Models::StripOverlay& o, const Composition& c)
+{
+    using Platemaker::Models::OverlayRole;
+    const bool obscures = isObscuring(c);
+    o.role              = isMaskObject(c) ? OverlayRole::Mask : obscures ? OverlayRole::Censor : OverlayRole::Overlay;
+    o.censor            = obscures && c.censor->effect == Censor::Effect::Blur ? Platemaker::Models::CensorEffect::Blur
+                                                                              : Platemaker::Models::CensorEffect::Pixelate;
+    // The size at the overlay's scale (its width on the strip over the file's), over the target width.
+    const qreal fileWidth = Geometry::bounds(c).width();
+    o.censorSizeFrac      = obscures && fileWidth > 0.0 ? c.censor->size * o.wFrac / fileWidth : 0.0;
+}
+
+} // namespace
+
 void Project::setCompositions(Composition::Map compositions)
 {
     m_compositions = std::move(compositions);
@@ -900,6 +940,9 @@ void Project::createOverlay(const Composition& composition, double xFrac, double
         const std::string uid =
             item.addOverlay(asset.toStdString(), xFrac, yFrac, wFrac,
                             Platemaker::Models::BlendMode::Over, anchorInputUid.toStdString());
+        for (auto& o : item.getStripOverlays())
+            if (o.uid == uid)
+                stampRole(o, composition);
         m_compositions.insert(QString::fromStdString(uid), composition);
         storeContents();
         emit compositionsChanged(m_compositions);
@@ -1046,11 +1089,22 @@ void Project::deleteOverlays(const QStringList& uids, const QString& undoText)
     for (const QString& uid : uids)
         compositions.remove(uid);
 
-    applyOverlays(std::move(kept), std::move(compositions), undoText);
+    applyOverlays(std::move(kept), std::move(compositions),
+                  m_workspace.projectItems[m_projectIndex].getOverlayGroups(), undoText);
+}
+
+void Project::restoreMissingGroups(const QString& undoText)
+{
+    const auto& item   = m_workspace.projectItems[m_projectIndex];
+    auto        groups = item.getOverlayGroups();   // a copy, to edit
+    if (StripEdit::Document::restoreMissing(groups, item.getStripOverlays(), tr("Restored group %1")) == 0)
+        return;
+    applyOverlays(item.getStripOverlays(), m_compositions, std::move(groups), undoText);
 }
 
 void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overlays,
                             Composition::Map                                  compositions,
+                            std::vector<Platemaker::Models::OverlayGroup>    groups,
                             const QString&                               undoText,
                             const QList<Composition>&                    created)
 {
@@ -1058,6 +1112,13 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
     // render reads says another is worse than an edit that did not happen.
     if (!mayWrite())
         return;
+
+    // No undo text: only how the stack is viewed changed (a group folded). Kept with the workspace, as a splitter
+    // is, but not a step and not a change to save on its own.
+    if (undoText.isEmpty()) {
+        m_workspace.projectItems[m_projectIndex].getOverlayGroups() = std::move(groups);
+        return;
+    }
 
     const QString dir = CompositionStore::ensureOverlaysDir(m_workspacePath);
     QStringList   failed;
@@ -1084,6 +1145,7 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
         const auto    it  = compositions.constFind(uid);
         if (it == compositions.constEnd())
             continue;                                   // flat asset: no parameters, nothing to re-emit
+        stampRole(o, it.value());
         if (m_compositions.contains(uid) && m_compositions.value(uid) == it.value())
             continue;                                   // unchanged content
 
@@ -1117,6 +1179,7 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
     commitOverlayEdit(undoText, [&] {
         auto& item = m_workspace.projectItems[m_projectIndex];
         m_compositions = std::move(compositions);
+        item.getOverlayGroups() = std::move(groups);
         // The library mints each new uid; addOverlay() appends, so each is then put back at its place.
         std::vector<Platemaker::Models::StripOverlay> kept;
         std::copy_if(overlays.begin(), overlays.end(), std::back_inserter(kept), [&](const auto& o) { return !isNew(o); });
@@ -1127,9 +1190,12 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
                 continue;
             const std::string uid = item.addOverlay(assets.at(next).toStdString(), o.xFrac, o.yFrac, o.wFrac, o.blend,
                                                     o.anchorInputUid);
-            const bool enabled = o.enabled;
-            o                  = item.getStripOverlays().back();
-            o.enabled          = enabled;
+            const bool        enabled = o.enabled;
+            const std::string group   = o.groupUid;   // a piece stays in the group its balloon was in
+            o                         = item.getStripOverlays().back();
+            o.enabled                 = enabled;
+            o.groupUid                = group;
+            stampRole(o, created.at(next));
             m_compositions.insert(QString::fromStdString(uid), created.at(next++));
         }
         item.getStripOverlays() = std::move(overlays);

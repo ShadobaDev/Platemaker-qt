@@ -24,7 +24,8 @@ void PanelBinder::bind()
 
     if (picked.isEmpty()) {
         emit boundToNothing();
-    } else if (m_selection.subject() == Subject::Words || m_selection.subject() == Subject::Body) {
+    } else if (m_selection.subject() == Subject::Words || m_selection.subject() == Subject::Body
+               || m_selection.subject() == Subject::Mask) {
         m_subjects = QStringList{m_selection.primary()};
         show(m_host.composition(m_selection.primary()).value_or(Composition()));
     } else if (m_selection.subject() == Subject::Tail) {
@@ -44,8 +45,12 @@ void PanelBinder::bind()
     } else if (!pickedTails.isEmpty()) {
         emit boundToMixed(m_selection.subjectCount());
     } else if (oneObject) {
-        m_subjects = QStringList{m_selection.primary()};
-        emit boundToComposition(m_host.composition(m_selection.primary()).value_or(Composition()));
+        m_subjects          = QStringList{m_selection.primary()};
+        const Composition c = m_host.composition(m_selection.primary()).value_or(Composition());
+        if (isMaskObject(c))
+            emit boundToMask(c, c.mask->id);   // a mask object is its mask
+        else
+            emit boundToComposition(c);
     } else {
         // **Whatever kinds are in it.** The panel sorts the compositions into roles: skin and line style are
         // bound to the objects with a silhouette and written back only to those, and the lettering to all of
@@ -60,8 +65,14 @@ void PanelBinder::bind()
 
     // Whatever the panel is showing, it is showing it for objects that all have a blend mode —
     // the one property every kind carries. A tail is the exception: it is part of a balloon, and
-    // the balloon's composite is the balloon's.
-    const bool blends = pickedTails.isEmpty() && !picked.isEmpty();
+    // the balloon's composite is the balloon's; and so is a mask, which hides part of it and has none of its own, and
+    // a mask object, which is not drawn; and a censor that obscures, whose patch the library lays Over.
+    const Composition one        = oneObject ? m_host.composition(m_selection.primary()).value_or(Composition())
+                                             : Composition();
+    const bool        obscures   = isObscuring(one);
+    const bool        maskObject = oneObject && isMaskObject(one);
+    const bool        blends     = pickedTails.isEmpty() && !picked.isEmpty() && m_selection.subject() != Subject::Mask
+                     && !maskObject && !obscures;
     emit blendBound(blends ? m_host.blend() : std::nullopt, blends);
     // The other thing that belongs to the overlay and not to the drawing. One picture on its own
     // has a size to set; anything else has no single answer, so the row is not there to mislead.
@@ -74,6 +85,8 @@ void PanelBinder::show(const Composition& c)
         emit boundToWords(c, m_selection.words().element);
     else if (m_selection.subject() == Subject::Body)
         emit boundToBody(c, m_selection.body().element);
+    else if (m_selection.subject() == Subject::Mask)
+        emit boundToMask(c, m_selection.mask().element);
     else
         emit boundToComposition(c);
 }

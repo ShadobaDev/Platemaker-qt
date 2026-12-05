@@ -4,7 +4,9 @@
 #include "objects/pictureobject.hpp"
 #include "objects/bubbleobject.hpp"
 #include "objects/object.hpp"
+#include "objects/seethrough.hpp"
 #include "objects/selectionchrome.hpp"
+#include "badge.hpp"   // toneHue(): the highlight on the strip in the tint of its rows
 #include "chain.hpp"
 #include "geometry.hpp"
 #include "styles.hpp"
@@ -14,6 +16,7 @@
 
 #include <QFileInfo>
 #include <platemaker/core/strip_overlay_compositor/strip_overlay_compositor.hpp>
+#include <platemaker/infrastructure/id_generator/id_generator.hpp>
 
 #include <QGuiApplication>
 #include <QCryptographicHash>
@@ -25,6 +28,7 @@
 #include <QPainter>
 #include <QRandomGenerator>
 #include <QSet>
+#include <QStyleOptionGraphicsItem>
 #include <QSvgRenderer>
 #include <QTimer>
 #include <QTransform>
@@ -32,6 +36,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -43,6 +48,74 @@ namespace {
 
 //! Scene Z: the strip is 0, seam guides 1, overlays start here (in composite order).
 constexpr int k_overlayZBase = 2;
+//! The dimming round a selected mask: over every object (they count up from k_overlayZBase), under the mask brush's
+//! ring and a placement's band (1000), so what is being drawn is not dimmed.
+constexpr qreal k_dimZ = 999.0;
+//! The objects marked from the stack (setHighlight(), setHover()): over the dimming, so they show while a mask is
+//! selected, and under the mask brush's ring.
+constexpr qreal k_highlightZ = 999.5;
+//! How strongly a marked object is tinted: enough to find it, not so much that it cannot be read through.
+constexpr qreal k_highlightOpacity = 0.3;
+//! How far past its box a Blur reads the strip, in sigmas: as far as the library's reaches (obscureRgba()).
+constexpr qreal k_blurReachSigmas = 3.0;
+
+/**
+ * \brief @p items painted as the scene draws them, in the order given, into an image of @p area at the strip's pixels
+ *        (the scene is 1:1 with the strip): what a censor obscures.
+ *
+ * Each item is asked to paint itself, rather than the scene rendered with the rest hidden: hiding an item lets go of
+ * the mouse it holds, and a censor is read again while it is dragged.
+ */
+/**
+ * \brief Draws @p path over the strip in @p scene as the stack's marks are drawn (a highlight, a hovered row): the
+ *        Info hue, tinted and edged by a hairline; hidden when @p path is empty. @p item is made on first use, the
+ *        scene's from then.
+ */
+void showMarks(QGraphicsScene* scene, QGraphicsPathItem*& item, const QPainterPath& path)
+{
+    if (path.isEmpty() || !scene) {
+        if (item)
+            item->hide();
+        return;
+    }
+    if (!item) {
+        item             = new SeeThrough;
+        const QColor hue = toneHue(BadgeTone::Info);   // the tint of the marked rows, so the two read as one
+        QPen edge(hue, 0.0);   // a hairline (SeeThrough's bounds are its path's), any zoom
+        edge.setCosmetic(true);
+        item->setPen(edge);
+        QColor tint = hue;
+        tint.setAlphaF(k_highlightOpacity);
+        item->setBrush(tint);
+        item->setZValue(k_highlightZ);
+        scene->addItem(item);
+    }
+    item->setPath(path);
+    item->show();
+}
+
+QImage paintedArea(const QList<QGraphicsItem*>& items, const QRect& area)
+{
+    QImage img(area.size(), QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);   // as the view draws
+    const QTransform toImage = QTransform::fromTranslate(-area.x(), -area.y());
+    for (QGraphicsItem* item : items) {
+        QStyleOptionGraphicsItem option;
+        option.exposedRect = item->mapRectFromScene(QRectF(area));
+        p.save();
+        p.setTransform(item->sceneTransform() * toImage);
+        p.setOpacity(item->effectiveOpacity());
+        item->paint(&p, &option, nullptr);
+        p.restore();
+    }
+    return img;
+}
+//! How dark the strip round a selected mask is: 60%. 30% left a light balloon light, its mask's shape hard to see.
+constexpr qreal k_dimShade = 0.6;
+//! The edge of a selected mask's regions, drawn on the dimming: a blue apart from the chrome's and the join's colours.
+const QColor k_dimEdgeColour(40, 120, 220);
 //! How far a duplicate lands from its original, so it is visibly a second bubble and not a mis-click.
 constexpr int k_duplicateOffset = 28;
 
@@ -84,6 +157,16 @@ int wordsPressedAt(const Composition& c, const QPointF& local)
     return 0;
 }
 
+//! The objects picked, not the ones carried for an element's handles.
+[[nodiscard]] QStringList pickedObjects(const QStringList& selected, const QStringList& carriers)
+{
+    QStringList out;
+    for (const QString& uid : selected)
+        if (!carriers.contains(uid))
+            out << uid;
+    return out;
+}
+
 } // namespace
 
 ObjectController::ObjectController(QGraphicsScene* scene, QGraphicsView* view,
@@ -99,6 +182,8 @@ ObjectController::ObjectController(QGraphicsScene* scene, QGraphicsView* view,
     m_joinHold->setSingleShot(true);
     m_joinHold->setInterval(k_joinHold);
     connect(m_joinHold, &QTimer::timeout, this, [this] { setJoinLit(true); });
+    // A mask selected, or no longer: the strip round it dimmed, or not.
+    connect(this, &ObjectController::subjectChanged, this, &ObjectController::refreshDim);
     m_panel = new PanelBinder(m_selection,
                               {[this](const QString& uid) -> std::optional<Composition> {
                                    return m_overlayItems.contains(uid) ? std::optional<Composition>(compositionOf(uid))
@@ -158,6 +243,14 @@ ObjectController::ObjectController(QGraphicsScene* scene, QGraphicsView* view,
     // An object removed while selected leaves the selection without a word to the chrome from the
     // object itself — the scene's own signal covers that case.
     connect(m_scene, &QGraphicsScene::selectionChanged, this, &ObjectController::refreshChrome);
+    m_scene->installEventFilter(this);   // a press on the strip clears the highlight
+}
+
+bool ObjectController::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_scene && event->type() == QEvent::GraphicsSceneMousePress)
+        setHighlight({});
+    return QObject::eventFilter(watched, event);
 }
 
 // --- pointer and selection --------------------------------------------------
@@ -219,6 +312,10 @@ void ObjectController::reselect()
         selectBody(m_selection.body().object, m_selection.body().element);   // or the balloon, when it is gone
         return;
     }
+    if (m_selection.subject() == Subject::Mask) {
+        selectMask(m_selection.mask().object, m_selection.mask().element);   // or the object, when it is gone
+        return;
+    }
     if (m_selection.subject() == Subject::Strip || m_selection.subject() == Subject::Page) {
         // A page can go between feeds — an input removed — and a selection must not outlive its row.
         // The question is the layout's, not the tree's: the tree is a view of it, and is refreshed from it.
@@ -260,6 +357,7 @@ void ObjectController::selectWords(const QString& uid, int id)
         selectOverlay(uid);   // gone: the object is what is left to hold
         return;
     }
+    m_emptyGroupsPicked.clear();
     m_selection.selectWords({uid, id}, [this](const QString& u, int words) { return hasWords({u, words}); });
     showSelection();
 }
@@ -270,15 +368,36 @@ void ObjectController::selectBody(const QString& uid, int id)
         selectOverlay(uid);   // gone: the balloon is what is left to hold
         return;
     }
+    m_emptyGroupsPicked.clear();
     m_selection.selectBody({uid, id}, [this](const QString& u, int body) { return hasBody({u, body}); });
     showSelection();
 }
 
+void ObjectController::selectMask(const QString& uid, int id)
+{
+    if (!hasMask({uid, id})) {
+        selectOverlay(uid);   // gone: the object is what is left to hold
+        return;
+    }
+    m_emptyGroupsPicked.clear();
+    m_selection.selectMask({uid, id}, [this](const QString& u, int mask) { return hasMask({u, mask}); });
+    showSelection();
+}
+
+bool ObjectController::canLeaveElement() const
+{
+    const Subject s = m_selection.subject();
+    return s == Subject::Words || s == Subject::Body || s == Subject::Mask || selectionHued().has_value();
+}
+
 bool ObjectController::leaveElement()
 {
-    if (m_selection.subject() != Subject::Words && m_selection.subject() != Subject::Body)
+    if (!canLeaveElement())
         return false;
-    selectOverlay(m_selection.primary());
+    if (selectionHued())   // a mask object is a mask, left as an object's own is: the strip no longer dimmed for it
+        selectOverlays({});
+    else
+        selectOverlay(m_selection.primary());
     return true;
 }
 
@@ -297,6 +416,12 @@ bool ObjectController::hasBody(const ElementRef& ref) const
         return false;
     const QList<Body>& bodies = item->composition().balloon->bodies;
     return std::any_of(bodies.cbegin(), bodies.cend(), [&ref](const Body& b) { return b.id == ref.element; });
+}
+
+bool ObjectController::hasMask(const ElementRef& ref) const
+{
+    const Object* item = m_overlayItems.value(ref.object);
+    return item && item->composition().mask && item->composition().mask->id == ref.element;
 }
 
 bool ObjectController::hasWords(const ElementRef& ref) const
@@ -324,7 +449,8 @@ void ObjectController::reveal(Subject subject, const QString& id, int tail)
         return;
     if (const int at = tailIndex({id, tail}); subject == Subject::Tail && at >= 0 && at < item->tipCount())
         m_view->centerOn(item->mapToScene(item->handleAt(at)));
-    else if (subject == Subject::Overlay || subject == Subject::Words || subject == Subject::Body)
+    else if (subject == Subject::Overlay || subject == Subject::Words || subject == Subject::Body
+             || subject == Subject::Mask)
         m_view->centerOn(item->sceneBoundingRect().center());
 }
 
@@ -334,6 +460,27 @@ void ObjectController::onObjectPressed(const QString& uid, int handle)
     m_pressPickedWords = false;
     const bool add = QGuiApplication::keyboardModifiers() & Qt::ControlModifier;
 
+    // A bubble or a mask picked on its own keeps being picked through a press on its own grips (they resize it) or
+    // its shape handles, and, for a mask, a press in its box (it moves it, Object::beginDrag()).
+    if (const Object* item = m_overlayItems.value(uid); handle < 0 && !add && item && item->pickedBody() != 0) {
+        const Grip grip    = item->dragGrip();
+        const bool ownGrip = grip != Grip::Body && grip != Grip::Handle && grip != Grip::None;
+        if (ownGrip || (item->pickedMask() && item->chromeBox().contains(item->pressScenePos()))) {
+            beginDrag(uid, handle);
+            return;
+        }
+    }
+    // A click going through, as into a bubble of a chain: on the one object selected, where its mask hides it, the
+    // mask is picked, before a bubble and words, which cannot be seen there; a drag from there moves it.
+    if (const Object* item = m_overlayItems.value(uid);
+        handle < 0 && !add && item && item->dragGrip() == Grip::Body && m_selection.objects() == QStringList{uid}
+        && m_selection.subject() != Subject::Mask && item->composition().mask
+        && Geometry::maskHidesAt(item->composition(), item->mapFromScene(item->pressScenePos()))) {
+        selectMask(uid, item->composition().mask->id);
+        if (Object* picked = m_overlayItems.value(uid))
+            picked->holdStill();   // the mask is only picked: moving it takes a second press
+        return;
+    }
     if (handle >= 0) {
         if (add) {
             // Ctrl gathers, here as everywhere else. The scene has already toggled the balloon's own
@@ -374,9 +521,13 @@ void ObjectController::onObjectPressed(const QString& uid, int handle)
         const bool chainLevel = !item->isChain() || (words != 0 && seatOf(words) == inside);
         if (words != 0 && chainLevel) {
             m_pressPickedWords = true;
-            if (m_selection.words() != ElementRef{uid, words})
+            if (m_selection.words() != ElementRef{uid, words}) {
                 selectWords(uid, words);
-            beginDrag(uid, handle);
+                if (Object* picked = m_overlayItems.value(uid))
+                    picked->holdStill();   // words not picked yet are only picked
+            } else {
+                beginDrag(uid, handle);
+            }
             if (uid == m_shapeEdit->edited())
                 emit textFocusRequested();
             return;
@@ -471,8 +622,10 @@ void ObjectController::onObjectDragged(const QString& uid, const QPointF& delta,
 {
     if (handle >= 0)
         aimJoin(uid, handle);   // a tail's tip, maybe held over a balloon it would join
-    if (!m_dragIsGroup)
-        return;   // one object moving itself, which it has already done
+    if (!m_dragIsGroup) {
+        refreshCuts();   // one object moving itself, which it has already done: a mask object, or under one
+        return;
+    }
 
     for (auto it = m_dragStartPos.cbegin(); it != m_dragStartPos.cend(); ++it) {
         if (it.key() == uid)
@@ -492,6 +645,246 @@ void ObjectController::onObjectDragged(const QString& uid, const QPointF& delta,
         const qreal k = item->scale() > 0.0 ? item->scale() : 1.0;
         item->moveHandle(tailIndex(tail), start + delta / k);
     }
+    // Several objects carried across the strip: the censors keep what they showed until the release, reading what is
+    // below them anew taking longer than a move. One object dragged keeps them live, to place it by what they show.
+    m_censorsHeld = true;
+    refreshCuts();
+}
+
+void ObjectController::refreshCuts()
+{
+    // A mask object cuts every object below it in the stack (before it in composite order) that it meets, as the
+    // render's mask role does — only its group's, when it is in one; laid on each by the two items' transforms. A
+    // muted or unanchored one, or one in a muted group, cuts nothing.
+    // And what each mask object hides, in the scene: the objects it cuts, where an Applied one may be pressed.
+    const auto&                   overlays = m_document.overlays();
+    QHash<const Object*, QPainterPath> hides;
+    m_meets.clear();
+    for (std::size_t i = 0; i < overlays.size(); ++i) {
+        Object* item = m_overlayItems.value(QString::fromStdString(overlays[i].uid));
+        if (!item)
+            continue;
+        QList<Painter::Cut> cuts;
+        if (!isMaskObject(item->composition())) {
+            const QRectF box = item->sceneBoundingRect();
+            for (std::size_t j = i + 1; j < overlays.size(); ++j) {
+                const Object* mask = m_overlayItems.value(QString::fromStdString(overlays[j].uid));
+                if (!m_document.isShown(overlays[j]) || !m_document.reaches(overlays[j], overlays[i]) || !mask
+                    || mask->isOrphaned() || !isMaskObject(mask->composition())
+                    || !mask->sceneBoundingRect().intersects(box))
+                    continue;
+                const Composition& m = mask->composition();
+                cuts.append({*m.mask, m.seed, mask->sceneTransform() * item->sceneTransform().inverted(),
+                             Geometry::bounds(m)});
+                hides[mask].addPath(item->mapToScene(item->shape()));
+                m_meets[mask->uid()].prepend(item->uid());   // bottom up here, so the one above lands first
+            }
+        }
+        item->setCuts(cuts);
+    }
+    for (Object* item : std::as_const(m_overlayItems))
+        if (auto* mask = qobject_cast<BubbleObject*>(item); mask && isMaskObject(mask->composition())) {
+            QPainterPath under = mask->mapFromScene(hides.value(mask));
+            under.setFillRule(Qt::WindingFill);
+            mask->setCovered(under.intersected(Geometry::maskOutline(*mask->composition().mask, mask->composition().seed)));
+        }
+    if (!m_censorsHeld)
+        refreshCensors();   // the same moments change what a censor obscures
+    refreshDim();   // the same moments move the mask a dimming goes round
+    refreshHighlight();   // and the objects highlighted
+    refreshHover();       // and the one hovered in the stack, which may be a mask whose cuts just changed
+}
+
+QStringList ObjectController::cutBy(const QString& uid) const
+{
+    const Object* mask = m_overlayItems.value(uid);
+    if (!mask || !isMaskObject(mask->composition()))
+        return {};
+    // Counted here, when asked, and not in refreshCuts(): that runs on every move of a drag, this when the stack does.
+    const Mask&        m       = *mask->composition().mask;
+    const QPainterPath outline = mask->mapToScene(Geometry::maskOutline(m, mask->composition().seed));
+    QStringList        out;
+    for (const QString& below : m_meets.value(uid)) {
+        const Object* item = m_overlayItems.value(below);
+        if (!item)
+            continue;
+        const QPainterPath shape = item->mapToScene(item->shape());
+        // Hiding its regions, it cuts what they meet; keeping them, what is not wholly inside.
+        if (m.keepInside ? !outline.contains(shape) : outline.intersects(shape))
+            out.append(below);
+    }
+    return out;
+}
+
+void ObjectController::setHighlight(const QStringList& uids)
+{
+    if (uids == m_highlighted)
+        return;
+    m_highlighted = uids;
+    refreshHighlight();
+    emit highlightChanged();
+}
+
+void ObjectController::refreshHighlight()
+{
+    QPainterPath marked;
+    marked.setFillRule(Qt::WindingFill);
+    QStringList still;
+    for (const QString& uid : std::as_const(m_highlighted))
+        if (const Object* item = m_overlayItems.value(uid)) {
+            marked.addPath(item->mapToScene(item->shape()));
+            still.append(uid);
+        }
+    const bool gone = still.size() != m_highlighted.size();
+    m_highlighted   = still;
+    showMarks(m_scene, m_highlight, marked);
+    if (gone)
+        emit highlightChanged();
+}
+
+void ObjectController::setHover(const QString& uid, bool cuts, Subject part, int element)
+{
+    if (uid == m_hovered && cuts == m_hoverCuts && part == m_hoverPart && element == m_hoverElement)
+        return;
+    m_hovered      = uid;
+    m_hoverCuts    = cuts;
+    m_hoverPart    = part;
+    m_hoverElement = element;
+    refreshHover();
+}
+
+namespace {
+
+//! Element @p id of @p c that a stack row of kind @p part stands for, in @p c's frame; empty when it is none.
+QPainterPath elementOutline(const Composition& c, Subject part, int id)
+{
+    QPainterPath path;
+    switch (part) {
+    case Subject::Words:
+        for (const Words& w : c.words)
+            if (w.id == id)
+                path.addRect(Geometry::textArea(c, w));   // the frame they are laid in, as shape editing shows it
+        break;
+    case Subject::Tail:
+        if (c.balloon)
+            path = Geometry::tailOutline(*c.balloon, id, c.seed);
+        break;
+    case Subject::Body:
+        if (const Body* body = c.balloon ? bodyOf(c, id) : nullptr)
+            path = Geometry::outlineOf(*body, Geometry::balloonRect(*c.balloon, *body), c.seed);
+        break;
+    case Subject::Mask:
+        if (c.mask && c.mask->id == id)
+            path = Geometry::maskOutline(*c.mask, c.seed);
+        break;
+    default:
+        break;
+    }
+    return path;
+}
+
+}  // namespace
+
+void ObjectController::refreshHover()
+{
+    const Object* item = m_overlayItems.value(m_hovered);
+    if (!item)
+        m_hovered.clear();   // gone, or nothing hovered
+    QPainterPath marked;
+    marked.setFillRule(Qt::WindingFill);
+    if (item) {
+        const Composition& c = item->composition();
+        if (m_hoverCuts) {
+            for (const QString& uid : cutBy(m_hovered))
+                if (const Object* cut = m_overlayItems.value(uid))
+                    marked.addPath(cut->mapToScene(cut->shape()));
+        } else if (m_hoverPart != Subject::Overlay) {
+            marked.addPath(item->mapToScene(elementOutline(c, m_hoverPart, m_hoverElement)));
+        } else if (isMaskObject(c)) {
+            marked.addPath(item->mapToScene(Geometry::maskOutline(*c.mask, c.seed)));   // which an Applied one does not draw
+        } else {
+            marked.addPath(item->mapToScene(item->shape()));
+        }
+    }
+    showMarks(m_scene, m_hover, marked);
+}
+
+void ObjectController::refreshCensors()
+{
+    if (!m_scene || m_layout.isEmpty())
+        return;
+    const QRectF strip(QPointF(0, 0), QSizeF(m_layout.stripSize()));
+    for (const auto& o : m_document.overlays()) {
+        auto* censor = qobject_cast<BubbleObject*>(m_overlayItems.value(QString::fromStdString(o.uid)));
+        if (!censor || !isObscuring(censor->composition()))
+            continue;
+        const Censor& c    = *censor->composition().censor;
+        const qreal   size = c.size * censor->scale();   // on the strip, as the library reads its fraction
+        const QRectF  box  = censor->mapRectToScene(censor->contentBounds());
+        // Read past the box as far as the effect reaches: whole blocks of the strip's grid, or the blur's reach.
+        const QRectF read = c.effect == Censor::Effect::Pixelate && size > 0.0
+            ? QRectF(QPointF(std::floor(box.left() / size) * size, std::floor(box.top() / size) * size),
+                     QPointF(std::ceil(box.right() / size) * size, std::ceil(box.bottom() / size) * size))
+            : box.adjusted(-k_blurReachSigmas * size, -k_blurReachSigmas * size, k_blurReachSigmas * size,
+                           k_blurReachSigmas * size);
+        const QRect area = read.intersected(strip).toAlignedRect();   // past the strip, the library repeats its edge
+        if (!censor->isVisible() || censor->isOrphaned() || size <= 0.0 || area.isEmpty()) {
+            censor->setPatch({}, {});
+            continue;
+        }
+        // The strip and the objects below it that render: not a mask object (its cut is in what it cuts), not an
+        // unanchored one.
+        QList<QGraphicsItem*> below;
+        if (m_strip)
+            below.append(m_strip);
+        for (QGraphicsItem* item : m_scene->items(QRectF(area), Qt::IntersectsItemBoundingRect, Qt::AscendingOrder)) {
+            const auto* object = qobject_cast<const Object*>(item->toGraphicsObject());
+            if (object && object->zValue() < censor->zValue() && object->isVisible() && !object->isOrphaned()
+                && !isMaskObject(object->composition()))
+                below.append(item);
+        }
+        const QImage drawn = paintedArea(below, area).convertToFormat(QImage::Format_RGBA8888);
+        Platemaker::Core::OverlayRaster raster;
+        raster.width  = drawn.width();
+        raster.height = drawn.height();
+        raster.rgba.assign(drawn.constBits(), drawn.constBits() + drawn.sizeInBytes());
+        const auto effect = c.effect == Censor::Effect::Blur ? Platemaker::Models::CensorEffect::Blur
+                                                             : Platemaker::Models::CensorEffect::Pixelate;
+        const Platemaker::Core::OverlayRaster out =
+            Platemaker::Core::StripOverlayCompositor{}.obscureRgba(raster, effect, size, area.x(), area.y());
+        // copy(): the QImage would otherwise reference the vector's buffer, which dies with the call.
+        censor->setPatch(out.isValid() ? QImage(out.rgba.data(), out.width, out.height, out.width * 4,
+                                                QImage::Format_RGBA8888).copy()
+                                       : QImage(),
+                         area.topLeft());
+    }
+}
+
+void ObjectController::refreshDim()
+{
+    const Object* item = m_selection.objects().size() == 1 ? m_overlayItems.value(m_selection.primary()) : nullptr;
+    const Mask*   mask = item ? item->pickedMask() : nullptr;
+    // A Hued mask object shows where it lies itself; dimmed round, its black and the strip's would run together.
+    const bool hued = mask && isMaskObject(item->composition()) && mask->hued;
+    if (!mask || hued || !m_scene) {
+        if (m_dim)
+            m_dim->hide();
+        return;
+    }
+    if (!m_dim) {
+        m_dim = new SeeThrough;
+        QPen edge(k_dimEdgeColour, 0.0);   // a hairline round the regions (and the strip's own edge), any zoom
+        edge.setCosmetic(true);
+        m_dim->setPen(edge);
+        m_dim->setBrush(QColor(0, 0, 0, qRound(255 * k_dimShade)));
+        m_dim->setZValue(k_dimZ);
+        m_scene->addItem(m_dim);
+    }
+    // Everything on the strip but its regions, which are shown as they are.
+    QPainterPath rest;
+    rest.addRect(m_scene->sceneRect());
+    m_dim->setPath(rest.subtracted(item->mapToScene(Geometry::maskOutline(*mask, item->composition().seed))));
+    m_dim->show();
 }
 
 void ObjectController::selectSubject(Subject subject, const QString& pageUid)
@@ -514,9 +907,10 @@ void ObjectController::selectSubject(Subject subject, const QString& pageUid)
 // --- the feed: compositions in, scene items out ----------------------------------
 
 void ObjectController::setSource(const std::vector<Platemaker::Models::StripOverlay>& overlays,
-                                 const Composition::Map&                                   compositions)
+                                 const Composition::Map&                                   compositions,
+                                 const std::vector<Platemaker::Models::OverlayGroup>&                  groups)
 {
-    m_document.reset(overlays, compositions);
+    m_document.reset(overlays, compositions, groups);
 
     // **The feed's compositions reach the objects that already exist, here and nowhere else.** This is the
     // one direction a composition travels from outside — an undo, a reopened project, an edit made through
@@ -587,6 +981,8 @@ void ObjectController::setSource(const std::vector<Platemaker::Models::StripOver
         selectOverlay(m_selection.primary());
     if (m_selection.subject() == Subject::Body && !hasBody(m_selection.body()))
         selectOverlay(m_selection.primary());
+    if (m_selection.subject() == Subject::Mask && !hasMask(m_selection.mask()))
+        selectOverlay(m_selection.primary());   // an undo of *Add mask to object*
 }
 
 QImage ObjectController::sharpRasterFor(const Composition& a)
@@ -723,7 +1119,7 @@ void ObjectController::syncItems()
         // by the bounds offset whenever a tail reaches above or left of the balloon — and that offset is
         // in the item's own units, so it scales with it.
         item->setPos(m_layout.scenePosOf(o) - item->contentBounds().topLeft() * k);
-        item->setVisible(o.enabled);
+        item->setVisible(m_document.isShown(o));   // its group muted hides it too
         item->setZValue(z++);
         // Selectable under **every** tool. It used to depend on an authoring tool being active, which
         // made the object panel depend on it too — and left an object that could be dragged but not
@@ -731,6 +1127,7 @@ void ObjectController::syncItems()
         // not on the strip, so there is nothing to select it *on*.
         item->setFlag(QGraphicsItem::ItemIsSelectable, !orphaned);
     }
+    refreshCuts();
 }
 
 // --- geometry back out ------------------------------------------------------
@@ -763,6 +1160,8 @@ void ObjectController::writePlacement(const QString& uid, bool rehome)
 
 void ObjectController::onOverlayGeometryCommitted(const QString& uid)
 {
+    if (std::exchange(m_censorsHeld, false))
+        refreshCensors();   // held while several objects were carried
     // A tail released over the bubble it was held over, lit: the two balloons become one.
     if (m_joinLit && uid == m_joinFrom && joinByTail()) {
         m_dragIsGroup = false;
@@ -855,8 +1254,10 @@ int ObjectController::tailIndex(const ElementRef& ref) const
     return -1;
 }
 
-void ObjectController::selectSubjects(const QStringList& uids, const QList<ElementRef>& tails)
+void ObjectController::selectSubjects(const QStringList& uids, const QList<ElementRef>& tails,
+                                      const QStringList& emptyGroups)
 {
+    m_emptyGroupsPicked = emptyGroups;
     // What is gone drops out: an object no longer on the strip, a tail its balloon no longer has.
     m_selection.select(uids, tails, [this](const QString& uid, int element) {
         return m_overlayItems.contains(uid) && (element == 0 || tailIndex({uid, element}) >= 0);
@@ -879,7 +1280,6 @@ void ObjectController::showSelection()
     // One tail, on its own balloon, is a selected tail: the handle drawn hollow and OBJECT STATE showing that
     // tail. Anything else with a tail in it is a set whose only common property is where it sits.
     const bool    singleTail = m_selection.subject() == Subject::Tail;
-    const Object* primary    = m_overlayItems.value(m_selection.primary());
 
     m_syncingList = true;
     for (auto it = m_overlayItems.begin(); it != m_overlayItems.end(); ++it) {
@@ -890,7 +1290,8 @@ void ObjectController::showSelection()
                 focused << tailIndex(t);
         it.value()->setFocusedHandles(focused);
         it.value()->setPickedWords(m_selection.words().object == it.key() ? m_selection.words().element : 0);
-        it.value()->setPickedBody(m_selection.body().object == it.key() ? m_selection.body().element : 0);
+        const ElementRef alone = m_selection.subject() == Subject::Mask ? m_selection.mask() : m_selection.body();
+        it.value()->setPickedBody(alone.object == it.key() ? alone.element : 0);
     }
 
     emit selectionChanged();   // the stack's rows and the menu's entries follow it
@@ -914,11 +1315,7 @@ bool ObjectController::applyColourAt(const QPointF& scenePos, const QTransform& 
 
     // A few screen pixels of forgiveness, in the object's own units: a thin letter and a hairline
     // outline are unhittable at 100% zoom otherwise, and at 400% the same slack would swallow the fill.
-    qreal onScreen = m_view ? m_view->transform().m11() : 1.0;
-    onScreen *= bubble->scale();
-    if (onScreen <= 0.0)
-        onScreen = 1.0;
-    const qreal slack = k_pickSlackPx / onScreen;
+    const qreal slack = k_pickSlackPx / screenScale(*bubble);
 
     Composition          a    = bubble->composition();
     const QPointF        local = bubble->mapFromScene(scenePos);
@@ -1011,7 +1408,9 @@ int addBubbleAfter(const Composition& c, int picked)
 bool ObjectController::canAddBubble() const
 {
     const Object* item = m_selection.objects().size() == 1 ? m_overlayItems.value(m_selection.primary()) : nullptr;
-    if (!item || (m_selection.subject() != Subject::Overlay && m_selection.subject() != Subject::Body))
+    // A censor is one area: a second body would be a chain of censors, and a bubble brings words.
+    if (!item || (m_selection.subject() != Subject::Overlay && m_selection.subject() != Subject::Body)
+        || isCensor(item->composition()))
         return false;
     return addBubbleAfter(item->composition(), m_selection.body().element) != 0;
 }
@@ -1035,6 +1434,80 @@ void ObjectController::addBubble()
     selectBody(uid, added);
 }
 
+bool ObjectController::canAddMask() const
+{
+    const Object* item = m_selection.objects().size() == 1 ? m_overlayItems.value(m_selection.primary()) : nullptr;
+    if (!item || !isParametric(m_selection.primary())
+        || (m_selection.subject() != Subject::Overlay && m_selection.subject() != Subject::Words
+            && m_selection.subject() != Subject::Body))
+        return false;
+    return !item->composition().mask;
+}
+
+void ObjectController::addMask()
+{
+    if (!canAddMask())
+        return;
+    const QString uid = m_selection.primary();
+    Composition   a   = m_overlayItems.value(uid)->composition();
+    const int     id  = Edits::addMask(a);
+    if (id == 0)
+        return;
+    applyComposition(uid, a, /*commit=*/true, tr("Add mask to object"));
+    selectMask(uid, id);
+}
+
+std::optional<bool> ObjectController::selectionHued() const
+{
+    const Object* item = m_selection.objects().size() == 1 ? m_overlayItems.value(m_selection.primary()) : nullptr;
+    if (!item || !isMaskObject(item->composition()))
+        return std::nullopt;
+    return item->composition().mask->hued;
+}
+
+void ObjectController::setSelectionHued(bool hued)
+{
+    if (selectionHued() == std::optional<bool>(!hued)) {
+        Composition a = m_overlayItems.value(m_selection.primary())->composition();
+        a.mask->hued  = hued;
+        applyComposition(m_selection.primary(), a, /*commit=*/true, hued ? tr("Show mask hued") : tr("Show mask applied"));
+        m_panel->show(a);   // its Mask section's View follows
+    }
+}
+
+qreal ObjectController::screenScale(const Object& item) const
+{
+    const qreal onScreen = (m_view ? m_view->transform().m11() : 1.0) * item.scale();
+    return onScreen > 0.0 ? onScreen : 1.0;
+}
+
+bool ObjectController::canPaintMask() const
+{
+    const Object* item = m_selection.objects().size() == 1 ? m_overlayItems.value(m_selection.primary()) : nullptr;
+    return item && isParametric(m_selection.primary()) && item->pickedMask();
+}
+
+void ObjectController::paintMask(const QPainterPath& sceneArea, bool hide)
+{
+    if (!canPaintMask())
+        return;
+    const QString uid  = m_selection.primary();
+    const Object* item = m_overlayItems.value(uid);
+    Composition   a    = item->composition();
+    const bool    maskObject = isMaskObject(a);
+    if (!Edits::paintMask(a, item->mapFromScene(sceneArea), hide, k_maskFitPx / screenScale(*item)))
+        return;
+    if (maskObject && !a.mask) {   // a mask object erased to nothing is gone
+        removeObjects({uid}, tr("Subtract from mask"));
+        return;
+    }
+    applyComposition(uid, a, /*commit=*/true, hide ? tr("Add to mask") : tr("Subtract from mask"));
+    if (a.mask && !maskObject)
+        selectMask(uid, a.mask->id);
+    else
+        selectOverlay(uid);   // a mask object is its mask; an object erased of its mask is what is left
+}
+
 bool ObjectController::canJoin() const
 {
     const QStringList& picked = m_selection.objects();
@@ -1042,7 +1515,7 @@ bool ObjectController::canJoin() const
         return false;
     return std::all_of(picked.cbegin(), picked.cend(), [this](const QString& uid) {
         const Object* item = m_overlayItems.value(uid);
-        if (!item || !item->composition().balloon)
+        if (!item || !item->composition().balloon || isCensor(item->composition()))
             return false;
         const Balloon& b = *item->composition().balloon;
         return std::any_of(b.bodies.cbegin(), b.bodies.cend(),
@@ -1298,6 +1771,7 @@ void ObjectController::applyCompositions(const QStringList& uids, const QList<Co
     // A shape tile can take the edited shape's handles away (an ellipse has none yet).
     if (const Object* edited = m_overlayItems.value(m_shapeEdit->edited()); edited && !edited->canEditShape())
         m_shapeEdit->setOn(false);
+    refreshCuts();   // an edited mask object cuts the objects below it anew, live
 
     // Live edits repaint only. Persisting every keystroke would write a file and push a history step
     // per character; the panel debounces and says when it has settled.
@@ -1324,6 +1798,7 @@ void ObjectController::applyCompositions(const QStringList& uids, const QList<Co
                  : m_selection.subject() == Subject::Tail   ? tr("Edit tail")
                  : m_selection.subject() == Subject::Words  ? tr("Edit words")
                  : m_selection.subject() == Subject::Body   ? tr("Edit bubble")
+                 : m_selection.subject() == Subject::Mask   ? tr("Edit mask")
                  : compositionOf(uids.first()).picture ? tr("Edit artwork")
                                                        : tr("Edit bubble"));
 }
@@ -1409,6 +1884,20 @@ void ObjectController::scaleSelectedPicture(double percent, bool commit)
     applyComposition(m_selection.primary(), next, commit, tr("Resize artwork"));
 }
 
+void ObjectController::fitSelectedPictureToStrip()
+{
+    Object*     item = m_overlayItems.value(m_selection.primary());
+    const auto* art  = qobject_cast<const PictureObject*>(item);
+    if (!art || m_layout.targetWidth() <= 0 || art->pixmap().width() <= 0)
+        return;
+
+    // Resized without a step, moved so its drawing starts where the strip does (scene x 0), then
+    // committed once: the commit measures the placement from where the item now stands (writePlacement()).
+    scaleSelectedPicture(m_layout.percentOf(1.0, art->pixmap().width()), /*commit=*/false);
+    item->setPos(-item->contentBounds().left() * item->scale(), item->pos().y());
+    applyComposition(m_selection.primary(), art->composition(), /*commit=*/true, tr("Fit to strip width"));
+}
+
 void ObjectController::reanchorSelection(const QString& pageUid)
 {
     if (!m_document.setAnchor(m_selection.primary(), pageUid))
@@ -1453,6 +1942,24 @@ void ObjectController::deleteSelectedWords()
     // The object is what is left to hold, selected before the edit goes out (as a deleted tail's).
     selectOverlay(words.object);
     applyComposition(words.object, a, /*commit=*/true, tr("Delete words"));
+    m_panel->show(a);
+}
+
+void ObjectController::deleteSelectedMask()
+{
+    const ElementRef mask = m_selection.mask();
+    Object*          item = m_overlayItems.value(mask.object);
+    if (!item)
+        return;
+    Composition a = item->composition();
+    if (isMaskObject(a)) {   // a mask object is its mask: nothing would be left to hold
+        removeObjects({mask.object}, tr("Delete mask"));
+        return;
+    }
+    if (!Edits::removeMask(a))
+        return;
+    selectOverlay(mask.object);   // the object is what is left to hold, selected before the edit goes out
+    applyComposition(mask.object, a, /*commit=*/true, tr("Delete mask"));
     m_panel->show(a);
 }
 
@@ -1505,7 +2012,7 @@ void ObjectController::applyPieces(const QString& uid, const QList<Composition>&
     // The first piece's placement, just written, into the list the new ones were put in.
     *std::find_if(overlays.begin(), overlays.end(), ofId) = *m_document.overlay(uid);
     emit stackChanged();
-    emit overlaysCommitted(overlays, m_document.compositions(), undoText, pieces.mid(1));
+    emit overlaysCommitted(overlays, m_document.compositions(), m_document.groups(), undoText, pieces.mid(1));
     m_panel->show(pieces.first());
 }
 
@@ -1524,6 +2031,18 @@ void ObjectController::deleteSelectedOverlay()
     }
     if (m_selection.subject() == Subject::Body) {
         deleteSelectedBubble();
+        return;
+    }
+    if (m_selection.subject() == Subject::Mask) {
+        deleteSelectedMask();
+        return;
+    }
+    // A whole group picked goes with its objects, after a question listing them; an empty one at once.
+    if (const QStringList groups = pickedGroups(); !groups.isEmpty()) {
+        if (pickedObjects(m_selection.objects(), m_selection.carriers()).isEmpty())
+            deletePickedGroups();
+        else
+            emit groupDeleteRequested();
         return;
     }
     if (m_selection.objects().isEmpty())
@@ -1555,24 +2074,25 @@ void ObjectController::deleteSelectedOverlay()
             writePlacement(it.key());
         }
 
-        m_document.remove(doomedObjects);
-        // Their compositions go with their overlays (Document::remove()), and syncItems() drops their items.
-        selectOverlay(QString());
-        syncItems();
-        emit stackChanged();
-        pushOverlays(tr("Delete %n objects", "", subjects));
+        removeObjects(doomedObjects, tr("Delete %n objects", "", subjects));
         return;
     }
 
     // One history step for the gesture, not one per object: the artist deleted a selection, and that is
     // what they will expect one Ctrl+Z to bring back.
     const QStringList doomed = m_selection.objects();
-    m_document.remove(doomed);
+    removeObjects(doomed, doomed.size() == 1 ? tr("Delete bubble")
+                                             : tr("Delete %n objects", "", static_cast<int>(doomed.size())));
+}
+
+void ObjectController::removeObjects(const QStringList& uids, const QString& undoText)
+{
+    m_document.remove(uids);
+    // Their compositions go with their overlays (Document::remove()), and syncItems() drops their items.
     selectOverlay(QString());
     syncItems();
     emit stackChanged();
-    pushOverlays(doomed.size() == 1 ? tr("Delete bubble")
-                                    : tr("Delete %n objects", "", static_cast<int>(doomed.size())));
+    pushOverlays(undoText);
 }
 
 
@@ -1669,17 +2189,14 @@ void ObjectController::setSelectionBlend(Platemaker::Models::BlendMode blend)
     pushOverlays(changed.size() == 1 ? tr("Set blend") : tr("Set blend on %n objects", "", int(changed.size())));
 }
 
-void ObjectController::moveSelectedInStack(bool forward)
+void ObjectController::moveSelectedInStack(bool forward, bool toEnd)
 {
-    if (m_selection.objects().size() != 1 || !m_selection.carriers().isEmpty())
-        return;
-    const QString uid = m_selection.objects().first();
-
-    if (!m_document.move(uid, forward))
-        return;   // already at the end of the stack; nothing to report and nothing to undo
+    if (!m_document.move(pickedObjects(m_selection.objects(), m_selection.carriers()), forward, toEnd))
+        return;   // already at the end of the stack, or of its group; nothing to report and nothing to undo
     syncItems();    // z-values come from the vector's order
     emit stackChanged();
-    pushOverlays(forward ? tr("Bring forward") : tr("Send back"));
+    pushOverlays(toEnd ? (forward ? tr("Bring to front") : tr("Send to back"))
+                       : (forward ? tr("Bring forward") : tr("Send back")));
 }
 
 void ObjectController::setOverlayEnabled(const QString& uid, bool on)
@@ -1690,10 +2207,10 @@ void ObjectController::setOverlayEnabled(const QString& uid, bool on)
     pushOverlays(on ? tr("Show overlay") : tr("Hide overlay"));
 }
 
-void ObjectController::setStackOrder(const QStringList& bottomUp)
+void ObjectController::setStackOrder(const QStringList& bottomUp, const QHash<QString, QString>& groups)
 {
     // The rows read bottom-up are the composite order: the render draws last-on-top.
-    switch (m_document.setOrder(bottomUp)) {
+    switch (m_document.setOrder(bottomUp, groups)) {
     case Document::Reorder::Refused:
         // A row landed where no overlay row belongs — among the strip's pages, say. Put the rows back as
         // the model has them rather than commit an order that has lost someone's bubble.
@@ -1710,6 +2227,134 @@ void ObjectController::setStackOrder(const QStringList& bottomUp)
     syncItems();
     pushOverlays(tr("Reorder overlays"));
     reselect();
+}
+
+void ObjectController::groupSelection()
+{
+    const QStringList uids = pickedObjects(m_selection.objects(), m_selection.carriers());
+    std::vector<std::string> taken;
+    for (const auto& g : m_document.groups())
+        taken.push_back(g.uid);
+    const QString uid = QString::fromStdString(Platemaker::Infrastructure::makeUniqueId("grp", taken));
+    if (!m_document.group(uids, uid, Document::freeName(m_document.groups(), tr("Group %1"))))
+        return;
+    syncItems();
+    pushOverlays(tr("Group"));
+    emit groupRenameRequested(uid);   // named by the artist at once; Enter keeps "Group N"
+}
+
+void ObjectController::addSelectionToGroup(const QString& groupUid)
+{
+    if (!m_document.addToGroup(pickedObjects(m_selection.objects(), m_selection.carriers()), groupUid))
+        return;
+    syncItems();
+    pushOverlays(tr("Add to group"));
+}
+
+void ObjectController::removeSelectionFromGroup()
+{
+    if (!m_document.removeFromGroup(pickedObjects(m_selection.objects(), m_selection.carriers())))
+        return;
+    syncItems();
+    pushOverlays(tr("Remove from group"));
+}
+
+void ObjectController::ungroupSelection()
+{
+    bool changed = false;
+    for (const QString& g : wholeGroupsSelected())
+        changed = m_document.ungroup(g) || changed;
+    if (!changed)
+        return;
+    syncItems();
+    pushOverlays(tr("Ungroup"));
+}
+
+bool ObjectController::canMoveSelection(bool forward) const
+{
+    return m_document.canMove(pickedObjects(m_selection.objects(), m_selection.carriers()), forward);
+}
+
+QStringList ObjectController::pickedGroups() const
+{
+    QStringList out = wholeGroupsSelected();
+    for (const QString& g : m_emptyGroupsPicked)
+        if (std::any_of(m_document.groups().cbegin(), m_document.groups().cend(),
+                        [&](const Document::Group& h) { return QString::fromStdString(h.uid) == g; }))
+            out << g;
+    return out;
+}
+
+void ObjectController::deletePickedGroups()
+{
+    const QStringList groups = pickedGroups();
+    if (groups.isEmpty())
+        return;
+    const QStringList doomed = pickedObjects(m_selection.objects(), m_selection.carriers());
+    m_document.remove(doomed);
+    for (const QString& g : groups)
+        m_document.ungroup(g);   // no member left to ungroup: the record goes
+    selectOverlay(QString());
+    syncItems();
+    emit stackChanged();
+    pushOverlays(tr("Delete %n group(s)", "", static_cast<int>(groups.size())));
+}
+
+QStringList ObjectController::wholeGroupsSelected() const
+{
+    const QStringList picked = pickedObjects(m_selection.objects(), m_selection.carriers());
+    QStringList       out;
+    for (const auto& g : m_document.groups()) {
+        bool any = false;
+        bool all = true;
+        for (const auto& o : m_document.overlays())
+            if (o.groupUid == g.uid) {
+                any = true;
+                all = all && picked.contains(QString::fromStdString(o.uid));
+            }
+        if (any && all)
+            out << QString::fromStdString(g.uid);
+    }
+    return out;
+}
+
+void ObjectController::renameSelectedGroup()
+{
+    const QStringList whole = pickedGroups();
+    if (whole.size() == 1)
+        emit groupRenameRequested(whole.first());
+}
+
+bool ObjectController::selectionInAGroup() const
+{
+    const QStringList picked = pickedObjects(m_selection.objects(), m_selection.carriers());
+    return std::any_of(picked.cbegin(), picked.cend(), [this](const QString& uid) {
+        const Document::Overlay* o = m_document.overlay(uid);
+        return o && m_document.groupOf(*o);
+    });
+}
+
+void ObjectController::setGroupEnabled(const QString& groupUid, bool on)
+{
+    if (!m_document.setGroupEnabled(groupUid, on))
+        return;
+    syncItems();   // its members shown or hidden, and what its masks cut
+    pushOverlays(on ? tr("Show group") : tr("Hide group"));
+}
+
+void ObjectController::renameGroup(const QString& groupUid, const QString& name)
+{
+    if (name.trimmed().isEmpty() || !m_document.renameGroup(groupUid, name.trimmed())) {
+        emit stackChanged();   // an empty name is not taken: the row says the name it has
+        return;
+    }
+    pushOverlays(tr("Rename group"));
+}
+
+void ObjectController::setGroupCollapsed(const QString& groupUid, bool collapsed)
+{
+    if (m_document.setGroupCollapsed(groupUid, collapsed))
+        pushOverlays(QString());   // no undo text: a view kept, not an edit
 }
 
 void ObjectController::duplicateSelectedOverlay()
@@ -1745,7 +2390,7 @@ void ObjectController::duplicateSelectedOverlay()
 
 void ObjectController::pushOverlays(const QString& undoText)
 {
-    emit overlaysCommitted(m_document.overlays(), m_document.compositions(), undoText, {});
+    emit overlaysCommitted(m_document.overlays(), m_document.compositions(), m_document.groups(), undoText, {});
 }
 
 // --- a new object -----------------------------------------------------------

@@ -6,6 +6,7 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsView>
 #include <QPainter>
+#include <QStyleHints>
 #include <QStyleOptionGraphicsItem>
 
 #include <algorithm>
@@ -90,6 +91,14 @@ void Object::setBlend(Platemaker::Models::BlendMode blend)
     update();
 }
 
+void Object::setCuts(const QList<Painter::Cut>& cuts)
+{
+    if (m_cuts == cuts)
+        return;   // its cached drawing stays good
+    m_cuts = cuts;
+    update();
+}
+
 void Object::setOrphaned(bool orphaned)
 {
     if (m_orphaned == orphaned)
@@ -101,14 +110,22 @@ void Object::setOrphaned(bool orphaned)
 
 void Object::refreshBounds()
 {
-    // The chrome is told even when the extent did not move: a box can change inside the same extent
-    // (a tail reaching further than the balloon), and a tail tip can move without changing either.
-    emit chromeChanged();
     const QRectF next = computeBounds();
-    if (next == m_bounds)
-        return;
-    prepareGeometryChange();
-    m_bounds = next;
+    if (next != m_bounds) {
+        prepareGeometryChange();
+        m_bounds = next;
+        // The cached drawing goes with the old extent. An item much larger than the view is cached only where
+        // it shows, and Qt carries that piece to the new extent and redraws only what it did not hold, which
+        // left the picture's old size on screen after *Fit to strip width* until the view scrolled.
+        if (cacheMode() != NoCache) {
+            setCacheMode(NoCache);
+            setCacheMode(cacheFor(m_blend));
+        }
+    }
+    // Told after the bounds are written: a listener reads them (OBJECT STATE's picture size, the chrome).
+    // Told even when the extent did not move: a box can change inside the same extent (a tail reaching
+    // further than the balloon), and a tail tip can move without changing either.
+    emit chromeChanged();
 }
 
 QRectF Object::boundingRect() const
@@ -196,7 +213,16 @@ qreal Object::gripSpanHere() const
 
 Geometry::HandleContext Object::handleContext() const
 {
-    return {gripSpanHere() * k_radiusDotClearance, pickedVertices(), markedWords(), m_pickedBody, m_pickedElement};
+    const Mask* mask = pickedMask();   // a mask object's own, picked or not
+    return {gripSpanHere() * k_radiusDotClearance, pickedVertices(), markedWords(), mask ? mask->id : m_pickedBody,
+            m_pickedElement};
+}
+
+void Object::holdStill()
+{
+    m_active   = Grip::None;
+    m_dragBody = 0;
+    m_moved    = false;
 }
 
 void Object::setPickedBody(int id)
@@ -208,8 +234,18 @@ void Object::setPickedBody(int id)
     emit chromeChanged();
 }
 
+const Mask* Object::pickedMask() const
+{
+    const std::optional<Mask>& m = m_composition.mask;
+    if (isMaskObject(m_composition))
+        return &*m;   // a mask object is its mask: always what is edited of it
+    return m && m_pickedBody != 0 && m->id == m_pickedBody ? &*m : nullptr;
+}
+
 QRectF Object::chromeBox() const
 {
+    if (const Mask* m = pickedMask())
+        return mapRectToScene(Geometry::maskBox(*m));
     // The bubble picked, or the one the picked words sit on: what the click went through to.
     int seat = m_pickedBody;
     for (const Words& w : m_composition.words)
@@ -342,7 +378,8 @@ void Object::paint(QPainter* painter, const QStyleOptionGraphicsItem*, QWidget*)
         painter->setOpacity(k_unanchoredOpacity);   // present but not rendering
 
     painter->setCompositionMode(compositionFor(m_blend));
-    paintContent(*painter);
+    // The mask objects above it taken away in a layer of their own, so the blend applies once to what is left.
+    Painter::paintCuts(*painter, contentBounds(), m_cuts, [this](QPainter& p) { paintContent(p); });
     painter->restore();
 }
 
@@ -425,14 +462,33 @@ void Object::beginDrag(Grip grip, int handle, const QPointF& scenePos)
         emit wordsPressed(m_uid, m_shapeHandle.element);
     if (grip == Grip::Shape)
         emit chromeChanged();   // the pressed handle is drawn as pressed
+    // A press on an object not selected only selects it: moving it takes a second press.
+    if (grip == Grip::Body && !m_wasSelected) {
+        holdStill();
+        return;
+    }
     // A click goes through: a press in one bubble of a chain already selected picks and moves that bubble; the
     // first press, one on a bridge, or one with Ctrl (which gathers objects) moves the whole object.
-    m_dragBody = grip == Grip::Body && m_wasSelected && !(QGuiApplication::keyboardModifiers() & Qt::ControlModifier)
-                     ? bodyAt(mapFromScene(scenePos))
-                     : 0;
-    if (m_dragBody != 0) {
+    // A press in the picked mask's box moves the mask: it is what was picked. A mask object moves whole, as any object.
+    const bool through = grip == Grip::Body && m_wasSelected
+                      && !(QGuiApplication::keyboardModifiers() & Qt::ControlModifier);
+    if (const Mask* m = pickedMask(); through && m && !isMaskObject(m_composition) && chromeBox().contains(scenePos)) {
+        m_dragBody  = m->id;
         m_dragStart = m_composition;
-        emit bodyPressed(m_uid, m_dragBody);
+        return;
+    }
+    m_dragBody = through ? bodyAt(mapFromScene(scenePos)) : 0;
+    // A press beside the picked mask or bubble gives the object back as a whole: it is only selected.
+    if (through && m_dragBody == 0 && m_pickedBody != 0) {
+        holdStill();
+        return;
+    }
+    if (m_dragBody != 0) {
+        const int picked = m_dragBody;
+        m_dragStart      = m_composition;
+        if (picked != m_pickedBody)
+            holdStill();   // a bubble not picked yet is only picked
+        emit bodyPressed(m_uid, picked);
     }
 }
 
@@ -446,8 +502,15 @@ void Object::dragTo(const QPointF& scenePos, Qt::KeyboardModifiers modifiers)
 
     if (m_active == Grip::Body && m_dragBody != 0) {
         // The body and the tails leaving it, by the delta in the object's own units.
-        Composition next = m_dragStart;
-        Chain::moveBody(next, m_dragBody, delta / (scale() > 0.0 ? scale() : 1.0));
+        Composition   next = m_dragStart;
+        const QPointF by   = delta / (scale() > 0.0 ? scale() : 1.0);
+        if (next.mask && next.mask->id == m_dragBody) {
+            for (QList<Body>* list : {&next.mask->regions, &next.mask->holes})
+                for (Body& r : *list)
+                    r.place.pos += by;
+        } else {
+            Chain::moveBody(next, m_dragBody, by);
+        }
         m_dragReported = true;
         emit compositionEdited(m_uid, next);
         refreshBounds();
@@ -492,9 +555,13 @@ void Object::dragTo(const QPointF& scenePos, Qt::KeyboardModifiers modifiers)
 
     if (m_resizeBody != 0) {
         // The bubble alone: its place and size in the object's units; the object itself stays where it is.
-        Composition next = m_dragStart;
-        Chain::resizeBody(next, m_resizeBody,
-                          QRectF(mapFromScene(r->topLeft()), QSizeF(qRound(r->width() / k), qRound(r->height() / k))));
+        Composition  next = m_dragStart;
+        const QRectF to(mapFromScene(r->topLeft()), QSizeF(qRound(r->width() / k), qRound(r->height() / k)));
+        if (next.mask && next.mask->id == m_resizeBody) {
+            resizeMask(*next.mask, to);
+        } else {
+            Chain::resizeBody(next, m_resizeBody, to);
+        }
         m_dragReported = true;
         emit compositionEdited(m_uid, next);
         refreshBounds();
@@ -567,6 +634,7 @@ void Object::mousePressEvent(QGraphicsSceneMouseEvent* e)
     int handle = -1;
     const Grip grip = gripAt(e->pos(), &handle);
     e->accept();
+    m_pressScreenPos = e->screenPos();
     beginDrag(grip, handle, e->scenePos());
 }
 
@@ -576,6 +644,11 @@ void Object::mouseMoveEvent(QGraphicsSceneMouseEvent* e)
         QGraphicsObject::mouseMoveEvent(e);
         return;
     }
+    // A move, of the object, a bubble or the mask, waits for the pointer to leave the press by the system's drag
+    // distance: a click's slight slip, the first of a double-click, moves nothing. Grips and handles follow at once.
+    if (m_active == Grip::Body && !m_moved
+        && (e->screenPos() - m_pressScreenPos).manhattanLength() < QGuiApplication::styleHints()->startDragDistance())
+        return;
     dragTo(e->scenePos(), e->modifiers());
 }
 

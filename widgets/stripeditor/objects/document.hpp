@@ -2,6 +2,7 @@
 #define STRIPEDIT_DOCUMENT_HPP
 
 #include <QColor>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
@@ -31,12 +32,14 @@ class Document
 {
 public:
     using Overlay = Platemaker::Models::StripOverlay;
+    using Group   = Platemaker::Models::OverlayGroup;
 
     /**
-     * \brief Adopts what the project fed: @p overlays in composite order (the last drawn on top), and the
-     *        compositions of those it has one for — every object we draw; a picture only once it was lettered.
+     * \brief Adopts what the project fed: @p overlays in composite order (the last drawn on top), the
+     *        compositions of those it has one for — every object we draw; a picture only once it was lettered —
+     *        and the project's overlay @p groups.
      */
-    void reset(std::vector<Overlay> overlays, Composition::Map compositions);
+    void reset(std::vector<Overlay> overlays, Composition::Map compositions, std::vector<Group> groups);
 
     [[nodiscard]] const std::vector<Overlay>& overlays() const { return m_overlays; }   //!< In composite order.
     [[nodiscard]] const Overlay*              overlay(const QString& uid) const;          //!< None for a uid it does not hold.
@@ -58,25 +61,93 @@ public:
     QStringList setBlend(const QStringList& uids, Platemaker::Models::BlendMode blend);
     //! Shows or hides overlay @p uid. True when that changed it.
     bool setEnabled(const QString& uid, bool on);
-    //! Moves overlay @p uid one place towards the front (@p forward) or the back. False at the end of the stack.
-    bool move(const QString& uid, bool forward);
+    /**
+     * \brief Moves the overlays @p uids one row of the stack towards the front (@p forward) or the back; with @p toEnd,
+     *        all the way. A row is one of a group's members among them (it stops at the group's edge), or, at the top
+     *        level, an overlay in none or a whole group, which moves as one when all its members are in @p uids. Each
+     *        picked row passes the next one not picked; they keep their order. No move splits a group. False when
+     *        nothing moved.
+     */
+    bool move(const QStringList& uids, bool forward, bool toEnd = false);
+    //! Whether move() of @p uids one place towards the front (@p forward) or the back would move anything.
+    [[nodiscard]] bool canMove(const QStringList& uids, bool forward) const;
 
     //! What setOrder() did.
     enum class Reorder {
         Refused,     //!< The order lost or gained an overlay: kept as it was.
-        Unchanged,   //!< The same order.
+        Unchanged,   //!< The same order, and the same groups.
         Done,
     };
-    //! Adopts @p bottomUp — uids from the back to the front — as the composite order; ids that are not overlays drop out.
-    Reorder setOrder(const QStringList& bottomUp);
+    /**
+     * \brief Adopts @p bottomUp — uids from the back to the front — as the composite order, each overlay in the
+     *        group @p groups gives it (none when not there); ids that are not overlays drop out. An overlay naming a
+     *        group it does not hold, given none, keeps the uid: it is shown in none, and was not taken out.
+     */
+    Reorder setOrder(const QStringList& bottomUp, const QHash<QString, QString>& groups);
     //! Removes the overlays @p uids, and their compositions.
     void remove(const QStringList& uids);
 
+    // --- groups ---------------------------------------------------------------------------------------------
+    // Every operation here that changes membership keeps each group's members standing together in composite
+    // order. A file written elsewhere may have them apart; nothing gathers them unasked.
+
+    [[nodiscard]] const std::vector<Group>& groups() const { return m_groups; }
+    //! The group @p o is in; none when it is in none, or names a group not held (then it is in none).
+    [[nodiscard]] const Group* groupOf(const Overlay& o) const;
+    //! Whether @p o is drawn: shown itself, and its group, if any, not muted.
+    [[nodiscard]] bool isShown(const Overlay& o) const;
+    //! Whether mask @p mask reaches @p below: a mask in a group cuts only its group, one in none every overlay.
+    [[nodiscard]] bool reaches(const Overlay& mask, const Overlay& below) const;
+
+    /**
+     * \brief A new group @p groupUid named @p name of the overlays @p uids, gathered next to the topmost of them,
+     *        keeping their order among themselves; each leaves the group it was in first (removeFromGroup()). The
+     *        caller mints the uid (`makeUniqueId("grp", …)`), as the owner mints an overlay's. False when it holds
+     *        none of @p uids, or has a group @p groupUid already.
+     */
+    bool group(const QStringList& uids, const QString& groupUid, const QString& name);
+    /**
+     * \brief Puts the overlays @p uids in group @p groupUid, gathered to its topmost member (to the topmost of them
+     *        when it has none), all keeping their order among themselves. False when nothing changed, or there is
+     *        no such group.
+     */
+    bool addToGroup(const QStringList& uids, const QString& groupUid);
+    /**
+     * \brief Takes the overlays @p uids out of their groups. One that stood between members of its group moves to
+     *        just above them, so the group stays together. False when none of them was in a group.
+     */
+    bool removeFromGroup(const QStringList& uids);
+    //! Removes group @p groupUid; its members stay where they are, in no group. False when there is no such group.
+    bool ungroup(const QString& groupUid);
+    //! Group @p groupUid called @p name. True when that changed it.
+    bool renameGroup(const QString& groupUid, const QString& name);
+    //! Group @p groupUid muted (@p on false) or not. True when that changed it.
+    bool setGroupEnabled(const QString& groupUid, bool on);
+    //! Group @p groupUid folded (@p on) in the stack. True when that changed it.
+    bool setGroupCollapsed(const QString& groupUid, bool on);
+
+    //! @p pattern ("Group %1") with the lowest number from 1 that no group of @p groups is named with.
+    [[nodiscard]] static QString freeName(const std::vector<Group>& groups, const QString& pattern);
+    /**
+     * \brief Adds to @p groups a record for each group @p overlays name that it does not hold, in composite order of
+     *        first mention: the uid they name, shown, open, named freeName() of @p pattern. Their members, shown in
+     *        no group until then, are in it again. \return How many it added.
+     */
+    static int restoreMissing(std::vector<Group>& groups, const std::vector<Overlay>& overlays,
+                              const QString& pattern);
+
 private:
+    //! move()'s work on @p overlays, this document's or a copy.
+    bool reorder(std::vector<Overlay>& overlays, const QStringList& uids, bool forward, bool toEnd) const;
     Overlay* find(const QString& uid);
+    Group*   findGroup(const QString& uid);
+    //! Takes the overlays @p block out and puts them back together, bottom up in the order @p block gives, where
+    //! overlay @p at (one of them) stood among the others; the others keep their order.
+    void gather(const QStringList& block, const QString& at);
 
     std::vector<Overlay> m_overlays;
     Composition::Map     m_compositions;   //!< Only of overlays it holds.
+    std::vector<Group>   m_groups;
 };
 
 /**
@@ -111,6 +182,25 @@ bool removeTails(Composition& c, QList<int> indexes);
 int addWords(Composition& c, int from, int seat = 0);
 //! Removes @p c's words @p id. False when there are no such words, or they are the last: a balloon keeps somewhere to type.
 bool removeWords(Composition& c, int id);
+/**
+ * \brief Gives @p c a mask of its own: a plain rectangle over the right third of its frame (frameOf()), reaching past
+ *        the frame's top, bottom and right so its Edge fade, a soft edge following its outline, shows nothing back
+ *        there. Returns the mask's id; 0 when @p c has a mask already, or no frame.
+ */
+int addMask(Composition& c);
+//! Removes @p c's mask. False when it has none.
+bool removeMask(Composition& c);
+/**
+ * \brief A stroke of the mask brush: @p area (in @p c's frame) hidden (@p hide) or shown — with Keep inside, taken
+ *        from the regions or added to them. The regions it meets, with their holes and the islands in those, and the
+ *        area become regions and holes, as few as lie apart (a contour inside an odd number of others a hole,
+ *        Mask::holes), each a Curve fitted within @p tolerance (Bezier::fitted()); what it does not meet keeps its
+ *        nodes. The fade stays where it was on the object. An object with no mask gets one
+ *        from its first stroke that hides; a mask left with no regions is removed.
+ *
+ * False when nothing changed: an empty area, or one that adds nothing to the regions or takes nothing from them.
+ */
+bool paintMask(Composition& c, const QPainterPath& area, bool hide, qreal tolerance);
 
 }  // namespace Edits
 

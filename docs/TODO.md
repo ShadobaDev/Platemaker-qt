@@ -15,14 +15,9 @@ work happens in.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.4.2 released (2026-08-22), 1.4.3 in progress** (`CMakeLists.txt`). 1.4.3 is a patch — the
-Windows toolchain moved MinGW → MSVC (to dodge the Defender/MinGW false positive), the installer was
-slimmed (app-local VC runtime, unused Qt plugins dropped), Qt bumped to 6.11.2, and the lib pin to
-**0.5.1**. 1.4.0 (2026-08-07)
-added the *New from this…* project action, render-log persistence, the render summary and the restyled
-progress bar. 1.4.1 is a patch — the DLL search-path hardening, the drag-and-drop fix, `Platemaker.exe`
-version metadata, and a bump to **libplatemaker 0.4.1** (metadata-only) so the bundled DLL also carries
-identity metadata. The next patch bucket is **1.4.3**; the next feature bucket re-derives to **1.5.0**.
+Baseline: **1.4.3 released (2026-08-23), 1.5.0 in progress** (`CMakeLists.txt`): the strip editor, with
+masks, censors and groups, and the lib pin at **0.7.0**. What each release brought is in the CHANGELOG. The
+next patch bucket is **1.4.4** while 1.5.0 is unreleased, and re-derives to **1.5.1** once it ships.
 
 ---
 
@@ -70,10 +65,11 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
   lettering in its new kind, both ways, and moves the object so the words stay where they were — the
   balloon appears under them (`ObjectController::settleBox()`).
 
-- [ ] **Strip editor: *Fit to strip width* leaves the picture hanging off the strip.** It calls
-  `scaleSelectedPicture()`, which writes only `wFrac`, so the top-left corner stays where it was. Fix:
-  the action also sets `xFrac = 0` in the same history step — a small controller method of its own,
-  because `scaleSelectedPicture()` is also the scale spin box's live path and must keep the position.
+- [x] **Strip editor: *Fit to strip width* leaves the picture hanging off the strip.** The action now
+  moves the picture's left edge to the strip's in the same history step
+  (`ObjectController::fitSelectedPictureToStrip()`); `scaleSelectedPicture()`, the scale spin box's path,
+  still keeps the position. OBJECT STATE's size also showed the size before the fit: an object told its
+  listeners it had changed before it stored its new bounds (`Object::refreshBounds()`).
 
 - [x] **Strip editor: artwork's corner grips are not the same size on screen.** Fixed by moving the
   selection chrome out of the objects: the box, the grips and the tail handles are now one item above
@@ -118,8 +114,6 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
   and hidden, and its fields show a "Coming soon" placeholder (`project.cpp`, constructor; drop the
   `setVisible(false)` line to preview it greyed out). A stopgap — remove it
   when the Auto-sort feature lands (see the MINOR item).
-
-- [ ] **Scroll to object in OBJECT STACK.** It shall be possible for a user to find selected object in the object stack in the strip.
 
 ---
 
@@ -589,17 +583,34 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
     to one number, in `artifactsvg.hpp` and in the specification: the URI's `/1` changes only on a
     break, where an old reader *should* fail to recognise the file at all.
 
-- [ ] **Mask object.** Some bubbles and texts are meant to sit **behind** a comic object (a character's
-  arm, a panel edge, a foreground prop). A mask cuts away part of a bubble or text the way a layer mask
-  hides part of a layer in a graphics program.
-  - **Open decision — to check before building:** is the mask a property of each object (every bubble or
-    text owns its mask), or a separate object of its own applied to the objects it covers? Compare what
-    each costs in the workspace file, in rendering and in editing (one mask shared by several bubbles is
-    only possible with the second).
-  - **Needed regardless:** a **paint tool** to draw the mask by hand (this repository), and a **gradient
-    fade** of the mask, so its edge can fade out instead of cutting hard.
-  - **Lib gate:** rendering and the stored form of the mask belong to libplatemaker — see *Mask object*
-    in its `docs/TODO.md`.
+- [x] **Mask object** — *Done 2026-12-04.* Built both answers to the open decision: an object's own mask
+  (*Add mask to object*) and a mask object that hides the objects below it, rendered by libplatemaker 0.7.0.
+  Painted by brush, shape, lasso and magic wand, adding or subtracting; faded along a line, from a centre or
+  in from the outline, smoothly, through a pattern, by zigzag teeth or a torn edge. With it: the censor, and
+  groups that scope masks. What is left is the next items.
+
+- [ ] **Masks: what is left.**
+  - **Snapping a traced node to the page's ink.** While a mask's node is dragged in shape editing, it
+    jumps onto the nearest edge of the page's ink within a few screen pixels, so a region traced along a
+    panel's frame lies exactly on it. It helps only along a continuous line: on a ragged or broken
+    outline (hair, sketchy ink) the node would jump between strands.
+  - **The magic wand:** a mode that takes every area of the colour, not only the one clicked, if it is
+    wanted; screentone is out of its reach (sampling a blurred copy of the page might reach it); its time
+    on a real page in a Release build is not measured.
+  - **Alt swaps Add / Subtract for one gesture;** a double click where a mask hides enters its Edit shape.
+  - **A pattern's marks that fade as well as grow,** and an easing of the fade's tone.
+  - **A fade's pattern cached per object** (`maskMarks()`), if a strip of fine patterned masks scrolls
+    slowly.
+
+- [ ] **A censor that moves with its balloon.** Today a censor over a balloon is an object of its own,
+  placed above it.
+
+- [ ] **A render advisory for a mask that cuts a censor:** where it does, what is below shows uncensored.
+  Also when it starts to because an object joined or left a group.
+
+- [ ] **Groups: what is left.** Nested groups; *Group by page*, one group per page from each object's
+  anchor; a group's row showing its first members instead of a folder (measure the object list's refresh
+  during a slider drag first).
 
 ---
 

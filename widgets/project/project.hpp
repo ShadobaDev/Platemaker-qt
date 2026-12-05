@@ -245,11 +245,14 @@ public:
      *
      * \param overlays The new overlays, in the order they are drawn.
      * \param compositions The new compositions for those overlays, keyed by `StripOverlay::uid`.
-     * \param undoText The text to display for the undo action.
+     * \param groups The new overlay groups.
+     * \param undoText The text to display for the undo action. Empty: only a group's fold changed — kept, no step,
+     *                 not marked modified.
      * \param created The compositions of the overlays with no uid, in their order.
      */
     void applyOverlays(std::vector<Platemaker::Models::StripOverlay> overlays,
                        Composition::Map                                  compositions,
+                       std::vector<Platemaker::Models::OverlayGroup>    groups,
                        const QString&                               undoText,
                        const QList<Composition>&                    created = {});
 
@@ -260,6 +263,12 @@ public:
      * \param undoText The text to display for the undo action.
      */
     void deleteOverlays(const QStringList& uids, const QString& undoText);
+    /**
+     * \brief Recreates the groups the overlays name and the project does not hold, as one undo step
+     *        (`Document::restoreMissing()`), through applyOverlays(). Nothing when none is missing.
+     * \param undoText The text to display for the undo action.
+     */
+    void restoreMissingGroups(const QString& undoText);
     /**
      * \brief Rebuilds the palette-derived views (canvas list, output combo, format controls) after a
      * workspace-level profile edit.

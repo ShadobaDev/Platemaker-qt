@@ -108,6 +108,17 @@ struct EdgeInfo
 //! The entry for @p kind. Every kind up to `ShapeProperties::k_lastEdge` has one.
 [[nodiscard]] const EdgeInfo& edgeInfo(ShapeProperties::Edge kind);
 
+//! How many points a torn front has per Spacing: its fine jag is this much finer than its wobble.
+inline constexpr int k_tornPointsPerPitch = 4;
+
+/**
+ * \brief How deep a torn front lies at its point @p index, from 0 to 1, seeded by @p seed: a wobble one Spacing
+ *        long (k_tornPointsPerPitch points) with a finer jag on it, from point to point. With @p period above 0 the
+ *        points go round (an outline, an ellipse), index @p period being index 0 again; a multiple of
+ *        k_tornPointsPerPitch. The same index and seed give the same depth, so a front stays put as it is extended.
+ */
+[[nodiscard]] qreal tornDepth(qint64 index, qint64 period, quint32 seed);
+
 //! How far in from the outline @p shape's edge reaches: its depth, or 0 with no edge.
 [[nodiscard]] qreal edgeInset(const ShapeProperties& shape);
 
@@ -124,6 +135,8 @@ struct EdgeInfo
 
 //! Whether @p shape offers edit mode at all: a kind with handles, or an edge.
 [[nodiscard]] bool hasShapeHandles(const ShapeProperties& shape);
+//! Whether @p mask offers edit mode: a region's shape with handles, or a fade's.
+[[nodiscard]] bool hasShapeHandles(const Mask& mask);
 
 //! @p shape with @p from's edge: what a picked tile keeps, since a template does not set the edge.
 [[nodiscard]] ShapeProperties withEdgeOf(ShapeProperties shape, const ShapeProperties& from);
@@ -237,6 +250,26 @@ constexpr int k_maxRegularPoints = 64;
 
 //! @p body's own outline in @p rect (balloonRect()) — the shape alone, no tails, its edge dealt by @p seed.
 [[nodiscard]] QPainterPath outlineOf(const Body& body, const QRectF& rect, quint32 seed);
+
+//! Where @p mask hides: its regions' outlines (outlineOf()) in the composition's frame, their edge dealt by @p seed.
+[[nodiscard]] QPainterPath maskOutline(const Mask& mask, quint32 seed);
+/**
+ * \brief The area of @p regions with @p holes cut out: each hole in a region, each region in a hole an island, as
+ *        deep as they nest (odd-even), and nothing outside every region (a hole dragged past its region's edge).
+ *        With holes, remembered for the last few masks asked for: cutting them is slow on a large mask.
+ */
+[[nodiscard]] QPainterPath maskOutline(const QList<Body>& regions, const QList<Body>& holes, quint32 seed);
+//! The box round @p mask's regions, in the composition's frame: what its fade is laid on, what its grips resize.
+[[nodiscard]] QRectF maskBox(const Mask& mask);
+
+//! @p mask's fade in the composition's frame (its fractions laid on maskBox()); none without one.
+[[nodiscard]] std::optional<QLineF> maskFade(const Mask& mask);
+/**
+ * \brief Whether @p c's mask hides it at @p at, in the composition's frame, as the eye sees it: at least half
+ *        hidden there by the smooth fade (a pattern's marks not counted, so between two dots counts too), and @p c
+ *        draws something there (partAt(), or its picture). What a click on the strip picks the mask by.
+ */
+[[nodiscard]] bool maskHidesAt(const Composition& c, const QPointF& at);
 
 }  // namespace Geometry
 

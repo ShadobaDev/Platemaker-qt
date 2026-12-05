@@ -55,6 +55,7 @@ Composition loadedBalloon()
     shapeOf(a).teeth.pitch        = 12.5;
     shapeOf(a).teeth.depth        = 4.5;
     shapeOf(a).teeth.irregularity = 25;
+    shapeOf(a).teeth.tails        = true;
     boxOf(a)              = QSize(321, 123);
 
     Tail t;
@@ -200,7 +201,7 @@ Composition loadedBalloon()
 
 struct ShapeMirror {
     ShapeProperties::Kind kind; qreal cornerRadius; QList<ShapeNode> nodes; int lobes, lobeSize, bow, bowIrregularity;
-    ShapeProperties::Edge edge; qreal edgePitch, edgeDepth; int edgeIrregularity;
+    ShapeProperties::Edge edge; qreal edgePitch, edgeDepth; int edgeIrregularity; bool edgeTails;
 };
 static_assert(sizeof(ShapeProperties) == sizeof(ShapeMirror),
               "ShapeProperties grew a field: place it (see above), then mirror it");
@@ -280,8 +281,14 @@ struct BalloonMirror { int id; BalloonStyle style; QList<Body> bodies; QList<Bal
 static_assert(sizeof(Balloon) == sizeof(BalloonMirror), "Balloon grew a field: place it (see above), then mirror it");
 struct WordsMirror { int id; int seat; Place place; QSize box; TextProperties text; Frame frame; };
 static_assert(sizeof(Words) == sizeof(WordsMirror), "Words grew a field: place it (see above), then mirror it");
+struct MaskMirror { int id; QList<Body> regions; QList<Body> holes; qreal edgeWidth; Mask::Fade shape; std::optional<QLineF> fade;
+                    Paint tone; bool keepInside; bool hued; Mask::Transition transition; };
+static_assert(sizeof(Mask) == sizeof(MaskMirror), "Mask grew a field: place it (see above), then mirror it");
+struct CensorMirror { Censor::Effect effect; qreal size; };
+static_assert(sizeof(Censor) == sizeof(CensorMirror), "Censor grew a field: place it (see above), then mirror it");
 struct CompositionMirror { std::optional<Balloon> balloon; std::optional<Picture> picture; QList<Words> words;
-                           quint32 seed; PresetOrigin preset; int nextId; };
+                           std::optional<Mask> mask; std::optional<Censor> censor; quint32 seed; PresetOrigin preset;
+                           int nextId; };
 static_assert(sizeof(Composition) == sizeof(CompositionMirror),
               "Composition grew a field: place it (see above), then mirror it");
 
@@ -335,6 +342,7 @@ void expectUntouched(Group applied, const Composition& before, const Composition
         EXPECT_DOUBLE_EQ(shapeOf(after).teeth.pitch, shapeOf(before).teeth.pitch);
         EXPECT_DOUBLE_EQ(shapeOf(after).teeth.depth, shapeOf(before).teeth.depth);
         EXPECT_EQ(shapeOf(after).teeth.irregularity, shapeOf(before).teeth.irregularity);
+        EXPECT_EQ(shapeOf(after).teeth.tails, shapeOf(before).teeth.tails);
     }
 
     if (applied != Group::Skin) {
@@ -434,6 +442,8 @@ void expectUntouched(Group applied, const Composition& before, const Composition
     EXPECT_EQ(wordsOf(after)->place,    wordsOf(before)->place);
     EXPECT_EQ(wordsOf(after)->box,      wordsOf(before)->box);
     EXPECT_EQ(after.picture.has_value(), before.picture.has_value());
+    EXPECT_EQ(after.mask, before.mask);
+    EXPECT_EQ(after.censor, before.censor);
 }
 
 } // namespace
@@ -799,6 +809,31 @@ TEST(PropertyGroupPersistence, RoundTrips)
     upright.length = 3;
     upright.italic = false;
     textOf(a).runs = {other, upright};
+    // A mask with every field away from its default.
+    Mask mask;
+    mask.id = a.nextId++;
+    Body region;
+    region.id    = a.nextId++;
+    region.place = Place{QPointF(120.5, 40.0)};
+    region.size  = QSize(90, 70);
+    region.shape = Geometry::shapeTemplate("ellipse").shape;
+    Body apart   = region;   // a second region, apart from the first
+    apart.id          = a.nextId++;
+    apart.place       = Place{QPointF(20.0, 10.0)};
+    apart.shape       = Geometry::shapeTemplate("diamond").shape;
+    mask.regions      = {region, apart};
+    mask.edgeWidth    = 3.5;
+    mask.fade         = QLineF(0.1, 0.2, 0.9, 0.8);
+    mask.shape        = Mask::Fade::Ellipse;
+    mask.transition        = Mask::Transition::CrossHatch;
+    mask.tone.spacing      = 11.5;
+    mask.tone.angle        = 30;
+    mask.tone.fadeLeftFrom = 12.5;
+    mask.tone.fadeLeftTo   = 60.0;
+    mask.tone.fadeCentreY  = 40.0;
+    mask.tone.fadeReversed = true;
+    mask.keepInside   = true;
+    a.mask            = mask;
     const Composition b = throughContent(a);
     EXPECT_EQ(textOf(b).runs, textOf(a).runs);
 
@@ -2068,6 +2103,33 @@ TEST(Shapes, AnEdgeGoesInAndTheLetteringGivesUpItsDepth)
         seedOf(edged) = 8;
         EXPECT_FALSE(once == Geometry::outlineOf(*bodyOf(edged), body, edged.seed)) << id << " " << edgeName(edge);
     }
+
+    // The tails stay smooth unless the edge includes them; then each wears it, and a tail moved leaves the body's
+    // edge as it was.
+    for (int e = int(ShapeProperties::Edge::Zigzag); e <= int(ShapeProperties::k_lastEdge); ++e) {
+        const auto edge = static_cast<ShapeProperties::Edge>(e);
+        Composition smooth = balloonObject();
+        shapeOf(smooth)    = Geometry::shapeTemplate("speech").shape;
+        Tail t;
+        t.tip = QPointF(60, 230);
+        setTails(smooth, {t});
+        seedOf(smooth)  = 7;
+        const int  tail = smooth.balloon->tails.first().id;
+        Composition edged            = smooth;
+        shapeOf(edged).edge          = edge;
+        shapeOf(edged).teeth.depth   = 4.0;
+        const QPainterPath plain     = Geometry::tailOutline(*edged.balloon, tail, edged.seed);
+        shapeOf(edged).teeth.tails = true;
+        EXPECT_FALSE(Geometry::tailOutline(*edged.balloon, tail, edged.seed) == plain) << edgeName(edge);
+        // Read back by its own value: a group's == compares only the fields it lists, so a key dropped from the
+        // list would pass a round trip by ==.
+        EXPECT_TRUE(shapeOf(compositionFromJson(toJson(edged))).teeth.tails) << edgeName(edge);
+        const QRectF       body  = Geometry::balloonRect(*edged.balloon, *bodyOf(edged));
+        const QPainterPath outer = Geometry::outlineOf(*bodyOf(edged), body, edged.seed);
+        Composition moved = edged;
+        tailsOf(moved).first().tail.tip = QPointF(240, 230);
+        EXPECT_TRUE(Geometry::outlineOf(*bodyOf(moved), body, moved.seed) == outer) << edgeName(edge);
+    }
 }
 
 /**
@@ -2210,11 +2272,15 @@ TEST(Paint, AFadingFillThinsOutAlongItsCross)
     EXPECT_FALSE(marks.contains(dotAt(25, 21) + QPointF(0.9 * p.size / 2.0, 0)));
     EXPECT_FALSE(marks.intersects(QRectF(0, 199, 400, 1)));
 
-    // All four from the centre: round, gone at the sides and in the corners.
+    // All four from the centre: a rectangle, gone at the sides, its corners square: the larger way out counts.
     p.fadeLeftFrom = p.fadeRightFrom = p.fadeTopFrom = p.fadeBottomFrom = 0.0;
     EXPECT_DOUBLE_EQ(Geometry::fadeTone(p, body, QPointF(200, 100)), 1.0);
     EXPECT_NEAR(Geometry::fadeTone(p, body, QPointF(320, 100)), 0.4, 1e-9);   // 0.6 of the way right
-    EXPECT_NEAR(Geometry::fadeTone(p, body, QPointF(200 + 0.6 * 200, 100 + 0.8 * 100)), 0.0, 1e-9);
+    EXPECT_NEAR(Geometry::fadeTone(p, body, QPointF(200 + 0.6 * 200, 100 + 0.8 * 100)), 0.2, 1e-9);
+    EXPECT_NEAR(Geometry::fadeTone(p, body, QPointF(200 + 0.5 * 200, 100 + 0.5 * 100)), 0.5, 1e-9);   // a square corner
+    // Where the cross reaches: up to its ends a rectangle, the whole body here; up to its starts, its centre.
+    EXPECT_EQ(Geometry::fadeExtent(p, body, true).boundingRect(), body);
+    EXPECT_TRUE(Geometry::fadeExtent(p, body, false).boundingRect().isEmpty());
     EXPECT_DOUBLE_EQ(Geometry::fadeTone(p, body, QPointF(0, 0)), 0.0);
     // Turned over: gone at the centre, whole past the ends.
     p.fadeReversed = true;
@@ -2258,7 +2324,14 @@ TEST(Paint, AFadingFillThinsOutAlongItsCross)
     EXPECT_EQ(Geometry::partOf<Geometry::FadePart>(cross.at(8)), Geometry::FadePart::Centre);
     EXPECT_EQ(cross.at(8).at, QPointF(200, 100));
     EXPECT_EQ(cross.at(3).at, QPointF(200, 200));   // the bottom arm's start, on its side
-    EXPECT_TRUE(Geometry::fadeHandles(Paint(), body).isEmpty()) << "a solid fill has no cross";
+    {
+        Composition solid = a;   // a solid fill does not fade: its balloon offers no cross
+        skinOf(solid).fill = Paint();
+        const QList<Geometry::Handle> handles = Geometry::handlesOf(solid, {});
+        EXPECT_TRUE(std::none_of(handles.cbegin(), handles.cend(), [](const Geometry::Handle& h) {
+            return h.glyph == Geometry::Handle::Glyph::FadeCentre;
+        })) << "a solid fill has no cross";
+    }
     // Pulling the bottom start in begins a fade; pushing it past its end takes the end along, and the
     // end pulled in past the start takes the start.
     Paint dragged = Geometry::dragFadeHandle(still, body, cross.at(3), QPointF(200, 150));
@@ -2280,9 +2353,25 @@ TEST(Paint, AFadingFillThinsOutAlongItsCross)
     const QList<Geometry::Handle> moved = Geometry::fadeHandles(dragged, body);
     EXPECT_EQ(moved.at(0).at, QPointF(0, 200));     // the left start, on its side
     EXPECT_EQ(moved.at(2).at, QPointF(100, 0));     // the top start
-    EXPECT_EQ(moved.at(3).at, QPointF(100, 200));   // the bottom arm has no length left
-    EXPECT_EQ(Geometry::dragFadeHandle(dragged, body, moved.at(3), QPointF(100, 150)), dragged)
+    EXPECT_TRUE(std::none_of(moved.cbegin(), moved.cend(), [](const Geometry::Handle& h) { return h.index == 3; }))
+        << "the bottom arm has no length left, and offers no dots to lie on the centre";
+    EXPECT_EQ(Geometry::dragFadeHandle(dragged, body, cross.at(3), QPointF(100, 150)), dragged)
         << "an arm with no length does not drag";
+    // A start pulled in onto the centre is drawn clear of it, so a press on the centre is the centre's; dragged,
+    // it goes where it is drawn.
+    {
+        constexpr qreal k_clearance = 10.0;   // balloon pixels
+        Paint           in          = still;
+        in.fadeLeftFrom             = 0.0;
+        const QList<Geometry::Handle> clear = Geometry::fadeHandles(in, body, k_clearance);
+        const QPointF centre = clear.last().at;
+        ASSERT_EQ(Geometry::partOf<Geometry::FadePart>(clear.last()), Geometry::FadePart::Centre);
+        for (qsizetype i = 0; i + 1 < clear.size(); ++i)
+            EXPECT_GE(QLineF(clear.at(i).at, centre).length(), k_clearance - 1e-9) << i;
+        EXPECT_EQ(clear.at(0).at, centre - QPointF(k_clearance, 0.0));
+        EXPECT_DOUBLE_EQ(Geometry::dragFadeHandle(in, body, clear.at(0), centre - QPointF(50.0, 0.0)).fadeLeftFrom,
+                         25.0);   // 50 of the left arm's 200
+    }
 
     // Only the fill lists the fade, and the shadow's pattern no colour of its own: neither is saved there.
     Composition b = a;
@@ -2716,6 +2805,18 @@ TEST(Groups, APictureCarriesOnlyItsLettering)
     EXPECT_TRUE(carriesGroup(picture, PropertyGroup::Text));
     for (auto g : {PropertyGroup::Shape, PropertyGroup::Skin, PropertyGroup::Style, PropertyGroup::Tail})
         EXPECT_FALSE(carriesGroup(picture, g)) << "picture, group " << int(g);
+}
+
+//! A censor is a body and an effect: its shape and its own group, and neither words nor a look.
+TEST(Groups, ACensorCarriesItsShapeAndItsEffectOnly)
+{
+    const Composition censor = censorObject(QSize(30, 20), Censor{});
+    EXPECT_TRUE(carriesGroup(censor, PropertyGroup::Shape));
+    EXPECT_TRUE(carriesGroup(censor, PropertyGroup::Censor));
+    for (auto g : {PropertyGroup::Text, PropertyGroup::Skin, PropertyGroup::Style, PropertyGroup::Effects,
+                   PropertyGroup::Texture, PropertyGroup::Tail})
+        EXPECT_FALSE(carriesGroup(censor, g)) << "censor, group " << int(g);
+    EXPECT_FALSE(carriesGroup(balloonObject(), PropertyGroup::Censor));
 }
 
 //! A tail is not an object, so no object carries its group — nor the three that never grew an editor.
@@ -3414,3 +3515,668 @@ TEST(Composition, EveryGoldenCaseComesBackFromWhatIsSaved)
     }
 }
 
+// ---------------------------------------------------------------------------
+// An object's own mask: what it hides, how it moves, how it is written.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+//! A balloon of the default size with a box mask over the middle of its right half.
+Composition maskedBalloon()
+{
+    Composition a = balloonObject();
+    tailsOf(a).clear();
+    Mask m;
+    m.id = a.nextId++;
+    Body r;
+    r.id                  = a.nextId++;
+    r.place               = Place{QPointF(160.0, 40.0)};
+    r.size                = QSize(80, 80);
+    r.shape.corner.radius = 0.0;   // a plain rectangle, so a point's coverage is the fade's alone
+    m.regions.append(r);
+    a.mask = m;
+    return a;
+}
+
+//! @p img's alpha at @p at, a point in the composition's frame of an image Painter::render() drew of @p c.
+int alphaAt(const QImage& img, const Composition& c, const QPointF& at)
+{
+    const QPoint px = (at - Geometry::bounds(c).topLeft()).toPoint();
+    return qAlpha(img.pixel(px));
+}
+
+}  // namespace
+
+/**
+ * \brief A mask hides what the object draws inside its region and nothing outside it; with a fade, less and less
+ *        along the fade's line, as the SVG's gradient does.
+ */
+TEST(Mask, HidesWhatItCoversAndFadesAlongItsLine)
+{
+    constexpr int k_alphaTolerance = 4;   // of 255: antialiasing and the gradient's rounding
+    Composition   plain = maskedBalloon();
+    plain.mask.reset();
+    const QImage  whole = Painter::render(plain);
+
+    Composition  a   = maskedBalloon();
+    const QImage hard = Painter::render(a);
+    const QPointF inside(200.0, 80.0), outside(80.0, 80.0);
+    ASSERT_EQ(alphaAt(whole, plain, inside), 255);   // the fill is opaque there
+    EXPECT_EQ(alphaAt(hard, a, inside), 0);
+    EXPECT_EQ(alphaAt(hard, a, outside), alphaAt(whole, plain, outside));
+
+    // An ellipse hides its own shape, not its box: the box's corner, outside it, shows.
+    {
+        Composition round  = maskedBalloon();
+        round.mask->regions[0].shape = Geometry::shapeTemplate("ellipse").shape;
+        const QImage drawn = Painter::render(round);
+        EXPECT_EQ(alphaAt(drawn, round, inside), 0);
+        EXPECT_EQ(alphaAt(drawn, round, QPointF(162.0, 42.0)), alphaAt(whole, plain, QPointF(162.0, 42.0)));
+    }
+
+    // A second region, apart: it hides as well, and between the two the object shows.
+    {
+        Composition two   = maskedBalloon();
+        Body        apart = two.mask->regions[0];
+        apart.id          = two.nextId++;
+        apart.place.pos   = QPointF(60.0, 60.0);
+        apart.size        = QSize(40, 40);
+        two.mask->regions.append(apart);
+        const QImage  drawn = Painter::render(two);
+        const QPointF between(130.0, 80.0);
+        EXPECT_EQ(alphaAt(drawn, two, inside), 0);
+        EXPECT_EQ(alphaAt(drawn, two, outside), 0);
+        EXPECT_EQ(alphaAt(drawn, two, between), alphaAt(whole, plain, between));
+    }
+
+    // Kept inside: what the region covers shows, the rest of the object goes.
+    a.mask->keepInside = true;
+    const QImage kept  = Painter::render(a);
+    EXPECT_EQ(alphaAt(kept, a, inside), 255);
+    EXPECT_EQ(alphaAt(kept, a, outside), 0);
+    a.mask->keepInside = false;
+
+    // Left to right across the region: hidden wholly at its left edge, not at all at its right.
+    a.mask->shape = Mask::Fade::Linear;
+    a.mask->fade  = QLineF(0.0, 0.5, 1.0, 0.5);
+    const QImage faded = Painter::render(a);
+    for (const qreal along : {0.25, 0.5, 0.75}) {
+        SCOPED_TRACE(along);
+        const QPointF at(160.0 + 80.0 * along, 80.0);
+        EXPECT_NEAR(alphaAt(faded, a, at), 255.0 * along, k_alphaTolerance);
+    }
+
+    // By the fill's cross, its centre on the region's left, its right arm fading over its whole length: smoothly,
+    // the same; and through a pattern: hidden at the left, whole at the right, and on the way, over a whole number of
+    // cells, about as much left as the smooth fade leaves.
+    constexpr int   k_spacing      = 8;
+    constexpr qreal k_meanTolerance = 0.1;   // of the whole: a halftone's area against its tone, sampled
+    a.mask->shape              = Mask::Fade::Rectangle;
+    a.mask->tone.fadeCentreX   = 0.0;
+    a.mask->tone.fadeRightFrom = 0.0;
+    a.mask->tone.fadeRightTo   = 100.0;
+    {
+        const QImage crossed = Painter::render(a);
+        for (const qreal along : {0.25, 0.5, 0.75}) {
+            SCOPED_TRACE(along);
+            EXPECT_NEAR(alphaAt(crossed, a, QPointF(160.0 + 80.0 * along, 80.0)), 255.0 * along, k_alphaTolerance);
+        }
+    }
+    for (const Mask::Transition pattern :
+         {Mask::Transition::Halftone, Mask::Transition::Hatch, Mask::Transition::CrossHatch}) {
+        SCOPED_TRACE(int(pattern));
+        a.mask->transition   = pattern;
+        a.mask->tone.spacing = k_spacing;
+        a.mask->tone.angle   = 0;
+        const QImage marked = Painter::render(a);
+        EXPECT_EQ(alphaAt(marked, a, QPointF(160.5, 80.0)), 0);
+        EXPECT_EQ(alphaAt(marked, a, QPointF(239.5, 80.0)), 255);
+        // The middle half of the fade: a mean tone of a half.
+        qreal sum = 0.0;
+        int   n   = 0;
+        for (int x = 180; x < 220; ++x)
+            for (int y = 64; y < 96; ++y, ++n)
+                sum += alphaAt(marked, a, QPointF(x + 0.5, y + 0.5)) / 255.0;
+        EXPECT_NEAR(sum / n, 0.5, k_meanTolerance);
+    }
+    // A zigzag, by the cross and along a line: hidden at the left, whole at the right; on the way hidden or shown as
+    // the teeth pass, about half over whole teeth. Its mask reads back. Torn alike, by a ragged front its seed deals.
+    for (const Mask::Transition front : {Mask::Transition::Zigzag, Mask::Transition::Torn}) {
+        Composition z    = a;
+        z.mask->transition = front;
+        for (const Mask::Fade shape : {Mask::Fade::Rectangle, Mask::Fade::Linear}) {
+            SCOPED_TRACE(int(shape) * 10 + int(front));
+            z.mask->shape = shape;
+            z.mask->fade  = QLineF(0.0, 0.5, 1.0, 0.5);
+            const QImage jagged = Painter::render(z);
+            // Near the start hidden but at the teeth's valleys, which touch it; near the end shown but at their tips.
+            const auto shownDown = [&](qreal x) {
+                qreal sum = 0.0;
+                for (int y = 41; y < 119; ++y)
+                    sum += alphaAt(jagged, z, QPointF(x, y + 0.5)) / 255.0;
+                return sum / (119 - 41);
+            };
+            EXPECT_LT(shownDown(162.5), k_meanTolerance);
+            EXPECT_GT(shownDown(237.5), 1.0 - k_meanTolerance);
+            if (front == Mask::Transition::Zigzag) {   // whole teeth: half; a rip's mean is what its seed dealt
+                qreal sum = 0.0;
+                int   n   = 0;
+                for (int x = 180; x < 220; ++x)
+                    for (int y = 64; y < 96; ++y, ++n)
+                        sum += alphaAt(jagged, z, QPointF(x + 0.5, y + 0.5)) / 255.0;
+                EXPECT_NEAR(sum / n, 0.5, k_meanTolerance);
+            } else {
+                EXPECT_TRUE(Geometry::maskMarks(*z.mask, 1).hidden == Geometry::maskMarks(*z.mask, 1).hidden);
+                EXPECT_FALSE(Geometry::maskMarks(*z.mask, 1).hidden == Geometry::maskMarks(*z.mask, 2).hidden)
+                    << "another seed, another rip";
+                Mask zigzag       = *z.mask;
+                zigzag.transition = Mask::Transition::Zigzag;
+                EXPECT_FALSE(Geometry::maskMarks(*z.mask, 1).hidden == Geometry::maskMarks(zigzag, 1).hidden)
+                    << "a rip, not teeth";
+            }
+            // Down the middle of the fade: teeth, not a gradient's half everywhere.
+            int hidden = 0, shown = 0;
+            for (int y = 41; y < 119; ++y) {
+                const int alpha = alphaAt(jagged, z, QPointF(200.5, y + 0.5));
+                hidden += alpha == 0 ? 1 : 0;
+                shown += alpha == 255 ? 1 : 0;
+            }
+            EXPECT_GT(hidden, 0);
+            EXPECT_GT(shown, 0);
+            // Along the fade, hidden and then shown, once: one front, where a pattern's marks would come and go.
+            for (const qreal y : {50.5, 80.5, 103.5}) {
+                SCOPED_TRACE(y);
+                int  changes = 0;
+                bool before  = true;
+                for (int x = 160; x < 240; ++x) {
+                    const bool hiddenHere = alphaAt(jagged, z, QPointF(x + 0.5, y)) < 128;
+                    changes += hiddenHere != before ? 1 : 0;
+                    before = hiddenHere;
+                }
+                EXPECT_EQ(changes, 1);
+            }
+            bool ok = false;
+            EXPECT_TRUE(Svg::read(Svg::write(z), &ok).mask == z.mask);
+        }
+    }
+    // The arm ending half way: past its end nothing is hidden, though the region goes on.
+    a.mask->tone.fadeRightTo = 50.0;
+    EXPECT_EQ(alphaAt(Painter::render(a), a, QPointF(220.5, 80.0)), 255);
+    // With no arm fading, a pattern's mask hides its region evenly.
+    a.mask->tone.fadeRightFrom = 100.0;
+    EXPECT_EQ(alphaAt(Painter::render(a), a, QPointF(220.5, 80.0)), 0);
+
+    // By its Edge, 20 px wide: smoothly, blurred across the outline, half hidden on it, hidden 10 px in, shown 10 px
+    // out; through dots about half way in; through teeth with one front from each side, nothing outside hidden.
+    {
+        constexpr qreal k_width        = 20.0;
+        constexpr int   k_blurTolerance = 12;   // of 255: three boxes for a Gaussian, and antialiasing
+        Composition     e = maskedBalloon();
+        e.mask->shape     = Mask::Fade::Edge;
+        e.mask->edgeWidth = k_width;
+        const QImage soft = Painter::render(e);
+        const qreal  sigma = k_width / 4.0;
+        for (const qreal across : {-6.0, -2.0, 0.0, 2.0, 6.0}) {   // from the left side, inwards positive
+            SCOPED_TRACE(across);
+            // At the centre of the pixel alphaAt() reads.
+            const QPointF at(160.0 + across, 80.0);
+            const QPointF corner      = Geometry::bounds(e).topLeft();
+            const qreal   read        = (corner + QPointF((at - corner).toPoint()) + QPointF(0.5, 0.5)).x() - 160.0;
+            const qreal   hiddenThere = 0.5 * (1.0 + std::erf(read / (sigma * M_SQRT2)));
+            EXPECT_NEAR(alphaAt(soft, e, at), 255.0 * (1.0 - hiddenThere), k_blurTolerance);
+        }
+        EXPECT_NEAR(Geometry::maskCover(*e.mask, e.seed, QPointF(162.5, 80.0)),
+                    0.5 * (1.0 + std::erf(2.5 / (sigma * M_SQRT2))), 1e-9);
+        EXPECT_EQ(alphaAt(soft, e, inside), 0) << "40 px deep";
+        EXPECT_EQ(alphaAt(soft, e, outside), alphaAt(whole, plain, outside));
+        EXPECT_GT(Geometry::maskReach(*e.mask), k_width / 2.0) << "a mask object's drawing reaches its blur";
+
+        e.mask->transition   = Mask::Transition::Halftone;
+        e.mask->tone.spacing = 4.0;
+        e.mask->tone.angle   = 0;
+        const QImage dotted  = Painter::render(e);
+        qreal sum = 0.0;
+        int   n   = 0;
+        for (int x = 165; x < 175; ++x)   // 5 to 15 px in, along the left side, away from the corners
+            for (int y = 60; y < 100; ++y, ++n)
+                sum += alphaAt(dotted, e, QPointF(x + 0.5, y + 0.5)) / 255.0;
+        EXPECT_NEAR(sum / n, 0.5, k_meanTolerance);
+        EXPECT_EQ(alphaAt(dotted, e, inside), 0);
+
+        for (const Mask::Transition front : {Mask::Transition::Zigzag, Mask::Transition::Torn}) {
+        SCOPED_TRACE(int(front));
+        e.mask->transition = front;
+        e.mask->tone.spacing = 8.0;
+        const QImage torn  = Painter::render(e);
+        if (front == Mask::Transition::Torn) {
+            Mask zigzag       = *e.mask;
+            zigzag.transition = Mask::Transition::Zigzag;
+            EXPECT_FALSE(Geometry::maskMarks(*e.mask, 1).hidden == Geometry::maskMarks(zigzag, 1).hidden)
+                << "a rip along the outline, not teeth";
+        }
+        EXPECT_EQ(alphaAt(torn, e, inside), 0);
+        int hidden = 0, shown = 0;   // down the left side half way in: teeth, not a straight inset
+        for (int y = 60; y < 100; ++y) {
+            const int alpha = alphaAt(torn, e, QPointF(170.5, y + 0.5));
+            hidden += alpha == 0 ? 1 : 0;
+            shown += alpha == 255 ? 1 : 0;
+        }
+        EXPECT_GT(hidden, 0);
+        EXPECT_GT(shown, 0);
+        for (const qreal y : {60.5, 80.5, 97.5}) {   // inwards from the left side: shown, then hidden, once
+            SCOPED_TRACE(y);
+            int  changes = 0;
+            bool before  = false;
+            for (int x = 158; x < 200; ++x) {
+                const bool hiddenHere = alphaAt(torn, e, QPointF(x + 0.5, y)) < 128;
+                changes += hiddenHere != before ? 1 : 0;
+                before = hiddenHere;
+            }
+            EXPECT_EQ(changes, 1);
+        }
+        }
+    }
+
+    // Smooth over a cross from the region's middle, every arm fading from it to its side: what the shades draw is
+    // the cross's own tone (fadeTone()), the rectangle's square corners and the ellipse's alike.
+    a.mask->tone      = Paint{};
+    a.mask->transition = Mask::Transition::Smooth;
+    a.mask->tone.fadeLeftFrom = a.mask->tone.fadeRightFrom = a.mask->tone.fadeTopFrom = a.mask->tone.fadeBottomFrom = 0.0;
+    const QRectF box(a.mask->regions[0].place.pos, QSizeF(a.mask->regions[0].size));
+    for (const Mask::Fade shape : {Mask::Fade::Rectangle, Mask::Fade::Ellipse}) {
+        a.mask->shape = shape;
+        const QImage drawn = Painter::render(a);
+        for (const QPointF& at : {QPointF(185.0, 70.0), QPointF(225.0, 95.0), QPointF(212.0, 52.0),
+                                  QPointF(175.0, 108.0), QPointF(205.0, 85.0)}) {
+            SCOPED_TRACE(QStringLiteral("shape %1 at %2, %3").arg(int(shape)).arg(at.x()).arg(at.y()).toStdString());
+            // The tone at the centre of the pixel alphaAt() reads.
+            const QPointF corner = Geometry::bounds(a).topLeft();
+            const QPointF centre = corner + QPointF((at - corner).toPoint()) + QPointF(0.5, 0.5);
+            const qreal   hidden = Geometry::fadeTone(Geometry::maskCross(*a.mask), box, centre);
+            EXPECT_NEAR(alphaAt(drawn, a, at), 255.0 * (1.0 - hidden), k_alphaTolerance);
+            EXPECT_NEAR(Geometry::maskCover(*a.mask, a.seed, centre), hidden, 1e-9);
+        }
+    }
+}
+
+/**
+ * \brief A click picks the mask where it hides its object, as the eye sees it: half hidden or more, and something
+ *        drawn there; not past the fade's half way, not outside the region, not where the object draws nothing.
+ */
+TEST(Mask, IsPickedWhereItHides)
+{
+    Composition a = maskedBalloon();
+    a.mask->shape = Mask::Fade::Linear;
+    EXPECT_TRUE(Geometry::maskHidesAt(a, QPointF(200.0, 80.0)));
+    EXPECT_FALSE(Geometry::maskHidesAt(a, QPointF(80.0, 80.0))) << "outside the region";
+
+    a.mask->fade = QLineF(0.0, 0.5, 1.0, 0.5);   // hidden at the region's left, shown at its right
+    EXPECT_TRUE(Geometry::maskHidesAt(a, QPointF(170.0, 80.0)));
+    EXPECT_FALSE(Geometry::maskHidesAt(a, QPointF(230.0, 80.0))) << "mostly shown there";
+
+    a.mask->fade.reset();
+    a.mask->regions[0].place = Place{QPointF(-100.0, -100.0)};   // over nothing the balloon draws
+    a.mask->regions[0].size  = QSize(50, 50);
+    EXPECT_FALSE(Geometry::maskHidesAt(a, QPointF(-75.0, -75.0)));
+    // Kept inside, the other way round: outside the region it hides, inside it does not.
+    a.mask->regions[0].place = Place{QPointF(160.0, 40.0)};
+    a.mask->regions[0].size  = QSize(80, 80);
+    a.mask->keepInside   = true;
+    EXPECT_FALSE(Geometry::maskHidesAt(a, QPointF(200.0, 80.0)));
+    EXPECT_TRUE(Geometry::maskHidesAt(a, QPointF(80.0, 80.0)));
+    a.mask.reset();
+    EXPECT_FALSE(Geometry::maskHidesAt(a, QPointF(200.0, 80.0)));
+}
+
+//! \brief A mask keeps its place on the object as the object is resized: scaled from the box's corner with it.
+TEST(Mask, ScalesWithTheObjectsBox)
+{
+    Composition   a      = maskedBalloon();
+    const QPointF corner = bodyOf(a)->place.pos;
+    resize(a, QSize(560, 80));   // twice as wide, half as tall
+    EXPECT_EQ(a.mask->regions[0].place.pos, corner + QPointF((160.0 - corner.x()) * 2.0, (40.0 - corner.y()) * 0.5));
+    EXPECT_EQ(a.mask->regions[0].size, QSize(160, 40));
+
+    // And the mask's grips scale its regions together, so the box round them is what was dragged.
+    Body apart = a.mask->regions[0];
+    apart.id   = a.nextId++;
+    apart.place.pos += QPointF(0.0, 100.0);
+    a.mask->regions.append(apart);
+    const QRectF to(10.0, 20.0, 80.0, 70.0);
+    resizeMask(*a.mask, to);
+    EXPECT_EQ(Geometry::maskBox(*a.mask), to);
+    EXPECT_EQ(a.mask->regions[1].place.pos.y() - a.mask->regions[0].place.pos.y(), 50.0) << "100 of 140, now of 70";
+}
+
+/**
+ * \brief The mask picked is edited by its own handles alone, and the Shape section reaches its region: its outline's
+ *        handles change its shape and never the balloon's, its fade's two ends move the fade, a "+" adds a node.
+ */
+TEST(Mask, IsEditedByItsOwnHandlesAndTheShapeSection)
+{
+    Composition a  = maskedBalloon();
+    a.mask->shape  = Mask::Fade::Linear;
+    a.mask->fade   = QLineF(0.0, 0.5, 1.0, 0.5);
+    const int   id = a.mask->id;
+    Geometry::HandleContext context;
+    context.body = id;
+    const auto isFade = [](const Geometry::Handle& h) {
+        return h.glyph == Geometry::Handle::Glyph::FadeStart || h.glyph == Geometry::Handle::Glyph::FadeEnd;
+    };
+    // Both sets at once, the fade's first: where one lies on a node, a press takes the fade's.
+    QList<Geometry::Handle> all = Geometry::handlesOf(a, context);
+    constexpr int k_lineEnds = 2;
+    ASSERT_GT(all.size(), k_lineEnds);
+    for (int i = 0; i < all.size(); ++i) {
+        const Geometry::Handle& h = all.at(i);
+        EXPECT_EQ(isFade(h), i < k_lineEnds) << i;
+        EXPECT_EQ(h.element, i < k_lineEnds ? id : a.mask->regions[0].id) << "the outline's are its region's";
+        EXPECT_TRUE(h.drag);
+    }
+
+    const auto glyphed = [&](Geometry::Handle::Glyph glyph) {
+        return std::find_if(all.cbegin(), all.cend(), [&](const Geometry::Handle& h) { return h.glyph == glyph; });
+    };
+    const auto end = glyphed(Geometry::Handle::Glyph::FadeEnd);
+    ASSERT_NE(end, all.cend());
+    const QRectF region(a.mask->regions[0].place.pos, QSizeF(a.mask->regions[0].size));
+    EXPECT_EQ(end->at, QPointF(region.right(), region.center().y()));
+    Composition faded = a;
+    end->drag(faded, *end, region.center(), context);
+    constexpr qreal k_fraction = 1e-9;
+    EXPECT_NEAR(faded.mask->fade->x2(), 0.5, k_fraction);
+    EXPECT_NEAR(faded.mask->fade->x1(), 0.0, k_fraction) << "the start stays";
+
+    const auto radius = std::find_if(all.cbegin(), all.cend(), [](const Geometry::Handle& h) {
+        return h.part == int(Geometry::ShapePart::Radius) && h.glyph != Geometry::Handle::Glyph::FadeStart
+            && h.glyph != Geometry::Handle::Glyph::FadeEnd;
+    });
+    ASSERT_NE(radius, all.cend());
+    Composition rounded = a;
+    radius->drag(rounded, *radius, radius->at + QPointF(20.0, 0.0), context);
+    EXPECT_FALSE(rounded.mask->regions[0].shape == a.mask->regions[0].shape);
+    EXPECT_TRUE(shapeOf(rounded) == shapeOf(a)) << "the balloon's own shape is not what was edited";
+
+    ShapeProperties ellipse = Geometry::shapeTemplate("ellipse").shape;
+    ellipse.applyTo(a, id);
+    EXPECT_TRUE(a.mask->regions[0].shape == ellipse);
+    EXPECT_TRUE(ShapeProperties::from(a, id) == ellipse);
+    EXPECT_FALSE(shapeOf(a) == ellipse);
+
+    // A polygon's "+" adds its node to the region.
+    a.mask->regions[0].shape = Geometry::shapeTemplate("diamond").shape;
+    QList<Geometry::Handle> polygon = Geometry::handlesOf(a, context);
+    const auto plus = std::find_if(polygon.begin(), polygon.end(),
+                                   [](const Geometry::Handle& h) { return h.glyph == Geometry::Handle::Glyph::Plus; });
+    ASSERT_NE(plus, polygon.end());
+    ASSERT_TRUE(plus->press);
+    const qsizetype nodes = a.mask->regions[0].shape.nodes.size();
+    EXPECT_TRUE(plus->press(a, *plus));
+    EXPECT_EQ(a.mask->regions[0].shape.nodes.size(), nodes + 1);
+
+    // Two regions: each offers its own outline's handles, a drag moves that one's alone; the fade is laid on the
+    // box round both; the Shape section has no one region to edit.
+    Body apart = a.mask->regions[0];
+    apart.id   = a.nextId++;
+    apart.place.pos += QPointF(0.0, 200.0);
+    a.mask->regions.append(apart);
+    const QList<Geometry::Handle> both = Geometry::handlesOf(a, context);
+    const auto of = [&](int region) {
+        return std::find_if(both.cbegin(), both.cend(), [&](const Geometry::Handle& h) {
+            return h.element == region && h.part == int(Geometry::ShapePart::Vertex);
+        });
+    };
+    ASSERT_NE(of(a.mask->regions[0].id), both.cend());
+    const auto second = of(apart.id);
+    ASSERT_NE(second, both.cend());
+    Composition moved = a;
+    second->drag(moved, *second, second->at + QPointF(5.0, 5.0), context);
+    EXPECT_TRUE(moved.mask->regions[0].shape == a.mask->regions[0].shape);
+    EXPECT_FALSE(moved.mask->regions[1].shape == a.mask->regions[1].shape);
+    // The fade's, on the box round both.
+    const auto both_end = std::find_if(both.cbegin(), both.cend(), [](const Geometry::Handle& h) {
+        return h.glyph == Geometry::Handle::Glyph::FadeEnd;
+    });
+    ASSERT_NE(both_end, both.cend());
+    const QRectF box = Geometry::maskBox(*a.mask);
+    EXPECT_EQ(box, region.united(QRectF(apart.place.pos, QSizeF(apart.size))));
+    EXPECT_EQ(both_end->at, QPointF(box.right(), box.center().y()));
+    EXPECT_EQ(ShapeProperties::from(a, id).kind, ShapeProperties::Kind::None);
+    EXPECT_TRUE(ShapeProperties::from(a, apart.id) == apart.shape) << "each region by its own id";
+}
+
+/**
+ * \brief A mask is written as the SVG's: the content group masked, the region black in a white mask, a fade a
+ *        gradient, an Edge fade grey bands; and it reads back. A mask never makes the object one only the library
+ *        draws.
+ */
+TEST(Mask, IsWrittenAsTheSvgsMask)
+{
+    Composition a = maskedBalloon();
+    QByteArray  svg = Svg::write(a);
+    EXPECT_TRUE(svg.contains("<g mask=\"url(#pm-mask)\">"));
+    EXPECT_TRUE(svg.contains("<mask id=\"pm-mask\""));
+    EXPECT_FALSE(svg.contains("linearGradient"));
+    EXPECT_FALSE(Geometry::hasFilter(a));
+
+    a.mask->shape   = Mask::Fade::Linear;
+    a.mask->fade    = QLineF(0.0, 0.5, 1.0, 0.5);
+    svg             = Svg::write(a);
+    EXPECT_TRUE(svg.contains("<linearGradient id=\"pm-mask-fade-0\""));
+    EXPECT_FALSE(svg.contains("feGaussianBlur"));
+    EXPECT_FALSE(Geometry::hasFilter(a));
+    bool ok = false;
+    EXPECT_EQ(Svg::read(svg, &ok).mask, a.mask);   // the rest is read as RoundTrips reads it
+    EXPECT_TRUE(ok);
+
+    // Kept inside, black and white swap: the whole mask black, the gradient from white.
+    a.mask->keepInside = true;
+    svg                = Svg::write(a);
+    EXPECT_TRUE(svg.contains("fill=\"black\"/><g"));
+    EXPECT_TRUE(svg.contains("<stop offset=\"0\" stop-color=\"white\"/>"));
+    a.mask->keepInside = false;
+
+    // A pattern: the region black where its cross hides, the marks white over it; no gradient.
+    a.mask->transition         = Mask::Transition::Halftone;
+    a.mask->tone.fadeCentreX   = 0.0;
+    a.mask->tone.fadeRightFrom = 0.0;
+    svg                = Svg::write(a);
+    a.mask->shape              = Mask::Fade::Rectangle;
+    svg                = Svg::write(a);
+    EXPECT_FALSE(svg.contains("<linearGradient id=\"pm-mask-fade"));
+    EXPECT_TRUE(svg.contains("<g><path"));
+    EXPECT_TRUE(svg.contains("fill-rule=\"nonzero\" fill=\"white\"/></g>"));
+
+    // Smooth by an ellipse every arm fades on: a radial gradient on the ends' ellipse, a quarter at a time.
+    a.mask->transition       = Mask::Transition::Smooth;
+    a.mask->shape            = Mask::Fade::Ellipse;
+    a.mask->tone.fadeCentreX = 50.0;
+    a.mask->tone.fadeLeftFrom = a.mask->tone.fadeTopFrom = a.mask->tone.fadeBottomFrom = 0.0;
+    svg               = Svg::write(a);
+    EXPECT_TRUE(svg.contains("<radialGradient id=\"pm-mask-fade-"));
+    EXPECT_EQ(Svg::read(svg, &ok).mask, a.mask);
+
+    // Smooth by its Edge: the region blurred, by a quarter of its width, not cut to it; its width reads back.
+    a.mask->shape     = Mask::Fade::Edge;
+    a.mask->edgeWidth = 12.0;
+    svg               = Svg::write(a);
+    EXPECT_TRUE(svg.contains("<feGaussianBlur stdDeviation=\"3\"/>"));
+    EXPECT_TRUE(svg.contains("<g filter=\"url(#pm-mask-blur)\"><path"));
+    EXPECT_FALSE(svg.contains("clip-path"));
+    EXPECT_FALSE(Geometry::hasFilter(a)) << "the painter blurs it";
+    EXPECT_EQ(Svg::read(svg, &ok).mask, a.mask);
+}
+
+/**
+ * \brief A mask and nothing else is a mask object: its frame and size are the box round its regions, resizing it
+ *        scales them, and its file draws what it covers, hidden:
+ *        white where it hides in a mask over black, under the library's coverage class at no opacity. It reads back.
+ */
+TEST(Mask, AMaskAloneIsAMaskObjectWrittenAsWhatItCoversHidden)
+{
+    const Composition balloon = maskedBalloon();
+    EXPECT_FALSE(isMaskObject(balloon));
+    Composition m;
+    m.mask   = balloon.mask;
+    m.nextId = balloon.nextId;
+    ASSERT_TRUE(isMaskObject(m));
+
+    const QRectF box = Geometry::maskBox(*m.mask);
+    EXPECT_EQ(frameOf(m), box);
+    EXPECT_EQ(sizeOf(m), box.size().toSize());
+    const QSize twice = box.size().toSize() * 2;
+    resize(m, twice);
+    EXPECT_EQ(Geometry::maskBox(*m.mask), QRectF(box.topLeft(), QSizeF(twice))) << "from its corner";
+
+    const QByteArray svg = Svg::write(m);
+    EXPECT_TRUE(svg.contains("<g class=\"platemaker-coverage\" opacity=\"0\">"));
+    EXPECT_TRUE(svg.contains("fill=\"black\" mask=\"url(#pm-mask)\"/>")) << "black, as opaque as it hides";
+    EXPECT_TRUE(svg.contains("fill=\"black\"/><g")) << "the mask's ground black: nothing hidden there";
+    EXPECT_TRUE(svg.contains("fill=\"white\" shape-rendering=\"crispEdges\"")) << "its region white: hidden there";
+    EXPECT_FALSE(svg.contains("<g mask=")) << "nothing of its own is drawn";
+    bool ok = false;
+    EXPECT_TRUE(Svg::read(svg, &ok) == m);
+    EXPECT_TRUE(ok);
+
+    const Composition placed = maskObject(QSize(30, 20));
+    EXPECT_TRUE(isMaskObject(placed));
+    EXPECT_EQ(frameOf(placed), QRectF(0.0, 0.0, 30.0, 20.0)) << "one rectangle at the origin";
+    EXPECT_EQ(placed.mask->regions[0].shape.kind, ShapeProperties::Kind::Curve) << "its nodes edited, as painted";
+
+    // Hued is the editor's view: kept with the object (its content), never in the file the render reads.
+    Composition hued  = m;
+    hued.mask->hued   = true;
+    EXPECT_EQ(Svg::write(hued), svg) << "the file, and so its hash, as it was";
+    EXPECT_TRUE(Svg::fromContent(Svg::contentOf(hued).toStdString(), &ok) == hued);
+}
+
+/**
+ * \brief A censor is a balloon's body with a censor: placed as one sharp box with no line, it reads back with its
+ *        effect and size. Solid, its file is its balloon in its fill's colour; Pixelate and Blur, its body black under
+ *        the library's coverage class at no opacity, whatever its fill. With words, or with no balloon, it is none.
+ */
+/**
+ * \brief Words name themselves in a list by their first line, trimmed, cut with an ellipsis past k_labelChars; with
+ *        no text, they say nothing (the row falls back to its number).
+ */
+TEST(Label, WordsAreNamedByTheirFirstLineCutToFit)
+{
+    Words w;
+    EXPECT_TRUE(wordsLabel(w).isEmpty());
+    w.text.body = QStringLiteral("  Hello there  \nsecond line");
+    EXPECT_EQ(wordsLabel(w), QStringLiteral("Hello there"));
+    w.text.body = QString(k_labelChars, QLatin1Char('a'));
+    EXPECT_EQ(wordsLabel(w), w.text.body) << "exactly the limit is kept whole";
+    w.text.body += QLatin1Char('b');
+    EXPECT_EQ(wordsLabel(w), QString(k_labelChars - 1, QLatin1Char('a')) + QStringLiteral("…"));
+}
+
+TEST(Censor, ACensorIsItsBodyDrawnInItsColourOrHiddenForTheLibrary)
+{
+    constexpr qreal k_size = 9.0;
+    Composition     c      = censorObject(QSize(30, 20), Censor{Censor::Effect::Pixelate, k_size});
+    ASSERT_TRUE(isCensor(c));
+    EXPECT_FALSE(isMaskObject(c));
+    EXPECT_EQ(frameOf(c), QRectF(0.0, 0.0, 30.0, 20.0)) << "one box at the origin";
+    EXPECT_EQ(bodyOf(c)->shape.kind, ShapeProperties::Kind::Box);
+    EXPECT_EQ(bodyOf(c)->shape.corner.radius, 0.0) << "sharp";
+    EXPECT_EQ(c.balloon->style.line.strokeWidth, 0) << "its area only";
+    EXPECT_EQ(objectLabel(c), QStringLiteral("(censor · pixelate)")) << "named with its effect";
+    EXPECT_TRUE(compositionFromJson(toJson(c)) == c);
+
+    const QByteArray pixelated = Svg::write(c);
+    EXPECT_TRUE(pixelated.contains("<g class=\"platemaker-coverage\" opacity=\"0\">"));
+    EXPECT_TRUE(pixelated.contains("fill=\"#000000\""));
+    c.balloon->style.fill.fill.colour = QColor(200, 0, 0);
+    EXPECT_FALSE(Svg::write(c).contains("fill=\"#c80000\"")) << "drawn black, whatever its fill";
+    bool ok = false;
+    EXPECT_TRUE(Svg::read(pixelated, &ok).censor == Censor({Censor::Effect::Pixelate, k_size}));
+    EXPECT_TRUE(ok);
+
+    c.censor->effect = Censor::Effect::Blur;
+    EXPECT_EQ(objectLabel(c), QStringLiteral("(censor · blur)"));
+    EXPECT_TRUE(compositionFromJson(toJson(c)) == c);
+    EXPECT_TRUE(Svg::write(c).contains("platemaker-coverage"));
+
+    c.censor->effect     = Censor::Effect::Solid;
+    EXPECT_EQ(objectLabel(c), QStringLiteral("(censor · solid)"));
+    const QByteArray bar = Svg::write(c);
+    EXPECT_FALSE(bar.contains("platemaker-coverage")) << "an ordinary overlay";
+    EXPECT_TRUE(bar.contains("fill=\"#c80000\"")) << "in its fill's colour";
+    EXPECT_TRUE(Svg::read(bar, &ok) == c);
+
+    Composition lettered = c;
+    lettered.words.append(Words{lettered.nextId++, bodyOf(c)->id});
+    EXPECT_FALSE(isCensor(lettered));
+    QJsonObject bare = toJson(c);
+    bare.remove(QStringLiteral("balloon"));
+    EXPECT_FALSE(compositionFromJson(bare).censor) << "read only beside a balloon";
+}
+
+/**
+ * \brief A Hued mask object draws what it covers over its box: black, half see-through, where it hides; white where it
+ *        keeps.
+ */
+TEST(Mask, AHuedMaskObjectShowsWhatItCoversHalfSeeThrough)
+{
+    Composition m = maskObject(QSize(20, 20));
+    m.mask->hued  = true;
+    QImage img(40, 40, QImage::Format_ARGB32);
+    img.fill(Qt::transparent);
+    {
+        QPainter p(&img);
+        p.translate(10.0, 10.0);
+        Painter::paintHued(p, m, 0.5);
+    }
+    constexpr int k_half = 128, k_rounding = 2;
+    const QRgb    hidden = img.pixel(20, 20);
+    EXPECT_NEAR(qAlpha(hidden), k_half, k_rounding);
+    EXPECT_EQ(qRed(hidden), 0) << "black where it hides";
+    const QRgb kept = img.pixel(9, 20);   // its drawn box reaches a pixel past the region
+    EXPECT_NEAR(qAlpha(kept), k_half, k_rounding);
+    EXPECT_EQ(qRed(kept), 255) << "white where it keeps";
+    EXPECT_EQ(qAlpha(img.pixel(2, 2)), 0) << "nothing past its box";
+}
+
+/**
+ * \brief On screen, a mask object above an object is taken from what that object draws, where it is laid on it
+ *        (Painter::paintCuts()); kept inside, it hides its drawn box but its regions; with no cut, nothing changes.
+ */
+TEST(Mask, AMaskObjectIsTakenFromWhatItIsLaidOn)
+{
+    const QSize  side(60, 60);
+    const QRectF all{QPointF(), QSizeF(side)};
+    const auto   drawn = [&](const QList<Painter::Cut>& cuts) {
+        QImage img(side, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+        QPainter p(&img);
+        Painter::paintCuts(p, all, cuts, [&](QPainter& q) { q.fillRect(all, Qt::black); });
+        return img;
+    };
+    const Composition m = maskObject(QSize(20, 20));
+    Painter::Cut      cut{*m.mask, m.seed, QTransform::fromTranslate(30.0, 10.0), Geometry::bounds(m)};
+
+    QImage img = drawn({});
+    EXPECT_EQ(qAlpha(img.pixel(40, 20)), 255) << "no cut, all drawn";
+    img = drawn({cut});
+    EXPECT_EQ(qAlpha(img.pixel(40, 20)), 0) << "under the mask, laid 30 across and 10 down";
+    EXPECT_EQ(qAlpha(img.pixel(10, 20)), 255) << "beside it";
+
+    // Laid again from two items moved together, its placement differs in the last bits: the same cut, or the
+    // object would redraw on every move. Half a pixel is another.
+    constexpr qreal k_roundingNoise = 1e-13;
+    constexpr qreal k_halfPixel     = 0.5;
+    Painter::Cut    again = cut;
+    again.toObject        = QTransform::fromTranslate(30.0 + k_roundingNoise, 10.0 - k_roundingNoise);
+    EXPECT_TRUE(again == cut) << "rounding noise";
+    again.toObject = QTransform::fromTranslate(30.0, 10.0 + k_halfPixel);
+    EXPECT_FALSE(again == cut) << "moved";
+    again.toObject = QTransform::fromTranslate(30.0, 10.0).scale(1.0 + k_halfPixel, 1.0);
+    EXPECT_FALSE(again == cut) << "stretched";
+
+    cut.mask.keepInside = true;
+    img                 = drawn({cut});
+    EXPECT_EQ(qAlpha(img.pixel(40, 20)), 255) << "kept inside: its region shows";
+    EXPECT_EQ(qAlpha(img.pixel(29, 20)), 0) << "its drawn box, a pixel past the region, hides";
+    EXPECT_EQ(qAlpha(img.pixel(10, 45)), 255) << "past its box, nothing";
+}

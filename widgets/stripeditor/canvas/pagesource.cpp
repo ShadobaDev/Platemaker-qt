@@ -225,7 +225,7 @@ void PageSource::request(int index)
 
 bool PageSource::setColourCorrection(const Platemaker::Models::ColourCorrection& cc)
 {
-    const std::string sig = Platemaker::Models::processingConfigSignature(cc, {});
+    const std::string sig = Platemaker::Models::processingConfigSignature(cc, {}, {});
     if (sig == m_ccSignature)
         return false;
     m_ccSignature = sig;

@@ -15,14 +15,9 @@ work happens in.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.4.2 released (2026-08-22), 1.4.3 in progress** (`CMakeLists.txt`). 1.4.3 is a patch — the
-Windows toolchain moved MinGW → MSVC (to dodge the Defender/MinGW false positive), the installer was
-slimmed (app-local VC runtime, unused Qt plugins dropped), Qt bumped to 6.11.2, and the lib pin to
-**0.5.1**. 1.4.0 (2026-08-07)
-added the *New from this…* project action, render-log persistence, the render summary and the restyled
-progress bar. 1.4.1 is a patch — the DLL search-path hardening, the drag-and-drop fix, `Platemaker.exe`
-version metadata, and a bump to **libplatemaker 0.4.1** (metadata-only) so the bundled DLL also carries
-identity metadata. The next patch bucket is **1.4.3**; the next feature bucket re-derives to **1.5.0**.
+Baseline: **1.4.3 released (2026-08-23), 1.5.0 in progress** (`CMakeLists.txt`): the strip editor, with
+masks, censors and groups, and the lib pin at **0.7.0**. What each release brought is in the CHANGELOG. The
+next patch bucket is **1.4.4** while 1.5.0 is unreleased, and re-derives to **1.5.1** once it ships.
 
 ---
 
@@ -70,10 +65,11 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
   lettering in its new kind, both ways, and moves the object so the words stay where they were — the
   balloon appears under them (`ObjectController::settleBox()`).
 
-- [ ] **Strip editor: *Fit to strip width* leaves the picture hanging off the strip.** It calls
-  `scaleSelectedPicture()`, which writes only `wFrac`, so the top-left corner stays where it was. Fix:
-  the action also sets `xFrac = 0` in the same history step — a small controller method of its own,
-  because `scaleSelectedPicture()` is also the scale spin box's live path and must keep the position.
+- [x] **Strip editor: *Fit to strip width* leaves the picture hanging off the strip.** The action now
+  moves the picture's left edge to the strip's in the same history step
+  (`ObjectController::fitSelectedPictureToStrip()`); `scaleSelectedPicture()`, the scale spin box's path,
+  still keeps the position. OBJECT STATE's size also showed the size before the fit: an object told its
+  listeners it had changed before it stored its new bounds (`Object::refreshBounds()`).
 
 - [x] **Strip editor: artwork's corner grips are not the same size on screen.** Fixed by moving the
   selection chrome out of the objects: the box, the grips and the tail handles are now one item above

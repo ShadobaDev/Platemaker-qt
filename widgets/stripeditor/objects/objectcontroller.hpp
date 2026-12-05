@@ -463,6 +463,8 @@ public:
      * \param commit   False while the spin box is moving — the object resizes, the history does not.
      */
     void scaleSelectedPicture(double percent, bool commit = true);
+    //! The selected artwork as wide as the strip and moved onto it, its left edge the strip's: one history step.
+    void fitSelectedPictureToStrip();
 
     [[nodiscard]] double selectedPicturePercent() const; //! What that percentage currently is, or 0 when the selection is not one piece of artwork.
 

@@ -1884,6 +1884,20 @@ void ObjectController::scaleSelectedPicture(double percent, bool commit)
     applyComposition(m_selection.primary(), next, commit, tr("Resize artwork"));
 }
 
+void ObjectController::fitSelectedPictureToStrip()
+{
+    Object*     item = m_overlayItems.value(m_selection.primary());
+    const auto* art  = qobject_cast<const PictureObject*>(item);
+    if (!art || m_layout.targetWidth() <= 0 || art->pixmap().width() <= 0)
+        return;
+
+    // Resized without a step, moved so its drawing starts where the strip does (scene x 0), then
+    // committed once: the commit measures the placement from where the item now stands (writePlacement()).
+    scaleSelectedPicture(m_layout.percentOf(1.0, art->pixmap().width()), /*commit=*/false);
+    item->setPos(-item->contentBounds().left() * item->scale(), item->pos().y());
+    applyComposition(m_selection.primary(), art->composition(), /*commit=*/true, tr("Fit to strip width"));
+}
+
 void ObjectController::reanchorSelection(const QString& pageUid)
 {
     if (!m_document.setAnchor(m_selection.primary(), pageUid))

@@ -1,6 +1,5 @@
 #include "objectstack/objectmenu.hpp"
 
-#include "objects/pictureobject.hpp"
 #include "objects/object.hpp"
 #include "objects/objectcontroller.hpp"
 #include "objects/striplayout.hpp"
@@ -167,11 +166,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     m_actNaturalSize = new QAction(tr("Original size"), this);
     connect(m_actNaturalSize, &QAction::triggered, this, [this] { m_objects.scaleSelectedPicture(100.0); });
     m_actFitToStrip = new QAction(tr("Fit to strip width"), this);
-    connect(m_actFitToStrip, &QAction::triggered, this, [this] {
-        const auto* art = qobject_cast<const PictureObject*>(m_objects.object(m_objects.selectedOverlay()));
-        if (art && m_layout.targetWidth() > 0 && art->pixmap().width() > 0)
-            m_objects.scaleSelectedPicture(m_layout.percentOf(1.0, art->pixmap().width()));   // the strip's width
-    });
+    connect(m_actFitToStrip, &QAction::triggered, &m_objects, &ObjectController::fitSelectedPictureToStrip);
 
     // The same two OBJECT STATE offers under the panel — a right-click is where sizing an object is
     // looked for, beside the artwork's own two.

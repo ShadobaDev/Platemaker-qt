@@ -110,14 +110,22 @@ void Object::setOrphaned(bool orphaned)
 
 void Object::refreshBounds()
 {
-    // The chrome is told even when the extent did not move: a box can change inside the same extent
-    // (a tail reaching further than the balloon), and a tail tip can move without changing either.
-    emit chromeChanged();
     const QRectF next = computeBounds();
-    if (next == m_bounds)
-        return;
-    prepareGeometryChange();
-    m_bounds = next;
+    if (next != m_bounds) {
+        prepareGeometryChange();
+        m_bounds = next;
+        // The cached drawing goes with the old extent. An item much larger than the view is cached only where
+        // it shows, and Qt carries that piece to the new extent and redraws only what it did not hold, which
+        // left the picture's old size on screen after *Fit to strip width* until the view scrolled.
+        if (cacheMode() != NoCache) {
+            setCacheMode(NoCache);
+            setCacheMode(cacheFor(m_blend));
+        }
+    }
+    // Told after the bounds are written: a listener reads them (OBJECT STATE's picture size, the chrome).
+    // Told even when the extent did not move: a box can change inside the same extent (a tail reaching
+    // further than the balloon), and a tail tip can move without changing either.
+    emit chromeChanged();
 }
 
 QRectF Object::boundingRect() const

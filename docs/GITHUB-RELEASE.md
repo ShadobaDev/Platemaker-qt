@@ -6,11 +6,12 @@ instead of creating a Release from the GitHub form.
 **The model:** the workflow triggers on a **pushed tag** (`*.*.*`, a bare version like `1.4.0`). You push
 the tag from git; the single **`installer`** job (Windows only — the installer is Inno Setup) builds
 `Platemaker-<version>-Setup.exe` + `SHA256SUMS.txt`, attaches a **build-provenance attestation**, and — on
-a tag — **creates the GitHub Release, uploads those two files, and scans the installer on VirusTotal**. Do
+a tag — **creates the GitHub Release with this version's changelog section as its notes, uploads those two
+files, and scans the installer on VirusTotal**. Do
 **not** touch the GitHub Release form; pushing the tag is the whole trigger.
 
 A manual **"Run workflow"** (`workflow_dispatch`) builds + attests but **does not** publish a Release (the
-publish and VirusTotal steps are gated on `refs/tags/*`), so it's a safe dry run — and it still uploads the
+release-notes, publish and VirusTotal steps are gated on `refs/tags/*`), so it's a safe dry run — and it still uploads the
 installer as a run artifact you can download.
 
 ---
@@ -24,7 +25,10 @@ installer as a run artifact you can download.
   on [PlateMaker/releases](https://github.com/ShadobaDev/PlateMaker/releases) — CMake downloads it at
   configure time, so a missing/mismatched asset makes the build **404**. Release the lib **first**.
   *(1.4.2 pins lib 0.5.0 — release the lib first; the GUI's `run()` call needs 0.5.0's API.)*
-- **Changelog:** `docs/CHANGELOG.md` has the entry for this version.
+- **Changelog:** `docs/CHANGELOG.md` has a `## [x.y.z] — dd.mm.yyyy` section for this version, dated: it becomes
+  the release notes, from that heading to the next `## [` one. Preview them with
+  `python scripts/release_notes.py x.y.z`, which prints what the Release will say, the wrapped lines joined.
+  A tag with no section fails the job before the build, and nothing is published.
 - Everything committed and pushed to `main`.
 - One-time: the **`VT_API_KEY`** repo secret is set on **this** repo (separate from the lib), or the
   VirusTotal step self-skips.
@@ -32,8 +36,8 @@ installer as a run artifact you can download.
 ## 1. Dry run — validate the build without releasing (recommended)
 
 1. GitHub → **Actions** → **Release** → **Run workflow** → branch `main` → **Run workflow**.
-2. Wait for the **`installer`** job (windows-latest) to go green. The Publish-Release and VirusTotal steps
-   are skipped — it's not a tag. That's expected.
+2. Wait for the **`installer`** job (windows-latest) to go green. The release-notes, Publish-Release and
+   VirusTotal steps are skipped — it's not a tag. That's expected.
 3. Optional: download the run's **`installer`** artifact and check the `.exe` runs / installs.
 4. Red? Fix, `git push`, re-run. No tags to clean up (none pushed yet).
 
@@ -52,7 +56,8 @@ git tag 1.4.0                 # bare version, no "v" — matches *.*.*
 git push origin 1.4.0
 ```
 
-This runs the full job: build the installer → provenance attestation → **create Release `1.4.0`** with
+This runs the full job: release notes from the changelog → build the installer → provenance attestation →
+**create Release `1.4.0`** with the changelog's `[1.4.0]` section as its notes and
 `Platemaker-1.4.0-Setup.exe` + `Platemaker-1.4.0-SHA256SUMS.txt`, then VirusTotal scans the installer and
 appends the report link to the release body.
 
@@ -62,11 +67,10 @@ appends the report link to the release body.
 - **Releases** → `1.4.0` exists with:
   - `Platemaker-1.4.0-Setup.exe`
   - `Platemaker-1.4.0-SHA256SUMS.txt`
-  - a VirusTotal link in the body.
+  - the body: the changelog section, then the VirusTotal link.
 - Provenance check: `gh attestation verify Platemaker-1.4.0-Setup.exe --repo ShadobaDev/Platemaker-qt`.
-- **Add release notes:** the workflow leaves the body empty apart from the VT link. Edit the Release and
-  paste the highlights from `docs/CHANGELOG.md`; a one-line provenance/verify pointer (see the README's
-  *Installing & verifying your download*) is a nice touch for non-technical users.
+- Optional: add a one-line provenance/verify pointer to the body (see the README's *Installing & verifying
+  your download*), a nice touch for non-technical users.
 
 ## 4. Post-release housekeeping
 

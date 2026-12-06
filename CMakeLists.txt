@@ -30,7 +30,7 @@ qt_add_executable(Platemaker
     # MainWindow — class split across per-concern .cpp (same MainWindow class).
     # Each .ui lives next to its .cpp, so AUTOUIC resolves ui_*.h by default.
     mainwindow/mainwindow.cpp mainwindow/mainwindow.hpp
-    mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp
+    mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp mainwindow/scripts.cpp
     mainwindow/renderbatch.cpp
     mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/fonts.cpp mainwindow/package.cpp
     mainwindow/advisories.cpp
@@ -144,11 +144,12 @@ qt_add_executable(Platemaker
     widgets/composition/renderlist.cpp widgets/composition/renderlist.hpp
     widgets/composition/svg.cpp widgets/composition/svg.hpp
 
-    # The chapter's manuscript: its file, read and written; what an arrow does to either side.
+    # The chapter's manuscript: its file, read, written and kept per project; what an arrow does to either side.
     widgets/script/scriptfile.cpp widgets/script/scriptfile.hpp
     widgets/script/retext.cpp widgets/script/retext.hpp
     widgets/script/stripdiff.cpp widgets/script/stripdiff.hpp
     widgets/script/importdiff.cpp widgets/script/importdiff.hpp widgets/script/lcs.hpp
+    widgets/script/scriptstore.cpp widgets/script/scriptstore.hpp
 
     # Stage card — one step in the Project "Workflow" pipeline map (custom-painted, no .ui).
     widgets/stagecard/stagecard.cpp widgets/stagecard/stagecard.hpp

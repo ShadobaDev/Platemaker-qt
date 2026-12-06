@@ -269,6 +269,7 @@ History* MainWindow::historyFor(int projectIndex)
     auto* history = new History(this);
     m_undoGroup->addStack(history->stack());
     m_projectHistories.insert(uid, history);
+    attachScript(history, uid);
     return history;
 }
 
@@ -280,6 +281,7 @@ void MainWindow::dropHistoryFor(const QString& projectUid)
     m_undoGroup->removeStack(it.value()->stack());
     delete it.value();
     m_projectHistories.erase(it);
+    m_scriptScopes.remove(projectUid);   // after the history that held it
 }
 
 void MainWindow::openProjectDock(int projectIndex)

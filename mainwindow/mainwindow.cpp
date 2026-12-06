@@ -532,6 +532,7 @@ void MainWindow::loadWorkspace(const QString &requested)
         reissued += reissueIds(compositions, order);
         m_overlayCompositions.setCompositions(QString::fromStdString(project.uid), compositions);
     }
+    loadScripts();
     m_activeCanvasProfileName = m_workspace.canvasProfiles().empty()
         ? QString{}
         : QString::fromStdString(m_workspace.canvasProfiles().front().name);
@@ -673,6 +674,7 @@ void MainWindow::closeWorkspace()
         delete history;
     }
     m_projectHistories.clear();
+    m_scriptScopes.clear();   // after the histories that held them
 
     // Close any open project docks and clear the list.
     for (QDockWidget *dock : std::as_const(m_openProjectDocks))
@@ -700,7 +702,9 @@ void MainWindow::closeWorkspace()
     // Clear the workspace model and reset state.
     m_workspace     = Platemaker::Models::Workspace{};
     m_overlayCompositions.clear();
+    m_scripts.clear();
     m_workspacePath.clear();
+    watchScripts();   // nothing left to watch
     m_savedSnapshot.clear();
     m_activeCanvasProfileName.clear();
     m_activeOutputProfileId.clear();
@@ -738,7 +742,8 @@ bool MainWindow::isWorkspaceModified() const
     if (m_workspacePath.isEmpty())
         return false; // no workspace loaded — nothing to save
     return QString::fromStdString(m_serializer.serialize(m_workspace))
-           != m_savedSnapshot;
+           != m_savedSnapshot
+        || m_scripts.modified();
 }
 
 // ---------------------------------------------------------------------------

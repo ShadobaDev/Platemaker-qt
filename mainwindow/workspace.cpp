@@ -112,6 +112,7 @@ void MainWindow::onNewWorkspace()
     // capture a snapshot for change tracking, 
     // and add the new workspace to the recent workspaces list.
     captureSnapshot();
+    watchScripts();   // the folder, to see `scripts/` made
     addToRecentWorkspaces(path);
     applyWorkspaceToUi();
 }
@@ -127,8 +128,12 @@ void MainWindow::onSave()
     try {
         m_serializer.save(m_workspace, m_workspacePath.toStdString());
         // No companion file to write: a bubble's authoring parameters live inside the SVG the library
-        // already references, and that was written when the edit settled.
+        // already references, and that was written when the edit settled. The scripts are files of their
+        // own, written when they changed or their project was renamed.
+        const bool scriptsSaved = saveScripts();
         captureSnapshot();
+        if (!scriptsSaved)
+            setDirty(true);
     } catch (const std::exception &e) {
         QMessageBox::critical(this, tr("Error"),
             tr("Cannot save workspace:\n%1").arg(e.what()));
@@ -408,6 +413,16 @@ bool MainWindow::collectWorkspaceFiles(const QString &newWorkspacePath)
                 return refuse(source);
         }
     }
+
+    // The scripts, whole: copies the author kept beside a script are theirs too.
+    const QDir oldScripts(Script::scriptsDir(m_workspacePath));
+    const QDir newScripts(Script::scriptsDir(newWorkspacePath));
+    const QFileInfoList scripts = oldScripts.entryInfoList(QDir::Files, QDir::Name);
+    if (!scripts.isEmpty() && !QDir().mkpath(newScripts.path()))
+        return refuse(newScripts.path());
+    for (const QFileInfo &script : scripts)
+        if (!copyUnlessIdentical(script.absoluteFilePath(), newScripts.filePath(script.fileName())))
+            return refuse(script.absoluteFilePath());
 
     // The workspace's own fonts, whole — a licence beside a font travels with it.
     const QDir oldFonts(QDir(oldDir).filePath(QString::fromLatin1(k_workspaceFontsFolder)));

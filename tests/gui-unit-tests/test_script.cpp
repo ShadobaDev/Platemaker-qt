@@ -1,9 +1,15 @@
 // The manuscript's file: what each line of it is, what is kept of what Platemaker does not know, the problems an
-// author is shown, and that what is written reads back as itself.
+// author is shown, that what is written reads back as itself, and where each project's file is kept.
 
 #include <gtest/gtest.h>
 
 #include "scriptfile.hpp"
+#include "scriptstore.hpp"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
 
 #include <limits>
 
@@ -327,4 +333,105 @@ TEST(Script, TheWriterLaysItOut)
     Document kept = d;
     kept.pages[0].texts.removeAt(1);
     EXPECT_EQ(read(write(d)).document, kept);
+}
+
+namespace {
+
+QByteArray contentsOf(const QString& path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+void put(const QString& path, const QByteArray& bytes)
+{
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(bytes);
+}
+
+}  // namespace
+
+/**
+ * \brief A project's script lives in `scripts/<name> [<uid>].pmscript.txt`: found by its uid, left as its author
+ *        wrote it until it changes, written under the project's new name after a rename (the old file removed), and
+ *        a change on disk told apart from our own save and from a conflict with unsaved edits.
+ */
+TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
+{
+    EXPECT_EQ(fileName(QStringLiteral("Chapter 1: \"The\" Bridge?\t"), QStringLiteral("proj-9a2c")),
+              QStringLiteral("Chapter 1_ _The_ Bridge__ [proj-9a2c].pmscript.txt"));
+
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString workspace = tmp.filePath(QStringLiteral("w.platemaker.json"));
+    const QDir    scripts(scriptsDir(workspace));
+    ASSERT_TRUE(scripts.mkpath(QStringLiteral(".")));
+    const QByteArray byHand = "+---+\r\n\r\nHello.\r\n";
+    put(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.txt")), byHand);
+    put(scripts.filePath(QStringLiteral("Chapter 1 [proj-a] (2026-12-07).pmscript.txt")), "A copy.\n");
+
+    Store store;
+    QList<Store::Project> projects{{QStringLiteral("proj-a"), QStringLiteral("Chapter 1")},
+                                   {QStringLiteral("proj-c"), QStringLiteral("Empty")}};
+    EXPECT_TRUE(store.load(workspace, projects).isEmpty());
+    ASSERT_TRUE(store.has(QStringLiteral("proj-a")));
+    EXPECT_FALSE(store.has(QStringLiteral("proj-c"))) << "no file, no script";
+    EXPECT_EQ(store.document(QStringLiteral("proj-a")).pages[0].texts[0].text, QStringLiteral("Hello.")) << "not the copy";
+    EXPECT_FALSE(store.modified()) << "a file Platemaker would write otherwise is not a change";
+
+    Store byUid;
+    byUid.load(workspace, {{QStringLiteral("proj-a"), QStringLiteral("Renamed by the CLI")}});
+    EXPECT_EQ(byUid.document(QStringLiteral("proj-a")).pages[0].texts[0].text, QStringLiteral("Hello."))
+        << "found by its uid under its old name, and still not the copy";
+
+    EXPECT_TRUE(store.save(workspace, projects).isEmpty());
+    EXPECT_EQ(contentsOf(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.txt"))), byHand)
+        << "an untouched file stays as its author wrote it";
+
+    using D = Store::OnDisk;
+    const QString a = QStringLiteral("proj-a");
+    EXPECT_EQ(store.onDisk(a, byHand), D::Same);
+    EXPECT_EQ(store.onDisk(a, "Bye.\n"), D::Reload);
+    Document edited = store.document(a);
+    edited.pages[0].texts[0].text = QStringLiteral("Hello!");
+    store.setDocument(a, edited);
+    EXPECT_TRUE(store.modified());
+    EXPECT_EQ(store.onDisk(a, "Bye.\n"), D::Conflict);
+    store.acknowledge(a, "Bye.\n");
+    EXPECT_EQ(store.onDisk(a, "Bye.\n"), D::Same) << "the author kept theirs: that file is known";
+
+    projects[0].name = QStringLiteral("Prologue");
+    EXPECT_TRUE(store.save(workspace, projects).isEmpty());
+    const QString renamed = scripts.filePath(QStringLiteral("Prologue [proj-a].pmscript.txt"));
+    EXPECT_EQ(contentsOf(renamed), write(edited));
+    EXPECT_FALSE(QFile::exists(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.txt"))));
+    EXPECT_TRUE(QFile::exists(scripts.filePath(QStringLiteral("Chapter 1 [proj-a] (2026-12-07).pmscript.txt"))))
+        << "a copy is the author's";
+    EXPECT_FALSE(store.modified());
+    EXPECT_EQ(store.onDisk(a, write(edited)), D::Same) << "our own save";
+    EXPECT_EQ(store.pathOf(workspace, a), renamed);
+
+    projects[0].name = QStringLiteral("Epilogue");
+    EXPECT_TRUE(store.save(workspace, projects).isEmpty());
+    EXPECT_TRUE(QFile::exists(scripts.filePath(QStringLiteral("Epilogue [proj-a].pmscript.txt")))) << "a rename alone";
+    EXPECT_FALSE(QFile::exists(renamed));
+
+    store.reload(a, QStringLiteral("Epilogue [proj-a].pmscript.txt"), "Reloaded.\n");
+    EXPECT_EQ(store.document(a).pages[0].texts[0].text, QStringLiteral("Reloaded."));
+    EXPECT_FALSE(store.modified());
+
+    QTemporaryDir fresh;
+    const QString elsewhere = fresh.filePath(QStringLiteral("w.platemaker.json"));
+    Store         added;
+    added.setDocument(QStringLiteral("proj-c"), Document{});
+    EXPECT_TRUE(added.save(elsewhere, {projects[1]}).isEmpty());
+    EXPECT_FALSE(QFileInfo::exists(scriptsDir(elsewhere))) << "an empty script never on disk is not written";
+    added.setDocument(QStringLiteral("proj-c"), edited);
+    EXPECT_TRUE(added.save(elsewhere, {projects[1]}).isEmpty()) << "the folder made when first needed";
+    EXPECT_EQ(contentsOf(QDir(scriptsDir(elsewhere)).filePath(QStringLiteral("Empty [proj-c].pmscript.txt"))),
+              write(edited));
+    EXPECT_EQ(findFile(scriptsDir(workspace), QStringLiteral("proj-zz")), QString());
+    EXPECT_EQ(copyName(QStringLiteral("Epilogue [proj-a].pmscript.txt"), QStringLiteral("x")),
+              QStringLiteral("Epilogue [proj-a] (x).pmscript.txt"));
 }

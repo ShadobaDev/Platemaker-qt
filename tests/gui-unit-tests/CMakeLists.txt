@@ -93,6 +93,7 @@ add_executable(platemaker-gui-tests
     ${CMAKE_SOURCE_DIR}/widgets/script/retext.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/stripdiff.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/importdiff.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/script/scriptstore.cpp
 )
 
 target_include_directories(platemaker-gui-tests PRIVATE

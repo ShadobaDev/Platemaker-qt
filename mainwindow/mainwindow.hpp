@@ -15,6 +15,7 @@
 
 #include "names.hpp"
 #include "compositionstore.hpp"
+#include "scriptstore.hpp"
 
 #include <platemaker/infrastructure/control/cancellation_token.hpp>
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
@@ -34,6 +35,8 @@ class QTreeWidgetItem;
 class QThread;
 class QToolButton;
 class QUndoGroup;
+class QFileSystemWatcher;
+class QTimer;
 class History;
 class QUndoStack;
 class Advisories;
@@ -826,6 +829,32 @@ private:
     History* m_workspaceHistory = nullptr;   //!< Workspace-scope history (profiles, project rename, templates).
     class WorkspaceScope;
     std::unique_ptr<WorkspaceScope> m_workspaceScope;   //!< The workspace's metadata, on m_workspaceHistory.
+
+    // ---- The chapters' manuscripts (scripts.cpp) ----
+
+    /**
+     * \brief Every project's script, kept here for the reason the compositions are: a project has one whether or
+     *        not its dock is open. Saved with the workspace, beside it in `scripts/`.
+     */
+    Script::Store m_scripts;
+    class ScriptScope;
+    //! A project's script on its own history (History::k_script), so an edit of strip and script is one step.
+    QHash<QString, std::shared_ptr<ScriptScope>> m_scriptScopes;
+    QFileSystemWatcher* m_scriptWatcher = nullptr;   //!< The scripts and their folders, for edits made outside.
+    QTimer*             m_scriptSettle  = nullptr;   //!< Gathers a burst of notifications into one look.
+
+    //! Puts the project @p projectUid's script on its new @p history.
+    void attachScript(History* history, const QString& projectUid);
+    //! The workspace's projects, as their scripts' files need them.
+    [[nodiscard]] QList<Script::Store::Project> scriptProjects() const;
+    //! Reads every project's script, after the workspace was opened; a file that cannot be read is logged.
+    void loadScripts();
+    //! Writes the scripts that changed, after the workspace was saved. @return Whether every one was written.
+    [[nodiscard]] bool saveScripts();
+    //! Watches the scripts folder, its workspace's folder and every script file (a save by replacing drops a watch).
+    void watchScripts();
+    //! Looks at every script's file once notifications have settled: reloads, ignores our own save, or asks.
+    void checkScriptsOnDisk();
 
     /**
      * \brief Every standing advisory in the application — conditions, not events.

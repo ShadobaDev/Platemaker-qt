@@ -919,6 +919,10 @@ void Project::createOverlay(const Composition& composition, double xFrac, double
 {
     if (!mayWrite())
         return;
+    // A duplicate holds its original's ids: what this project holds already is given fresh ones, before the file.
+    Composition     created = composition;
+    QSet<ElementId> taken   = idsOf(m_compositions);
+    reissueIds(created, taken);
     const QString dir = CompositionStore::ensureOverlaysDir(m_workspacePath);
     if (dir.isEmpty()) {
         QMessageBox::warning(this, tr("Text & bubbles"),
@@ -927,7 +931,7 @@ void Project::createOverlay(const Composition& composition, double xFrac, double
         return;
     }
 
-    const QString asset = Svg::writeFile(dir, composition);
+    const QString asset = Svg::writeFile(dir, created);
     if (asset.isEmpty()) {
         QMessageBox::warning(this, tr("Text & bubbles"),
                              tr("Could not write the bubble to:\n%1").arg(dir));
@@ -942,8 +946,8 @@ void Project::createOverlay(const Composition& composition, double xFrac, double
                             Platemaker::Models::BlendMode::Over, anchorInputUid.toStdString());
         for (auto& o : item.getStripOverlays())
             if (o.uid == uid)
-                stampRole(o, composition);
-        m_compositions.insert(QString::fromStdString(uid), composition);
+                stampRole(o, created);
+        m_compositions.insert(QString::fromStdString(uid), created);
         storeContents();
         emit compositionsChanged(m_compositions);
         emit projectModified();
@@ -1029,7 +1033,24 @@ void Project::importOverlayPicture(const QString& sourceFile, double xFrac, doub
         QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()).left(16);
     const QString dest = dir + QStringLiteral("/art-") + sha + QLatin1Char('.') + fi.suffix().toLower();
 
-    if (!QFile::exists(dest)) {          // identical artwork imported twice keeps one copy
+    // **An SVG we wrote comes home as a balloon.** Our own files carry the parameters they were drawn
+    // from, in a namespace no renderer looks at, and `Svg::read()` reads them back — so a bubble
+    // shared with a collaborator, or copied out of another chapter, arrives re-typable instead of being
+    // filed as a picture of itself. A foreign SVG has no such recipe and stays artwork, which is the
+    // honest answer: its paths are not something our ten silhouettes can express.
+    bool        ours    = false;
+    Composition adopted = Svg::read(bytes, &ours);
+    // Its ids may be ones this project holds already (the same bubble imported twice, one exported from here). Given
+    // fresh ones, it is written as it now is, to a file of its own, rather than copied.
+    QString         asset = dest;
+    QSet<ElementId> taken = idsOf(m_compositions);
+    if (ours && reissueIds(adopted, taken)) {
+        asset = Svg::writeFile(dir, adopted);
+        if (asset.isEmpty()) {
+            QMessageBox::warning(this, tr("Import artwork"), tr("Could not write the artwork to:\n%1").arg(dir));
+            return;
+        }
+    } else if (!QFile::exists(dest)) {   // identical artwork imported twice keeps one copy
         QFile out(dest);
         if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(bytes) < 0) {
             QMessageBox::warning(this, tr("Import artwork"),
@@ -1038,18 +1059,10 @@ void Project::importOverlayPicture(const QString& sourceFile, double xFrac, doub
         }
     }
 
-    // **An SVG we wrote comes home as a balloon.** Our own files carry the parameters they were drawn
-    // from, in a namespace no renderer looks at, and `Svg::read()` reads them back — so a bubble
-    // shared with a collaborator, or copied out of another chapter, arrives re-typable instead of being
-    // filed as a picture of itself. A foreign SVG has no such recipe and stays artwork, which is the
-    // honest answer: its paths are not something our ten silhouettes can express.
-    bool              ours    = false;
-    const Composition adopted = Svg::read(bytes, &ours);
-
     commitOverlayEdit(ours ? tr("Import bubble") : tr("Import artwork"), [&] {
         auto& item = m_workspace.projectItems[m_projectIndex];
         const std::string uid =
-            item.addOverlay(dest.toStdString(), xFrac, yFrac, wFrac,
+            item.addOverlay(asset.toStdString(), xFrac, yFrac, wFrac,
                             Platemaker::Models::BlendMode::Over, anchorInputUid.toStdString());
         if (ours) {
             // The composition is what makes it an object we author rather than one we merely place. The file
@@ -1127,8 +1140,14 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
     const auto isNew = [](const Platemaker::Models::StripOverlay& o) { return o.uid.empty(); };
     if (std::count_if(overlays.begin(), overlays.end(), isNew) != created.size())
         return;   // a caller that lost count; registering half of it is worse
+    // A piece of a split holds ids of the balloon it came from (the balloon's own, its mask's): what another holds is
+    // given fresh ones, before the files.
+    QList<Composition> pieces = created;
+    QSet<ElementId>    taken  = idsOf(compositions);
+    for (Composition& c : pieces)
+        reissueIds(c, taken);
     QStringList assets;
-    for (const Composition& c : created) {
+    for (const Composition& c : std::as_const(pieces)) {
         assets << (dir.isEmpty() ? QString{} : Svg::writeFile(dir, c));
         if (assets.last().isEmpty()) {
             QMessageBox::warning(this, tr("Text & bubbles"), tr("Could not write the bubble to:\n%1").arg(dir));
@@ -1195,8 +1214,8 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
             o                         = item.getStripOverlays().back();
             o.enabled                 = enabled;
             o.groupUid                = group;
-            stampRole(o, created.at(next));
-            m_compositions.insert(QString::fromStdString(uid), created.at(next++));
+            stampRole(o, pieces.at(next));
+            m_compositions.insert(QString::fromStdString(uid), pieces.at(next++));
         }
         item.getStripOverlays() = std::move(overlays);
         storeContents();

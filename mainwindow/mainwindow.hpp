@@ -474,6 +474,13 @@ private:
      * the old one is then unused; and only with the folder held (the caller checks), since it writes there.
      */
     void healFontFallbacks();
+    /**
+     * \brief Rewrites the files of overlays @p uids, given ids of their own when the workspace was read (reissueIds()):
+     *        each from its composition, its hash updated, the workspace marked modified — as healFontFallbacks() does.
+     *        A file another overlay shares, or one outside the workspace's folder, is left to it: the overlay gets a
+     *        file of its own. Only with the folder held (the caller checks), since it writes there.
+     */
+    void rewriteReissuedOverlays(const QStringList& uids);
     void applyWorkspaceToUi();                  //!< Updates the UI to reflect the current workspace model
     void closeWorkspace();                      //!< Closes the current workspace, clearing the model and UI
     void setDirty(bool dirty);                  //!< Sets the dirty flag and updates the title bar. True = workspace has unsaved changes and the title bar will show '*'

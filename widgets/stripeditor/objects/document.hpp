@@ -159,35 +159,35 @@ namespace Edits {
 //! A new style seed, never the one it had nor 0, drawn from @p random. False when @p c draws nothing from a seed.
 bool reroll(Composition& c, const std::function<quint32()>& random);
 /**
- * \brief Gives @p part of @p c @p colour: the fill of its words @p words (their id; 0, or none such: the first), the
- *        balloon's line, or its fill. False when @p c has no such part.
+ * \brief Gives @p part of @p c @p colour: the fill of its words @p words (their id; none, or none such: the first),
+ *        the balloon's line, or its fill. False when @p c has no such part.
  */
-bool paint(Composition& c, Geometry::Part part, const QColor& colour, int words = 0);
+bool paint(Composition& c, Geometry::Part part, const QColor& colour, ElementId words = {});
 /**
  * \brief @p c made a balloon of @p look (@p toBalloon) or text — the balloon goes with its tails — and sized to its
  *        lettering in its new kind, both ways. False when it is that kind already.
  */
 bool convert(Composition& c, bool toBalloon, const BalloonLook& look);
-//! The body fitted to every words' text where it lies (Geometry::fitToBlocks()), or only body @p body when it is not 0
+//! The body fitted to every words' text where it lies (Geometry::fitToBlocks()), or only body @p body when it is one
 //! (a bubble picked). False for a picture, whose box is its own pixels.
-bool fitToText(Composition& c, int body = 0);
+bool fitToText(Composition& c, ElementId body = {});
 //! Removes tails @p indexes of @p c's balloon, whichever order they come in. False when none of them is there.
 bool removeTails(Composition& c, QList<int> indexes);
 /**
  * \brief Adds words to @p c on the seat of its words @p from (its first when there are none such): their lettering,
  *        no text, in the seat's lower half (the top edge set at half its height); on body @p seat instead when it
- *        is not 0 (a bubble picked on its own). Returns their id; 0 when those words have no seat (a text object is
+ *        is one (a bubble picked on its own). Returns their id; none when those words have no seat (a text object is
  *        its one words).
  */
-int addWords(Composition& c, int from, int seat = 0);
+ElementId addWords(Composition& c, ElementId from, ElementId seat = {});
 //! Removes @p c's words @p id. False when there are no such words, or they are the last: a balloon keeps somewhere to type.
-bool removeWords(Composition& c, int id);
+bool removeWords(Composition& c, ElementId id);
 /**
  * \brief Gives @p c a mask of its own: a plain rectangle over the right third of its frame (frameOf()), reaching past
  *        the frame's top, bottom and right so its Edge fade, a soft edge following its outline, shows nothing back
- *        there. Returns the mask's id; 0 when @p c has a mask already, or no frame.
+ *        there. Returns the mask's id; none when @p c has a mask already, or no frame.
  */
-int addMask(Composition& c);
+ElementId addMask(Composition& c);
 //! Removes @p c's mask. False when it has none.
 bool removeMask(Composition& c);
 /**

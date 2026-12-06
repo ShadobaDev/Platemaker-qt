@@ -26,13 +26,13 @@ Composition balloon(const QString& words = QStringLiteral("Hey"))
     return c;
 }
 
-int bodyId(const Composition& c, int index) { return c.balloon->bodies.at(index).id; }
+ElementId bodyId(const Composition& c, int index) { return c.balloon->bodies.at(index).id; }
 
 //! A chain of three bodies, A–B–C, made by *Add bubble* twice.
 Composition chainOfThree()
 {
     Composition c = balloon();
-    int b = 0, last = 0;
+    ElementId b, last;
     EXPECT_EQ(addBody(c, bodyId(c, 0), k_apart, &b), ChainError::None);
     EXPECT_EQ(addBody(c, b, k_apart, &last), ChainError::None);
     return c;
@@ -46,15 +46,15 @@ Composition chainOf(const QStringList& names)
 {
     Composition c = balloon(names.first());
     for (qsizetype i = 1; i < names.size(); ++i) {
-        int added = 0;
+        ElementId added;
         EXPECT_EQ(addBody(c, order(*c.balloon).constLast(), k_apart, &added), ChainError::None);
         for (Words& w : c.words)
             if (w.seat == added)
                 w.text.body = names.at(i);
     }
-    for (const int body : order(*c.balloon)) {
+    for (const ElementId body : order(*c.balloon)) {
         BalloonTail t;
-        t.id   = c.nextId++;
+        t.id   = ElementId::mint();
         t.root = body;
         c.balloon->tails.append(t);
     }
@@ -62,30 +62,30 @@ Composition chainOf(const QStringList& names)
 }
 
 //! The tail on the bubble whose words are @p name.
-int tailOn(const Composition& c, const QString& name)
+ElementId tailOn(const Composition& c, const QString& name)
 {
     for (const Words& w : c.words)
         if (w.text.body == name)
             for (const BalloonTail& t : c.balloon->tails)
                 if (!t.isBridge() && t.root == w.seat)
                     return t.id;
-    return 0;
+    return {};
 }
 
 //! The bubble whose words are @p name.
-int bodyNamed(const Composition& c, const QString& name)
+ElementId bodyNamed(const Composition& c, const QString& name)
 {
     for (const Words& w : c.words)
         if (w.text.body == name)
             return w.seat;
-    return 0;
+    return {};
 }
 
 //! @p c's words, by their text, in reading order (Chain::wordsInOrder()).
 QStringList readOrder(const Composition& c)
 {
     QStringList out;
-    for (const int id : wordsInOrder(c))
+    for (const ElementId id : wordsInOrder(c))
         for (const Words& w : c.words)
             if (w.id == id)
                 out.append(w.text.body);
@@ -93,7 +93,7 @@ QStringList readOrder(const Composition& c)
 }
 
 //! @p anchor (a fraction of body @p id's box) lies inside its outline, and a pixel further from its middle does not.
-void expectOnTheOutline(const Composition& c, int id, const QPointF& anchor)
+void expectOnTheOutline(const Composition& c, ElementId id, const QPointF& anchor)
 {
     const Body*        body    = bodyOf(c, id);
     const QRectF       rect    = Geometry::balloonRect(*c.balloon, *body);
@@ -109,7 +109,7 @@ void expectOnTheOutline(const Composition& c, int id, const QPointF& anchor)
  * \brief Tail @p id's anchor dragged by @p h stopped at the last place its base fits (Geometry::fittedTail()):
  *        there it fits, and a pixel further on the way from its body's middle it does not.
  */
-void expectAtTheLimit(const Composition& c, int id, const Geometry::Handle& h, const QPointF& pointer)
+void expectAtTheLimit(const Composition& c, ElementId id, const Geometry::Handle& h, const QPointF& pointer)
 {
     const auto tail = std::find_if(c.balloon->tails.cbegin(), c.balloon->tails.cend(),
                                    [id](const BalloonTail& t) { return t.id == id; });
@@ -142,9 +142,9 @@ void expectAtTheLimit(const Composition& c, int id, const Geometry::Handle& h, c
     EXPECT_GT(QLineF(drawnAt(further), next).length(), k_same);
 }
 
-QList<int> bodyIds(const Composition& c)
+QList<ElementId> bodyIds(const Composition& c)
 {
-    QList<int> out;
+    QList<ElementId> out;
     for (const Body& b : c.balloon->bodies)
         out << b.id;
     return out;
@@ -156,7 +156,7 @@ TEST(Chain, TwoBalloonsMergeAsTwoPiecesUntilABridgeJoinsThem)
 {
     Composition       a     = balloon(QStringLiteral("first"));
     const Composition other = balloon(QStringLiteral("second"));
-    QList<int>        merged;
+    QList<ElementId>        merged;
     ASSERT_EQ(merge(a, other, k_apart, &merged), ChainError::None);
 
     ASSERT_EQ(a.balloon->bodies.size(), 2);
@@ -164,12 +164,14 @@ TEST(Chain, TwoBalloonsMergeAsTwoPiecesUntilABridgeJoinsThem)
     EXPECT_EQ(bodyId(a, 1), merged.first());
     EXPECT_NE(bodyId(a, 0), bodyId(a, 1));
     EXPECT_EQ(a.balloon->bodies.at(1).place.pos, other.balloon->bodies.first().place.pos + k_apart);
-    // The merged words came along and sit on their own body, under a new id.
+    // The merged words came along and sit on their own body, and every element kept its id: what names one, a
+    // selection or a script, still finds it after a join.
     ASSERT_EQ(a.words.size(), 2);
     EXPECT_EQ(a.words.at(1).text.body, QStringLiteral("second"));
     EXPECT_EQ(a.words.at(1).seat, merged.first());
+    EXPECT_EQ(merged.first(), other.balloon->bodies.first().id);
+    EXPECT_EQ(a.words.at(1).id, other.words.first().id);
     EXPECT_NE(a.words.at(1).id, a.words.at(0).id);
-    EXPECT_GT(a.nextId, merged.first());
 
     EXPECT_FALSE(joined(*a.balloon, bodyId(a, 0), merged.first()));
     EXPECT_EQ(pieces(a).size(), 2);
@@ -182,36 +184,37 @@ TEST(Chain, ARefusedEditLeavesTheCompositionAsItWas)
 {
     Composition       c      = chainOfThree();
     const Composition before = c;
-    const int         a = bodyId(c, 0), b = bodyId(c, 1), last = bodyId(c, 2);
-    const int         bridge = c.balloon->tails.first().id;
+    const ElementId   a = bodyId(c, 0), b = bodyId(c, 1), last = bodyId(c, 2);
+    const ElementId   bridge = c.balloon->tails.first().id;
 
     EXPECT_EQ(addBridge(c, a, a), ChainError::SameBody);
-    EXPECT_EQ(addBridge(c, a, c.nextId + 1), ChainError::NotABody);
+    EXPECT_EQ(addBridge(c, a, ElementId::mint()), ChainError::NotABody);
     EXPECT_EQ(addBridge(c, a, last), ChainError::ClosesRing);        // A and C are joined through B
     EXPECT_EQ(addBridge(c, b, a), ChainError::NotAChainEnd);         // B has two bridges
     EXPECT_EQ(addBody(c, b, k_apart), ChainError::NotAChainEnd);
     EXPECT_EQ(makeBridge(c, bridge, last), ChainError::NotATail);    // a bridge already
-    EXPECT_EQ(makeBridge(c, c.nextId + 1, last), ChainError::NotATail);
+    EXPECT_EQ(makeBridge(c, ElementId::mint(), last), ChainError::NotATail);
     EXPECT_EQ(c, before);
 
-    Composition text = textObject();
-    EXPECT_EQ(addBody(text, 1, k_apart), ChainError::NoBalloon);
+    Composition       text   = textObject();
+    const Composition asWas  = text;
+    EXPECT_EQ(addBody(text, ElementId::mint(), k_apart), ChainError::NoBalloon);
     EXPECT_EQ(merge(text, balloon(), k_apart), ChainError::NoBalloon);
-    EXPECT_EQ(text, textObject());
+    EXPECT_EQ(text, asWas);
 }
 
 TEST(Chain, AHeldTailBecomesTheBridgeAndKeepsItsLook)
 {
     Composition a = balloon();
     BalloonTail tail;
-    tail.id             = a.nextId++;
+    tail.id             = ElementId::mint();
     tail.root           = bodyId(a, 0);
     tail.tail.baseWidth = 20;
     tail.tail.bend      = 0.25;
     tail.tail.anchor    = QPointF(0.2, 0.8);
     a.balloon->tails.append(tail);
 
-    QList<int> merged;
+    QList<ElementId> merged;
     ASSERT_EQ(merge(a, balloon(), k_apart, &merged), ChainError::None);
     ASSERT_EQ(makeBridge(a, tail.id, merged.first()), ChainError::None);
 
@@ -245,14 +248,14 @@ TEST(Chain, RemovingAMiddleBubbleOrABridgeSplitsTheChain)
 {
     Composition c = chainOfThree();
     Words caption;   // words with no seat stay with the first piece
-    caption.id = c.nextId++;
+    caption.id = ElementId::mint();
     c.words.append(caption);
-    const int a = bodyId(c, 0), b = bodyId(c, 1), last = bodyId(c, 2);
+    const ElementId a = bodyId(c, 0), b = bodyId(c, 1), last = bodyId(c, 2);
 
     const QList<Composition> split = withoutBody(c, b);
     ASSERT_EQ(split.size(), 2);
-    EXPECT_EQ(bodyIds(split.at(0)), QList<int>{a});
-    EXPECT_EQ(bodyIds(split.at(1)), QList<int>{last});
+    EXPECT_EQ(bodyIds(split.at(0)), QList<ElementId>{a});
+    EXPECT_EQ(bodyIds(split.at(1)), QList<ElementId>{last});
     EXPECT_TRUE(split.at(0).balloon->tails.isEmpty());
     EXPECT_TRUE(split.at(1).balloon->tails.isEmpty());
     ASSERT_EQ(split.at(0).words.size(), 2);
@@ -260,36 +263,37 @@ TEST(Chain, RemovingAMiddleBubbleOrABridgeSplitsTheChain)
     ASSERT_EQ(split.at(1).words.size(), 1);
     EXPECT_EQ(split.at(1).words.first().seat, last);
     for (const Composition& p : split) {
-        EXPECT_EQ(p.nextId, c.nextId);
         EXPECT_EQ(p.balloon->style, c.balloon->style);
     }
 
     const QList<Composition> cut = withoutBridge(c, c.balloon->tails.first().id);   // the bridge A–B
     ASSERT_EQ(cut.size(), 2);
-    EXPECT_EQ(bodyIds(cut.at(0)), QList<int>{a});
-    EXPECT_EQ(bodyIds(cut.at(1)), (QList<int>{b, last}));
-    EXPECT_EQ(cut.at(1).balloon->tails.size(), 1);
+    EXPECT_EQ(bodyIds(cut.at(0)), QList<ElementId>{a});
+    EXPECT_EQ(bodyIds(cut.at(1)), (QList<ElementId>{b, last}));
+    ASSERT_EQ(cut.at(1).balloon->tails.size(), 1);
+    EXPECT_EQ(cut.at(1).balloon->tails.first().id, bridgeBetween(*c.balloon, b, last)) << "a piece keeps its ids";
 
     const Composition end = withoutBody(c, last).first();   // an end: one piece, shorter
-    EXPECT_EQ(bodyIds(end), (QList<int>{a, b}));
-    EXPECT_EQ(withoutBody(c, c.nextId + 1).size(), 1);   // no such body
-    EXPECT_EQ(withoutBody(balloon(), bodyId(balloon(), 0)).first(), balloon());   // the last body stays
+    EXPECT_EQ(bodyIds(end), (QList<ElementId>{a, b}));
+    EXPECT_EQ(withoutBody(c, ElementId::mint()).size(), 1);   // no such body
+    const Composition one = balloon();
+    EXPECT_EQ(withoutBody(one, bodyId(one, 0)).first(), one);   // the last body stays
 }
 
 TEST(Chain, AChainIsReadFromAnEndAlongItsBridges)
 {
     Composition c = balloon();
-    int b = 0, last = 0;
+    ElementId b, last;
     ASSERT_EQ(addBody(c, bodyId(c, 0), k_apart, &b), ChainError::None);
     ASSERT_EQ(addBody(c, bodyId(c, 0), -k_apart, &last), ChainError::None);   // the first body is the middle now
-    EXPECT_EQ(Chain::order(*c.balloon), (QList<int>{b, bodyId(c, 0), last}));
-    EXPECT_NE(bridgeBetween(*c.balloon, b, bodyId(c, 0)), 0);
+    EXPECT_EQ(Chain::order(*c.balloon), (QList<ElementId>{b, bodyId(c, 0), last}));
+    EXPECT_FALSE(bridgeBetween(*c.balloon, b, bodyId(c, 0)).isNull());
     EXPECT_EQ(bridgeBetween(*c.balloon, bodyId(c, 0), b), bridgeBetween(*c.balloon, b, bodyId(c, 0)));
-    EXPECT_EQ(bridgeBetween(*c.balloon, b, last), 0);
+    EXPECT_TRUE(bridgeBetween(*c.balloon, b, last).isNull());
 
     // A bubble moved takes its tails and its words; the others, and the bridges' ends, stay.
     BalloonTail tail;
-    tail.id       = c.nextId++;
+    tail.id       = ElementId::mint();
     tail.root     = last;
     tail.tail.tip = QPointF(10, 20);
     c.balloon->tails.append(tail);
@@ -330,7 +334,7 @@ TEST(Chain, ABridgeIsSavedWithItsFarBodyAndAnAnchorOnlyOffTheMiddle)
 
     Composition withTail = balloon();
     BalloonTail tail;
-    tail.id   = withTail.nextId++;
+    tail.id   = ElementId::mint();
     tail.root = bodyId(withTail, 0);
     withTail.balloon->tails.append(tail);
     EXPECT_FALSE(firstSaved(withTail).contains(QStringLiteral("to")));
@@ -339,7 +343,7 @@ TEST(Chain, ABridgeIsSavedWithItsFarBodyAndAnAnchorOnlyOffTheMiddle)
 TEST(Chain, ABridgeDrawsTwoBodiesAsOneOutline)
 {
     Composition a = balloon(QString());
-    QList<int>  merged;
+    QList<ElementId>  merged;
     ASSERT_EQ(merge(a, balloon(QString()), k_apart, &merged), ChainError::None);
     EXPECT_EQ(Geometry::silhouette(*a.balloon, a.seed).toSubpathPolygons().size(), 2);   // two pieces, apart
 
@@ -357,10 +361,10 @@ TEST(Chain, ABridgeDrawsTwoBodiesAsOneOutline)
 TEST(Chain, APickedBubbleIsResizedAndReshapedAloneTheRestStaying)
 {
     Composition c = balloon(QString());
-    int         second = 0;
+    ElementId   second;
     ASSERT_EQ(addBody(c, bodyId(c, 0), k_apart, &second), ChainError::None);
     BalloonTail tail;   // a tail of the second bubble
-    tail.id             = c.nextId++;
+    tail.id             = ElementId::mint();
     tail.root           = second;
     tail.tail.tip       = QPointF(500, 400);
     tail.tail.baseWidth = 30.0;
@@ -398,7 +402,7 @@ TEST(Chain, APickedBubbleIsResizedAndReshapedAloneTheRestStaying)
 TEST(Chain, ABubblesTailsAreItsOwnAndABridgeIsNeverOneOfThem)
 {
     Composition c = balloon(QString());
-    int         second = 0;
+    ElementId   second;
     ASSERT_EQ(addBody(c, bodyId(c, 0), k_apart, &second), ChainError::None);
     EXPECT_TRUE(TailsProperties::from(c).items.isEmpty());   // the bridge is not a tail
 
@@ -425,7 +429,7 @@ TEST(Chain, ABubblesTailsAreItsOwnAndABridgeIsNeverOneOfThem)
     EXPECT_NE(bridgeAt.boundingRect(), tailAt.boundingRect());
     EXPECT_TRUE(whole.contains(bridgeAt.boundingRect()));
     EXPECT_TRUE(whole.contains(tailAt.boundingRect()));
-    EXPECT_TRUE(Geometry::tailOutline(*c.balloon, c.nextId + 1, c.seed).isEmpty()) << "no such tail";
+    EXPECT_TRUE(Geometry::tailOutline(*c.balloon, ElementId::mint(), c.seed).isEmpty()) << "no such tail";
 
     // The first bubble's group, emptied, leaves the second's tail and the bridge alone.
     TailsProperties first = TailsProperties::from(c, bodyId(c, 0));
@@ -437,14 +441,14 @@ TEST(Chain, ABubblesTailsAreItsOwnAndABridgeIsNeverOneOfThem)
 TEST(Chain, WordsAreReadAlongTheChainThenTheRest)
 {
     Composition c = balloon(QString());
-    int b = 0, last = 0;
+    ElementId b, last;
     ASSERT_EQ(addBody(c, bodyId(c, 0), k_apart, &b), ChainError::None);
     ASSERT_EQ(addBody(c, bodyId(c, 0), -k_apart, &last), ChainError::None);   // the first body is the middle
     Words caption;
-    caption.id = c.nextId++;
+    caption.id = ElementId::mint();
     c.words.prepend(caption);   // first in the list, but on no bubble: read last
-    QList<int> expected;
-    for (const int body : Chain::order(*c.balloon))
+    QList<ElementId> expected;
+    for (const ElementId body : Chain::order(*c.balloon))
         for (const Words& w : c.words)
             if (w.seat == body)
                 expected << w.id;
@@ -469,7 +473,7 @@ TEST(Chain, ATailLeavesFromItsAnchorWhichItsHandleMoves)
     const qreal  below = 100.0;                     // how far under the box the tip is
     const qreal  under = 10.0;                      // a point of the tail just under the box
     BalloonTail tail;
-    tail.id       = c.nextId++;
+    tail.id       = ElementId::mint();
     tail.root     = own.id;
     tail.tail.tip = QPointF(rect.left() + rect.width() * near, rect.bottom() + below);
     c.balloon->tails.append(tail);
@@ -500,7 +504,7 @@ TEST(Chain, ATailLeavesFromItsAnchorWhichItsHandleMoves)
 TEST(Chain, ABridgeRunsBetweenItsTwoAnchors)
 {
     Composition c = balloon(QString());
-    int         second = 0;
+    ElementId   second;
     ASSERT_EQ(addBody(c, bodyId(c, 0), k_apart, &second), ChainError::None);
     const BalloonTail& bridge = c.balloon->tails.first();
     ASSERT_TRUE(bridge.isBridge());
@@ -511,7 +515,7 @@ TEST(Chain, ABridgeRunsBetweenItsTwoAnchors)
     EXPECT_EQ(handles.at(1).at, far.center());
     // Each bubble is found where it is drawn, and nothing beyond them (what a held tail looks for).
     EXPECT_EQ(Geometry::bodyAt(*c.balloon, c.seed, far.center()), second);
-    EXPECT_EQ(Geometry::bodyAt(*c.balloon, c.seed, far.bottomRight() + k_apart), 0);
+    EXPECT_TRUE(Geometry::bodyAt(*c.balloon, c.seed, far.bottomRight() + k_apart).isNull());
 
     Composition moved = c;
     handles.at(1).drag(moved, handles.at(1), far.bottomLeft(), {});
@@ -537,7 +541,7 @@ TEST(Chain, ATailAnchoredNearTheEdgeLeavesWithNoNotch)
     const QPointF anchor(0.75, 0.92);               // a few pixels above the ellipse's lower edge
     const qreal   out    = 150.0;                    // how far right of the box the tip is
     BalloonTail tail;
-    tail.id             = c.nextId++;
+    tail.id             = ElementId::mint();
     tail.root           = own.id;
     tail.tail.baseWidth = 40.0;
     tail.tail.anchor    = anchor;
@@ -595,7 +599,7 @@ TEST(Chain, ATailAnchoredNearTheEdgeLeavesWithNoNotch)
 TEST(Chain, JoiningBridgesTheTwoEndsNearestEachOther)
 {
     const Composition three = chainOfThree();   // A-B-C, each further right and down
-    const QList<int>  ends  = order(*three.balloon);
+    const QList<ElementId>  ends  = order(*three.balloon);
     Composition       a     = three;
     // Past C: the bridge goes from C, not from A.
     const Body&       c     = *bodyOf(three, ends.last());
@@ -647,7 +651,7 @@ TEST(Chain, AHeldTailReadsItsBubbleJustBeforeTheOneItIsReleasedOver)
     const auto expectJoin = [](const Composition& c, const QString& held, const Composition& other,
                                const QString& over, const QStringList& reads, const Composition& wears) {
         Composition joined = c;
-        const int   tail   = tailOn(c, held);
+        const ElementId tail = tailOn(c, held);
         ASSERT_EQ(joinByTail(joined, other, k_apart, tail, bodyNamed(other, over)), ChainError::None);
         EXPECT_EQ(readOrder(joined), reads) << held.toStdString() << " over " << over.toStdString();
         EXPECT_EQ(pieces(joined).size(), 1);
@@ -682,7 +686,7 @@ TEST(Chain, AHeldTailReadsItsBubbleJustBeforeTheOneItIsReleasedOver)
     EXPECT_EQ(canJoinByTail(*abc.balloon, tailOn(abc, "B"), *xyz.balloon, bodyNamed(xyz, "Y")), ChainError::NotAChainEnd);
     EXPECT_EQ(joinByTail(kept, xyz, k_apart, tailOn(abc, "B"), bodyNamed(xyz, "Y")), ChainError::NotAChainEnd);
     EXPECT_EQ(kept, abc);
-    const int bridge = std::find_if(abc.balloon->tails.cbegin(), abc.balloon->tails.cend(),
+    const ElementId bridge = std::find_if(abc.balloon->tails.cbegin(), abc.balloon->tails.cend(),
                                     [](const BalloonTail& t) { return t.isBridge(); })->id;
     EXPECT_EQ(joinByTail(kept, x, k_apart, bridge, bodyNamed(x, "X")), ChainError::NotATail);
     EXPECT_EQ(kept, abc);

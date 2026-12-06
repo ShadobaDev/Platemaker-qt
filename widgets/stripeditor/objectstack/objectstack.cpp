@@ -31,6 +31,16 @@
 
 namespace StripEdit {
 
+namespace {
+
+//! The element id a row holds (ObjectStack's element role): none for a row of no element.
+ElementId elementOf(const QVariant& role)
+{
+    return ElementId(role.toLongLong());
+}
+
+}  // namespace
+
 ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const StripLayout& layout,
                          PresetStore& presets, const QWidget* palette, QObject* parent)
     : QObject(parent)
@@ -111,11 +121,11 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
             switch (static_cast<Subject>(row->data(0, k_kindRole).toInt())) {
             case Subject::Strip: m_objects.selectStrip();  return;
             case Subject::Page:  m_objects.selectPage(id); return;
-            case Subject::Tail:  tails.append(ElementRef{id, row->data(0, k_elementRole).toInt()}); break;
+            case Subject::Tail:  tails.append(ElementRef{id, elementOf(row->data(0, k_elementRole))}); break;
             // Words are picked alone, as a page is: the Text section is theirs.
-            case Subject::Words: m_objects.selectWords(id, row->data(0, k_elementRole).toInt()); return;
-            case Subject::Body:  m_objects.selectBody(id, row->data(0, k_elementRole).toInt()); return;
-            case Subject::Mask:  m_objects.selectMask(id, row->data(0, k_elementRole).toInt()); return;
+            case Subject::Words: m_objects.selectWords(id, elementOf(row->data(0, k_elementRole))); return;
+            case Subject::Body:  m_objects.selectBody(id, elementOf(row->data(0, k_elementRole))); return;
+            case Subject::Mask:  m_objects.selectMask(id, elementOf(row->data(0, k_elementRole))); return;
             default:             overlays.append(id); break;
             }
         }
@@ -129,7 +139,7 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
         if (isGroupRow(row))
             return;   // its name opens for editing instead (the tree's edit trigger)
         m_objects.reveal(static_cast<Subject>(row->data(0, k_kindRole).toInt()),
-                         row->data(0, Qt::UserRole).toString(), row->data(0, k_elementRole).toInt());
+                         row->data(0, Qt::UserRole).toString(), elementOf(row->data(0, k_elementRole)));
     });
     // Both list handlers are deferred to the next event-loop turn on purpose. Persisting an edit
     // round-trips through the owner and comes back as a re-feed that clears and refills this list —
@@ -228,7 +238,7 @@ bool ObjectStack::eventFilter(QObject* watched, QEvent* event)
                                ? index.data(Qt::UserRole).toString()
                                : QString(),
                            m_delegate->actionAt(m_tree, index, pos) == k_hidesAction, kind,
-                           index.data(k_elementRole).toInt());
+                           elementOf(index.data(k_elementRole)));
     }
     if (watched == m_tree->viewport() && event->type() == QEvent::Leave)
         m_objects.setHover({});
@@ -560,12 +570,12 @@ void ObjectStack::refresh()
         if (m_bridgeGlyph.isNull())
             m_bridgeGlyph = bridgeGlyph(m_tree->palette(), k_rowGlyphPx, m_tree->devicePixelRatioF());
 
-        QList<int> tailNumbers;   // a tail's number counts tails only, never bridges
+        QList<ElementId> tailNumbers;   // a tail's number counts tails only, never bridges
         if (rec.balloon)
             for (const BalloonTail& t : rec.balloon->tails)
                 if (!t.isBridge())
                     tailNumbers.append(t.id);
-        const auto wordsOn = [&](int seat, bool any) {
+        const auto wordsOn = [&](ElementId seat, bool any) {
             QList<ElementRow> out;
             if (rec.balloon || (rec.picture && lettered(rec)))
                 for (qsizetype w = 0; w < rec.words.size(); ++w)
@@ -580,7 +590,7 @@ void ObjectStack::refresh()
                     }
             return out;
         };
-        const auto tailsFrom = [&](int root, bool any) {
+        const auto tailsFrom = [&](ElementId root, bool any) {
             QList<ElementRow> out;
             if (rec.balloon)
                 for (const BalloonTail& t : rec.balloon->tails)
@@ -592,7 +602,7 @@ void ObjectStack::refresh()
 
         QList<ElementRow> elements;
         if (rec.balloon && rec.balloon->bodies.size() > 1) {
-            const QList<int> order = Chain::order(*rec.balloon);
+            const QList<ElementId> order = Chain::order(*rec.balloon);
             for (qsizetype i = 0; i < order.size(); ++i) {
                 Composition alone = rec;   // the bubble on its own, for its glyph
                 alone.balloon->bodies.removeIf([&](const Body& b) { return b.id != order[i]; });
@@ -602,11 +612,11 @@ void ObjectStack::refresh()
                                  objectGlyph(alone, m_tree->palette(), k_rowGlyphPx, m_tree->devicePixelRatioF()),
                                  wordsOn(order[i], false) + tailsFrom(order[i], false)});
                 if (i + 1 < order.size())
-                    if (const int bridge = Chain::bridgeBetween(*rec.balloon, order[i], order[i + 1]))
+                    if (const ElementId bridge = Chain::bridgeBetween(*rec.balloon, order[i], order[i + 1]))
                         elements.append({Subject::Tail, bridge, tr("Bridge %1").arg(i + 1), m_bridgeGlyph, {}});
             }
         } else {
-            elements = wordsOn(0, true) + tailsFrom(0, true);
+            elements = wordsOn({}, true) + tailsFrom({}, true);
         }
         // Its own mask last: it cuts all of them. A mask object is its mask, and has no row under it.
         if (rec.mask && !isMaskObject(rec))
@@ -703,7 +713,7 @@ void ObjectStack::setElementRows(QTreeWidgetItem* parent, const QString& uid, co
         }
         item->setData(0, k_kindRole, static_cast<int>(el.subject));
         item->setData(0, Qt::UserRole, uid);
-        item->setData(0, k_elementRole, el.id);
+        item->setData(0, k_elementRole, el.id.value());
         item->setText(0, el.name);
         item->setIcon(0, el.glyph);
         item->setSelected(elementPicked(item));
@@ -715,7 +725,7 @@ void ObjectStack::setElementRows(QTreeWidgetItem* parent, const QString& uid, co
 
 bool ObjectStack::elementPicked(const QTreeWidgetItem* row) const
 {
-    const ElementRef element{row->data(0, Qt::UserRole).toString(), row->data(0, k_elementRole).toInt()};
+    const ElementRef element{row->data(0, Qt::UserRole).toString(), elementOf(row->data(0, k_elementRole))};
     switch (static_cast<Subject>(row->data(0, k_kindRole).toInt())) {
     case Subject::Tail:  return m_objects.selectedTails().contains(element);
     case Subject::Words: return m_objects.selectedWords() == element;

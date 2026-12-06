@@ -50,7 +50,7 @@ void TailListEditor::bind(const Subjects& subjects)
         return;
     const Composition& a = *subjects.first();
     m_values        = TailsProperties::from(a, m_body);
-    const Body* own = m_body != 0 ? bodyOf(a, m_body) : nullptr;
+    const Body* own = !m_body.isNull() ? bodyOf(a, m_body) : nullptr;
     m_box           = own ? own->size : sizeOf(a);
     m_origin        = own ? own->place.pos : QPointF();
     m_shapeCanSpeak = a.balloon.has_value();

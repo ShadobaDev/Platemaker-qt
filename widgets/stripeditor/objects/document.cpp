@@ -460,7 +460,7 @@ bool reroll(Composition& c, const std::function<quint32()>& random)
     return true;
 }
 
-bool paint(Composition& c, Geometry::Part part, const QColor& colour, int words)
+bool paint(Composition& c, Geometry::Part part, const QColor& colour, ElementId words)
 {
     switch (part) {
     case Geometry::Part::Text: {
@@ -497,12 +497,12 @@ bool convert(Composition& c, bool toBalloon, const BalloonLook& look)
     return true;
 }
 
-bool fitToText(Composition& c, int body)
+bool fitToText(Composition& c, ElementId body)
 {
     if (c.picture)
         return false;
     const Composition was = c;
-    c = body != 0 ? Geometry::fitBodyToBlocks(c, body, Geometry::textBlocks(c))
+    c = !body.isNull() ? Geometry::fitBodyToBlocks(c, body, Geometry::textBlocks(c))
                   : Geometry::fitToBlocks(c, Geometry::textBlocks(c));
     return c != was;
 }
@@ -522,17 +522,17 @@ bool removeTails(Composition& c, QList<int> indexes)
     return removed;
 }
 
-int addWords(Composition& c, int from, int seat)
+ElementId addWords(Composition& c, ElementId from, ElementId seat)
 {
     const auto model = std::find_if(c.words.cbegin(), c.words.cend(), [from](const Words& w) { return w.id == from; });
     if (c.words.isEmpty())
-        return 0;
+        return {};
     Words added = model != c.words.cend() ? *model : c.words.first();
-    if (seat != 0)
+    if (!seat.isNull())
         added.seat = seat;
     if (!seated(c, added))
-        return 0;
-    added.id = c.nextId++;
+        return {};
+    added.id = ElementId::mint();
     added.text.body.clear();
     added.frame     = {};
     added.frame.top = qreal(qRound(Geometry::textArea(c, added).height() / 2.0));
@@ -540,7 +540,7 @@ int addWords(Composition& c, int from, int seat)
     return added.id;
 }
 
-bool removeWords(Composition& c, int id)
+bool removeWords(Composition& c, ElementId id)
 {
     if (c.words.size() <= 1)
         return false;
@@ -560,17 +560,17 @@ constexpr qreal k_newMaskOverhang = 0.25;
 
 } // namespace
 
-int addMask(Composition& c)
+ElementId addMask(Composition& c)
 {
     const QRectF frame = frameOf(c);
     if (c.mask || frame.isEmpty())
-        return 0;
+        return {};
     const qreal  inside = qRound(frame.width() * k_newMaskWidth);
     const qreal  past   = qRound(qMin(frame.width(), frame.height()) * k_newMaskOverhang);
     const QRectF region(frame.right() - inside, frame.top() - past, inside + past, frame.height() + 2 * past);
     Mask m;
-    m.id = c.nextId++;
-    m.regions.append(rectRegion(c.nextId++, region));
+    m.id = ElementId::mint();
+    m.regions.append(rectRegion(ElementId::mint(), region));
     // A soft edge following the outline, as deep as its default (Mask::edgeWidth): wherever it is painted to.
     m.shape = Mask::Fade::Edge;
     c.mask = m;
@@ -597,7 +597,7 @@ int depthOf(const QList<QPolygonF>& contours, qsizetype i)
 }
 
 //! A region, or a hole, round @p outline: a box of whole pixels round it, its nodes a Curve fitted within @p tolerance.
-std::optional<Body> regionRound(const QPolygonF& outline, qreal tolerance, int id)
+std::optional<Body> regionRound(const QPolygonF& outline, qreal tolerance, ElementId id)
 {
     const QRectF bounds = outline.boundingRect();
     const QPoint corner(qFloor(bounds.left()), qFloor(bounds.top()));
@@ -657,14 +657,11 @@ bool paintMask(Composition& c, const QPainterPath& area, bool hide, qreal tolera
 
     const QPainterPath result = (grow ? met.united(area) : met.subtracted(area)).simplified();
     if (!c.mask)
-        m.id = c.nextId++;
+        m.id = ElementId::mint();
     const QList<QPolygonF> pieces = result.toSubpathPolygons();
-    for (qsizetype i = 0; i < pieces.size(); ++i) {
-        if (const std::optional<Body> r = regionRound(pieces[i], tolerance, c.nextId)) {
+    for (qsizetype i = 0; i < pieces.size(); ++i)
+        if (const std::optional<Body> r = regionRound(pieces[i], tolerance, ElementId::mint()))
             (depthOf(pieces, i) % 2 == 0 ? regions : holes).append(*r);
-            ++c.nextId;
-        }
-    }
     if (regions.isEmpty()) {
         c.mask.reset();
         return true;

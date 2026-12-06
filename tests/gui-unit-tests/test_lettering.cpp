@@ -386,7 +386,7 @@ TEST(Lettering, AWarpOffersItsNodesAndTheirHandlesToItsOwnPick)
     ASSERT_NE(find(picked, Bezier::Part::InHandle, 1), nullptr);
     ASSERT_NE(find(picked, Bezier::Part::OutHandle, 1), nullptr);
     EXPECT_EQ(find(picked, Bezier::Part::OutHandle, 1)->origin, find(picked, Bezier::Part::Node, 1)->at);
-    context.pickedOf = wordsOf(a)->id + 1;
+    context.pickedOf = ElementId::mint();   // any other element
     const QList<Geometry::Handle> others = warpHandlesOf(a, context);
     EXPECT_EQ(find(others, Bezier::Part::InHandle, 1), nullptr);
 }

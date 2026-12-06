@@ -49,6 +49,7 @@ add_executable(platemaker-gui-tests
     test_bezier.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/names.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/composition.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/composition/elementid.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/chain.cpp
     # The SVG a bubble is written to, and the geometry it is written from: both Qt6::Gui only, so the
     # rule above still holds — and the import's premise is worth a test of its own.

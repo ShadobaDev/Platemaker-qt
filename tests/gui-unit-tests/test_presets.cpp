@@ -40,6 +40,15 @@ Composition placed()
     return a;
 }
 
+/**
+ * \brief Whether @p a and @p b have one look. Compared by what makes it rather than by BubblePreset::look(): each
+ *        object made gets ids of its own, so two made from one preset are never equal.
+ */
+bool sameLook(const BubblePreset& a, const BubblePreset& b)
+{
+    return a.balloon == b.balloon && a.lettering == b.lettering;
+}
+
 } // namespace
 
 /**
@@ -53,14 +62,14 @@ TEST_F(Presets, ARenameKeepsTheLookAndRefusesATakenName)
     const int b = store.save(QStringLiteral("Rename test B"), placed(), /*replaceExisting=*/true);
     ASSERT_GE(a, store.builtinCount());
     ASSERT_GE(b, store.builtinCount());
-    const Composition look = store.presets().at(a).look();
+    const BubblePreset before = store.presets().at(a);
 
     EXPECT_FALSE(store.rename(a, QStringLiteral("rename test b")));   // taken, whatever the case
     EXPECT_FALSE(store.rename(a, QStringLiteral("   ")));
     EXPECT_FALSE(store.rename(0, QStringLiteral("Rename test C")));   // a built-in
     EXPECT_TRUE(store.rename(a, QStringLiteral("  Rename test C ")));
     EXPECT_EQ(store.presets().at(a).name, QStringLiteral("Rename test C"));
-    EXPECT_EQ(store.presets().at(a).look(), look);
+    EXPECT_TRUE(sameLook(store.presets().at(a), before));
 
     store.remove(qMax(a, b));   // the application's settings, shared with the next run
     store.remove(qMin(a, b));
@@ -129,7 +138,7 @@ TEST_F(Presets, APresetKeepsItsUidAndStoresNoOrigin)
     EXPECT_GE(store.indexOf(uid), store.builtinCount());
     // The look comes back as it was saved: a balloon's shape and style, and the lettering without its words.
     BubblePreset saved = BubblePreset::of(QStringLiteral("Uid test renamed"), look, uid);
-    EXPECT_TRUE(store.presets().at(store.indexOf(uid)).look() == saved.look());
+    EXPECT_TRUE(sameLook(store.presets().at(store.indexOf(uid)), saved));
     EXPECT_TRUE(store.presets().at(store.indexOf(uid)).lettering.body.isEmpty());
 
     store.remove(store.indexOf(uid));   // the application's settings, shared with the next run

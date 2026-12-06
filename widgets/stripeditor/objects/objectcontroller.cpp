@@ -138,14 +138,14 @@ constexpr int k_sharpCacheEntries = 64;
 /**
  * \brief The words a press at @p local picks: those whose letters are there, else those whose text lies round it
  *        (the rectangle of their letters: a press between strokes is still on the text), else empty words whose
- *        frame holds it (they have no letters to press on); 0 for none.
+ *        frame holds it (they have no letters to press on); none for none.
  *
  * The frame of lettered words is not taken: an automatic frame fills the whole seat, and a press beside the text
  * picks the object.
  */
-int wordsPressedAt(const Composition& c, const QPointF& local)
+ElementId wordsPressedAt(const Composition& c, const QPointF& local)
 {
-    if (const int words = Geometry::wordsAt(c, local, 0.0))
+    if (const ElementId words = Geometry::wordsAt(c, local, 0.0))
         return words;
     // The last words are drawn last, so they are tried first (as Geometry::wordsAt() does).
     for (auto w = c.words.crbegin(); w != c.words.crend(); ++w) {
@@ -154,7 +154,7 @@ int wordsPressedAt(const Composition& c, const QPointF& local)
                            : text.boundingRect().contains(local))
             return w->id;
     }
-    return 0;
+    return {};
 }
 
 //! The objects picked, not the ones carried for an element's handles.
@@ -351,36 +351,36 @@ void ObjectController::selectTail(const QString& uid, int index)
     selectSubjects({}, {tailRef(uid, index)});   // the balloon comes in as the tail's carrier, not a subject
 }
 
-void ObjectController::selectWords(const QString& uid, int id)
+void ObjectController::selectWords(const QString& uid, ElementId id)
 {
     if (!hasWords({uid, id})) {
         selectOverlay(uid);   // gone: the object is what is left to hold
         return;
     }
     m_emptyGroupsPicked.clear();
-    m_selection.selectWords({uid, id}, [this](const QString& u, int words) { return hasWords({u, words}); });
+    m_selection.selectWords({uid, id}, [this](const QString& u, ElementId words) { return hasWords({u, words}); });
     showSelection();
 }
 
-void ObjectController::selectBody(const QString& uid, int id)
+void ObjectController::selectBody(const QString& uid, ElementId id)
 {
     if (!hasBody({uid, id})) {
         selectOverlay(uid);   // gone: the balloon is what is left to hold
         return;
     }
     m_emptyGroupsPicked.clear();
-    m_selection.selectBody({uid, id}, [this](const QString& u, int body) { return hasBody({u, body}); });
+    m_selection.selectBody({uid, id}, [this](const QString& u, ElementId body) { return hasBody({u, body}); });
     showSelection();
 }
 
-void ObjectController::selectMask(const QString& uid, int id)
+void ObjectController::selectMask(const QString& uid, ElementId id)
 {
     if (!hasMask({uid, id})) {
         selectOverlay(uid);   // gone: the object is what is left to hold
         return;
     }
     m_emptyGroupsPicked.clear();
-    m_selection.selectMask({uid, id}, [this](const QString& u, int mask) { return hasMask({u, mask}); });
+    m_selection.selectMask({uid, id}, [this](const QString& u, ElementId mask) { return hasMask({u, mask}); });
     showSelection();
 }
 
@@ -401,7 +401,7 @@ bool ObjectController::leaveElement()
     return true;
 }
 
-void ObjectController::onBodyPressed(const QString& uid, int id)
+void ObjectController::onBodyPressed(const QString& uid, ElementId id)
 {
     if (m_pressPickedWords)
         return;   // the press was on the letters of words of it: those words are what it picked
@@ -433,7 +433,7 @@ bool ObjectController::hasWords(const ElementRef& ref) const
     return std::any_of(words.cbegin(), words.cend(), [&ref](const Words& w) { return w.id == ref.element; });
 }
 
-void ObjectController::reveal(Subject subject, const QString& id, int tail)
+void ObjectController::reveal(Subject subject, const QString& id, ElementId tail)
 {
     if (subject == Subject::Page) {
         const int page = m_layout.pageForAnchor(id);
@@ -462,7 +462,7 @@ void ObjectController::onObjectPressed(const QString& uid, int handle)
 
     // A bubble or a mask picked on its own keeps being picked through a press on its own grips (they resize it) or
     // its shape handles, and, for a mask, a press in its box (it moves it, Object::beginDrag()).
-    if (const Object* item = m_overlayItems.value(uid); handle < 0 && !add && item && item->pickedBody() != 0) {
+    if (const Object* item = m_overlayItems.value(uid); handle < 0 && !add && item && !item->pickedBody().isNull()) {
         const Grip grip    = item->dragGrip();
         const bool ownGrip = grip != Grip::Body && grip != Grip::Handle && grip != Grip::None;
         if (ownGrip || (item->pickedMask() && item->chromeBox().contains(item->pressScenePos()))) {
@@ -507,19 +507,19 @@ void ObjectController::onObjectPressed(const QString& uid, int handle)
     if (const Object* item = m_overlayItems.value(uid);
         item && !add && m_selection.objects() == QStringList{uid} && item->composition().words.size() > 1
         && item->dragGrip() != Grip::Shape) {
-        const int  words = wordsPressedAt(item->composition(), item->mapFromScene(item->pressScenePos()));
+        const ElementId words = wordsPressedAt(item->composition(), item->mapFromScene(item->pressScenePos()));
         // In a chain the click goes through one level at a time: words only inside the bubble already picked
         // (or the one whose words are picked), so the first press in a bubble picks the bubble.
-        const auto seatOf = [&item](int id) {
+        const auto seatOf = [&item](ElementId id) {
             for (const Words& w : item->composition().words)
                 if (w.id == id)
                     return w.seat;
-            return 0;
+            return ElementId();
         };
-        const int  inside = m_selection.body().element != 0 ? m_selection.body().element
-                                                            : seatOf(m_selection.words().element);
-        const bool chainLevel = !item->isChain() || (words != 0 && seatOf(words) == inside);
-        if (words != 0 && chainLevel) {
+        const ElementId inside = !m_selection.body().element.isNull() ? m_selection.body().element
+                                                                      : seatOf(m_selection.words().element);
+        const bool chainLevel = !item->isChain() || (!words.isNull() && seatOf(words) == inside);
+        if (!words.isNull() && chainLevel) {
             m_pressPickedWords = true;
             if (m_selection.words() != ElementRef{uid, words}) {
                 selectWords(uid, words);
@@ -541,7 +541,7 @@ void ObjectController::onObjectPressed(const QString& uid, int handle)
     // balloon first would show its OBJECT STATE for a moment.
     const Object* pressedItem = m_overlayItems.value(uid);
     const bool    inBubble    = pressedItem && pressedItem->isChain()
-                          && pressedItem->bodyAt(pressedItem->mapFromScene(pressedItem->pressScenePos())) != 0;
+                          && !pressedItem->bodyAt(pressedItem->mapFromScene(pressedItem->pressScenePos())).isNull();
     // ...or on the picked tail's anchor, which is the tail's to move.
     const bool onAnchor = pressedItem && !pressedItem->shapeEditing() && pressedItem->dragGrip() == Grip::Shape;
     if (carrier && !add && !inBubble && !onAnchor)
@@ -742,7 +742,7 @@ void ObjectController::refreshHighlight()
         emit highlightChanged();
 }
 
-void ObjectController::setHover(const QString& uid, bool cuts, Subject part, int element)
+void ObjectController::setHover(const QString& uid, bool cuts, Subject part, ElementId element)
 {
     if (uid == m_hovered && cuts == m_hoverCuts && part == m_hoverPart && element == m_hoverElement)
         return;
@@ -756,7 +756,7 @@ void ObjectController::setHover(const QString& uid, bool cuts, Subject part, int
 namespace {
 
 //! Element @p id of @p c that a stack row of kind @p part stands for, in @p c's frame; empty when it is none.
-QPainterPath elementOutline(const Composition& c, Subject part, int id)
+QPainterPath elementOutline(const Composition& c, Subject part, ElementId id)
 {
     QPainterPath path;
     switch (part) {
@@ -1239,13 +1239,13 @@ ElementRef ObjectController::tailRef(const QString& uid, int index) const
 {
     const Object* item = m_overlayItems.value(uid);
     const auto&   b    = item ? item->composition().balloon : std::nullopt;
-    return {uid, b && index >= 0 && index < b->tails.size() ? b->tails.at(index).id : 0};
+    return {uid, b && index >= 0 && index < b->tails.size() ? b->tails.at(index).id : ElementId()};
 }
 
 int ObjectController::tailIndex(const ElementRef& ref) const
 {
     const Object* item = m_overlayItems.value(ref.object);
-    if (!item || ref.element == 0 || !item->composition().balloon)
+    if (!item || ref.element.isNull() || !item->composition().balloon)
         return -1;
     const QList<BalloonTail>& tails = item->composition().balloon->tails;
     for (int i = 0; i < tails.size(); ++i)
@@ -1259,8 +1259,8 @@ void ObjectController::selectSubjects(const QStringList& uids, const QList<Eleme
 {
     m_emptyGroupsPicked = emptyGroups;
     // What is gone drops out: an object no longer on the strip, a tail its balloon no longer has.
-    m_selection.select(uids, tails, [this](const QString& uid, int element) {
-        return m_overlayItems.contains(uid) && (element == 0 || tailIndex({uid, element}) >= 0);
+    m_selection.select(uids, tails, [this](const QString& uid, ElementId element) {
+        return m_overlayItems.contains(uid) && (element.isNull() || tailIndex({uid, element}) >= 0);
     });
     showSelection();
 }
@@ -1289,9 +1289,9 @@ void ObjectController::showSelection()
             if (t.object == it.key())
                 focused << tailIndex(t);
         it.value()->setFocusedHandles(focused);
-        it.value()->setPickedWords(m_selection.words().object == it.key() ? m_selection.words().element : 0);
+        it.value()->setPickedWords(m_selection.words().object == it.key() ? m_selection.words().element : ElementId());
         const ElementRef alone = m_selection.subject() == Subject::Mask ? m_selection.mask() : m_selection.body();
-        it.value()->setPickedBody(alone.object == it.key() ? alone.element : 0);
+        it.value()->setPickedBody(alone.object == it.key() ? alone.element : ElementId());
     }
 
     emit selectionChanged();   // the stack's rows and the menu's entries follow it
@@ -1375,13 +1375,13 @@ void ObjectController::addWords()
         return;
     const QString uid  = m_selection.primary();
     Composition   a    = m_overlayItems.value(uid)->composition();
-    const int     body = m_selection.body().element;   // a bubble picked: its words, in it
-    int           from = m_selection.words().element;
+    const ElementId body = m_selection.body().element;   // a bubble picked: its words, in it
+    ElementId       from = m_selection.words().element;
     for (const Words& w : std::as_const(a.words))
-        if (body != 0 && from == 0 && w.seat == body)
+        if (!body.isNull() && from.isNull() && w.seat == body)
             from = w.id;
-    const int id = Edits::addWords(a, from, body);
-    if (id == 0)
+    const ElementId id = Edits::addWords(a, from, body);
+    if (id.isNull())
         return;
     applyComposition(uid, a, /*commit=*/true, tr("Add words"));
     selectWords(uid, id);
@@ -1394,13 +1394,13 @@ namespace {
 constexpr qreal k_newBubbleAcross = 0.5;
 constexpr qreal k_newBubbleDown   = 1.25;
 
-//! The bubble *Add bubble* adds after in @p c: @p picked, or else the last of the chain; 0 when it is no end.
-int addBubbleAfter(const Composition& c, int picked)
+//! The bubble *Add bubble* adds after in @p c: @p picked, or else the last of the chain; none when it is no end.
+ElementId addBubbleAfter(const Composition& c, ElementId picked)
 {
     if (!c.balloon || c.balloon->bodies.isEmpty())
-        return 0;
-    const int from = picked != 0 ? picked : Chain::order(*c.balloon).last();
-    return Chain::chainEnd(*c.balloon, from) ? from : 0;
+        return {};
+    const ElementId from = !picked.isNull() ? picked : Chain::order(*c.balloon).last();
+    return Chain::chainEnd(*c.balloon, from) ? from : ElementId();
 }
 
 } // namespace
@@ -1412,7 +1412,7 @@ bool ObjectController::canAddBubble() const
     if (!item || (m_selection.subject() != Subject::Overlay && m_selection.subject() != Subject::Body)
         || isCensor(item->composition()))
         return false;
-    return addBubbleAfter(item->composition(), m_selection.body().element) != 0;
+    return !addBubbleAfter(item->composition(), m_selection.body().element).isNull();
 }
 
 void ObjectController::addBubble()
@@ -1421,12 +1421,12 @@ void ObjectController::addBubble()
         return;
     const QString uid  = m_selection.primary();
     Composition   a    = m_overlayItems.value(uid)->composition();
-    const int     from = addBubbleAfter(a, m_selection.body().element);
+    const ElementId from = addBubbleAfter(a, m_selection.body().element);
     QSize size;
     for (const Body& b : std::as_const(a.balloon->bodies))
         if (b.id == from)
             size = b.size;
-    int added = 0;
+    ElementId added;
     if (Chain::addBody(a, from, QPointF(size.width() * k_newBubbleAcross, size.height() * k_newBubbleDown), &added)
         != Chain::ChainError::None)
         return;
@@ -1450,8 +1450,8 @@ void ObjectController::addMask()
         return;
     const QString uid = m_selection.primary();
     Composition   a   = m_overlayItems.value(uid)->composition();
-    const int     id  = Edits::addMask(a);
-    if (id == 0)
+    const ElementId id = Edits::addMask(a);
+    if (id.isNull())
         return;
     applyComposition(uid, a, /*commit=*/true, tr("Add mask to object"));
     selectMask(uid, id);
@@ -1576,8 +1576,8 @@ ElementRef ObjectController::joinTargetAt(const QString& uid, int tail) const
             || !o->composition().balloon || (topItem && o->zValue() <= topItem->zValue()))
             continue;
         const Composition& c    = o->composition();
-        const int          body = Geometry::bodyAt(*c.balloon, c.seed, o->mapFromScene(tip));
-        if (body != 0) {
+        const ElementId    body = Geometry::bodyAt(*c.balloon, c.seed, o->mapFromScene(tip));
+        if (!body.isNull()) {
             top     = {it.key(), body};
             topItem = o;
         }
@@ -1605,7 +1605,7 @@ void ObjectController::setJoinLit(bool on)
     if (!target)
         return;
     if (!on) {
-        target->setJoinLight(0);
+        target->setJoinLight({});
         return;
     }
     const Object* from = m_overlayItems.value(m_joinFrom);
@@ -1646,7 +1646,8 @@ bool ObjectController::cancelJoin()
 bool ObjectController::joinByTail()
 {
     const QString keep = m_joinFrom, other = m_joinAt.object;
-    const int     tail = m_joinTail, body = m_joinAt.element;
+    const int       tail = m_joinTail;
+    const ElementId body = m_joinAt.element;
     dropJoin();
     const Object* into = m_overlayItems.value(keep);
     const Object* from = m_overlayItems.value(other);
@@ -2368,7 +2369,7 @@ void ObjectController::duplicateSelectedOverlay()
         return;
     const Document::Overlay& o = *overlay;
     // Routed through the creation channel, not copied into the list here: the library mints the new
-    // uid and, because the artwork is byte-identical, its inventory dedups it onto the same file.
+    // uid, and the project gives the copy element ids of its own (Project::createOverlay()).
     // Offset within the same page, so a duplicate stays on the artwork its original was talking to.
     // The offset is a pixel nudge, so it becomes a fraction like everything else — a duplicate has
     // to land the same distance away whatever width the chapter is being laid out at.

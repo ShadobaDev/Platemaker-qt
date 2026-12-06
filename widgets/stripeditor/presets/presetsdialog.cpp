@@ -52,7 +52,7 @@ QPixmap sampleOf(const Composition& look)
         Tail t;
         t.tip       = QPointF(size.width() * 0.3, size.height() * 1.25);
         t.baseWidth = size.width() * 0.12;
-        a.balloon->tails.append({a.nextId++, body->id, t});
+        a.balloon->tails.append(newTail(body->id, t));
     }
     topUpStyleSeed(a);
     return QPixmap::fromImage(Painter::render(a).scaled(QSize(k_sampleW, k_sampleH), Qt::KeepAspectRatio,

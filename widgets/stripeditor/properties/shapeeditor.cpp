@@ -52,7 +52,7 @@ QPixmap bubbleThumbnail(const ShapeProperties& shape, const QColor& fill, const 
         // leave the speaking shapes visibly smaller than the rest of the grid.
         t.tip       = QPointF(size.width() * 0.28, size.height() * 1.10);
         t.baseWidth = size.width() * 0.18;
-        a.balloon->tails.append({a.nextId++, bodyOf(a)->id, t});
+        a.balloon->tails.append(newTail(bodyOf(a)->id, t));
     }
     return QPixmap::fromImage(Painter::render(a).scaled(QSize(k_bubbleThumbW, k_bubbleThumbH),
                                                        Qt::KeepAspectRatio, Qt::SmoothTransformation));

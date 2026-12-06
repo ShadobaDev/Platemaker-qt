@@ -1013,7 +1013,7 @@ namespace {
  * \brief @p c's body @p id fitted to the blocks of its own words (fitToBlocks()); @p inPlace moves it too, so its
  *        seat's middle is on the blocks' (a bubble of a chain), where a lone balloon's body keeps the origin.
  */
-Composition fitBody(const Composition& c, int id, const Blocks& blocks, bool inPlace)
+Composition fitBody(const Composition& c, ElementId id, const Blocks& blocks, bool inPlace)
 {
     const Body* body = bodyOf(c, id);
     if (!body)
@@ -1100,7 +1100,7 @@ Composition fitToBlocks(const Composition& c, const Blocks& blocks)
     return out;
 }
 
-Composition fitBodyToBlocks(const Composition& c, int body, const Blocks& blocks)
+Composition fitBodyToBlocks(const Composition& c, ElementId body, const Blocks& blocks)
 {
     return fitBody(c, body, blocks, c.balloon && c.balloon->bodies.size() > 1);
 }
@@ -1200,7 +1200,7 @@ QList<ShapeNode> warpCurve(const TextProperties& t)
     return isWarped(t) ? t.warp : straightWarp(t.vertical);
 }
 
-QPainterPath warpCurves(const Composition& c, int marked)
+QPainterPath warpCurves(const Composition& c, ElementId marked)
 {
     QPainterPath out;
     for (const Words& w : c.words)

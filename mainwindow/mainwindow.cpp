@@ -519,10 +519,19 @@ void MainWindow::loadWorkspace(const QString &requested)
     // compositions are read back from the assets themselves — there is no sidecar to fall out of step with
     // them. An asset that is missing, or was drawn elsewhere, simply yields no composition: the overlay
     // still renders, it just cannot be re-typed.
+    // Element ids are unique in a project (ElementId); a workspace from before they were, or a file copied in by hand,
+    // has some in several objects. The first on the strip keeps them, the rest are given others, and their files are
+    // rewritten below once the folder is held.
     m_overlayCompositions.clear();
-    for (const auto& project : m_workspace.projectItems)
-        m_overlayCompositions.setCompositions(QString::fromStdString(project.uid),
-                                        Svg::readOverlays(project.getStripOverlays()));
+    QStringList reissued;
+    for (const auto& project : m_workspace.projectItems) {
+        Composition::Map compositions = Svg::readOverlays(project.getStripOverlays());
+        QStringList      order;
+        for (const auto& overlay : project.getStripOverlays())
+            order << QString::fromStdString(overlay.uid);
+        reissued += reissueIds(compositions, order);
+        m_overlayCompositions.setCompositions(QString::fromStdString(project.uid), compositions);
+    }
     m_activeCanvasProfileName = m_workspace.canvasProfiles().empty()
         ? QString{}
         : QString::fromStdString(m_workspace.canvasProfiles().front().name);
@@ -547,7 +556,7 @@ void MainWindow::loadWorkspace(const QString &requested)
     // The repair notice goes first: it is the cause, the amber tiles are the effect, so
     // showing them the other way round would have the user reading about a symptom before
     // being told what produced it.
-    QTimer::singleShot(0, this, [this, repair] {
+    QTimer::singleShot(0, this, [this, repair, reissued] {
         reportWorkspaceRepair(repair);
         warnIfCanvasConfigStale();
         // Last: they write into the folder and may ask a question, and they are housekeeping — the least of
@@ -555,11 +564,16 @@ void MainWindow::loadWorkspace(const QString &requested)
         // cannot see the use of. The heal first: re-setting a lettered picture renames its wrapper, and the
         // sweep has to see the final set of files.
         if (m_lock && m_lock->isHeld() && m_lock->stillOurs()) {
+            rewriteReissuedOverlays(reissued);
             healFontFallbacks();
             sweepWorkspaceFolder();
         } else {
             logAction(LogLevel::Warning,
                 tr("Unused files were not tidied: the workspace folder could not be locked."));
+            if (!reissued.isEmpty())
+                logAction(LogLevel::Warning,
+                    tr("%n object(s) given element ids of their own for this session only: the workspace folder "
+                       "could not be locked to rewrite their files.", "", int(reissued.size())));
         }
     });
 }

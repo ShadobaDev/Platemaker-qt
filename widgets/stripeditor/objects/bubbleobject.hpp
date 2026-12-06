@@ -42,8 +42,8 @@ public:
     //! A tail whose tip lies inside the balloon draws nothing; its handle is the chrome's only.
     [[nodiscard]] bool handleDrawn(int index) const override;
     [[nodiscard]] bool isTip(int index) const override;
-    [[nodiscard]] int    bodyAt(const QPointF& local) const override;
-    [[nodiscard]] QRectF bodyBox(int id) const override;
+    [[nodiscard]] ElementId bodyAt(const QPointF& local) const override;
+    [[nodiscard]] QRectF    bodyBox(ElementId id) const override;
     [[nodiscard]] QRectF frameBox() const override;
     [[nodiscard]] bool   isChain() const override;
     [[nodiscard]] QPainterPath hitArea() const override;
@@ -89,9 +89,9 @@ public:
 
     /**
      * \brief Outlines body @p body as a held tail's target: in red when releasing joins it, in grey dashes when the two
-     *        cannot join there (@p refused). 0 puts it out.
+     *        cannot join there (@p refused). None puts it out.
      */
-    void setJoinLight(int body, bool refused = false);
+    void setJoinLight(ElementId body, bool refused = false);
 
     /**
      * \brief Returns the size of the bubble's box.
@@ -146,7 +146,7 @@ private:
     QPoint       m_patchAt;
     Painter::Paths m_paths;     //!< The paths it is drawn from, cached so a repaint resolves no geometry.
     QList<bool>  m_tailDrawn;   //!< Per tail: whether it is drawn (its tip is outside the balloon).
-    int          m_joinLight = 0;   //!< The body outlined as a held tail's target (setJoinLight()); 0 for none.
+    ElementId    m_joinLight;       //!< The body outlined as a held tail's target (setJoinLight()); none for none.
     bool         m_joinRefused = false;   //!< That target cannot be joined: outlined grey, dashed.
     QPainterPath m_covered;     //!< A mask object's: where it hides something (setCovered()).
 };

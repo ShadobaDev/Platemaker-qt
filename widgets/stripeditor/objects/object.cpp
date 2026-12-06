@@ -179,18 +179,18 @@ void Object::setShapeEditing(bool on)
         return;
     m_shapeEditing = on;
     m_pickedVertices.clear();
-    m_pickedElement = 0;
+    m_pickedElement = {};
     emit chromeChanged();
 }
 
-void Object::setPickedVertex(int index, int element)
+void Object::setPickedVertex(int index, ElementId element)
 {
     setPickedVertices(index < 0 ? QList<int>{} : QList<int>{index}, element);
 }
 
-void Object::setPickedVertices(const QList<int>& indices, int element)
+void Object::setPickedVertices(const QList<int>& indices, ElementId element)
 {
-    const int owner = indices.isEmpty() ? 0 : element;
+    const ElementId owner = indices.isEmpty() ? ElementId() : element;
     if (m_pickedVertices == indices && m_pickedElement == owner)
         return;
     m_pickedVertices = indices;
@@ -221,11 +221,11 @@ Geometry::HandleContext Object::handleContext() const
 void Object::holdStill()
 {
     m_active   = Grip::None;
-    m_dragBody = 0;
+    m_dragBody = {};
     m_moved    = false;
 }
 
-void Object::setPickedBody(int id)
+void Object::setPickedBody(ElementId id)
 {
     if (m_pickedBody == id)
         return;
@@ -239,7 +239,7 @@ const Mask* Object::pickedMask() const
     const std::optional<Mask>& m = m_composition.mask;
     if (isMaskObject(m_composition))
         return &*m;   // a mask object is its mask: always what is edited of it
-    return m && m_pickedBody != 0 && m->id == m_pickedBody ? &*m : nullptr;
+    return m && !m_pickedBody.isNull() && m->id == m_pickedBody ? &*m : nullptr;
 }
 
 QRectF Object::chromeBox() const
@@ -247,11 +247,11 @@ QRectF Object::chromeBox() const
     if (const Mask* m = pickedMask())
         return mapRectToScene(Geometry::maskBox(*m));
     // The bubble picked, or the one the picked words sit on: what the click went through to.
-    int seat = m_pickedBody;
+    ElementId seat = m_pickedBody;
     for (const Words& w : m_composition.words)
-        if (seat == 0 && m_pickedWords != 0 && w.id == m_pickedWords)
+        if (seat.isNull() && !m_pickedWords.isNull() && w.id == m_pickedWords)
             seat = w.seat;
-    const QRectF body = seat != 0 ? bodyBox(seat) : QRectF();
+    const QRectF body = !seat.isNull() ? bodyBox(seat) : QRectF();
     return mapRectToScene(body.isEmpty() ? frameBox() : body);
 }
 
@@ -262,7 +262,7 @@ QPainterPath Object::hitArea() const
     return p;
 }
 
-void Object::setPickedWords(int id)
+void Object::setPickedWords(ElementId id)
 {
     if (m_pickedWords == id)
         return;
@@ -270,12 +270,12 @@ void Object::setPickedWords(int id)
     emit chromeChanged();
 }
 
-int Object::markedWords() const
+ElementId Object::markedWords() const
 {
     for (const Words& w : m_composition.words)
         if (w.id == m_pickedWords)
             return w.id;
-    return m_composition.words.isEmpty() ? 0 : m_composition.words.first().id;
+    return m_composition.words.isEmpty() ? ElementId() : m_composition.words.first().id;
 }
 
 QList<Geometry::Handle> Object::shapeHandles() const
@@ -327,7 +327,7 @@ bool Object::beginShapeDrag(int index)
         return changed;
     }
     const int  node       = m_shapeHandle.node;
-    const int  owner      = m_shapeHandle.element;
+    const ElementId owner = m_shapeHandle.element;
     const bool nodeItself = m_shapeHandle.glyph == Geometry::Handle::Glyph::Node;
     // The nodes picked are one element's: a node of another starts a pick of its own.
     QList<int> picked     = m_pickedElement == owner ? pickedVertices() : QList<int>{};
@@ -444,9 +444,9 @@ void Object::beginDrag(Grip grip, int handle, const QPointF& scenePos)
     m_activeHandle  = grip == Grip::Handle || grip == Grip::Shape ? handle : -1;
     // A corner or an edge of a bubble picked on its own resizes that bubble, from its own box.
     const bool sized = grip != Grip::Body && grip != Grip::Handle && grip != Grip::Shape && grip != Grip::None;
-    m_resizeBody    = sized ? m_pickedBody : 0;
-    m_startRect     = m_resizeBody != 0 ? chromeBox() : sceneBox();
-    if (m_resizeBody != 0)
+    m_resizeBody    = sized ? m_pickedBody : ElementId();
+    m_startRect     = !m_resizeBody.isNull() ? chromeBox() : sceneBox();
+    if (!m_resizeBody.isNull())
         m_dragStart = m_composition;
     m_startScenePos = scenePos;
     m_moved         = grip == Grip::Shape && beginShapeDrag(handle);
@@ -477,14 +477,14 @@ void Object::beginDrag(Grip grip, int handle, const QPointF& scenePos)
         m_dragStart = m_composition;
         return;
     }
-    m_dragBody = through ? bodyAt(mapFromScene(scenePos)) : 0;
+    m_dragBody = through ? bodyAt(mapFromScene(scenePos)) : ElementId();
     // A press beside the picked mask or bubble gives the object back as a whole: it is only selected.
-    if (through && m_dragBody == 0 && m_pickedBody != 0) {
+    if (through && m_dragBody.isNull() && !m_pickedBody.isNull()) {
         holdStill();
         return;
     }
-    if (m_dragBody != 0) {
-        const int picked = m_dragBody;
+    if (!m_dragBody.isNull()) {
+        const ElementId picked = m_dragBody;
         m_dragStart      = m_composition;
         if (picked != m_pickedBody)
             holdStill();   // a bubble not picked yet is only picked
@@ -500,7 +500,7 @@ void Object::dragTo(const QPointF& scenePos, Qt::KeyboardModifiers modifiers)
     const QPointF delta = scenePos - m_startScenePos;
     m_moved = true;
 
-    if (m_active == Grip::Body && m_dragBody != 0) {
+    if (m_active == Grip::Body && !m_dragBody.isNull()) {
         // The body and the tails leaving it, by the delta in the object's own units.
         Composition   next = m_dragStart;
         const QPointF by   = delta / (scale() > 0.0 ? scale() : 1.0);
@@ -553,7 +553,7 @@ void Object::dragTo(const QPointF& scenePos, Qt::KeyboardModifiers modifiers)
     if (!r)
         return;   // refused, not clamped: the box keeps its last good size
 
-    if (m_resizeBody != 0) {
+    if (!m_resizeBody.isNull()) {
         // The bubble alone: its place and size in the object's units; the object itself stays where it is.
         Composition  next = m_dragStart;
         const QRectF to(mapFromScene(r->topLeft()), QSizeF(qRound(r->width() / k), qRound(r->height() / k)));

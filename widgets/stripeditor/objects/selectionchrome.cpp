@@ -121,7 +121,7 @@ QRectF SelectionChrome::gripRect(const Object* o, Grip grip, qreal s) const
     // resize either — what looks selected is what an edit will change. Nor while its shape is edited,
     // when the outline's own handles take their place.
     // A chain is moved as one and never resized as one: a bubble of it picked has its own grips.
-    if (o->hasFocusedHandles() || o->shapeEditing() || (o->isChain() && o->pickedBody() == 0))
+    if (o->hasFocusedHandles() || o->shapeEditing() || (o->isChain() && o->pickedBody().isNull()))
         return {};
 
     const QRectF box = o->chromeBox();
@@ -162,10 +162,10 @@ QList<Geometry::Handle> SelectionChrome::shapeHandles(const Object* o)
     return o->shapeHandles();
 }
 
-QList<QPair<int, QRectF>> SelectionChrome::textAreaRects(const Object* o, bool overflowing)
+QList<QPair<ElementId, QRectF>> SelectionChrome::textAreaRects(const Object* o, bool overflowing)
 {
-    const Composition&        r = o->composition();
-    QList<QPair<int, QRectF>> out;
+    const Composition&              r = o->composition();
+    QList<QPair<ElementId, QRectF>> out;
     if (sizeOf(r).isEmpty())
         return out;
     // Every frame with a seat, its words lettered or not: new words have no text yet and still a place to type.

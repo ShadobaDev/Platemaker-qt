@@ -60,8 +60,8 @@ public:
     void applyTo(Composition& target) const override;
 
     [[nodiscard]] const ShapeProperties& values() const { return m_values; }
-    //! The body this editor reads and writes, by id; 0 for the first (a balloon's own Shape section).
-    void setBody(int id) { m_body = id; }
+    //! The body this editor reads and writes, by id; none for the first (a balloon's own Shape section).
+    void setBody(ElementId id) { m_body = id; }
     //! Whether the tiles show their shapes with no tail, as a censor takes them; a speaking shape's tail by default.
     void setTailless(bool tailless);
 
@@ -101,7 +101,7 @@ private:
     QComboBox*                  m_edge = nullptr;   //!< The edge's modulation, any family.
     FieldRows<EdgeParams>       m_edgeRows;         //!< Whether the tails wear it, and its teeth: spacing, depth, irregularity.
     ShapeProperties             m_values;
-    int                         m_body = 0;   //!< See setBody().
+    ElementId                   m_body;       //!< See setBody().
     bool                        m_tailless = false;   //!< See setTailless().
     bool                        m_populating = false;
 };

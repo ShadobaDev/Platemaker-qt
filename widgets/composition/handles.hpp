@@ -8,6 +8,8 @@
 #include <QList>
 #include <QPointF>
 
+#include "elementid.hpp"
+
 struct Composition;
 
 namespace Geometry {
@@ -17,12 +19,15 @@ struct HandleContext
 {
     qreal      clearance = 0.0;   //!< How far in a corner's radius dot keeps from its arc, in balloon pixels.
     QList<int> picked;            //!< The nodes picked in shape editing, in pick order.
-    int        words = 0;         //!< The words picked (their id): their frame's handles come first; 0 for none.
-    int        body  = 0;         //!< The body whose outline is edited (its id), or the mask (its id); 0 for the first.
-    int        pickedOf = 0;      //!< The element whose nodes `picked` are: a body's or words' id; 0 for none.
+    ElementId  words;             //!< The words picked (their id): their frame's handles come first; none for none.
+    ElementId  body;              //!< The body whose outline is edited (its id), or the mask (its id); none for the first.
+    ElementId  pickedOf;          //!< The element whose nodes `picked` are: a body's or words' id; none for none.
 
     //! The node of element @p element picked last; -1 for none, or when the nodes picked are another's.
-    [[nodiscard]] int lastPicked(int element) const { return picked.isEmpty() || pickedOf != element ? -1 : picked.last(); }
+    [[nodiscard]] int lastPicked(ElementId element) const
+    {
+        return picked.isEmpty() || pickedOf != element ? -1 : picked.last();
+    }
 };
 
 /**
@@ -72,7 +77,7 @@ struct Handle
     Glyph   glyph = Glyph::Node;
     QPointF start;       //!< For a fade's end, its arm's start.
     int     node    = -1;        //!< The node a press picks (a node, or one of its tangents); -1 for none.
-    int     element = 0;         //!< The id of the element it belongs to (handlesOf()).
+    ElementId element;           //!< The id of the element it belongs to (handlesOf()).
     Drag    drag    = nullptr;   //!< Its owner's (handlesOf()).
     Press   press   = nullptr;   //!< Its owner's, for a handle a press acts on (handlesOf()).
     Reset   reset   = nullptr;   //!< Its owner's, for a handle a double-click puts back (handlesOf()).
@@ -102,7 +107,7 @@ template <class Part>
  *        the middle by a double-click.
  * \param tail The tail's id; none for a tail that is not there.
  */
-[[nodiscard]] QList<Handle> tailHandles(const Composition& c, int tail);
+[[nodiscard]] QList<Handle> tailHandles(const Composition& c, ElementId tail);
 
 }  // namespace Geometry
 

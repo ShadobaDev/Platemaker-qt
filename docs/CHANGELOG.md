@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **A workspace from 1.5.0 is marked modified when it is opened.** Every text, bubble and tail now has an id of its
+  own in its chapter, so the files of the objects that shared ids are rewritten once; they draw the same.
+
 ## [1.5.0] — 05.12.2026
 
 Requires libplatemaker **0.7.0**.

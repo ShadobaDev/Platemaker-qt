@@ -445,7 +445,7 @@ QList<const Words*> TextEditor::spokenFor(const Composition& c) const
 {
     QList<const Words*> out;
     for (const Words& w : c.words)
-        if (m_words == 0 || w.id == m_words)
+        if (m_words.isNull() || w.id == m_words)
             out << &w;
     return out;
 }
@@ -458,7 +458,7 @@ void TextEditor::applyTo(Composition& target) const
         return;
     }
     for (Words& w : target.words)
-        if (m_words == 0 || w.id == m_words) {
+        if (m_words.isNull() || w.id == m_words) {
             w.text = values();
             return;
         }
@@ -467,7 +467,7 @@ void TextEditor::applyTo(Composition& target) const
 void TextEditor::applyEditedTo(Composition& target) const
 {
     for (Words& w : target.words)
-        if (m_words == 0 || w.id == m_words)
+        if (m_words.isNull() || w.id == m_words)
             applyEdited(w.text);
 }
 

@@ -420,13 +420,14 @@ TailShape tailPath(const QPainterPath& outline, const QRectF& body, const Tail& 
 //! A body's rectangle and bare outline, which its tails are aimed at.
 struct BodyOutline
 {
-    int                    id = 0;
+    ElementId              id;
     QRectF                 rect;
     QPainterPath           outline;
     const ShapeProperties* shape = nullptr;   //!< Its shape: the edge its tails wear when `teeth.tails`.
 };
 
-//! Mixed with a tail's id into the style seed, so each tail's edge is dealt apart from the body's and the others'.
+//! Mixed with a tail's stream (BalloonTail::stream) into the style seed, so each tail's edge is dealt apart from the
+//! body's and the others'.
 constexpr quint32 k_tailEdgeStream = 0x85EBCA6Bu;
 
 //! A bridge's end width, in per cent of its base: as wide at both ends.
@@ -492,7 +493,7 @@ QList<BodyOutline> bodyOutlines(const Balloon& b, quint32 seed)
 }
 
 //! The body @p id among @p bodies, or none: a tail whose root draws no outline draws nothing.
-const BodyOutline* rootOf(const QList<BodyOutline>& bodies, int id)
+const BodyOutline* rootOf(const QList<BodyOutline>& bodies, ElementId id)
 {
     for (const BodyOutline& b : bodies)
         if (b.id == id)
@@ -554,7 +555,7 @@ BalloonTail fittedOn(const QList<BodyOutline>& bodies, BalloonTail t)
 
 /**
  * \brief What @p t draws: a tail aimed at its root's bare outline, or a bridge between its two bodies; wearing its
- *        root's edge when that includes the tails, dealt from @p seed and the tail's id.
+ *        root's edge when that includes the tails, dealt from @p seed and the tail's stream.
  */
 TailShape tailShapeOf(const QList<BodyOutline>& bodies, const BalloonTail& set, quint32 seed)
 {
@@ -573,13 +574,13 @@ TailShape tailShapeOf(const QList<BodyOutline>& bodies, const BalloonTail& set, 
     }
     if (root->shape && root->shape->teeth.tails && !shape.path.isEmpty())
         if (const auto modulate = edgeInfo(root->shape->edge).modulate)
-            shape.path = modulate(shape.path, *root->shape, seed ^ (quint32(t.id) * k_tailEdgeStream));
+            shape.path = modulate(shape.path, *root->shape, seed ^ (t.stream * k_tailEdgeStream));
     return shape;
 }
 
 } // namespace
 
-QPainterPath tailOutline(const Balloon& b, int id, quint32 seed)
+QPainterPath tailOutline(const Balloon& b, ElementId id, quint32 seed)
 {
     for (const BalloonTail& t : b.tails)
         if (t.id == id)
@@ -657,12 +658,12 @@ BalloonTail fittedTail(const Balloon& b, const BalloonTail& t, quint32 seed)
     return fittedOn(bodyOutlines(b, seed), t);
 }
 
-int bodyAt(const Balloon& b, quint32 seed, const QPointF& local)
+ElementId bodyAt(const Balloon& b, quint32 seed, const QPointF& local)
 {
     for (auto body = b.bodies.crbegin(); body != b.bodies.crend(); ++body)
         if (outlineOf(*body, balloonRect(b, *body), seed).contains(local))
             return body->id;
-    return 0;
+    return {};
 }
 
 QList<bool> tailsDrawn(const Balloon& b, quint32 seed)
@@ -685,7 +686,7 @@ Part partAt(const Composition& c, const QPointF& local, qreal slack)
 
     // Topmost first. The lettering is drawn over the balloon, so a letter standing on the fill answers
     // "text" — which is what the eye says too.
-    if (wordsAt(c, local, slack) != 0)
+    if (!wordsAt(c, local, slack).isNull())
         return Part::Text;
 
     if (!c.balloon)
@@ -710,7 +711,7 @@ Part partAt(const Composition& c, const QPointF& local, qreal slack)
     return shape.contains(local) ? Part::Fill : Part::None;
 }
 
-int wordsAt(const Composition& c, const QPointF& local, qreal slack)
+ElementId wordsAt(const Composition& c, const QPointF& local, qreal slack)
 {
     slack = qMax(slack, 0.0);
     // The last words are drawn last, so they are tried first.
@@ -728,7 +729,7 @@ int wordsAt(const Composition& c, const QPointF& local, qreal slack)
                 return w->id;
         }
     }
-    return 0;
+    return {};
 }
 
 QRectF bounds(const Composition& c)

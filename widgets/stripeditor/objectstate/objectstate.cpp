@@ -327,12 +327,12 @@ void ObjectState::setComposition(const Composition& a)
     m_tailSet.clear();
     m_composition      = a;
     m_tailIndex     = -1;
-    m_wordsId = 0;
-    m_groups.text()->setWords(0);
-    m_bodyId = 0;
-    m_maskId = 0;
-    m_groups.shape()->setBody(0);
-    m_tailList->setBody(0);
+    m_wordsId = {};
+    m_groups.text()->setWords({});
+    m_bodyId = {};
+    m_maskId = {};
+    m_groups.shape()->setBody({});
+    m_tailList->setBody({});
     m_hasComposition   = true;
     m_selectionCount = 1;
 
@@ -367,12 +367,12 @@ void ObjectState::setMixedSubjects(int count)
     m_hasComposition    = false;
     m_selectionCount = count;
     m_tailIndex      = -1;
-    m_wordsId = 0;
-    m_groups.text()->setWords(0);
-    m_bodyId = 0;
-    m_maskId = 0;
-    m_groups.shape()->setBody(0);
-    m_tailList->setBody(0);
+    m_wordsId = {};
+    m_groups.text()->setWords({});
+    m_bodyId = {};
+    m_maskId = {};
+    m_groups.shape()->setBody({});
+    m_tailList->setBody({});
     m_commitTimer->stop();
 
     m_subject->setText(tr("%n objects", "", count));
@@ -398,12 +398,12 @@ void ObjectState::setCompositions(const QList<Composition>& objects)
     m_hasComposition    = false;   // no single composition, so the single-subject signals stay quiet
     m_selectionCount = static_cast<int>(objects.size());
     m_tailIndex      = -1;
-    m_wordsId = 0;
-    m_groups.text()->setWords(0);
-    m_bodyId = 0;
-    m_maskId = 0;
-    m_groups.shape()->setBody(0);
-    m_tailList->setBody(0);
+    m_wordsId = {};
+    m_groups.text()->setWords({});
+    m_bodyId = {};
+    m_maskId = {};
+    m_groups.shape()->setBody({});
+    m_tailList->setBody({});
     m_commitTimer->stop();
 
     // A role is a property several kinds share, so each group is bound to the objects that have it: the
@@ -458,12 +458,12 @@ void ObjectState::setTails(const QList<Composition>& balloons, const QList<QPair
     m_subjects       = balloons;
     m_tailSet        = tails;
     m_tailIndex      = -1;
-    m_wordsId = 0;
-    m_groups.text()->setWords(0);
-    m_bodyId = 0;
-    m_maskId = 0;
-    m_groups.shape()->setBody(0);
-    m_tailList->setBody(0);
+    m_wordsId = {};
+    m_groups.text()->setWords({});
+    m_bodyId = {};
+    m_maskId = {};
+    m_groups.shape()->setBody({});
+    m_tailList->setBody({});
     m_hasComposition      = false;
     m_selectionCount = int(tails.size());
 
@@ -491,12 +491,12 @@ void ObjectState::setTail(const Composition& a, int index)
     m_tailSet.clear();
     m_composition      = a;
     m_tailIndex     = index;
-    m_wordsId = 0;
-    m_groups.text()->setWords(0);
-    m_bodyId = 0;
-    m_maskId = 0;
-    m_groups.shape()->setBody(0);
-    m_tailList->setBody(0);
+    m_wordsId = {};
+    m_groups.text()->setWords({});
+    m_bodyId = {};
+    m_maskId = {};
+    m_groups.shape()->setBody({});
+    m_tailList->setBody({});
     m_hasComposition   = true;
     m_selectionCount = 1;
 
@@ -519,7 +519,7 @@ void ObjectState::setTail(const Composition& a, int index)
     applyKindVisibility();
 }
 
-void ObjectState::setWords(const Composition& a, int id)
+void ObjectState::setWords(const Composition& a, ElementId id)
 {
     setComposition(a);   // the object's state, then narrowed to the words
     m_wordsId = id;
@@ -538,7 +538,7 @@ void ObjectState::setWords(const Composition& a, int id)
     applyKindVisibility();
 }
 
-void ObjectState::setBody(const Composition& a, int id)
+void ObjectState::setBody(const Composition& a, ElementId id)
 {
     setComposition(a);   // the object's state, then narrowed to the body
     m_bodyId = id;
@@ -549,7 +549,7 @@ void ObjectState::setBody(const Composition& a, int id)
     m_tailList->bindOne(m_composition);
     m_populating = false;
 
-    const QList<int> order = m_composition.balloon ? Chain::order(*m_composition.balloon) : QList<int>();
+    const QList<ElementId> order = m_composition.balloon ? Chain::order(*m_composition.balloon) : QList<ElementId>();
     m_subject->setText(tr("Bubble %1").arg(order.indexOf(id) + 1));
     // An end of the chain only: a middle bubble would split the balloon in two.
     m_deleteButton->setText(tr("Delete bubble"));
@@ -558,7 +558,7 @@ void ObjectState::setBody(const Composition& a, int id)
     applyKindVisibility();
 }
 
-void ObjectState::setMask(const Composition& a, int id)
+void ObjectState::setMask(const Composition& a, ElementId id)
 {
     setComposition(a);   // the object's state, then narrowed to its mask
     m_maskId     = id;
@@ -583,12 +583,12 @@ void ObjectState::clearSelection()
     m_hasComposition    = false;
     m_selectionCount = 0;
     m_tailIndex      = -1;
-    m_wordsId = 0;
-    m_groups.text()->setWords(0);
-    m_bodyId = 0;
-    m_maskId = 0;
-    m_groups.shape()->setBody(0);
-    m_tailList->setBody(0);
+    m_wordsId = {};
+    m_groups.text()->setWords({});
+    m_bodyId = {};
+    m_maskId = {};
+    m_groups.shape()->setBody({});
+    m_tailList->setBody({});
     m_subjects.clear();
     m_commitTimer->stop();
 
@@ -627,10 +627,10 @@ void ObjectState::applyKindVisibility()
         // A selected tail is a subject of its own with exactly one section; otherwise the composition
         // answers, through the same rule a set is measured by.
         it.value()->setVisible(tailSubject() ? g == PropertyGroup::TailItem
-                               : m_wordsId != 0 ? g == PropertyGroup::Text
+                               : !m_wordsId.isNull() ? g == PropertyGroup::Text
                                // A mask's regions are the mask tools', never picked from the shapes: no Shape.
-                               : m_maskId != 0  ? g == PropertyGroup::Mask
-                               : m_bodyId != 0  ? g == PropertyGroup::Shape || g == PropertyGroup::Tail
+                               : !m_maskId.isNull()  ? g == PropertyGroup::Mask
+                               : !m_bodyId.isNull()  ? g == PropertyGroup::Shape || g == PropertyGroup::Tail
                                                 : carriesGroup(m_composition, g));
     }
 }
@@ -665,7 +665,7 @@ void ObjectState::refreshLook()
     // own, nothing selected has nothing to report, and a picture's look is whoever drew it.
     PresetOrigin origin;
     bool         mixed = false;
-    if (tailSubject() || m_wordsId != 0 || m_bodyId != 0 || m_maskId != 0 || m_selectionCount == 0
+    if (tailSubject() || !m_wordsId.isNull() || !m_bodyId.isNull() || !m_maskId.isNull() || m_selectionCount == 0
         || (m_hasComposition && m_composition.picture.has_value())) {
     } else if (m_hasComposition) {
         origin = m_composition.preset;
@@ -677,7 +677,7 @@ void ObjectState::refreshLook()
     }
     // The picker goes with the chip: shown wherever there is a look a preset could replace.
     // A censor's look is its effect: no preset gives it one.
-    const bool hasLook = !(tailSubject() || m_wordsId != 0 || m_bodyId != 0 || m_maskId != 0 || m_selectionCount == 0
+    const bool hasLook = !(tailSubject() || !m_wordsId.isNull() || !m_bodyId.isNull() || !m_maskId.isNull() || m_selectionCount == 0
                            || (m_hasComposition && (m_composition.picture.has_value() || isCensor(m_composition))))
                       && (m_hasComposition || std::any_of(m_subjects.cbegin(), m_subjects.cend(),
                                                      [](const Composition& a) { return !a.picture.has_value(); }));
@@ -782,13 +782,13 @@ void ObjectState::onControlChanged()
 
     if (m_tailIndex >= 0) {
         m_tail->applyTo(m_composition);   // that tail, and nothing else about the balloon
-    } else if (m_wordsId != 0) {
+    } else if (!m_wordsId.isNull()) {
         m_groups.text()->applyTo(m_composition);   // those words, and nothing else about the object
-    } else if (m_maskId != 0) {
+    } else if (!m_maskId.isNull()) {
         m_groups.shape()->applyTo(m_composition);   // the mask's shape and fade, nothing else about the object
         m_mask->applyTo(m_composition);
         topUpStyleSeed(m_composition);   // a Torn transition or edge is dealt: an unseeded object gets its own deal
-    } else if (m_bodyId != 0) {
+    } else if (!m_bodyId.isNull()) {
         m_groups.shape()->applyTo(m_composition);   // that body's shape and tails, nothing else about the balloon
         m_tailList->applyTo(m_composition);
     } else {

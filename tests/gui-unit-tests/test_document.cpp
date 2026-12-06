@@ -195,9 +195,9 @@ TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
     Composition balloon      = balloonObject();
     textOf(balloon).body     = QStringLiteral("Hi");
     textOf(balloon).bold     = true;
-    const int   first        = wordsOf(balloon)->id;
-    const int   added        = E::addWords(balloon, first);
-    ASSERT_NE(added, 0);
+    const ElementId first    = wordsOf(balloon)->id;
+    const ElementId added    = E::addWords(balloon, first);
+    ASSERT_FALSE(added.isNull());
     ASSERT_EQ(balloon.words.size(), 2);
     const Words& second      = balloon.words.last();
     EXPECT_EQ(second.id, added);
@@ -219,9 +219,9 @@ TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
     EXPECT_FALSE(E::removeWords(balloon, added)) << "gone already";
 
     Composition picture = pictureObject("p.png");
-    EXPECT_NE(E::addWords(picture, 0), 0) << "a picture's words sit on it";
+    EXPECT_FALSE(E::addWords(picture, {}).isNull()) << "a picture's words sit on it";
     Composition text = textObject();
-    EXPECT_EQ(E::addWords(text, 0), 0) << "a text object is its one words";
+    EXPECT_TRUE(E::addWords(text, {}).isNull()) << "a text object is its one words";
     EXPECT_EQ(text.words.size(), 1);
 }
 
@@ -234,11 +234,12 @@ TEST(Edits, AMaskCoversTheRightThirdAndThereIsOne)
     namespace E = StripEdit::Edits;
     Composition  a     = balloonObject();
     const QRectF frame = frameOf(a);
-    const int    next  = a.nextId;
-    const int    id    = E::addMask(a);
-    ASSERT_EQ(id, next);
-    EXPECT_GT(a.nextId, id) << "its id is not handed out again";
+    const QSet<ElementId> before = idsOf(a);
+    const ElementId       id     = E::addMask(a);
+    ASSERT_FALSE(id.isNull());
+    EXPECT_FALSE(before.contains(id)) << "an id of its own";
     ASSERT_TRUE(a.mask);
+    EXPECT_EQ(a.mask->id, id);
     ASSERT_EQ(a.mask->regions.size(), 1);
     const QRectF region(a.mask->regions[0].place.pos, QSizeF(a.mask->regions[0].size));
     const qreal  inside = qRound(frame.width() / 3.0);
@@ -266,13 +267,13 @@ TEST(Edits, AMaskCoversTheRightThirdAndThereIsOne)
         EXPECT_NE(h.part, int(Geometry::ShapePart::Radius)) << "no corner radius";
     }
 
-    EXPECT_EQ(E::addMask(a), 0) << "one mask";
+    EXPECT_TRUE(E::addMask(a).isNull()) << "one mask";
     EXPECT_TRUE(E::removeMask(a));
     EXPECT_FALSE(a.mask);
     EXPECT_FALSE(E::removeMask(a));
 
     Composition picture = pictureObject("p.png");
-    EXPECT_NE(E::addMask(picture), 0) << "a picture is masked as a balloon is";
+    EXPECT_FALSE(E::addMask(picture).isNull()) << "a picture is masked as a balloon is";
 }
 
 namespace {

@@ -135,11 +135,11 @@ public:
      */
     void selectTail(const QString& uid, int index);
     //! Selects words @p id of object @p uid, one of its several, the Text section theirs; the object when they are gone.
-    void selectWords(const QString& uid, int id);
+    void selectWords(const QString& uid, ElementId id);
     //! Selects body @p id of balloon @p uid, one bubble of several, the Shape section its own; the balloon when it is gone.
-    void selectBody(const QString& uid, int id);
+    void selectBody(const QString& uid, ElementId id);
     //! Selects object @p uid's own mask, its id @p id, the Shape and Mask sections its own; the object when it is gone.
-    void selectMask(const QString& uid, int id);
+    void selectMask(const QString& uid, ElementId id);
     //! Whether Esc has something to leave: words, a bubble or a mask picked on its own, or one mask object selected.
     [[nodiscard]] bool canLeaveElement() const;
     //! Esc: from words, a bubble or a mask picked on its own back to their object, from a mask object to nothing
@@ -152,7 +152,7 @@ public:
      * \param id       The object's uid (for a tail, its balloon's), or the page's input uid.
      * \param tail     The tail's element id, for Subject::Tail.
      */
-    void reveal(Subject subject, const QString& id, int tail = -1);
+    void reveal(Subject subject, const QString& id, ElementId tail = {});
 
     // --- read and driven by the OBJECT STACK (objectstack/objectstack.hpp), which this class does not know ---
     [[nodiscard]] const std::vector<Platemaker::Models::StripOverlay>& overlays() const { return m_document.overlays(); }   //!< Composite order.
@@ -388,7 +388,7 @@ public:
      *        an element row (@p part not Overlay), only element @p element: words' frame, a tail or bridge, a bubble,
      *        its own mask's area. Empty clears it. Selects and scrolls nothing.
      */
-    void setHover(const QString& uid, bool cuts = false, Subject part = Subject::Overlay, int element = 0);
+    void setHover(const QString& uid, bool cuts = false, Subject part = Subject::Overlay, ElementId element = {});
     //! Removes objects @p uids, their compositions with them, as one history step called @p undoText; nothing selected.
     void removeObjects(const QStringList& uids, const QString& undoText);
     void reselect();     //!< Re-applies the current selection after the scene was rebuilt.
@@ -791,7 +791,7 @@ private:
     [[nodiscard]] bool hasMask(const ElementRef& ref) const;
 
     //! A press in body @p id of @p uid's balloon, already selected: picks it, unless the same press picked words.
-    void onBodyPressed(const QString& uid, int id);
+    void onBodyPressed(const QString& uid, ElementId id);
     //! Whether the press being handled picked words (onObjectPressed()), which a bubble then leaves alone.
     bool m_pressPickedWords = false;
     //! The selection just made, shown: the items selected, their tails and words marked, the panel bound.
@@ -823,7 +823,7 @@ private:
     QString                                       m_hovered;   //!< The uid setHover() was given, while on the strip.
     bool                                          m_hoverCuts = false;   //!< setHover() marks what m_hovered cuts.
     Subject                                       m_hoverPart = Subject::Overlay;   //!< The hovered row's kind.
-    int                                           m_hoverElement = 0;   //!< Its element's id, for an element row.
+    ElementId                                     m_hoverElement;   //!< Its element's id, for an element row.
     //! Per mask object's uid, the objects below it whose box its box meets, top first (refreshCuts()); cutBy() reads it.
     QHash<QString, QStringList>                   m_meets;
     /**

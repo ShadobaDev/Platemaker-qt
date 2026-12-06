@@ -489,6 +489,47 @@ void MainWindow::sweepWorkspaceFolder()
             logAction(LogLevel::Info, tr("Deleted unused file: %1").arg(root.relativeFilePath(file)));
 }
 
+void MainWindow::rewriteReissuedOverlays(const QStringList &uids)
+{
+    if (uids.isEmpty())
+        return;
+    const QString   dir = CompositionStore::overlaysDir(m_workspacePath);
+    const QFileInfo home(dir);
+
+    int rewritten = 0;
+    for (auto &project : m_workspace.projectItems) {
+        const Composition::Map compositions = m_overlayCompositions.compositions(QString::fromStdString(project.uid));
+        auto                  &overlays     = project.getStripOverlays();
+        for (auto &overlay : overlays) {
+            const auto rec = compositions.constFind(QString::fromStdString(overlay.uid));
+            if (rec == compositions.constEnd() || !uids.contains(rec.key()))
+                continue;
+            const QString asset  = QString::fromStdString(overlay.assetPath);
+            const bool    shared = std::count_if(overlays.cbegin(), overlays.cend(), [&overlay](const auto &other) {
+                                       return other.assetPath == overlay.assetPath;
+                                   }) > 1;
+            const bool    inPlace = !shared && QFileInfo(QFileInfo(asset).absolutePath()) == home;
+            const QString written = Svg::writeFile(dir, *rec, inPlace ? asset : QString{});
+            if (written.isEmpty())
+                continue;   // left as it was; its ids are given again at the next open
+            overlay.assetPath = written.toStdString();
+            try {
+                overlay.sha256 = Platemaker::Infrastructure::FileMetaData::computeFileSha256(overlay.assetPath);
+            } catch (const std::exception &) {
+                overlay.sha256.clear();
+            }
+            ++rewritten;
+        }
+    }
+    if (rewritten == 0)
+        return;
+    setDirty(true);
+    // Open strip editors hold their own copy of the overlays (see healFontFallbacks()).
+    for (QDockWidget *strip : std::as_const(m_openStripDocks))
+        refreshStripEditor(strip);
+    logAction(LogLevel::Info, tr("%n object(s) given element ids of their own; their files rewritten.", "", rewritten));
+}
+
 void MainWindow::healFontFallbacks()
 {
     const QString   dir = CompositionStore::overlaysDir(m_workspacePath);

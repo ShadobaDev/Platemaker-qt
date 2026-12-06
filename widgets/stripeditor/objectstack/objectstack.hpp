@@ -72,7 +72,7 @@ private:
     struct ElementRow
     {
         Subject           subject;
-        int               id = 0;
+        ElementId         id;
         QString           name;
         QIcon             glyph;
         QList<ElementRow> children;
@@ -148,7 +148,7 @@ private:
 
     //! Which kind of thing a tree row stands for, beside its id in Qt::UserRole.
     static constexpr int k_kindRole = Qt::UserRole + 1;
-    //! A words or tail row's element id, beside its object's uid in Qt::UserRole; a group row's run.
+    //! A words or tail row's element id (its value), beside its object's uid in Qt::UserRole; a group row's run.
     static constexpr int k_elementRole = Qt::UserRole + 2;
     //! A group row's kind in k_kindRole: no Subject, since a group is picked as its members.
     static constexpr int k_groupKind = -1;

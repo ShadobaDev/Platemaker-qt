@@ -53,7 +53,7 @@ namespace Geometry {
 [[nodiscard]] QList<QPainterPath> silhouetteParts(const Balloon& b, quint32 seed);
 
 //! Tail (or bridge) @p id of @p b as it is drawn, in the composition's frame; empty when it draws nothing, or is none.
-[[nodiscard]] QPainterPath tailOutline(const Balloon& b, int id, quint32 seed);
+[[nodiscard]] QPainterPath tailOutline(const Balloon& b, ElementId id, quint32 seed);
 
 /**
  * \brief The outline a line is drawn round (outline.hpp): @p silhouette's rings with their corners, and
@@ -81,8 +81,8 @@ namespace Geometry {
  */
 [[nodiscard]] BalloonTail fittedTail(const Balloon& b, const BalloonTail& t, quint32 seed);
 
-//! The body of @p b whose outline holds @p local, the last drawn tried first, by its id; 0 for none.
-[[nodiscard]] int bodyAt(const Balloon& b, quint32 seed, const QPointF& local);
+//! The body of @p b whose outline holds @p local, the last drawn tried first, by its id; none for none.
+[[nodiscard]] ElementId bodyAt(const Balloon& b, quint32 seed, const QPointF& local);
 
 //! What an object is made of where a point lands — the three things that carry a colour, and a miss.
 enum class Part { None, Fill, Outline, Text };
@@ -105,8 +105,8 @@ enum class Part { None, Fill, Outline, Text };
 [[nodiscard]] Part partAt(const Composition& c, const QPointF& local, qreal slack);
 
 //! The id of the words whose letters (or their outline) lie at \p local, as partAt() finds them, the last drawn
-//! first; 0 for none.
-[[nodiscard]] int wordsAt(const Composition& c, const QPointF& local, qreal slack);
+//! first; none for none.
+[[nodiscard]] ElementId wordsAt(const Composition& c, const QPointF& local, qreal slack);
 
 /**
  * \brief Everything \p c actually covers, in its frame — origin may be negative.
@@ -293,7 +293,7 @@ using Blocks = QList<QSizeF>;
  */
 [[nodiscard]] Composition fitToBlocks(const Composition& c, const Blocks& blocks);
 //! @p c with only body @p body fitted to its words (fitToBlocks()): a bubble of a chain, in place.
-[[nodiscard]] Composition fitBodyToBlocks(const Composition& c, int body, const Blocks& blocks);
+[[nodiscard]] Composition fitBodyToBlocks(const Composition& c, ElementId body, const Blocks& blocks);
 
 //! The text area's handles (textAreaHandles()), told apart by Handle::part.
 enum class TextAreaPart {
@@ -332,7 +332,7 @@ inline constexpr Bezier::Rules k_warpRules{2, false};
  * \brief Every warped words' curve of \p c, each in its warpBox(), and the dormant straight one of the words
  *        \p marked (their id) when they have none: what edit mode traces besides the outline.
  */
-[[nodiscard]] QPainterPath warpCurves(const Composition& c, int marked);
+[[nodiscard]] QPainterPath warpCurves(const Composition& c, ElementId marked);
 
 /**
  * \brief The box \p w's warp is in fractions of: their block laid out flat, where it sits as the bent block is

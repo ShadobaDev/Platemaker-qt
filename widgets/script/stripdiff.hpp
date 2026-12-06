@@ -1,0 +1,130 @@
+#pragma once
+
+#include "elementid.hpp"
+#include "scriptfile.hpp"
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+/**
+ * \brief The manuscript against the strip: where each page-box and text-box stands, and what an arrow does.
+ *
+ * The strip is the source of truth and the script its scenario. A text-box pairs with the words whose id it carries,
+ * and with nothing else: no text is matched by likeness, so nothing is guessed. A page-box is bound to the strip page
+ * its `page-id` names; one without a `page-id` is free, and lines up by order with the pages around it that have no
+ * page-box.
+ *
+ * Pure: the strip comes in as a Strip, made by whoever holds the project.
+ */
+namespace Script {
+
+//! One words on the strip, as the script sees it.
+struct StripWords
+{
+    ElementId id;
+    QString   text;   //!< Its plain text.
+    QString   page;   //!< The uid of the page its object is anchored to: a removed page's while the object waits.
+};
+
+//! The strip as the script sees it.
+struct Strip
+{
+    QStringList       pages;   //!< Its pages' uids, in order.
+    QList<StripWords> words;   //!< Every words, in reading order.
+};
+
+//! Where a page-box stands.
+struct PageState
+{
+    enum class Binding {
+        Bound,       //!< Its `page-id` names a strip page.
+        Waiting,     //!< Its `page-id` names a removed page: it waits, as the page's objects do.
+        Tentative,   //!< Free, lined up by order with a strip page that has no page-box.
+        Unplaced,    //!< Free, with no such page left for it: more pages in the script than in the art.
+    };
+
+    Binding binding = Binding::Unplaced;
+    int     page    = -1;   //!< In Strip::pages, when Bound or Tentative.
+
+    [[nodiscard]] bool operator==(const PageState& o) const { return binding == o.binding && page == o.page; }
+};
+
+//! What sets a text-box apart from its words; none of it is *in step*.
+enum TextFlag : unsigned {
+    ScriptOnly  = 1U << 0,   //!< It carries no id, or one an earlier text-box has: the script's alone.
+    Gone        = 1U << 1,   //!< Its id is on no words of the strip.
+    Excluded    = 1U << 2,   //!< `script: no`: its words are kept out of the script.
+    TextDiffers = 1U << 3,
+    PageDiffers = 1U << 4,   //!< Its words' page is on the strip, and its page-box is another page's.
+    Waiting     = 1U << 5,   //!< Its words wait on a removed page, or its page-box has no page: not compared.
+};
+
+//! Where a text-box stands.
+struct TextState
+{
+    unsigned flags = 0;    //!< TextFlag; 0 is in step.
+    int      words = -1;   //!< In Strip::words, when paired.
+
+    [[nodiscard]] bool operator==(const TextState& o) const { return flags == o.flags && words == o.words; }
+};
+
+//! The script against the strip, one entry for each of the script's page-boxes and text-boxes.
+struct Comparison
+{
+    QList<PageState>        pages;       //!< As Document::pages.
+    QList<QList<TextState>> texts;       //!< As each page's texts.
+    QList<int>              stripOnly;   //!< The words no text-box carries, in Strip::words, in reading order.
+};
+
+[[nodiscard]] Comparison compare(const Document& script, const Strip& strip);
+
+/**
+ * \brief Makes @p script follow @p strip's pages, as the view always shows it: bound page-boxes in the strip's order,
+ *        an empty bound page-box for every strip page no page-box is bound or lined up with (in its place among
+ *        them), and in every page-box the text-boxes whose words are on the strip in reading order.
+ *
+ * What is bound to nothing (a free or waiting page-box, a text-box of the script's own) keeps its place after the one
+ * it followed. Page numbers follow from the order and are not written here.
+ */
+void follow(Document& script, const Strip& strip);
+
+/**
+ * \brief ← on the text-box @p text of page-box @p page: the script takes what the strip says.
+ *
+ * A text-box of the script's own, gone or excluded is removed. Otherwise it takes its words' text and, when the page
+ * differs, moves into the page-box of its words' page, in reading order. @return Whether the script changed.
+ */
+bool toScript(Document& script, const Strip& strip, int page, int text);
+
+/**
+ * \brief ← on the strip's words @p words, which no text-box carries: a text-box for it, with its id and text, in its
+ *        page's page-box in reading order. @return false when its page has no page-box (the script does not follow
+ *        the strip) or a text-box carries it already.
+ */
+bool addToScript(Document& script, const Strip& strip, int words);
+
+/**
+ * \brief → on the strip's words @p words, which no text-box carries: kept out of the script, as a text-box with its
+ *        id, `script: no` and no text, placed as addToScript() places one.
+ */
+bool keepOutOfScript(Document& script, const Strip& strip, int words);
+
+//! What → asks of the strip for one words: its text, its page, or both.
+struct StripChange
+{
+    ElementId              words;
+    std::optional<QString> text;   //!< Given by Script::retext(), so its lettering stays where its characters are.
+    std::optional<QString> page;   //!< The uid of the page its object is anchored to.
+};
+
+/**
+ * \brief → on the text-box @p text of page-box @p page, when its text or its page differs: what the strip is to take.
+ *        Nothing in any other state; a text-box with no words is given a balloon elsewhere. A page-box with no strip
+ *        page (waiting) moves no object.
+ */
+[[nodiscard]] std::optional<StripChange> toStrip(const Document& script, const Strip& strip, int page, int text);
+
+}  // namespace Script

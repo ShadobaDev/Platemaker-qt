@@ -1,5 +1,7 @@
 #pragma once
 
+#include "elementid.hpp"
+
 #include <QByteArray>
 #include <QLatin1StringView>
 #include <QList>
@@ -36,7 +38,8 @@ inline constexpr QLatin1StringView k_file{"file"};         //!< page: its file's
 inline constexpr QLatin1StringView k_pageId{"page-id"};    //!< page: the strip page it is bound to.
 inline constexpr QLatin1StringView k_id{"id"};             //!< text: the words it is bound to, in hex.
 inline constexpr QLatin1StringView k_speaker{"speaker"};   //!< text: who says it.
-inline constexpr QLatin1StringView k_script{"script"};     //!< text: `no` for words kept out of the script.
+inline constexpr QLatin1StringView k_script{"script"};     //!< text: k_no for words kept out of the script.
+inline constexpr QLatin1StringView k_no{"no"};             //!< The value of k_script that keeps words out.
 
 //! Starts a text line that must stay text: `%t:#####` is the text `#####`, not a page separator.
 inline constexpr QLatin1StringView k_textEscape{"%t:"};
@@ -68,6 +71,12 @@ struct Text
     [[nodiscard]] bool operator==(const Text& o) const { return meta == o.meta && text == o.text; }
 };
 
+//! The words @p text is bound to: its `id`, a positive number in hex; none when it has no such `id`.
+[[nodiscard]] ElementId idOf(const Text& text);
+
+//! @p id as an `id` value: the whole number, in hex.
+[[nodiscard]] QString idValue(ElementId id);
+
 //! A page-box: its metadata (none for a free one, bound to no strip page yet) and its text-boxes in order.
 struct Page
 {
@@ -92,9 +101,9 @@ struct Problem
     enum class Kind {
         MisplacedMetadata,   //!< A metadata line of another kind in a block (`##` under a text separator): read as text.
         DuplicateKey,        //!< A known key a second time in one block: the first is the one read.
-        DuplicateId,         //!< A text's `id` another text has already.
+        DuplicateId,         //!< A text's `id` another text has already (the same number).
         DuplicatePageId,     //!< A page's `page-id` another page has already.
-        NotAnId,             //!< An `id` that is not hexadecimal.
+        NotAnId,             //!< An `id` that is not a positive 63-bit number in hex.
         UnclosedComment,     //!< A comment's `[[` with no `]]` before the next separator: told at its `[[`.
         SeparatorInText,     //!< A separator with text right above and right below it, perhaps meant as text.
     };

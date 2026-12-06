@@ -1,0 +1,290 @@
+#include "stripdiff.hpp"
+
+#include <QHash>
+#include <QSet>
+
+#include <algorithm>
+
+namespace Script {
+
+namespace {
+
+//! Page ids are compared as the reader compares them: case-insensitive.
+bool samePage(const QString& a, const QString& b)
+{
+    return a.compare(b, Qt::CaseInsensitive) == 0;
+}
+
+int pageIndex(const Strip& strip, const QString& uid)
+{
+    for (int i = 0; i < strip.pages.size(); ++i)
+        if (samePage(strip.pages[i], uid))
+            return i;
+    return -1;
+}
+
+bool excluded(const Text& text)
+{
+    return valueOf(text.meta, k_script).compare(k_no, Qt::CaseInsensitive) == 0;
+}
+
+/**
+ * \brief Where each page-box stands. A `page-id` an earlier page-box has is read as none (the first keeps it). A free
+ *        page-box takes the first page of its stretch (after the bound page-box before it, before the bound one
+ *        after it) that no page-box is bound to and no free one before it took.
+ */
+QList<PageState> bindingsOf(const Document& script, const Strip& strip)
+{
+    using Binding = PageState::Binding;
+    const qsizetype  n = script.pages.size();
+    QList<PageState> out(n);
+    QList<bool>      taken(strip.pages.size(), false);
+    for (qsizetype i = 0; i < n; ++i) {
+        const QString id = valueOf(script.pages[i].meta, k_pageId);
+        if (id.isEmpty())
+            continue;
+        const int p = pageIndex(strip, id);
+        if (p < 0)
+            out[i].binding = Binding::Waiting;
+        else if (!taken[p]) {
+            out[i]   = {Binding::Bound, p};
+            taken[p] = true;
+        }
+    }
+
+    QList<int> limit(n);   // the page of the next bound page-box, where a stretch ends
+    int        next = int(strip.pages.size());
+    for (qsizetype i = n - 1; i >= 0; --i) {
+        limit[i] = next;
+        if (out[i].binding == Binding::Bound)
+            next = out[i].page;
+    }
+
+    int from = 0;
+    for (qsizetype i = 0; i < n; ++i) {
+        if (out[i].binding == Binding::Bound) {
+            from = out[i].page + 1;
+            continue;
+        }
+        if (out[i].binding == Binding::Waiting)
+            continue;
+        while (from < limit[i] && taken[from])
+            ++from;
+        if (from < limit[i])
+            out[i] = {Binding::Tentative, from++};
+    }
+    return out;
+}
+
+//! The page a page-box stands for: its strip page's uid, a waiting one's `page-id`, or none.
+QString uidOf(const Document& script, const Strip& strip, const PageState& state, int page)
+{
+    if (state.page >= 0)
+        return strip.pages[state.page];
+    if (state.binding == PageState::Binding::Waiting)
+        return valueOf(script.pages[page].meta, k_pageId);
+    return {};
+}
+
+//! The first page-box standing for the page @p uid, or -1.
+int boxOf(const Document& script, const Strip& strip, const Comparison& c, const QString& uid)
+{
+    for (int i = 0; i < c.pages.size(); ++i) {
+        const QString mine = uidOf(script, strip, c.pages[i], i);
+        if (!mine.isEmpty() && samePage(mine, uid))
+            return i;
+    }
+    return -1;
+}
+
+/**
+ * \brief Sorts @p items by @p rank; one ranked -1 keeps its place right after the item before it (at the start when
+ *        none is ranked before it).
+ */
+template<class T>
+void orderBy(QList<T>& items, const QList<int>& rank)
+{
+    struct Group
+    {
+        int      rank;
+        QList<T> items;
+    };
+    QList<Group> groups{Group{-1, {}}};
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        if (rank[i] >= 0)
+            groups.append(Group{rank[i], {}});
+        groups.last().items.append(items[i]);
+    }
+    std::stable_sort(groups.begin(), groups.end(), [](const Group& a, const Group& b) { return a.rank < b.rank; });
+    items.clear();
+    for (const Group& g : groups)
+        items += g.items;
+}
+
+//! Where a text-box for the words @p words goes among @p row's: before the first whose words come later.
+int placeOf(const QList<TextState>& row, int words)
+{
+    for (int i = 0; i < row.size(); ++i)
+        if (row[i].words > words)
+            return i;
+    return int(row.size());
+}
+
+//! @p text, for the strip-only words @p words, put in its page's page-box in reading order.
+bool add(Document& script, const Strip& strip, int words, const Text& text)
+{
+    const Comparison c = compare(script, strip);
+    if (!c.stripOnly.contains(words))
+        return false;
+    const int box = boxOf(script, strip, c, strip.words[words].page);
+    if (box < 0)
+        return false;
+    script.pages[box].texts.insert(placeOf(c.texts[box], words), text);
+    return true;
+}
+
+}  // namespace
+
+Comparison compare(const Document& script, const Strip& strip)
+{
+    Comparison c;
+    c.pages = bindingsOf(script, strip);
+
+    QHash<ElementId, int> words;
+    for (int k = 0; k < strip.words.size(); ++k)
+        words.insert(strip.words[k].id, k);
+
+    QSet<ElementId> carried;
+    for (int p = 0; p < script.pages.size(); ++p) {
+        const QString    mine = uidOf(script, strip, c.pages[p], p);
+        QList<TextState> row;
+        for (const Text& text : script.pages[p].texts) {
+            TextState       s;
+            const ElementId id = idOf(text);
+            if (!id || carried.contains(id)) {
+                row.append({ScriptOnly});
+                continue;
+            }
+            carried.insert(id);
+            if (!words.contains(id)) {
+                s.flags = Gone;
+            } else {
+                s.words             = words.value(id);
+                const StripWords& w = strip.words[s.words];
+                if (excluded(text)) {
+                    s.flags = Excluded;
+                } else {
+                    if (text.text != w.text)
+                        s.flags |= TextDiffers;
+                    if (mine.isEmpty() || pageIndex(strip, w.page) < 0)
+                        s.flags |= Waiting;
+                    else if (!samePage(mine, w.page))
+                        s.flags |= PageDiffers;
+                }
+            }
+            row.append(s);
+        }
+        c.texts.append(row);
+    }
+
+    for (int k = 0; k < strip.words.size(); ++k)
+        if (!carried.contains(strip.words[k].id))
+            c.stripOnly.append(k);
+    return c;
+}
+
+void follow(Document& script, const Strip& strip)
+{
+    QList<int> rank;
+    for (const PageState& s : bindingsOf(script, strip))
+        rank.append(s.binding == PageState::Binding::Bound ? s.page : -1);
+    orderBy(script.pages, rank);
+
+    // A strip page no page-box stands for gets an empty one, before the page-box of the next page bound.
+    QList<PageState> states = bindingsOf(script, strip);
+    for (int p = 0; p < strip.pages.size(); ++p) {
+        if (std::any_of(states.cbegin(), states.cend(), [&](const PageState& s) { return s.page == p; }))
+            continue;
+        const auto later = std::find_if(states.cbegin(), states.cend(), [&](const PageState& s) {
+            return s.binding == PageState::Binding::Bound && s.page > p;
+        });
+        Page page;
+        page.meta.append({Entry::Kind::Pair, QString(k_pageId), strip.pages[p]});
+        script.pages.insert(later - states.cbegin(), page);
+        states = bindingsOf(script, strip);
+    }
+
+    const Comparison c = compare(script, strip);
+    for (int p = 0; p < script.pages.size(); ++p) {
+        QList<int> words;
+        for (const TextState& s : c.texts[p])
+            words.append(s.words);
+        orderBy(script.pages[p].texts, words);
+    }
+}
+
+bool toScript(Document& script, const Strip& strip, int page, int text)
+{
+    const Comparison c = compare(script, strip);
+    if (page < 0 || page >= c.texts.size() || text < 0 || text >= c.texts[page].size())
+        return false;
+    const TextState s = c.texts[page][text];
+    if (s.flags & (ScriptOnly | Gone | Excluded)) {
+        script.pages[page].texts.removeAt(text);
+        return true;
+    }
+
+    const StripWords& w       = strip.words[s.words];
+    bool              changed = false;
+    if (s.flags & TextDiffers) {
+        script.pages[page].texts[text].text = w.text;
+        changed                             = true;
+    }
+    if (s.flags & PageDiffers) {
+        const int box = boxOf(script, strip, c, w.page);
+        if (box >= 0) {
+            script.pages[box].texts.insert(placeOf(c.texts[box], s.words), script.pages[page].texts.takeAt(text));
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+bool addToScript(Document& script, const Strip& strip, int words)
+{
+    if (words < 0 || words >= strip.words.size())
+        return false;
+    Text text;
+    text.meta.append({Entry::Kind::Pair, QString(k_id), idValue(strip.words[words].id)});
+    text.text = strip.words[words].text;
+    return add(script, strip, words, text);
+}
+
+bool keepOutOfScript(Document& script, const Strip& strip, int words)
+{
+    if (words < 0 || words >= strip.words.size())
+        return false;
+    Text text;
+    text.meta.append({Entry::Kind::Pair, QString(k_id), idValue(strip.words[words].id)});
+    text.meta.append({Entry::Kind::Pair, QString(k_script), QString(k_no)});
+    return add(script, strip, words, text);
+}
+
+std::optional<StripChange> toStrip(const Document& script, const Strip& strip, int page, int text)
+{
+    const Comparison c = compare(script, strip);
+    if (page < 0 || page >= c.texts.size() || text < 0 || text >= c.texts[page].size())
+        return std::nullopt;
+    const TextState s = c.texts[page][text];
+    StripChange     change;
+    if (s.flags & TextDiffers)
+        change.text = script.pages[page].texts[text].text;
+    if ((s.flags & PageDiffers) && c.pages[page].page >= 0)
+        change.page = strip.pages[c.pages[page].page];
+    if (!change.text && !change.page)
+        return std::nullopt;
+    change.words = strip.words[s.words].id;
+    return change;
+}
+
+}  // namespace Script

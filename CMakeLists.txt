@@ -147,6 +147,7 @@ qt_add_executable(Platemaker
     # The chapter's manuscript: its file, read and written; what an arrow does to either side.
     widgets/script/scriptfile.cpp widgets/script/scriptfile.hpp
     widgets/script/retext.cpp widgets/script/retext.hpp
+    widgets/script/stripdiff.cpp widgets/script/stripdiff.hpp
 
     # Stage card — one step in the Project "Workflow" pipeline map (custom-painted, no .ui).
     widgets/stagecard/stagecard.cpp widgets/stagecard/stagecard.hpp

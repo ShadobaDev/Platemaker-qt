@@ -5,6 +5,8 @@
 
 #include "scriptfile.hpp"
 
+#include <limits>
+
 using namespace Script;
 
 namespace {
@@ -239,7 +241,7 @@ TEST(Script, ProblemsAreToldWithTheirLines)
                             "+ id: 00ff\n"              // 10
                             "\n"                        // 11
                             "+------+\n"                // 12
-                            "+ id: 00FF\n"              // 13 another text's id
+                            "+ id: FF\n"                // 13 another text's id: the same number
                             "+ id: 0abc\n"              // 14 a key twice
                             "\n"                        // 15
                             "+------+\n"                // 16
@@ -276,7 +278,16 @@ TEST(Script, ProblemsAreToldWithTheirLines)
     EXPECT_EQ(valueOf(r.document.pages[0].meta, k_page), QStringLiteral("1")) << "the first is the one read";
     ASSERT_EQ(r.document.pages[0].texts.size(), 4);
     EXPECT_EQ(r.document.pages[0].texts[0].text, QStringLiteral("## page: 3")) << "read as text, nothing lost";
-    EXPECT_EQ(valueOf(r.document.pages[0].texts[2].meta, k_id), QStringLiteral("00FF"));
+    EXPECT_EQ(valueOf(r.document.pages[0].texts[2].meta, k_id), QStringLiteral("FF"));
+    EXPECT_EQ(idOf(r.document.pages[0].texts[2]), ElementId(0xff));
+
+    for (const char* id : {"0", "-1", "0x7f", "8000000000000000"}) {
+        const QByteArray one = QByteArray("+------+\n+ id: ") + id + '\n';
+        EXPECT_EQ(read(one).problems, (QList<Problem>{{2, K::NotAnId}})) << id << ": not a positive 63-bit number";
+    }
+    const ElementId largest(std::numeric_limits<qint64>::max());
+    const QByteArray written = "+------+\n+ id: " + idValue(largest).toUtf8() + '\n';
+    EXPECT_EQ(idOf(read(written).document.pages[0].texts[0]), largest) << "the whole id, read back as itself";
 }
 
 //! A file Platemaker writes reads back as the document it was written from, and is written again unchanged.

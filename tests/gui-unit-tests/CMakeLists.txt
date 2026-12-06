@@ -87,9 +87,10 @@ add_executable(platemaker-gui-tests
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder/fontfiles.cpp
     # The undo history: QUndoStack is QtGui's, nothing else.
     ${CMAKE_SOURCE_DIR}/widgets/history/history.cpp
-    # The manuscript's file (QtCore only), and what an arrow does to words (compositions).
+    # The manuscript's file (QtCore only), the script against the strip, and what an arrow does to words.
     ${CMAKE_SOURCE_DIR}/widgets/script/scriptfile.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/retext.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/script/stripdiff.cpp
 )
 
 target_include_directories(platemaker-gui-tests PRIVATE

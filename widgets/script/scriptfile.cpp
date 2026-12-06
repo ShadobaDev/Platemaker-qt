@@ -92,14 +92,15 @@ bool isSeparator(Line kind)
     return kind == Line::PageSeparator || kind == Line::TextSeparator;
 }
 
-bool isHex(const QString& value)
+//! @p value as an id: hex digits only (no sign, no `0x`), a positive number that fits; none otherwise.
+ElementId idFrom(const QString& value)
 {
-    if (value.isEmpty())
-        return false;
     for (const QChar c : value)
         if (!c.isDigit() && !(c.toLower() >= u'a' && c.toLower() <= u'f'))
-            return false;
-    return true;
+            return {};
+    bool         ok = false;
+    const qint64 v  = value.toLongLong(&ok, 16);
+    return ok && v > 0 ? ElementId(v) : ElementId();
 }
 
 }  // namespace
@@ -110,6 +111,16 @@ QString valueOf(const Entries& entries, QLatin1StringView key)
         if (e.kind == Entry::Kind::Pair && e.key.compare(key, Qt::CaseInsensitive) == 0)
             return e.value;
     return {};
+}
+
+ElementId idOf(const Text& text)
+{
+    return idFrom(valueOf(text.meta, k_id));
+}
+
+QString idValue(ElementId id)
+{
+    return QString::number(id.value(), 16);
 }
 
 Reading read(const QByteArray& bytes)
@@ -125,7 +136,8 @@ Reading read(const QByteArray& bytes)
     int       commentLine = 0;   // the line of an open comment's `[[`, its lines in comment; 0 when none is
     QStringList   body, comment;
     QSet<QString> blockKeys;     // the known keys of the block being read
-    QSet<QString> ids, pageIds;  // in lower case: hex is case-insensitive
+    QSet<ElementId> ids;         // as numbers: `7F` and `07f` are one id
+    QSet<QString>   pageIds;     // in lower case
 
     const auto block = [&]() -> Entries& {
         return where == Where::Chapter ? doc.chapter
@@ -219,11 +231,12 @@ Reading read(const QByteArray& bytes)
                     if (blockKeys.contains(e.key)) {
                         problem(line, Problem::Kind::DuplicateKey);
                     } else if (e.key == k_id) {
-                        if (!isHex(e.value))
+                        const ElementId id = idFrom(e.value);
+                        if (!id)
                             problem(line, Problem::Kind::NotAnId);
-                        else if (ids.contains(e.value.toLower()))
+                        else if (ids.contains(id))
                             problem(line, Problem::Kind::DuplicateId);
-                        ids.insert(e.value.toLower());
+                        ids.insert(id);
                     } else if (e.key == k_pageId) {
                         if (pageIds.contains(e.value.toLower()))
                             problem(line, Problem::Kind::DuplicatePageId);

@@ -56,21 +56,30 @@ void MainWindow::onNewProject()
         return;
     }
 
-    // Prompt for a name, but don't allow empty or whitespace-only names.
-    bool ok;
-    const QString name = QInputDialog::getText(
-        this, tr("New Project"), tr("Project name:"),
-        QLineEdit::Normal, tr("Chapter 01"), &ok);
-
-    // Cancelled or empty name → abort
-    if (!ok || name.trimmed().isEmpty()) 
+    const QString name = askProjectName(tr("New Project"), tr("Chapter 01"));
+    if (name.isEmpty())
         return;
 
     // Create the project through the library, which mints the workspace-unique project uid — the GUI
     // no longer hand-rolls it. Then refresh the UI to reflect the new project.
-    Platemaker::Infrastructure::WorkspaceEditor(m_workspace).addProject(name.trimmed().toStdString());
+    Platemaker::Infrastructure::WorkspaceEditor(m_workspace).addProject(name.toStdString());
     setDirty(true);
     applyWorkspaceToUi();
+}
+
+QString MainWindow::askProjectName(const QString &title, const QString &proposed, const std::string &exceptUid)
+{
+    const Platemaker::Infrastructure::WorkspaceEditor editor(m_workspace);
+    QString name = QString::fromStdString(editor.uniqueProjectName(proposed.toStdString(), exceptUid));
+    for (;;) {
+        bool ok = false;
+        name = QInputDialog::getText(this, title, tr("Project name:"), QLineEdit::Normal, name, &ok).trimmed();
+        if (!ok || name.isEmpty())
+            return {};
+        if (!editor.projectNameTaken(name.toStdString(), exceptUid))
+            return name;
+        QMessageBox::warning(this, title, tr("A project named \"%1\" already exists. Choose another name.").arg(name));
+    }
 }
 
 void MainWindow::onProjectDoubleClicked(QListWidgetItem *item)
@@ -120,24 +129,20 @@ void MainWindow::renameProject(int modelIndex)
     if (modelIndex < 0 || modelIndex >= static_cast<int>(m_workspace.projectItems.size()))
         return;
 
-    // Prompt for a new name, but don't allow empty or whitespace-only names.
     auto &proj = m_workspace.projectItems[static_cast<std::size_t>(modelIndex)];
-    bool ok;
-    const QString name = QInputDialog::getText(
-        this, tr("Rename Project"), tr("Project name:"),
-        QLineEdit::Normal, QString::fromStdString(proj.name), &ok);
-    if (!ok || name.trimmed().isEmpty()) return;
+    const QString name = askProjectName(tr("Rename Project"), QString::fromStdString(proj.name), proj.uid);
+    if (name.isEmpty()) return;
 
     // Renaming a project is a workspace-scope edit (the name lives on the workspace timeline, not the
     // project's content timeline) — record it there so Ctrl+Z from the Workspace tab reverts it.
     commitWorkspaceEdit(tr("Rename project"), [&]{
-        proj.name = name.trimmed().toStdString();
+        Platemaker::Infrastructure::WorkspaceEditor(m_workspace).renameProject(proj, name.toStdString());
 
         // Reflect the new name on the open dock/tab, if any.
         if (QDockWidget *dock = dockForProject(modelIndex))
-            dock->setWindowTitle(name.trimmed());
+            dock->setWindowTitle(name);
         if (QDockWidget *strip = dockForStripEditor(modelIndex))
-            strip->setWindowTitle(tr("Strip — %1").arg(name.trimmed()));
+            strip->setWindowTitle(tr("Strip — %1").arg(name));
 
         setDirty(true);
         applyWorkspaceToUi();
@@ -153,19 +158,16 @@ void MainWindow::duplicateProject(int modelIndex)
     // Pre-fill the name prompt with "<source> (copy)" so the user can immediately rename it (e.g. to
     // the publisher this sibling targets) — the driving use-case is one project per publisher.
     const auto& source = m_workspace.projectItems[static_cast<std::size_t>(modelIndex)];
-    bool ok;
-    const QString name = QInputDialog::getText(
-        this, tr("New Project From This"), tr("Project name:"),
-        QLineEdit::Normal,
-        tr("%1 (copy)").arg(QString::fromStdString(source.name)), &ok);
-    if (!ok || name.trimmed().isEmpty()) return;
+    const QString name = askProjectName(tr("New Project From This"),
+                                        tr("%1 (copy)").arg(QString::fromStdString(source.name)));
+    if (name.isEmpty()) return;
 
     // The lib seeds a new project from the source: its input files and profile links only — no output
     // directory, no output slices, no render state (the copy's inputs start Pending). It mints the
     // fresh workspace-unique project uid, so nothing collides. Adding a project is not undoable here
     // (matching New / Delete), so just mark dirty and refresh.
     Platemaker::Infrastructure::WorkspaceEditor(m_workspace)
-        .duplicateProject(source, name.trimmed().toStdString());
+        .duplicateProject(source, name.toStdString());
     setDirty(true);
     applyWorkspaceToUi();
 }

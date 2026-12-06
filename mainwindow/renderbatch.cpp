@@ -150,23 +150,34 @@ void MainWindow::reportWorkspaceRepair(
     for (const auto &p : report.outputProfiles)
         renamed << QString::fromStdString(p.name);
 
+    QStringList projects;
+    for (const auto &p : report.projects)
+        projects << tr("%1 → %2").arg(QString::fromStdString(p.oldName), QString::fromStdString(p.newName));
+
+    QStringList parts;
+    if (!renamed.isEmpty())
+        parts << tr("%n profile(s) shared an internal identifier with another one, so they were "
+                    "given a new one:\n%1\n\n"
+                    "Nothing was lost — your profiles, their settings and their project "
+                    "assignments are unchanged. The identifier is internal bookkeeping and is never "
+                    "shown anywhere else.\n\n"
+                    "While it was shared, those profiles could not be told apart, so some projects "
+                    "may now show as out of sync and need a refresh. Platemaker works this out on "
+                    "its own: if anything genuinely no longer matches, those tiles turn amber.",
+                    "", static_cast<int>(renamed.size()))
+                     .arg(renamed.join(QStringLiteral(", ")));
+    if (!projects.isEmpty())
+        parts << tr("%n project(s) had the name of an earlier project, so they were renamed:\n%1\n\n"
+                    "Nothing else changed. A project's name tells it apart from the others, on the "
+                    "command line too.",
+                    "", static_cast<int>(projects.size()))
+                     .arg(projects.join(QLatin1Char('\n')));
+
     const QString issuesUrl =
         QStringLiteral("https://github.com/ShadobaDev/PlateMaker/issues");
+    parts << tr("If this message keeps appearing when nothing has changed, please report it:\n%1").arg(issuesUrl);
 
-    QMessageBox::information(
-        this, tr("Workspace repaired"),
-        tr("%n profile(s) shared an internal identifier with another one, so they were "
-           "given a new one:\n%1\n\n"
-           "Nothing was lost — your profiles, their settings and their project "
-           "assignments are unchanged. The identifier is internal bookkeeping and is never "
-           "shown anywhere else.\n\n"
-           "While it was shared, those profiles could not be told apart, so some projects "
-           "may now show as out of sync and need a refresh. Platemaker works this out on "
-           "its own: if anything genuinely no longer matches, those tiles turn amber.\n\n"
-           "If this message keeps appearing when nothing has changed, please report it:\n%2",
-           "", static_cast<int>(renamed.size()))
-            .arg(renamed.join(QStringLiteral(", ")))
-            .arg(issuesUrl));
+    QMessageBox::information(this, tr("Workspace repaired"), parts.join(QStringLiteral("\n\n")));
 
     // Persist the repair. captureSnapshot() ran on the loaded (already repaired) workspace,
     // so without this the fix would look "saved", never reach disk, and the collision —

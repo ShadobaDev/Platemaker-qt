@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.5.1]
+
+Requires libplatemaker **0.7.1**.
+
+### Fixed
+
+- **Two projects can no longer share a name.** *New Project*, *Rename* and *New Project From This* say when a
+  name is taken and ask for another. A workspace that already has two projects of one name renames the later
+  one when it is opened, and says so.
+
 ## [1.5.0] — 05.12.2026
 
 Requires libplatemaker **0.7.0**.

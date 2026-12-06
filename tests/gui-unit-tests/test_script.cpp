@@ -1,0 +1,319 @@
+// The manuscript's file: what each line of it is, what is kept of what Platemaker does not know, the problems an
+// author is shown, and that what is written reads back as itself.
+
+#include <gtest/gtest.h>
+
+#include "scriptfile.hpp"
+
+using namespace Script;
+
+namespace {
+
+Entry pair(const QString& key, const QString& value)
+{
+    return {Entry::Kind::Pair, key, value};
+}
+
+Entry comment(const QString& text)
+{
+    return {Entry::Kind::Comment, {}, text};
+}
+
+Entry note(const QString& text)
+{
+    return {Entry::Kind::Note, {}, text};
+}
+
+// The author's example as written: a key of their own (object-id), comments, spaces after values, a closing
+// separator.
+const QByteArray k_example = R"(# chapter: The Bridge — chapter 12
+# [[rather depressing chapter]]
+
+####################################
+## page:3
+## file: p003.png
+## page-id:file-9a2c
+
++----------------------------------+
++ object-id:k7f1
+
+Three days later.
+
++----------------------------------+
++ object-id:k7f3
++ [[out of breath after the climb]]
+
+We can't
+*stay* here.
+
++----------------------------------+
++ object-id:k7f4
+
+Not after
+what they did.
+
+####################################
+## page:4
+## file:p004.png
+## page-id:file-1b07
+
++----------------------------------+
++ object-id:k7f4
+
+Then go.
+
++----------------------------------+
+)";
+
+// Files an author writes by hand: a plain text, texts apart, texts and pages apart.
+const QByteArray k_plain = R"(
+Three days later.
+
+We can't
+*stay* here.
+
+Not after
+what they did.
+
+Then go.
+)";
+
+const QByteArray k_texts = R"(
+Three days later.
+
++----------------------------------+
+
+We can't
+*stay* here.
+
++----------------------------------+
+
+Not after
+what they did.
+
++----------------------------------+
+
+Then go.
+)";
+
+const QByteArray k_pages = R"(# The Bridge — chapter 12
+
+####################################
+
+Three days later.
+
++----------------------------------+
+
+We can't
+*stay* here.
+
++----------------------------------+
+
+Not after
+what they did.
+
+####################################
+
+Then go.
+)";
+
+} // namespace
+
+TEST(Script, TheAuthorsExampleIsReadAsWritten)
+{
+    const Reading r = read(k_example);
+    EXPECT_TRUE(r.problems.isEmpty());
+    const Document& d = r.document;
+    EXPECT_EQ(d.chapter, (Entries{pair("chapter", "The Bridge — chapter 12"), comment("rather depressing chapter")}));
+    ASSERT_EQ(d.pages.size(), 2);
+    EXPECT_EQ(d.pages[0].meta, (Entries{pair("page", "3"), pair("file", "p003.png"), pair("page-id", "file-9a2c")}));
+    ASSERT_EQ(d.pages[0].texts.size(), 3);
+    EXPECT_EQ(d.pages[0].texts[0].text, QStringLiteral("Three days later."));
+    EXPECT_EQ(d.pages[0].texts[1].meta,
+              (Entries{pair("object-id", "k7f3"), comment("out of breath after the climb")}))
+        << "a key of the author's own, kept in its place";
+    EXPECT_EQ(d.pages[0].texts[1].text, QStringLiteral("We can't\n*stay* here.")) << "plain: an asterisk is one";
+    EXPECT_EQ(valueOf(d.pages[1].meta, k_pageId), QStringLiteral("file-1b07"));
+    ASSERT_EQ(d.pages[1].texts.size(), 1) << "the closing separator holds nothing, and is no text-box";
+    EXPECT_EQ(d.pages[1].texts[0].text, QStringLiteral("Then go."));
+}
+
+TEST(Script, TheAuthorsImportsAreReadWithoutAQuestionWhereTheyCanBe)
+{
+    // No separator: one text, its blank lines kept, for the import's question to divide.
+    const Reading one = read(k_plain);
+    EXPECT_TRUE(one.problems.isEmpty());
+    ASSERT_EQ(one.document.pages.size(), 1);
+    EXPECT_TRUE(one.document.pages[0].meta.isEmpty()) << "a free page-box";
+    ASSERT_EQ(one.document.pages[0].texts.size(), 1);
+    EXPECT_EQ(one.document.pages[0].texts[0].text,
+              QStringLiteral("Three days later.\n\nWe can't\n*stay* here.\n\nNot after\nwhat they did.\n\nThen go."));
+
+    // Texts apart: four on one free page.
+    const Reading two = read(k_texts);
+    EXPECT_TRUE(two.problems.isEmpty());
+    ASSERT_EQ(two.document.pages.size(), 1);
+    ASSERT_EQ(two.document.pages[0].texts.size(), 4);
+    EXPECT_EQ(two.document.pages[0].texts[0].text, QStringLiteral("Three days later."));
+    EXPECT_EQ(two.document.pages[0].texts[3].text, QStringLiteral("Then go."));
+
+    // Texts and pages apart: the title a note of the chapter's, then two free pages; a page's first text needs no
+    // separator.
+    const Reading three = read(k_pages);
+    EXPECT_TRUE(three.problems.isEmpty());
+    EXPECT_EQ(three.document.chapter, Entries{note("The Bridge — chapter 12")});
+    ASSERT_EQ(three.document.pages.size(), 2);
+    ASSERT_EQ(three.document.pages[0].texts.size(), 3);
+    EXPECT_EQ(three.document.pages[0].texts[0].text, QStringLiteral("Three days later."));
+    ASSERT_EQ(three.document.pages[1].texts.size(), 1);
+    EXPECT_EQ(three.document.pages[1].texts[0].text, QStringLiteral("Then go."));
+}
+
+/**
+ * \brief Every row of the grammar: a separator is only a line made of one (spaces after it allowed); a metadata
+ *        block ends at its first blank line, after which a line starting with `#` or `+` is text; a comment of
+ *        several lines holds blank and metadata lines as written; the escape makes any line text, once; keys are
+ *        case-insensitive, an unknown one kept as written; a text-box with metadata and no text stays, one with
+ *        neither does not; a BOM and CRLF read as nothing.
+ */
+TEST(Script, EachLineIsWhatItsPlaceMakesIt)
+{
+    const QByteArray file = "##### \n"
+                            "## Page-ID: p1\n"
+                            "## [[\n"
+                            "the name is\n"
+                            "\n"
+                            "## page: no key in a comment\n"
+                            "## ]]\n"
+                            "## todo: check the name\n"
+                            "\n"
+                            "#1 fan!\n"
+                            "+5 HP\n"
+                            "####\n"
+                            "+--+\n"
+                            "###### not a separator\n"
+                            "%t:#####\n"
+                            "%t:%t: once\n"
+                            "+------+\n"
+                            "+ ID: ab12\n"
+                            "+ speaker: Mara\n"
+                            "\n"
+                            "+------+\n"
+                            "+ id: AB13\n"
+                            "+ script: no\n"
+                            "+------+\n"
+                            "+------+\n";
+    const Reading r = read(file);
+    EXPECT_TRUE(r.problems.isEmpty());
+    ASSERT_EQ(r.document.pages.size(), 1);
+    const Page& page = r.document.pages[0];
+    EXPECT_EQ(page.meta, (Entries{pair("page-id", "p1"), comment("the name is\n\n## page: no key in a comment"),
+                                  pair("todo", "check the name")}));
+    ASSERT_EQ(page.texts.size(), 3);
+    EXPECT_EQ(page.texts[0].text,
+              QStringLiteral("#1 fan!\n+5 HP\n####\n+--+\n###### not a separator\n#####\n%t: once"));
+    EXPECT_EQ(page.texts[1].meta, (Entries{pair("id", "ab12"), pair("speaker", "Mara")}));
+    EXPECT_TRUE(page.texts[1].text.isEmpty());
+    EXPECT_EQ(page.texts[2].meta, (Entries{pair("id", "AB13"), pair("script", "no")}));
+    EXPECT_EQ(valueOf(page.texts[2].meta, QLatin1StringView("SCRIPT")), QStringLiteral("no"));
+
+    QByteArray windows = "\xEF\xBB\xBF" + file;
+    windows.replace("\n", "\r\n");
+    const Reading again = read(windows);
+    EXPECT_EQ(again.document, r.document);
+    EXPECT_TRUE(again.problems.isEmpty());
+}
+
+//! What the author should look at is told with its line, and the file is read all the same.
+TEST(Script, ProblemsAreToldWithTheirLines)
+{
+    const QByteArray file = "####################\n"   // 1
+                            "## page-id: a\n"           // 2
+                            "## page: 1\n"              // 3
+                            "## page: 2\n"              // 4  a key twice
+                            "\n"                        // 5
+                            "+------+\n"                // 6
+                            "## page: 3\n"              // 7  a page's line under a text separator
+                            "\n"                        // 8
+                            "+------+\n"                // 9
+                            "+ id: 00ff\n"              // 10
+                            "\n"                        // 11
+                            "+------+\n"                // 12
+                            "+ id: 00FF\n"              // 13 another text's id
+                            "+ id: 0abc\n"              // 14 a key twice
+                            "\n"                        // 15
+                            "+------+\n"                // 16
+                            "+ id: k7f1\n"              // 17 not hexadecimal
+                            "#####\n"                   // 18
+                            "## page-id: A\n"           // 19 another page's
+                            "\n"                        // 20
+                            "Not after\n"               // 21
+                            "+------+\n"                // 22 text right above and below
+                            "what they did.\n"          // 23
+                            "+------+\n"                // 24 its own metadata below: a box
+                            "+ [[\n"                    // 25 never closed
+                            "lost?\n"                   // 26
+                            "+------+\n"                // 27
+                            "+ [[\n"                    // 28 never closed
+                            "\n"                        // 29
+                            "kept\n";                   // 30
+    const Reading r = read(file);
+    using K = Problem::Kind;
+    EXPECT_EQ(r.problems, (QList<Problem>{{4, K::DuplicateKey},
+                                          {7, K::MisplacedMetadata},
+                                          {13, K::DuplicateId},
+                                          {14, K::DuplicateKey},
+                                          {17, K::NotAnId},
+                                          {19, K::DuplicatePageId},
+                                          {22, K::SeparatorInText},
+                                          {25, K::UnclosedComment},
+                                          {28, K::UnclosedComment}}));
+    ASSERT_EQ(r.document.pages.size(), 2);
+    ASSERT_EQ(r.document.pages[1].texts.size(), 4);
+    EXPECT_EQ(r.document.pages[1].texts[1].text, QStringLiteral("what they did.")) << "a separator all the same";
+    EXPECT_EQ(r.document.pages[1].texts[2].meta, Entries{comment("lost?")}) << "ended by the separator";
+    EXPECT_EQ(r.document.pages[1].texts[3].meta, Entries{comment("kept")}) << "ended by the file";
+    EXPECT_EQ(valueOf(r.document.pages[0].meta, k_page), QStringLiteral("1")) << "the first is the one read";
+    ASSERT_EQ(r.document.pages[0].texts.size(), 4);
+    EXPECT_EQ(r.document.pages[0].texts[0].text, QStringLiteral("## page: 3")) << "read as text, nothing lost";
+    EXPECT_EQ(valueOf(r.document.pages[0].texts[2].meta, k_id), QStringLiteral("00FF"));
+}
+
+//! A file Platemaker writes reads back as the document it was written from, and is written again unchanged.
+TEST(Script, WhatIsWrittenReadsBackAsItself)
+{
+    for (const QByteArray& file : {k_example, k_plain, k_texts, k_pages}) {
+        const Document   first   = read(file).document;
+        const QByteArray written = write(first);
+        const Reading    back    = read(written);
+        EXPECT_EQ(back.document, first) << written.toStdString();
+        EXPECT_TRUE(back.problems.isEmpty());
+        EXPECT_EQ(write(back.document), written);
+    }
+    EXPECT_TRUE(write(Document{}).isEmpty());
+}
+
+/**
+ * \brief The writer's layout: separators of one width, each block closed by a blank line, a comment with a line break
+ *        over several lines, the escape before a text line only where it is needed, an empty text-box left out.
+ */
+TEST(Script, TheWriterLaysItOut)
+{
+    Document d;
+    d.chapter = {pair("chapter", "Ch")};
+    Page bound;
+    bound.meta  = {pair("page", "1"), comment("one\n\ntwo")};
+    bound.texts = {Text{{pair("id", "ab12")}, QStringLiteral("Hi\n\nthere")}, Text{},
+                   Text{{}, QStringLiteral("Bye #####\n#####\n+---+  \n%t:x")}};
+    d.pages     = {bound, Page{}};
+
+    const QByteArray page = QByteArray(k_separatorWidth, '#');
+    const QByteArray text = '+' + QByteArray(k_separatorWidth - 2, '-') + '+';
+    EXPECT_EQ(write(d), "# chapter: Ch\n\n" + page + "\n## page: 1\n## [[\none\n\ntwo\n## ]]\n\n" + text
+                            + "\n+ id: ab12\n\nHi\n\nthere\n\n" + text + "\n\nBye #####\n%t:#####\n%t:+---+  \n%t:%t:x\n\n"
+                            + page + "\n");   // the file ends with its last line's newline
+
+    Document kept = d;
+    kept.pages[0].texts.removeAt(1);
+    EXPECT_EQ(read(write(d)).document, kept);
+}

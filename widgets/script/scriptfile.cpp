@@ -1,0 +1,297 @@
+#include "scriptfile.hpp"
+
+#include <QRegularExpression>
+#include <QSet>
+#include <QStringList>
+
+namespace Script {
+
+namespace {
+
+constexpr int k_pageHashes = 5;   //!< The fewest `#` that make a page separator.
+constexpr int k_textDashes = 3;   //!< The fewest `-` between the `+` of a text separator.
+
+//! A comment's brackets: around it on its line, or alone after the prefix on the lines that open and close one of
+//! several lines.
+constexpr QLatin1StringView k_openComment("[["), k_closeComment("]]");
+
+//! What a line is, before the block it stands in says what it means.
+enum class Line { Blank, PageSeparator, TextSeparator, ChapterMeta, PageMeta, TextMeta, Other };
+
+//! Where the reader is: the chapter's own lines, a page-box's, a text-box's.
+enum class Where { Chapter, Page, Text };
+
+bool isTextSeparator(const QString& line)
+{
+    if (line.size() < k_textDashes + 2 || !line.startsWith(u'+') || !line.endsWith(u'+'))
+        return false;
+    for (qsizetype i = 1; i + 1 < line.size(); ++i)
+        if (line[i] != u'-')
+            return false;
+    return true;
+}
+
+Line kindOf(const QString& line)
+{
+    if (line.trimmed().isEmpty())
+        return Line::Blank;
+    QString bare = line;   // trailing spaces are nobody's: "## file: p004.png  "
+    while (bare.back().isSpace())
+        bare.chop(1);
+    qsizetype hashes = 0;
+    while (hashes < bare.size() && bare[hashes] == u'#')
+        ++hashes;
+    if (hashes >= k_pageHashes && hashes == bare.size())
+        return Line::PageSeparator;
+    if (hashes == 1)
+        return Line::ChapterMeta;
+    if (hashes == 2)
+        return Line::PageMeta;
+    if (hashes > 0)
+        return Line::Other;
+    if (bare.startsWith(u'+'))
+        return isTextSeparator(bare) ? Line::TextSeparator : Line::TextMeta;
+    return Line::Other;
+}
+
+//! The metadata lines a block of @p where holds, and how many characters their prefix is.
+Line metaOf(Where where)
+{
+    return where == Where::Chapter ? Line::ChapterMeta : where == Where::Page ? Line::PageMeta : Line::TextMeta;
+}
+
+qsizetype prefixOf(Line meta)
+{
+    return meta == Line::PageMeta ? 2 : 1;
+}
+
+bool isKnown(const QString& lowerKey)
+{
+    for (const QLatin1StringView k : {k_chapter, k_page, k_file, k_pageId, k_id, k_speaker, k_script})
+        if (lowerKey == k)
+            return true;
+    return false;
+}
+
+//! @p rest, a metadata line without its prefix, as an entry.
+Entry entryOf(const QString& rest)
+{
+    constexpr qsizetype k_brackets = k_openComment.size();
+    if (rest.size() >= 2 * k_brackets && rest.startsWith(k_openComment) && rest.endsWith(k_closeComment))
+        return {Entry::Kind::Comment, {}, rest.mid(k_brackets, rest.size() - 2 * k_brackets).trimmed()};
+    static const QRegularExpression pair(QStringLiteral("^([A-Za-z][A-Za-z0-9_-]*)\\s*:\\s*(.*)$"));
+    if (const QRegularExpressionMatch m = pair.match(rest); m.hasMatch()) {
+        const QString key = m.captured(1);
+        return {Entry::Kind::Pair, isKnown(key.toLower()) ? key.toLower() : key, m.captured(2).trimmed()};
+    }
+    return {Entry::Kind::Note, {}, rest};
+}
+
+bool isSeparator(Line kind)
+{
+    return kind == Line::PageSeparator || kind == Line::TextSeparator;
+}
+
+bool isHex(const QString& value)
+{
+    if (value.isEmpty())
+        return false;
+    for (const QChar c : value)
+        if (!c.isDigit() && !(c.toLower() >= u'a' && c.toLower() <= u'f'))
+            return false;
+    return true;
+}
+
+}  // namespace
+
+QString valueOf(const Entries& entries, QLatin1StringView key)
+{
+    for (const Entry& e : entries)
+        if (e.kind == Entry::Kind::Pair && e.key.compare(key, Qt::CaseInsensitive) == 0)
+            return e.value;
+    return {};
+}
+
+Reading read(const QByteArray& bytes)
+{
+    static const QByteArray k_bom("\xEF\xBB\xBF");
+    const QStringList lines = QString::fromUtf8(bytes.startsWith(k_bom) ? bytes.mid(k_bom.size()) : bytes).split(u'\n');
+
+    Reading   out;
+    Document& doc     = out.document;
+    Where     where   = Where::Chapter;
+    bool      inBlock = true;    // the chapter's lines are the file's first: a block of their own
+    bool      inText  = false;   // a text-box is open, its lines in body
+    int       commentLine = 0;   // the line of an open comment's `[[`, its lines in comment; 0 when none is
+    QStringList   body, comment;
+    QSet<QString> blockKeys;     // the known keys of the block being read
+    QSet<QString> ids, pageIds;  // in lower case: hex is case-insensitive
+
+    const auto block = [&]() -> Entries& {
+        return where == Where::Chapter ? doc.chapter
+             : where == Where::Page    ? doc.pages.last().meta
+                                       : doc.pages.last().texts.last().meta;
+    };
+    const auto closeText = [&] {
+        if (!inText)
+            return;
+        while (!body.isEmpty() && body.first().trimmed().isEmpty())
+            body.removeFirst();
+        while (!body.isEmpty() && body.last().trimmed().isEmpty())
+            body.removeLast();
+        Text& t = doc.pages.last().texts.last();
+        t.text  = body.join(u'\n');
+        body.clear();
+        inText = false;
+        if (t.meta.isEmpty() && t.text.isEmpty())
+            doc.pages.last().texts.removeLast();
+    };
+    const auto openText = [&] {
+        if (doc.pages.isEmpty())
+            doc.pages.append(Page{});   // text before any page separator: a first, free page-box
+        doc.pages.last().texts.append(Text{});
+        inText = true;
+        where  = Where::Text;
+    };
+    const auto problem = [&out](int line, Problem::Kind kind) { out.problems.append({line, kind}); };
+    const auto closeComment = [&] {
+        while (!comment.isEmpty() && comment.first().trimmed().isEmpty())
+            comment.removeFirst();
+        while (!comment.isEmpty() && comment.last().trimmed().isEmpty())
+            comment.removeLast();
+        block().last().value = comment.join(u'\n');
+        comment.clear();
+        commentLine = 0;
+    };
+
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const int line = int(i) + 1;
+        QString   text = lines[i];
+        if (text.endsWith(u'\r'))
+            text.chop(1);
+        const Line kind = kindOf(text);
+
+        if (commentLine != 0) {
+            if (kind == metaOf(where) && text.mid(prefixOf(kind)).trimmed() == k_closeComment) {
+                closeComment();
+                continue;
+            }
+            if (!isSeparator(kind)) {
+                comment.append(text);
+                continue;
+            }
+            problem(commentLine, Problem::Kind::UnclosedComment);
+            closeComment();
+        }
+
+        if (isSeparator(kind)) {
+            // Glued to text on both sides, as a line of it would be; under it, its own metadata would mean a box.
+            const bool textAbove = inText && !body.isEmpty() && !body.last().trimmed().isEmpty();
+            const Line below     = i + 1 < lines.size() ? kindOf(lines[i + 1]) : Line::Blank;
+            const Line ownMeta   = kind == Line::PageSeparator ? Line::PageMeta : Line::TextMeta;
+            if (textAbove && below != Line::Blank && below != ownMeta && !isSeparator(below))
+                problem(line, Problem::Kind::SeparatorInText);
+            closeText();
+            if (kind == Line::PageSeparator) {
+                doc.pages.append(Page{});
+                where = Where::Page;
+            } else {
+                openText();
+            }
+            inBlock = true;
+            blockKeys.clear();
+            continue;
+        }
+        if (inBlock) {
+            if (kind == Line::Blank) {
+                inBlock = false;
+                continue;
+            }
+            if (kind == metaOf(where)) {
+                const QString rest = text.mid(prefixOf(kind)).trimmed();
+                if (rest == k_openComment) {
+                    block().append({Entry::Kind::Comment, {}, {}});
+                    commentLine = line;
+                    continue;
+                }
+                const Entry e = entryOf(rest);
+                if (e.kind == Entry::Kind::Pair && isKnown(e.key)) {
+                    if (blockKeys.contains(e.key)) {
+                        problem(line, Problem::Kind::DuplicateKey);
+                    } else if (e.key == k_id) {
+                        if (!isHex(e.value))
+                            problem(line, Problem::Kind::NotAnId);
+                        else if (ids.contains(e.value.toLower()))
+                            problem(line, Problem::Kind::DuplicateId);
+                        ids.insert(e.value.toLower());
+                    } else if (e.key == k_pageId) {
+                        if (pageIds.contains(e.value.toLower()))
+                            problem(line, Problem::Kind::DuplicatePageId);
+                        pageIds.insert(e.value.toLower());
+                    }
+                    blockKeys.insert(e.key);
+                }
+                block().append(e);
+                continue;
+            }
+            inBlock = false;
+            if (kind == Line::ChapterMeta || kind == Line::PageMeta || kind == Line::TextMeta)
+                problem(line, Problem::Kind::MisplacedMetadata);
+        }
+        if (!inText) {
+            if (kind == Line::Blank)
+                continue;   // between text-boxes
+            openText();
+        }
+        body.append(text.startsWith(k_textEscape) ? text.mid(k_textEscape.size()) : text);
+    }
+    if (commentLine != 0) {
+        problem(commentLine, Problem::Kind::UnclosedComment);
+        closeComment();
+    }
+    closeText();
+    return out;
+}
+
+QByteArray write(const Document& document)
+{
+    QStringList out;
+    const auto meta = [&out](const Entries& entries, QLatin1StringView prefix) {
+        for (const Entry& e : entries) {
+            if (e.kind == Entry::Kind::Comment && e.value.contains(u'\n')) {
+                out << QString(prefix + u' ' + k_openComment) << e.value.split(u'\n')
+                    << QString(prefix + u' ' + k_closeComment);
+                continue;
+            }
+            const QString content = e.kind == Entry::Kind::Comment ? QStringLiteral("[[%1]]").arg(e.value)
+                                  : e.kind == Entry::Kind::Note    ? e.value
+                                  : e.value.isEmpty()              ? e.key + u':'
+                                                                   : e.key + QStringLiteral(": ") + e.value;
+            out << (content.isEmpty() ? QString(prefix) : prefix + u' ' + content);
+        }
+    };
+
+    meta(document.chapter, QLatin1StringView("#"));
+    if (!document.chapter.isEmpty())
+        out << QString();
+    for (const Page& page : document.pages) {
+        out << QString(k_separatorWidth, u'#');
+        meta(page.meta, QLatin1StringView("##"));
+        out << QString();
+        for (const Text& t : page.texts) {
+            if (t.meta.isEmpty() && t.text.isEmpty())
+                continue;
+            out << u'+' + QString(k_separatorWidth - 2, u'-') + u'+';
+            meta(t.meta, QLatin1StringView("+"));
+            out << QString();
+            if (t.text.isEmpty())
+                continue;
+            for (const QString& line : t.text.split(u'\n'))
+                out << (isSeparator(kindOf(line)) || line.startsWith(k_textEscape) ? QString(k_textEscape) + line : line);
+            out << QString();
+        }
+    }
+    return out.join(u'\n').toUtf8();   // every block ends with its blank line: the file with its last newline
+}
+
+}  // namespace Script

@@ -47,6 +47,8 @@ add_executable(platemaker-gui-tests
     test_history.cpp
     test_chain.cpp
     test_bezier.cpp
+    test_script.cpp
+    test_script_engine.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/names.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/composition.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/elementid.cpp
@@ -85,6 +87,9 @@ add_executable(platemaker-gui-tests
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder/fontfiles.cpp
     # The undo history: QUndoStack is QtGui's, nothing else.
     ${CMAKE_SOURCE_DIR}/widgets/history/history.cpp
+    # The manuscript's file (QtCore only), and what an arrow does to words (compositions).
+    ${CMAKE_SOURCE_DIR}/widgets/script/scriptfile.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/script/retext.cpp
 )
 
 target_include_directories(platemaker-gui-tests PRIVATE
@@ -94,6 +99,7 @@ target_include_directories(platemaker-gui-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/widgets/stripeditor
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder
     ${CMAKE_SOURCE_DIR}/widgets/history
+    ${CMAKE_SOURCE_DIR}/widgets/script
     # The colour adjustments read libplatemaker's ColourCorrection, which is header-only. Its include path
     # and not its target: linking the target would make every test run need the library's DLL on PATH,
     # including the one gtest_discover_tests starts at build time.

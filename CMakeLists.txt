@@ -144,6 +144,10 @@ qt_add_executable(Platemaker
     widgets/composition/renderlist.cpp widgets/composition/renderlist.hpp
     widgets/composition/svg.cpp widgets/composition/svg.hpp
 
+    # The chapter's manuscript: its file, read and written; what an arrow does to either side.
+    widgets/script/scriptfile.cpp widgets/script/scriptfile.hpp
+    widgets/script/retext.cpp widgets/script/retext.hpp
+
     # Stage card — one step in the Project "Workflow" pipeline map (custom-painted, no .ui).
     widgets/stagecard/stagecard.cpp widgets/stagecard/stagecard.hpp
 
@@ -203,6 +207,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/flowlayout
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/collapsiblesection
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/composition
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/script
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge

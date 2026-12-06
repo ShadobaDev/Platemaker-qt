@@ -148,6 +148,7 @@ qt_add_executable(Platemaker
     widgets/script/scriptfile.cpp widgets/script/scriptfile.hpp
     widgets/script/retext.cpp widgets/script/retext.hpp
     widgets/script/stripdiff.cpp widgets/script/stripdiff.hpp
+    widgets/script/importdiff.cpp widgets/script/importdiff.hpp widgets/script/lcs.hpp
 
     # Stage card — one step in the Project "Workflow" pipeline map (custom-painted, no .ui).
     widgets/stagecard/stagecard.cpp widgets/stagecard/stagecard.hpp

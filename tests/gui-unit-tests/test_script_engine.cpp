@@ -1,8 +1,9 @@
-// The manuscript against the strip: what an arrow does to either side.
+// The manuscript against the strip and against an imported file: what an arrow does to either side.
 
 #include <gtest/gtest.h>
 
 #include "composition.hpp"
+#include "importdiff.hpp"
 #include "retext.hpp"
 #include "stripdiff.hpp"
 
@@ -300,4 +301,110 @@ A free page after file-2.
     const Comparison spare = compare(more, Strip{{"file-1", "file-2"}, {}});
     EXPECT_EQ(spare.pages, (QList<PageState>{{B::Unplaced, -1}, {B::Bound, 0}}))
         << "a free page-box takes no page past the bound one after it";
+}
+
+/**
+ * \brief An import's text-boxes pair with the project's by a shared id, then by an equal text, then in order between
+ *        those pairs within their page's pair; ← gives a pair its text, moves it to its page, or lands one the
+ *        project lacks between its neighbours' pairs. Without page separators the import pairs across every page.
+ */
+TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
+{
+    const Document project = read("#####\n## page-id: a\n\n"
+                                  "+---+\n+ id: 1\n\nHello.\n\n+---+\n\nWhispers.\n\n+---+\n+ id: 2\n\nBye.\n\n"
+                                  "#####\n## page-id: b\n\n"
+                                  "+---+\n+ id: 3\n\nGo.\n\n+---+\n\nOnly here.\n")
+                                 .document;
+    const Document imported = read("#####\n## page-id: a\n\n"
+                                   "+---+\n+ id: 1\n\nHello!\n\n+---+\n\nWhispers.\n\n+---+\n\nNew line.\n\n"
+                                   "#####\n## page-id: B\n\n"
+                                   "+---+\n+ id: 2\n\nBye!\n\n+---+\n+ id: 3\n\nGo.\n")
+                                  .document;
+
+    const ImportComparison c = compareImport(project, imported);
+    EXPECT_EQ(c.pages, (QList<int>{0, 1}));
+    EXPECT_EQ(c.texts[0], (QList<ImportPair>{{{0, 0}, true, false}, {{0, 1}, false, false}, {}}))
+        << "by id, its text differing; by text; nothing between two pairs to pair in order";
+    EXPECT_EQ(c.texts[1], (QList<ImportPair>{{{0, 2}, true, true}, {{1, 0}, false, false}}))
+        << "by id, on another page and with another text: not New line., which stands where Bye. was";
+    EXPECT_TRUE(c.project[1][1].isNull()) << "only the project has it";
+
+    Document d = project;
+    EXPECT_TRUE(take(d, imported, 0, 0));
+    EXPECT_EQ(d.pages[0].texts[0].text, QStringLiteral("Hello!"));
+    EXPECT_FALSE(take(d, imported, 0, 1)) << "in step";
+
+    EXPECT_TRUE(take(d, imported, 1, 0)) << "moved to its page, before Go., which comes after it";
+    EXPECT_EQ(textsOf(d, 1), (QStringList{"Bye!", "Go.", "Only here."}));
+    EXPECT_EQ(compareImport(d, imported).texts[1][0], (ImportPair{{1, 0}, false, false}));
+
+    EXPECT_TRUE(take(d, imported, 0, 2)) << "landed after the pair of the one before it";
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello!", "Whispers.", "New line."}));
+    EXPECT_EQ(compareImport(d, imported).texts[0][2], (ImportPair{{0, 2}, false, false}));
+
+    const Document mine   = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBye.\n").document;
+    const Document theirs = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nCiao.\n").document;
+    EXPECT_EQ(compareImport(mine, theirs).texts[0][1], (ImportPair{{0, 1}, true, false})) << "in order, after a pair";
+
+    const Document stay  = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nStay.\n\n"
+                                "#####\n## page-id: b\n")
+                              .document;
+    const Document leave = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n"
+                                "#####\n## page-id: b\n\n+---+\n\nLeave.\n")
+                               .document;
+    EXPECT_TRUE(compareImport(stay, leave).texts[1][0].project.isNull()) << "in order only within its page's pair";
+    d = stay;
+    EXPECT_TRUE(take(d, leave, 1, 0));
+    EXPECT_EQ(textsOf(d, 1), QStringList{"Leave."}) << "on its page's pair, the order allowing it";
+
+    const Document pages = read("#####\n\n+---+\n\nOne.\n\n#####\n\n+---+\n\nTwo.\n").document;
+    const Document plain = read("Uno.\n\n+---+\n\nDos.\n").document;
+    const ImportComparison across = compareImport(pages, plain);
+    EXPECT_EQ(across.pages, QList<int>{-1}) << "no page separators: no page";
+    EXPECT_EQ(across.texts[0], (QList<ImportPair>{{{0, 0}, true, false}, {{1, 0}, true, false}}))
+        << "paired in order across the pages";
+}
+
+/**
+ * \brief The author's case: an import of six texts without pages into a script of five empty pages. Two go to page
+ *        1, two to page 2, one to page 5; the sixth can then go only to page 5, never back to page 2. A copy goes
+ *        anywhere, without the id that would bind it to words.
+ */
+TEST(ScriptEngine, AnImportedTextLandsOnlyWhereItsOrderAllows)
+{
+    Document project;
+    for (int p = 1; p <= 5; ++p) {
+        Page page;
+        page.meta.append({Entry::Kind::Pair, QString(k_pageId), QStringLiteral("file-%1").arg(p)});
+        project.pages.append(page);
+    }
+    const Document imported =
+        read("One.\n\n+---+\n\nTwo.\n\n+---+\n\nThree.\n\n+---+\n\nFour.\n\n+---+\n\nFive.\n\n+---+\n+ id: 6\n\nSix.\n")
+            .document;
+
+    EXPECT_EQ(landing(project, imported, 0, 0), std::pair(0, 4));
+    Document d = project;
+    EXPECT_TRUE(take(d, imported, 0, 0)) << "with nothing before it, on the first page";
+    EXPECT_EQ(textsOf(d, 0), QStringList{"One."});
+
+    d = project;
+    EXPECT_TRUE(takeOnto(d, imported, 0, 2, 1));
+    EXPECT_EQ(landing(d, imported, 0, 0), std::pair(0, 1)) << "before Three.'s page";
+    EXPECT_FALSE(takeOnto(d, imported, 0, 0, 2));
+    EXPECT_FALSE(landing(d, imported, 0, 2).first >= 0) << "Three. has a pair";
+
+    d = project;
+    for (const auto& [text, onto] : {std::pair{0, 0}, {1, 0}, {2, 1}, {3, 1}, {4, 4}})
+        EXPECT_TRUE(takeOnto(d, imported, 0, text, onto)) << text;
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"One.", "Two."}));
+    EXPECT_EQ(textsOf(d, 1), (QStringList{"Three.", "Four."}));
+    EXPECT_EQ(landing(d, imported, 0, 5), std::pair(4, 4));
+    EXPECT_FALSE(takeOnto(d, imported, 0, 5, 1)) << "never back to page 2";
+    EXPECT_TRUE(takeOnto(d, imported, 0, 5, 4));
+    EXPECT_EQ(textsOf(d, 4), (QStringList{"Five.", "Six."}));
+    EXPECT_EQ(idOf(d.pages[4].texts[1]), ElementId(6)) << "taken with its metadata";
+
+    EXPECT_TRUE(copyOnto(d, imported, 0, 5, 1));
+    EXPECT_EQ(textsOf(d, 1), (QStringList{"Three.", "Four.", "Six."}));
+    EXPECT_FALSE(idOf(d.pages[1].texts[2])) << "a copy binds to no words";
 }

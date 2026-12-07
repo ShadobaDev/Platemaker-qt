@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scriptfile.hpp"
+#include "stripdiff.hpp"
 
 #include <QByteArray>
 #include <QHash>
@@ -27,8 +28,9 @@ namespace Script {
 /**
  * \brief Every project's script: as the app holds it, and as it was last read from or written to its file.
  *
- * A project with no file has no script. Saving writes only a script whose text or file name changed, so a save
- * leaves an untouched file as it is; a file under a project's old name is removed once the new one is written.
+ * A project with no file has no script. Saving writes a script whose text, labels (labelled(): the chapter's name,
+ * the pages' numbers and files) or file name changed, so a file whose text and labels are current is left as it
+ * is; a file under a project's old name is removed once the new one is written.
  */
 class Store
 {
@@ -36,8 +38,10 @@ public:
     //! A project, as its script's file needs it.
     struct Project
     {
-        QString uid;
-        QString name;
+        QString     uid;
+        QString     name;
+        Strip       strip;   //!< Its pages, for the labels; its words are not needed.
+        QStringList files;   //!< Each page's file name.
     };
 
     //! What a change of a script's file on disk means.
@@ -56,12 +60,12 @@ public:
     QStringList load(const QString& workspacePath, const QList<Project>& projects);
 
     /**
-     * \brief Writes each of @p projects' script whose text or file name changed; removes the file under an old name.
-     *        @return The files that could not be written.
+     * \brief Writes each of @p projects' script whose text, labels or file name changed, labelled; removes the file
+     *        under an old name. @return The files that could not be written.
      */
     QStringList save(const QString& workspacePath, const QList<Project>& projects);
 
-    //! Whether a script differs from what its file holds.
+    //! Whether a script differs from what its file holds, its labels aside: they are written at a save, never edited.
     [[nodiscard]] bool modified() const;
 
     //! Whether the project @p uid has a script: one on disk, or one the author made. Undoing its making leaves none.
@@ -93,6 +97,9 @@ private:
         QByteArray onDisk;   //!< Its file's bytes then, to tell our own write from another's.
         QString    file;     //!< Its file's name in the scripts folder; empty when never on disk.
     };
+
+    //! Whether @p entry's script was changed since its file was read or written, its labels aside.
+    [[nodiscard]] static bool edited(const Entry& entry);
 
     QHash<QString, Entry> m_scripts;   //!< By project uid.
 };

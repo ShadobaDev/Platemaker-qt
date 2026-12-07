@@ -668,8 +668,11 @@ void MainWindow::closeWorkspace()
     // news to it any more.
     for (QDockWidget *dock : m_openProjectDocks + m_openStripDocks + m_openScriptDocks) {
         disconnect(dock, nullptr, this, nullptr);
-        if (dock->widget())
+        if (dock->widget()) {
             disconnect(dock->widget(), nullptr, this, nullptr);
+            for (QObject *inside : dock->widget()->findChildren<QObject *>())   // a script dock's editors
+                disconnect(inside, nullptr, this, nullptr);
+        }
     }
 
     // Every project is going, so every project history has nothing left to restore — and the widgets
@@ -682,6 +685,7 @@ void MainWindow::closeWorkspace()
     }
     m_projectHistories.clear();
     m_scriptScopes.clear();   // after the histories that held them
+    dropScriptImports();
 
     // Close any open project docks and clear the list.
     for (QDockWidget *dock : std::as_const(m_openProjectDocks))

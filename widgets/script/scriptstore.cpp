@@ -5,6 +5,9 @@
 #include <QFileInfo>
 #include <QSaveFile>
 
+#include <algorithm>
+#include <initializer_list>
+
 namespace Script {
 
 namespace {
@@ -29,7 +32,28 @@ QString sanitized(QString name)
     return name;
 }
 
+//! @p document without the labels labelled() writes: what a save does not take from the author.
+Document unlabelled(Document document)
+{
+    const auto drop = [](Entries& entries, std::initializer_list<QLatin1StringView> keys) {
+        entries.removeIf([&](const Entry& e) {
+            return e.kind == Entry::Kind::Pair && std::any_of(keys.begin(), keys.end(), [&](QLatin1StringView k) {
+                       return e.key.compare(k, Qt::CaseInsensitive) == 0;
+                   });
+        });
+    };
+    drop(document.chapter, {k_chapter});
+    for (Page& page : document.pages)
+        drop(page.meta, {k_page, k_file});
+    return document;
+}
+
 }  // namespace
+
+bool Store::edited(const Entry& entry)
+{
+    return !(unlabelled(entry.document) == unlabelled(entry.saved));
+}
 
 QString scriptsDir(const QString& workspacePath)
 {
@@ -90,12 +114,13 @@ QStringList Store::save(const QString& workspacePath, const QList<Project>& proj
     QStringList failed;
     for (const Project& p : projects) {
         const auto it = m_scripts.find(p.uid);
-        if (it == m_scripts.end())
-            continue;
-        const QString target = fileName(p.name, p.uid);
-        if (it->document == it->saved && (target == it->file || it->file.isEmpty()))
-            continue;   // an untouched file stays as its author wrote it; nothing written is not made empty
-        const QByteArray bytes = write(it->document);
+        if (it == m_scripts.end() || !has(p.uid))
+            continue;   // no script: nothing is written, and nothing written is made empty
+        const QString  target = fileName(p.name, p.uid);
+        const Document shown  = labelled(it->document, p.strip, p.name, p.files);
+        if (shown == it->saved && target == it->file)
+            continue;   // a file whose text and labels are current stays as its author wrote it
+        const QByteArray bytes = write(shown);
         QSaveFile f(dir.filePath(target));
         if (!dir.mkpath(QStringLiteral(".")) || !f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size()
             || !f.commit()) {
@@ -105,19 +130,17 @@ QStringList Store::save(const QString& workspacePath, const QList<Project>& proj
         // Compared without case: on Windows a name changed only in case is the same file, already written.
         if (!it->file.isEmpty() && it->file.compare(target, Qt::CaseInsensitive) != 0)
             QFile::remove(dir.filePath(it->file));
-        it->onDisk = bytes;
-        it->saved  = it->document;
-        it->file   = target;
+        it->onDisk   = bytes;
+        it->document = shown;   // the labels it now has, so the next save finds them current
+        it->saved    = shown;
+        it->file     = target;
     }
     return failed;
 }
 
 bool Store::modified() const
 {
-    for (const Entry& e : m_scripts)
-        if (!(e.document == e.saved))
-            return true;
-    return false;
+    return std::any_of(m_scripts.cbegin(), m_scripts.cend(), [](const Entry& e) { return edited(e); });
 }
 
 QString Store::pathOf(const QString& workspacePath, const QString& uid) const
@@ -131,7 +154,7 @@ Store::OnDisk Store::onDisk(const QString& uid, const QByteArray& bytes) const
     const Entry e = m_scripts.value(uid);
     if (bytes == e.onDisk)
         return OnDisk::Same;
-    return e.document == e.saved ? OnDisk::Reload : OnDisk::Conflict;
+    return edited(e) ? OnDisk::Conflict : OnDisk::Reload;
 }
 
 void Store::reload(const QString& uid, const QString& file, const QByteArray& bytes)

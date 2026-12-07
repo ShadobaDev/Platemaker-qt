@@ -7,6 +7,8 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <utility>
+
 class QMenu;
 class QPushButton;
 class QScrollArea;
@@ -44,15 +46,41 @@ public:
     //! Whether the author is typing: a text has the focus, or what was typed is not said yet.
     [[nodiscard]] bool editing() const;
 
+    //! What a diff says of one text-box: a badge, and an arrow when the arrow's tooltip is not empty.
+    struct Mark
+    {
+        QString badge;
+        QString arrow;
+    };
+
+    /**
+     * \brief Marks each text-box (as the script's page-boxes and text-boxes; none where the lists fall short) and,
+     *        when @p headers has one per page-box, heads each with its own line. Kept until the next setScript().
+     */
+    void setMarks(const QList<QList<Mark>>& marks, const QStringList& headers = {});
+
+    //! A side that shows a file: its text is read, nothing is added, moved, deleted or typed.
+    void setReadOnly(bool readOnly);
+
+    //! While a diff is open, *Import…* and *Export a copy…* are hidden: they wait for it to end.
+    void setInDiff(bool inDiff);
+
+    [[nodiscard]] QScrollArea* scrollArea() const { return m_scroll; }
+
+    //! Where page-box @p page stands in the scrolled content: its top and its height.
+    [[nodiscard]] std::pair<int, int> pageSpan(int page) const;
+
 signals:
     //! The author changed the script into @p script; @p undoText names the step.
     void edited(const Script::Document& script, const QString& undoText);
     //! The author asked for a script for a project that has none.
     void createRequested();
-    //! The author asked to read a file into a script that holds no text yet.
+    //! The author asked to read a file into the script.
     void importRequested();
     //! The author asked for a copy of the script outside the workspace.
     void exportRequested();
+    //! The arrow of text-box @p text of page-box @p page was clicked.
+    void arrowClicked(int page, int text);
 
 private:
     struct Field
@@ -92,7 +120,12 @@ private:
     Script::Document        m_script;
     Script::Strip           m_strip;
     QStringList             m_fileNames;
-    bool                    m_exists  = false;
+    bool                    m_exists   = false;
+    bool                    m_readOnly = false;
+    bool                    m_inDiff   = false;
+    QList<QList<Mark>>      m_marks;
+    QStringList             m_headers;
+    QWidget*                m_bar      = nullptr;
     QScrollArea*            m_scroll  = nullptr;
     QPushButton*            m_import  = nullptr;
     QPushButton*            m_export  = nullptr;

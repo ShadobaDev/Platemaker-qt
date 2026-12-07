@@ -344,7 +344,7 @@ Free, after the last page.
 
 /**
  * \brief An import's text-boxes pair with the project's by a shared id, then by an equal text, then in order between
- *        those pairs within their page's pair; ← gives a pair its text, moves it to its page, or lands one the
+ *        those pairs within their page's pair when one is the other rewritten (half their words shared); ← gives a pair its text, moves it to its page, or lands one the
  *        project lacks between its neighbours' pairs. Without page separators the import pairs across every page.
  */
 TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
@@ -382,8 +382,13 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
     EXPECT_EQ(compareImport(d, imported).texts[0][2], (ImportPair{{0, 2}, false, false}));
 
     const Document mine   = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBye.\n").document;
-    const Document theirs = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nCiao.\n").document;
-    EXPECT_EQ(compareImport(mine, theirs).texts[0][1], (ImportPair{{0, 1}, true, false})) << "in order, after a pair";
+    const Document theirs = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBye now.\n").document;
+    EXPECT_EQ(compareImport(mine, theirs).texts[0][1], (ImportPair{{0, 1}, true, false}))
+        << "in order, after a pair: rewritten, one of its two words in the other";
+    const Document other    = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nCiao.\n").document;
+    const ImportComparison replaced = compareImport(mine, other);
+    EXPECT_TRUE(replaced.texts[0][1].project.isNull()) << "replaced, no word shared: only the file has Ciao.";
+    EXPECT_TRUE(replaced.project[0][1].isNull()) << "and only the project has Bye.";
 
     const Document stay  = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nStay.\n\n"
                                 "#####\n## page-id: b\n")
@@ -397,7 +402,7 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
     EXPECT_EQ(textsOf(d, 1), QStringList{"Leave."}) << "on its page's pair, the order allowing it";
 
     const Document pages = read("#####\n\n+---+\n\nOne.\n\n#####\n\n+---+\n\nTwo.\n").document;
-    const Document plain = read("Uno.\n\n+---+\n\nDos.\n").document;
+    const Document plain = read("One!\n\n+---+\n\nTwo!\n").document;
     const ImportComparison across = compareImport(pages, plain);
     EXPECT_EQ(across.pages, QList<int>{-1}) << "no page separators: no page";
     EXPECT_EQ(across.texts[0], (QList<ImportPair>{{{0, 0}, true, false}, {{1, 0}, true, false}}))

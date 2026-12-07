@@ -37,6 +37,7 @@ add_executable(platemaker-gui-tests
     test_presets.cpp
     test_workspace_folder.cpp
     test_workspace_lock.cpp
+    test_diffview.cpp
     test_resize.cpp
     test_selection.cpp
     test_striplayout.cpp
@@ -104,6 +105,7 @@ target_include_directories(platemaker-gui-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder
     ${CMAKE_SOURCE_DIR}/widgets/history
     ${CMAKE_SOURCE_DIR}/widgets/script
+    ${CMAKE_SOURCE_DIR}/widgets/diffview
     # The colour adjustments read libplatemaker's ColourCorrection, which is header-only. Its include path
     # and not its target: linking the target would make every test run need the library's DLL on PATH,
     # including the one gtest_discover_tests starts at build time.

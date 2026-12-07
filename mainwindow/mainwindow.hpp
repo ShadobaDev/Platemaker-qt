@@ -846,6 +846,27 @@ private:
 
     //! Puts the project @p projectUid's script on its new @p history.
     void attachScript(History* history, const QString& projectUid);
+
+    /**
+     * \brief An import being merged into a script that has text: the file, read once, and the script as the arrows
+     *        leave it, on a history of its own until *Apply* makes it one step of the project's.
+     */
+    struct ScriptImport;
+    QHash<QString, std::shared_ptr<ScriptImport>> m_scriptImports;   //!< By project uid, while its diff is open.
+    //! Opens the diff of the project's script against @p imported, read from @p path.
+    void openScriptImport(const QString &projectUid, const QString &path, const Script::Document &imported);
+    //! Ends the project's import: @p apply keeps the script the arrows made, as one step; otherwise it is dropped.
+    void closeScriptImport(const QString &projectUid, bool apply);
+    //! Shows the import @p open in @p dock: the script on the left, the file on the right, each marked.
+    void showScriptImport(QDockWidget *dock, const ScriptImport &open, const Script::Strip &strip,
+                          const QStringList &files);
+    //! Cancels every open import, its docks left as they are: for a workspace that is closing.
+    void dropScriptImports();
+    //! The undo stack Ctrl+Z reaches in the project's script dock: its import's while one is open.
+    [[nodiscard]] QUndoStack *scriptUndoStack(int projectIndex);
+    //! Changes the script the project's dock shows (its import's while one is open) by @p change, as one step.
+    void editShownScript(const QString &projectUid, const QString &undoText,
+                         const std::function<void(Script::Document &)> &change);
     //! The workspace's projects, as their scripts' files need them.
     [[nodiscard]] QList<Script::Store::Project> scriptProjects() const;
     //! Reads every project's script, after the workspace was opened; a file that cannot be read is logged.

@@ -2,8 +2,11 @@
 
 #include "lcs.hpp"
 
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
+
+#include <algorithm>
 
 namespace Script {
 
@@ -44,6 +47,31 @@ void fillGaps(QList<qsizetype>& at, qsizetype m, Fits fits)
                 break;
             }
     }
+}
+
+/**
+ * Two texts are one rewritten, not one replaced by another, when at least one in this many of their words is a word
+ * they share in order (each shared word counted on both sides): half, by default.
+ */
+constexpr qsizetype k_rewrittenOneIn = 2;
+
+//! @p text's words, lower case: its runs of letters and digits.
+QStringList wordsOf(const QString& text)
+{
+    static const QRegularExpression word(QStringLiteral(R"(\w+)"), QRegularExpression::UseUnicodePropertiesOption);
+    QStringList out;
+    for (auto it = word.globalMatch(text); it.hasNext();)
+        out << it.next().captured().toLower();
+    return out;
+}
+
+//! Whether @p a and @p b are one text rewritten: they share enough of their words, in order.
+bool rewritten(const QString& a, const QString& b)
+{
+    const QStringList      x = wordsOf(a), y = wordsOf(b);
+    const QList<qsizetype> at     = lcs(x, y);
+    const qsizetype        shared = std::count_if(at.begin(), at.end(), [](qsizetype j) { return j >= 0; });
+    return 2 * shared * k_rewrittenOneIn >= x.size() + y.size();
 }
 
 // The keys two items are paired by: a shared id, or else (texts) an equal text. An item with neither can never be
@@ -148,7 +176,7 @@ ImportComparison compareImport(const Document& project, const Document& imported
     QList<qsizetype> at = lcs(fromKeys, toKeys);
     fillGaps(at, to.size(), [&](qsizetype i, qsizetype j) {
         const int pair = c.pages[from[i].page];
-        return pair < 0 || to[j].page == pair;
+        return (pair < 0 || to[j].page == pair) && rewritten(textOf(imported, from[i]).text, textOf(project, to[j]).text);
     });
 
     for (const Page& p : imported.pages)

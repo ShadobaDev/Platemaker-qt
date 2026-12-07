@@ -11,7 +11,8 @@
  *
  * The imported file is only read; every arrow changes the project's script. Its text-boxes pair with the project's
  * in one sequence, in order: by `id` where both carry the same one, otherwise by an equal text; what stands between
- * two pairs is then paired in order (its text differs). Page-boxes pair the same way, by `page-id` and then in
+ * two pairs is then paired in order, but only a text rewritten (its text differs, sharing at least half its words
+ * with the other's); a text replaced by another is two texts, each only on its side. Page-boxes pair the same way, by `page-id` and then in
  * order, and a text-box pairs in order only within its page's pair. A file with one page-box and no `page-id` (no
  * page separators) has no page: its text-boxes pair across the whole script.
  *

@@ -20,7 +20,6 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -42,6 +41,9 @@ constexpr int k_dropLineWidth = 2;
 
 //! The grip a box is dragged by (≡).
 constexpr char16_t k_gripGlyph = 0x2261;
+
+//! The arrow that takes what a diff's side says into the script (←).
+constexpr char16_t k_leftArrow = 0x2190;
 
 //! Where a comment's badge is cut short (…).
 constexpr char16_t k_ellipsis = 0x2026;
@@ -121,9 +123,12 @@ Editor::Editor(QWidget* parent) : QWidget(parent)
     m_scroll->setFrameShape(QFrame::NoFrame);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
-    auto* bar = new QHBoxLayout;
+    m_bar     = new QWidget;
+    auto* bar = new QHBoxLayout(m_bar);
     bar->setContentsMargins(0, 0, 0, 0);
     m_import = new QPushButton(tr("Import…"));
+    m_import->setToolTip(tr("Reads a script written elsewhere. Into a script with text, it opens a diff first. The "
+                            "file itself is left as it is."));
     m_export = new QPushButton(tr("Export a copy…"));
     m_export->setToolTip(tr("Writes the script to a file of your choice, for another program or another person."));
     connect(m_import, &QPushButton::clicked, this, &Editor::importRequested);
@@ -134,7 +139,7 @@ Editor::Editor(QWidget* parent) : QWidget(parent)
     bar->addWidget(m_import);
     bar->addWidget(m_export);
     bar->addStretch();
-    outer->addLayout(bar);
+    outer->addWidget(m_bar);
     outer->addWidget(m_scroll);
 
     m_idle = new QTimer(this);
@@ -152,7 +157,37 @@ void Editor::setScript(const Script::Document& script, const Script::Strip& stri
     m_script    = script;
     m_strip     = strip;
     m_fileNames = fileNames;
+    m_marks.clear();
+    m_headers.clear();
     rebuild();
+}
+
+void Editor::setMarks(const QList<QList<Mark>>& marks, const QStringList& headers)
+{
+    m_marks   = marks;
+    m_headers = headers;
+    rebuild();
+}
+
+void Editor::setReadOnly(bool readOnly)
+{
+    m_readOnly = readOnly;
+    m_bar->setVisible(!m_readOnly && !m_inDiff);
+    rebuild();
+}
+
+void Editor::setInDiff(bool inDiff)
+{
+    m_inDiff = inDiff;
+    m_bar->setVisible(!m_readOnly && !m_inDiff);
+}
+
+std::pair<int, int> Editor::pageSpan(int page) const
+{
+    if (page < 0 || page >= m_pageBoxes.size())
+        return {0, 0};
+    const QWidget* box = m_pageBoxes[page];
+    return {box->mapTo(m_content, QPoint()).y(), box->height()};
 }
 
 bool Editor::editing() const
@@ -233,13 +268,6 @@ void Editor::rebuild()
     }
     m_layout->addStretch();
 
-    // Read into a script that holds no text: one that does is merged through the diff view.
-    const bool empty = std::all_of(m_script.pages.cbegin(), m_script.pages.cend(),
-                                   [](const Script::Page& p) { return p.texts.isEmpty(); });
-    m_import->setEnabled(!m_exists || empty);
-    m_import->setToolTip(m_import->isEnabled()
-                             ? tr("Reads a script written elsewhere. The file itself is left as it is.")
-                             : tr("This script has text already: importing into it is not possible yet."));
     m_export->setEnabled(m_exists);
 
     m_dropLine = new QWidget(m_content);   // outside the layout: laid over it while a box is dragged
@@ -336,21 +364,24 @@ QWidget* Editor::pageBox(int page, const Script::PageState& state)
     box->setFrameShape(QFrame::StyledPanel);
     auto*           layout = new QVBoxLayout(box);
     const MenuMaker menu   = [this, page](QWidget* parent) { return pageMenu(page, parent); };
-    openOnRightClick(box, menu);
+    if (!m_readOnly)
+        openOnRightClick(box, menu);
 
     auto*      top   = new QHBoxLayout;
     const bool bound = state.binding == Script::PageState::Binding::Bound;
-    if (!bound)   // a bound page-box stands where its strip page does
+    if (!bound && !m_readOnly)   // a bound page-box stands where its strip page does
         top->addWidget(new Grip(tr("Drag to move this page"), [this, page, box] { startDrag({page, -1}, box); }));
-    auto* header = new QLabel(headerOf(state));
-    QFont bold   = header->font();
+    const bool headed = m_headers.size() == m_script.pages.size();
+    auto*      header = new QLabel(headed ? m_headers[page] : headerOf(state));
+    QFont      bold   = header->font();
     bold.setBold(true);
     header->setFont(bold);
-    if (!bound)
+    if (!bound && !headed)
         header->setForegroundRole(QPalette::PlaceholderText);
     top->addWidget(header);
     top->addStretch();
-    top->addWidget(menuButton(tr("Page actions"), menu));
+    if (!m_readOnly)
+        top->addWidget(menuButton(tr("Page actions"), menu));
     layout->addLayout(top);
 
     m_textBoxes.append(QList<QWidget*>());
@@ -363,10 +394,13 @@ QWidget* Editor::pageBox(int page, const Script::PageState& state)
     endRow->setContentsMargins(0, 0, 0, 0);
     if (p.texts.isEmpty())
         endRow->addWidget(badge(tr("No text on this page yet.")));
-    auto* add = new QPushButton(tr("Add text"));
-    add->setFlat(true);
-    connect(add, &QPushButton::clicked, this, [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
-    endRow->addWidget(add);
+    if (!m_readOnly) {
+        auto* add = new QPushButton(tr("Add text"));
+        add->setFlat(true);
+        connect(add, &QPushButton::clicked, this,
+                [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
+        endRow->addWidget(add);
+    }
     endRow->addStretch();
     layout->addWidget(end);
 
@@ -383,12 +417,33 @@ QWidget* Editor::textBox(int page, int text)
     box->setFrameShadow(QFrame::Plain);
     auto*           layout = new QVBoxLayout(box);
     const MenuMaker menu   = [this, page, text](QWidget* parent) { return textMenu(page, text, parent); };
-    openOnRightClick(box, menu);
+    if (!m_readOnly)
+        openOnRightClick(box, menu);
 
-    // Badges: who speaks and whether there is a comment. The id binds the text to its words, and means nothing
-    // to the author.
+    // Badges: what a diff says of it, who speaks and whether there is a comment. The id binds the text to its
+    // words, and means nothing to the author.
     auto* badges = new QHBoxLayout;
-    badges->addWidget(new Grip(tr("Drag to move this text"), [this, page, text, box] { startDrag({page, text}, box); }));
+    if (page < m_marks.size() && text < m_marks[page].size()) {
+        const Mark& mark = m_marks[page][text];
+        if (!mark.arrow.isEmpty()) {
+            auto* arrow = new QToolButton;
+            arrow->setText(QString(QChar(k_leftArrow)));
+            arrow->setToolTip(mark.arrow);
+            connect(arrow, &QToolButton::clicked, this, [this, page, text] {
+                commit();   // what was typed is said before the arrow changes the script
+                emit arrowClicked(page, text);
+            });
+            badges->addWidget(arrow);
+        }
+        if (!mark.badge.isEmpty()) {
+            QLabel* state = badge(mark.badge);
+            state->setForegroundRole(QPalette::Link);   // what the diff says stands out from what the text says
+            badges->addWidget(state);
+        }
+    }
+    if (!m_readOnly)
+        badges->addWidget(
+            new Grip(tr("Drag to move this text"), [this, page, text, box] { startDrag({page, text}, box); }));
     const QString speaker = Script::valueOf(t.meta, Script::k_speaker);
     if (!speaker.isEmpty())
         badges->addWidget(badge(speaker));
@@ -407,7 +462,8 @@ QWidget* Editor::textBox(int page, int text)
     if (excluded)
         badges->addWidget(badge(tr("kept out of the script")));
     badges->addStretch();
-    badges->addWidget(menuButton(tr("Text actions"), menu));
+    if (!m_readOnly)
+        badges->addWidget(menuButton(tr("Text actions"), menu));
     layout->addLayout(badges);
     m_textBoxes.last().append(box);
 
@@ -426,6 +482,11 @@ QWidget* Editor::textBox(int page, int text)
     };
     connect(edit->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, edit, fit);
     fit();
+    if (m_readOnly) {
+        edit->setReadOnly(true);
+        layout->addWidget(edit);
+        return box;   // nothing typed, nothing dropped
+    }
     connect(edit, &QTextEdit::textChanged, m_idle, qOverload<>(&QTimer::start));
     edit->installEventFilter(this);
     edit->viewport()->installEventFilter(this);   // a box dragged over a text lands as over its text-box

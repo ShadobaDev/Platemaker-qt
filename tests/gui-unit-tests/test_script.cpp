@@ -446,7 +446,7 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     const QString workspace = tmp.filePath(QStringLiteral("w.platemaker.json"));
     const QDir    scripts(scriptsDir(workspace));
     ASSERT_TRUE(scripts.mkpath(QStringLiteral(".")));
-    const QByteArray byHand = "+---+\r\n\r\nHello.\r\n";
+    const QByteArray byHand = "# chapter: Chapter 1\r\n\r\n+---+\r\n\r\nHello.\r\n";   // its label current
     put(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.txt")), byHand);
     put(scripts.filePath(QStringLiteral("Chapter 1 [proj-a] (2026-12-07).pmscript.txt")), "A copy.\n");
 
@@ -490,13 +490,28 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     projects[0].name = QStringLiteral("Prologue");
     EXPECT_TRUE(store.save(workspace, projects).isEmpty());
     const QString renamed = scripts.filePath(QStringLiteral("Prologue [proj-a].pmscript.txt"));
-    EXPECT_EQ(contentsOf(renamed), write(edited));
+    edited.chapter    = {pair("chapter", "Prologue")};
+    EXPECT_EQ(contentsOf(renamed), write(edited)) << "its label follows the name";
     EXPECT_FALSE(QFile::exists(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.txt"))));
     EXPECT_TRUE(QFile::exists(scripts.filePath(QStringLiteral("Chapter 1 [proj-a] (2026-12-07).pmscript.txt"))))
         << "a copy is the author's";
     EXPECT_FALSE(store.modified());
     EXPECT_EQ(store.onDisk(a, write(edited)), D::Same) << "our own save";
     EXPECT_EQ(store.pathOf(workspace, a), renamed);
+
+    // A page the strip gains is in the file at the next save; the text did not change, so nothing was edited.
+    projects[0].strip = Strip{{QStringLiteral("file-1")}, {}};
+    projects[0].files = {QStringLiteral("p1.png")};
+    EXPECT_FALSE(store.modified());
+    EXPECT_TRUE(store.save(workspace, projects).isEmpty());
+    Document numbered = edited;
+    numbered.pages[0].meta = {pair("page", "1"), pair("file", "p1.png")};
+    EXPECT_EQ(contentsOf(renamed), write(numbered)) << "its free page-box lined up with page 1";
+    Document unnumbered = store.document(a);
+    unnumbered.pages[0].meta.clear();
+    store.setDocument(a, unnumbered);
+    EXPECT_FALSE(store.modified()) << "the labels are no edit: undoing across a save takes them away";
+    EXPECT_EQ(store.onDisk(a, "Bye.\n"), D::Reload) << "nor a conflict";
 
     projects[0].name = QStringLiteral("Epilogue");
     EXPECT_TRUE(store.save(workspace, projects).isEmpty());
@@ -515,6 +530,7 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     EXPECT_FALSE(QFileInfo::exists(scriptsDir(elsewhere))) << "an empty script never on disk is not written";
     added.setDocument(QStringLiteral("proj-c"), edited);
     EXPECT_TRUE(added.save(elsewhere, {projects[1]}).isEmpty()) << "the folder made when first needed";
+    edited.chapter = {pair("chapter", "Empty")};
     EXPECT_EQ(contentsOf(QDir(scriptsDir(elsewhere)).filePath(QStringLiteral("Empty [proj-c].pmscript.txt"))),
               write(edited));
     EXPECT_EQ(findFile(scriptsDir(workspace), QStringLiteral("proj-zz")), QString());

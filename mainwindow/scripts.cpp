@@ -4,10 +4,14 @@
 #include "mainwindow.hpp"
 #include "ui_mainwindow.h"
 
+#include "diffview.hpp"
+#include "importdiff.hpp"
 #include "scripteditor.hpp"
 #include "history.hpp"
 
 #include <QDockWidget>
+
+#include <algorithm>
 
 #include <QDateTime>
 #include <QDir>
@@ -33,6 +37,13 @@ QByteArray contentsOf(const QString& path)
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
+//! Whether @p script has a text-box.
+bool hasText(const Script::Document& script)
+{
+    return std::any_of(script.pages.cbegin(), script.pages.cend(),
+                       [](const Script::Page& p) { return !p.texts.isEmpty(); });
+}
+
 //! @p bytes beside @p file as a copy stamped now. @return The copy's path, or empty when it could not be written.
 QString writeCopy(const QString& dir, const QString& file, const QByteArray& bytes)
 {
@@ -41,6 +52,13 @@ QString writeCopy(const QString& dir, const QString& file, const QByteArray& byt
     if (!copy.open(QIODevice::WriteOnly) || copy.write(bytes) != bytes.size() || !copy.commit())
         return {};
     return copy.fileName();
+}
+
+//! The script editor in @p dock: the left side of its diff view.
+ScriptEdit::Editor* editorOf(const QDockWidget* dock)
+{
+    const auto* view = dock ? qobject_cast<Diff::View*>(dock->widget()) : nullptr;
+    return view ? qobject_cast<ScriptEdit::Editor*>(view->left()) : nullptr;
 }
 
 }  // namespace
@@ -79,8 +97,12 @@ void MainWindow::attachScript(History* history, const QString& projectUid)
 QList<Script::Store::Project> MainWindow::scriptProjects() const
 {
     QList<Script::Store::Project> out;
-    for (const auto& p : m_workspace.projectItems)
-        out.append({QString::fromStdString(p.uid), QString::fromStdString(p.name)});
+    for (int index = 0; index < static_cast<int>(m_workspace.projectItems.size()); ++index) {
+        const auto&            p = m_workspace.projectItems[static_cast<std::size_t>(index)];
+        Script::Store::Project project{QString::fromStdString(p.uid), QString::fromStdString(p.name), {}, {}};
+        project.strip = scriptStripOf(index, &project.files);
+        out.append(project);
+    }
     return out;
 }
 
@@ -149,8 +171,8 @@ void MainWindow::checkScriptsOnDisk()
         if (file.isEmpty())
             continue;   // a file deleted outside: the script stays, and the next save writes it again
         if (const QDockWidget *dock = dockForScriptEditor(index)) {
-            const auto *editor = qobject_cast<ScriptEdit::Editor *>(dock->widget());
-            if (editor && editor->editing()) {
+            const auto *editor = editorOf(dock);
+            if ((editor && editor->editing()) || m_scriptImports.contains(uid)) {
                 m_scriptSettle->start();   // never under the author's hands: looked at again after the pause
                 continue;
             }
@@ -231,18 +253,24 @@ QDockWidget *MainWindow::dockForScriptEditor(int modelIndex) const
 
 void MainWindow::refreshScriptEditor(QDockWidget *dock)
 {
-    auto *editor = dock ? qobject_cast<ScriptEdit::Editor *>(dock->widget()) : nullptr;
-    const int idx = projectIndexOf(dock);
+    auto     *editor = editorOf(dock);
+    const int idx    = projectIndexOf(dock);
     if (!editor || idx < 0)
         return;
     QStringList         files;
-    const Script::Strip strip  = scriptStripOf(idx, &files);
-    const QString       uid    = dock->property("projectUid").toString();
-    Script::Document    script = m_scripts.document(uid);
-    // Shown as it follows the strip's pages; stored so only when the author edits it, so opening the editor writes
-    // no file.
-    Script::follow(script, strip);
-    editor->setScript(script, strip, files, m_scripts.has(uid));
+    const Script::Strip strip = scriptStripOf(idx, &files);
+    const QString       uid   = dock->property("projectUid").toString();
+    const auto          open  = m_scriptImports.value(uid);
+    editor->setInDiff(open != nullptr);
+    if (!open) {
+        Script::Document script = m_scripts.document(uid);
+        // Shown as it follows the strip's pages; stored so only when the author edits it, so opening the editor
+        // writes no file.
+        Script::follow(script, strip);
+        editor->setScript(script, strip, files, m_scripts.has(uid));
+        return;
+    }
+    showScriptImport(dock, *open, strip, files);
 }
 
 void MainWindow::openScriptEditorDock(int projectIndex)
@@ -266,22 +294,27 @@ void MainWindow::openScriptEditorDock(int projectIndex)
                       QDockWidget::DockWidgetFloatable);
     dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
 
-    auto *editor = new ScriptEdit::Editor(dock);
-    // An edit is one step of the project's history, so Ctrl+Z in either editor undoes it in order.
+    auto *editor = new ScriptEdit::Editor;
+    // An edit is one step of the project's history, so Ctrl+Z in either editor undoes it in order; while an
+    // import is open, one step of the import's.
     connect(editor, &ScriptEdit::Editor::edited, this,
             [this, projectUid](const Script::Document &script, const QString &undoText) {
-        const int idx = projectIndexForUid(projectUid);
-        if (idx < 0)
-            return;   // the project was removed: nothing left to edit
-        historyFor(idx)->edit(undoText, {{History::k_script}}, [&] { m_scripts.setDocument(projectUid, script); });
-        setDirty(isWorkspaceModified());
+        editShownScript(projectUid, undoText, [&](Script::Document &shown) { shown = script; });
+    });
+    // On the script's side of an import, the arrow removes a text-box the file does not have.
+    connect(editor, &ScriptEdit::Editor::arrowClicked, this, [this, projectUid](int page, int text) {
+        editShownScript(projectUid, tr("Remove a text the file does not have"),
+                        [&](Script::Document &shown) { shown.pages[page].texts.removeAt(text); });
     });
     // A script is made only when the author asks: one page-box per strip page, as one undoable step.
     connect(editor, &ScriptEdit::Editor::createRequested, this,
             [this, projectUid] { replaceScript(projectUid, {}, tr("Create script")); });
     connect(editor, &ScriptEdit::Editor::importRequested, this, [this, projectUid] { importScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::exportRequested, this, [this, projectUid] { exportScript(projectUid); });
-    dock->setWidget(editor);
+    auto *view = new Diff::View(editor, dock);
+    connect(view, &Diff::View::applyRequested, this, [this, projectUid] { closeScriptImport(projectUid, true); });
+    connect(view, &Diff::View::cancelRequested, this, [this, projectUid] { closeScriptImport(projectUid, false); });
+    dock->setWidget(view);
     installDockTitleBar(dock);
 
     // Looking at a script is looking at its chapter: its history is the one Ctrl+Z targets.
@@ -294,7 +327,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
         }
         if (idx < 0 || idx >= int(m_workspace.projectItems.size()))
             return;
-        m_undoGroup->setActiveStack(historyFor(idx)->stack());
+        m_undoGroup->setActiveStack(scriptUndoStack(idx));
         m_activeProjectIndex = idx;
         refreshProjectActions();
         retargetStatusAdvisories();
@@ -379,7 +412,10 @@ void MainWindow::importScript(const QString &projectUid)
             return;
     }
 
-    replaceScript(projectUid, reading.document, tr("Import script"));
+    if (hasText(m_scripts.document(projectUid)))
+        openScriptImport(projectUid, path, reading.document);
+    else
+        replaceScript(projectUid, reading.document, tr("Import script"));
     logAction(LogLevel::Info, tr("Script imported: %1").arg(QDir::toNativeSeparators(path)));
 
     // What else the file has wrong is read all the same, and told with its line.
@@ -430,4 +466,207 @@ void MainWindow::exportScript(const QString &projectUid)
         return;
     }
     logAction(LogLevel::Info, tr("Script copy written: %1").arg(QDir::toNativeSeparators(path)));
+}
+
+/**
+ * \brief The script an import's arrows make, on the import's own history: each arrow is undone alone while the diff
+ *        is open, and *Apply* hands the result to the project's history as one step.
+ */
+struct MainWindow::ScriptImport
+{
+    class Scope : public ScopeOf<Script::Document>
+    {
+    public:
+        Scope(MainWindow& window, const QString& projectUid, ScriptImport& open)
+            : m_window(window), m_uid(projectUid), m_open(open)
+        {
+        }
+        [[nodiscard]] QString id() const override { return QLatin1String(History::k_script); }
+
+    protected:
+        [[nodiscard]] Script::Document state() const override { return m_open.working; }
+        void install(const Script::Document&, const Script::Document& to, const QVariant&) override
+        {
+            m_open.working = to;
+            m_window.refreshScriptEditor(m_window.dockForScriptEditor(m_window.projectIndexForUid(m_uid)));
+        }
+
+    private:
+        MainWindow&   m_window;
+        QString       m_uid;
+        ScriptImport& m_open;
+    };
+
+    QString          path;       //!< The file, only read.
+    Script::Document imported;   //!< What it says.
+    Script::Document working;    //!< The project's script as the arrows leave it, following the strip's pages.
+    History          history;
+    std::unique_ptr<Scope> scope;
+};
+
+void MainWindow::openScriptImport(const QString &projectUid, const QString &path, const Script::Document &imported)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (idx < 0)
+        return;
+    closeScriptImport(projectUid, false);
+    auto open      = std::make_shared<ScriptImport>();
+    open->path     = path;
+    open->imported = imported;
+    open->working  = m_scripts.document(projectUid);
+    Script::follow(open->working, scriptStripOf(idx));
+    open->scope = std::make_unique<ScriptImport::Scope>(*this, projectUid, *open);
+    open->history.add(open->scope.get());
+    m_scriptImports.insert(projectUid, open);
+    m_undoGroup->addStack(open->history.stack());
+
+    openScriptEditorDock(idx);   // shows it, and builds the diff
+    if (QDockWidget *dock = dockForScriptEditor(idx); dock && dock->isVisible())
+        m_undoGroup->setActiveStack(open->history.stack());
+}
+
+void MainWindow::closeScriptImport(const QString &projectUid, bool apply)
+{
+    const auto open = m_scriptImports.take(projectUid);
+    if (!open)
+        return;
+    const bool active = m_undoGroup->activeStack() == open->history.stack();
+    m_undoGroup->removeStack(open->history.stack());
+    const int idx = projectIndexForUid(projectUid);
+    if (idx < 0)
+        return;
+    if (apply) {
+        historyFor(idx)->edit(tr("Import script"), {{History::k_script}},
+                              [&] { m_scripts.setDocument(projectUid, open->working); });
+        setDirty(isWorkspaceModified());
+    }
+    QDockWidget *dock = dockForScriptEditor(idx);
+    if (auto *view = dock ? qobject_cast<Diff::View *>(dock->widget()) : nullptr)
+        view->close();
+    if (active)
+        m_undoGroup->setActiveStack(historyFor(idx)->stack());
+    refreshScriptEditor(dock);
+}
+
+QUndoStack *MainWindow::scriptUndoStack(int projectIndex)
+{
+    const auto open = m_scriptImports.value(projectUidAt(projectIndex));
+    return open ? open->history.stack() : historyFor(projectIndex)->stack();
+}
+
+void MainWindow::editShownScript(const QString &projectUid, const QString &undoText,
+                                 const std::function<void(Script::Document &)> &change)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (idx < 0)
+        return;   // the project was removed: nothing left to edit
+    if (const auto open = m_scriptImports.value(projectUid)) {
+        open->history.edit(undoText, {{History::k_script}}, [&] {
+            change(open->working);
+            Script::follow(open->working, scriptStripOf(idx));
+        });
+        refreshScriptEditor(dockForScriptEditor(idx));
+        return;
+    }
+    historyFor(idx)->edit(undoText, {{History::k_script}}, [&] {
+        Script::Document script = m_scripts.document(projectUid);
+        change(script);
+        m_scripts.setDocument(projectUid, script);
+    });
+    setDirty(isWorkspaceModified());
+}
+
+void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, const Script::Strip &strip,
+                                  const QStringList &files)
+{
+    auto *view   = qobject_cast<Diff::View *>(dock->widget());
+    auto *editor = editorOf(dock);
+    const QString uid = dock->property("projectUid").toString();
+
+    // The file's side: read only, its arrows take what it says into the script.
+    auto *file = view->isOpen() ? qobject_cast<ScriptEdit::Editor *>(view->right()) : nullptr;
+    if (!file) {
+        file = new ScriptEdit::Editor;
+        file->setReadOnly(true);
+        connect(file, &ScriptEdit::Editor::arrowClicked, this, [this, uid](int page, int text) {
+            const auto open = m_scriptImports.value(uid);
+            if (!open)
+                return;
+            editShownScript(uid, tr("Take a text from the file"), [&](Script::Document &shown) {
+                Script::take(shown, open->imported, page, text);
+            });
+        });
+        // Asked at each scroll, so the pairs follow every edit and every resize of either side.
+        auto pairs = [this, uid, editor, file] {
+            QList<Diff::PagePair> out;
+            const auto            open = m_scriptImports.value(uid);
+            if (!open)
+                return out;
+            const Script::ImportComparison c = Script::compareImport(open->working, open->imported);
+            for (int i = 0; i < c.pages.size(); ++i) {
+                if (c.pages[i] < 0)
+                    continue;
+                const auto [leftTop, leftHeight]   = editor->pageSpan(c.pages[i]);
+                const auto [rightTop, rightHeight] = file->pageSpan(i);
+                out.append({leftTop, leftHeight, rightTop, rightHeight});
+            }
+            return out;
+        };
+        const Diff::View::Titles titles{
+            tr("The script"), tr("The file — %1").arg(QFileInfo(open.path).fileName()),
+            tr("Take what you want from the file with ←, then Apply. Cancel leaves the script as it was.")};
+        view->open(file, titles, editor->scrollArea(), file->scrollArea(), pairs);
+    }
+
+    const Script::ImportComparison c = Script::compareImport(open.working, open.imported);
+    const auto differences = [](const Script::ImportPair& pair) {
+        QStringList out;
+        if (pair.textDiffers)
+            out << tr("text differs");
+        if (pair.pageDiffers)
+            out << tr("page differs");
+        return out.join(QStringLiteral(", "));
+    };
+
+    QList<QList<ScriptEdit::Editor::Mark>> fileMarks;
+    QStringList                            fileHeaders;
+    for (int p = 0; p < c.texts.size(); ++p) {
+        fileHeaders << (c.pages[p] >= 0 ? tr("File page %1, beside the script's page-box %2").arg(p + 1).arg(c.pages[p] + 1)
+                                        : tr("File page %1, with no page-box of the script beside it").arg(p + 1));
+        QList<ScriptEdit::Editor::Mark> row;
+        for (const Script::ImportPair &pair : c.texts[p]) {
+            if (pair.project.isNull())
+                row.append({tr("only in the file"), tr("Take it into the script")});
+            else if (pair.textDiffers || pair.pageDiffers)
+                row.append({differences(pair), tr("Take what the file says")});
+            else
+                row.append(ScriptEdit::Editor::Mark{});
+        }
+        fileMarks << row;
+    }
+
+    QList<QList<ScriptEdit::Editor::Mark>> scriptMarks;
+    for (const QList<Script::Address> &page : c.project) {
+        QList<ScriptEdit::Editor::Mark> row;
+        for (const Script::Address &pair : page) {
+            if (pair.isNull())
+                row.append({tr("only in the script"), tr("Remove it: the file does not have it")});
+            else
+                row.append({differences(c.texts[pair.page][pair.text]), {}});
+        }
+        scriptMarks << row;
+    }
+
+    editor->setScript(open.working, strip, files, true);
+    editor->setMarks(scriptMarks);
+    file->setScript(open.imported, Script::Strip{}, {}, true);
+    file->setMarks(fileMarks, fileHeaders);
+}
+
+void MainWindow::dropScriptImports()
+{
+    // Cancelled: the file is still there to import again.
+    for (const auto &open : std::as_const(m_scriptImports))
+        m_undoGroup->removeStack(open->history.stack());
+    m_scriptImports.clear();
 }

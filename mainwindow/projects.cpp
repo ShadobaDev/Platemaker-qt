@@ -210,6 +210,7 @@ void MainWindow::removeProject(int modelIndex)
         strip->deleteLater();
     }
     // ...and its script editor dock. (Its script file stays on disk: removing a project deletes no manuscript.)
+    closeScriptImport(projectUidAt(modelIndex), false);   // its import goes with it, unapplied
     if (QDockWidget *script = dockForScriptEditor(modelIndex)) {
         m_openScriptDocks.removeOne(script);
         script->deleteLater();

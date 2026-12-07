@@ -266,6 +266,43 @@ Reading read(const QByteArray& bytes)
     return out;
 }
 
+namespace {
+
+//! Moves @p list's item @p from before its item now at @p before, the end when @p before is its size.
+template <typename T>
+bool moveBefore(QList<T>& list, int from, int before)
+{
+    if (from < 0 || from >= list.size() || before < 0 || before > list.size())
+        return false;
+    const int to = before > from ? before - 1 : before;   // where it stands once taken out
+    if (to == from)
+        return false;
+    list.move(from, to);
+    return true;
+}
+
+}  // namespace
+
+bool movePage(Document& document, int from, int before)
+{
+    return moveBefore(document.pages, from, before);
+}
+
+bool moveText(Document& document, int page, int text, int toPage, int before)
+{
+    const int pages = int(document.pages.size());
+    if (page < 0 || page >= pages || toPage < 0 || toPage >= pages)
+        return false;
+    if (page == toPage)
+        return moveBefore(document.pages[page].texts, text, before);
+    QList<Text>& from = document.pages[page].texts;
+    QList<Text>& to   = document.pages[toPage].texts;
+    if (text < 0 || text >= from.size() || before < 0 || before > to.size())
+        return false;
+    to.insert(before, from.takeAt(text));
+    return true;
+}
+
 QByteArray write(const Document& document)
 {
     QStringList out;

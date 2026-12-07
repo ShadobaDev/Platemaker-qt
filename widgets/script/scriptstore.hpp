@@ -60,7 +60,12 @@ public:
     //! Whether a script differs from what its file holds.
     [[nodiscard]] bool modified() const;
 
-    [[nodiscard]] bool     has(const QString& uid) const { return m_scripts.contains(uid); }
+    //! Whether the project @p uid has a script: one on disk, or one the author made. Undoing its making leaves none.
+    [[nodiscard]] bool has(const QString& uid) const
+    {
+        const auto it = m_scripts.constFind(uid);
+        return it != m_scripts.cend() && (!it->document.pages.isEmpty() || !it->file.isEmpty());
+    }
     [[nodiscard]] Document document(const QString& uid) const { return m_scripts.value(uid).document; }
     void                   setDocument(const QString& uid, const Document& document) { m_scripts[uid].document = document; }
 

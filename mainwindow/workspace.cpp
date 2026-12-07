@@ -765,19 +765,23 @@ void MainWindow::rememberWorkspaceLayout()
         return;
 
     // Open means what isProjectOpen() means: not hidden, a tab behind another included.
-    QStringList projects, strips;
+    QStringList projects, strips, scripts;
     for (const QDockWidget *dock : std::as_const(m_openProjectDocks))
         if (!dock->isHidden())
             projects << dock->property("projectUid").toString();
     for (const QDockWidget *dock : std::as_const(m_openStripDocks))
         if (!dock->isHidden())
             strips << dock->property("projectUid").toString();
+    for (const QDockWidget *dock : std::as_const(m_openScriptDocks))
+        if (!dock->isHidden())
+            scripts << dock->property("projectUid").toString();
 
     QSettings settings;
     settings.beginGroup(k_layoutGroup);
     settings.beginGroup(layoutKey(m_workspacePath));
     settings.setValue(QStringLiteral("projects"), projects);
     settings.setValue(QStringLiteral("strips"), strips);
+    settings.setValue(QStringLiteral("scripts"), scripts);
     settings.setValue(QStringLiteral("state"), saveState());
     settings.endGroup();
 
@@ -805,6 +809,9 @@ void MainWindow::restoreWorkspaceLayout()
     for (const QString &uid : settings.value(QStringLiteral("strips")).toStringList())
         if (const int idx = projectIndexForUid(uid); idx >= 0)
             openStripEditorDock(idx);
+    for (const QString &uid : settings.value(QStringLiteral("scripts")).toStringList())
+        if (const int idx = projectIndexForUid(uid); idx >= 0)
+            openScriptEditorDock(idx);
 
     const QByteArray state = settings.value(QStringLiteral("state")).toByteArray();
     if (!state.isEmpty())

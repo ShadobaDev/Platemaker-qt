@@ -215,6 +215,11 @@ MainWindow::MainWindow(QWidget *parent)
     m_stripEditorsMenu = new QMenu(this);
     ui->actionStrip_editors->setMenu(m_stripEditorsMenu);
     connect(m_stripEditorsMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildStripEditorsMenu);
+    // The chapter's manuscript, beside its strip.
+    m_actionScriptEditor = new QAction(this);
+    m_actionScriptEditor->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
+    ui->menuView->addAction(m_actionScriptEditor);   // after the strip editors
+    connect(m_actionScriptEditor, &QAction::triggered, this, [this]{ openScriptEditorDock(currentProjectIndex()); });
     connect(ui->menuView, &QMenu::aboutToShow, this, &MainWindow::refreshProjectActions);
     connect(ui->menu_Process, &QMenu::aboutToShow, this, &MainWindow::refreshProjectActions);
 
@@ -595,6 +600,8 @@ void MainWindow::refreshProjectActions()
                                                      : tr("Render current project (no project open)"));
     ui->actionRender_current_project_F5->setEnabled(has);
     ui->actionStrip_editors->setEnabled(!m_workspace.projectItems.empty());
+    m_actionScriptEditor->setText(has ? tr("Script editor — %1").arg(name) : tr("Script editor (no project open)"));
+    m_actionScriptEditor->setEnabled(has);
 }
 
 void MainWindow::rebuildStripEditorsMenu()
@@ -659,7 +666,7 @@ void MainWindow::closeWorkspace()
     // one behind it, whose visibility handler would hand the undo group that project's history — deleted
     // just below. So they are cut off from the window first: nothing a closing workspace's dock says is
     // news to it any more.
-    for (QDockWidget *dock : m_openProjectDocks + m_openStripDocks) {
+    for (QDockWidget *dock : m_openProjectDocks + m_openStripDocks + m_openScriptDocks) {
         disconnect(dock, nullptr, this, nullptr);
         if (dock->widget())
             disconnect(dock->widget(), nullptr, this, nullptr);
@@ -685,6 +692,9 @@ void MainWindow::closeWorkspace()
     for (QDockWidget *dock : std::as_const(m_openStripDocks))
         dock->deleteLater();
     m_openStripDocks.clear();
+    for (QDockWidget *dock : std::as_const(m_openScriptDocks))
+        dock->deleteLater();
+    m_openScriptDocks.clear();
 
     // An index into a workspace that is going: kept, it would name a project of the next one.
     m_activeProjectIndex = -1;
@@ -842,6 +852,12 @@ void MainWindow::applyWorkspaceSnapshot(const QString& snapshot)
         const int idx = projectIndexOf(dock);
         if (idx >= 0 && idx < static_cast<int>(m_workspace.projectItems.size()))
             dock->setWindowTitle(tr("Strip — %1").arg(QString::fromStdString(
+                m_workspace.projectItems[static_cast<std::size_t>(idx)].name)));
+    }
+    for (QDockWidget* dock : std::as_const(m_openScriptDocks)) {
+        const int idx = projectIndexOf(dock);
+        if (idx >= 0 && idx < static_cast<int>(m_workspace.projectItems.size()))
+            dock->setWindowTitle(scriptDockTitle(QString::fromStdString(
                 m_workspace.projectItems[static_cast<std::size_t>(idx)].name)));
     }
     setDirty(true);

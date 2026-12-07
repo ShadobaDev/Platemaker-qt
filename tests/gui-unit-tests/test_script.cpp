@@ -308,6 +308,58 @@ TEST(Script, WhatIsWrittenReadsBackAsItself)
         EXPECT_EQ(write(back.document), written);
     }
     EXPECT_TRUE(write(Document{}).isEmpty());
+
+    Document added = read(k_pages).document;
+    added.pages.insert(1, Page{});
+    EXPECT_EQ(read(write(added)).document, added) << "a page-box added empty and free is kept";
+}
+
+//! A page-box or a text-box dragged stands where it was dropped: before the one under the drop, or last.
+TEST(Script, ADraggedBoxStandsWhereItWasDropped)
+{
+    const auto textsOf = [](const Page& page) {
+        QStringList out;
+        for (const Text& t : page.texts)
+            out << t.text;
+        return out;
+    };
+    Document doc;
+    for (const QString& word : {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")}) {
+        Page page;
+        page.meta.append(note(word));
+        page.texts.append({{}, word + QLatin1Char('1')});
+        page.texts.append({{}, word + QLatin1Char('2')});
+        doc.pages.append(page);
+    }
+    const auto pagesOf = [](const Document& d) {
+        QStringList out;
+        for (const Page& p : d.pages)
+            out << p.meta[0].value;
+        return out;
+    };
+
+    Document d = doc;
+    EXPECT_FALSE(movePage(d, 0, 0)) << "onto itself";
+    EXPECT_FALSE(movePage(d, 0, 1)) << "before the next one: still in its place";
+    EXPECT_FALSE(movePage(d, 0, 4)) << "out of range";
+    EXPECT_TRUE(movePage(d, 0, 3));
+    EXPECT_EQ(pagesOf(d), QStringList({"b", "c", "a"})) << "last";
+    EXPECT_TRUE(movePage(d, 2, 0));
+    EXPECT_EQ(pagesOf(d), QStringList({"a", "b", "c"})) << "first";
+    EXPECT_TRUE(movePage(d, 0, 2));
+    EXPECT_EQ(pagesOf(d), QStringList({"b", "a", "c"})) << "down, before the third";
+
+    d = doc;
+    EXPECT_FALSE(moveText(d, 0, 0, 0, 1)) << "before the next one: still in its place";
+    EXPECT_TRUE(moveText(d, 0, 0, 0, 2));
+    EXPECT_EQ(textsOf(d.pages[0]), QStringList({"a2", "a1"}));
+    EXPECT_TRUE(moveText(d, 0, 0, 2, 1));
+    EXPECT_EQ(textsOf(d.pages[0]), QStringList({"a1"}));
+    EXPECT_EQ(textsOf(d.pages[2]), QStringList({"c1", "a2", "c2"})) << "into another page-box, before the one dropped on";
+    EXPECT_TRUE(moveText(d, 2, 1, 1, 2));
+    EXPECT_EQ(textsOf(d.pages[1]), QStringList({"b1", "b2", "a2"})) << "last of another page-box";
+    EXPECT_FALSE(moveText(d, 0, 0, 1, 4)) << "out of range";
+    EXPECT_FALSE(moveText(d, 0, 0, 3, 0)) << "no such page-box";
 }
 
 /**
@@ -377,6 +429,13 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     EXPECT_TRUE(store.load(workspace, projects).isEmpty());
     ASSERT_TRUE(store.has(QStringLiteral("proj-a")));
     EXPECT_FALSE(store.has(QStringLiteral("proj-c"))) << "no file, no script";
+    Document created;
+    created.pages.append(Page{});
+    store.setDocument(QStringLiteral("proj-c"), created);
+    EXPECT_TRUE(store.has(QStringLiteral("proj-c"))) << "created by the author";
+    store.setDocument(QStringLiteral("proj-c"), Document{});
+    EXPECT_FALSE(store.has(QStringLiteral("proj-c"))) << "its creation undone: still no script";
+    EXPECT_FALSE(store.modified()) << "and nothing to write";
     EXPECT_EQ(store.document(QStringLiteral("proj-a")).pages[0].texts[0].text, QStringLiteral("Hello.")) << "not the copy";
     EXPECT_FALSE(store.modified()) << "a file Platemaker would write otherwise is not a change";
 

@@ -150,6 +150,8 @@ qt_add_executable(Platemaker
     widgets/script/stripdiff.cpp widgets/script/stripdiff.hpp
     widgets/script/importdiff.cpp widgets/script/importdiff.hpp widgets/script/lcs.hpp
     widgets/script/scriptstore.cpp widgets/script/scriptstore.hpp
+    # The script editor: a chapter's manuscript as page-boxes and text-boxes, edited in place.
+    widgets/scripteditor/scripteditor.cpp widgets/scripteditor/scripteditor.hpp
 
     # Stage card — one step in the Project "Workflow" pipeline map (custom-painted, no .ui).
     widgets/stagecard/stagecard.cpp widgets/stagecard/stagecard.hpp
@@ -211,6 +213,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/collapsiblesection
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/composition
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/script
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/scripteditor
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge

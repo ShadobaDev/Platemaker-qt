@@ -138,6 +138,8 @@ void MainWindow::renameProject(int modelIndex)
             dock->setWindowTitle(name.trimmed());
         if (QDockWidget *strip = dockForStripEditor(modelIndex))
             strip->setWindowTitle(tr("Strip — %1").arg(name.trimmed()));
+        if (QDockWidget *script = dockForScriptEditor(modelIndex))
+            script->setWindowTitle(scriptDockTitle(name.trimmed()));
 
         setDirty(true);
         applyWorkspaceToUi();
@@ -206,6 +208,11 @@ void MainWindow::removeProject(int modelIndex)
     if (QDockWidget *strip = dockForStripEditor(modelIndex)) {
         m_openStripDocks.removeOne(strip);
         strip->deleteLater();
+    }
+    // ...and its script editor dock. (Its script file stays on disk: removing a project deletes no manuscript.)
+    if (QDockWidget *script = dockForScriptEditor(modelIndex)) {
+        m_openScriptDocks.removeOne(script);
+        script->deleteLater();
     }
 
     // Erase from the model.
@@ -339,6 +346,9 @@ void MainWindow::openProjectDock(int projectIndex)
         // The index is looked up by the dock's project uid, so it follows the model when it shifts.
         if (QDockWidget *strip = dockForStripEditor(projectIndexOf(newDock)))
             refreshStripEditor(strip);
+        // So does the script's page list: a page added, removed or moved is there at once.
+        if (QDockWidget *script = dockForScriptEditor(projectIndexOf(newDock)))
+            refreshScriptEditor(script);
     });
     // An undone or redone step can land in the window the artist is not looking at — one history
     // covers both docks. Take them to it, and to the objects it touched, so Ctrl+Z is never mistaken
@@ -447,6 +457,8 @@ QDockWidget *MainWindow::dockForTabBarTab(const QTabBar *bar, int index) const
         if (dock->windowTitle() == title) return dock;
     for (QDockWidget *dock : m_openStripDocks)
         if (dock->windowTitle() == title) return dock;
+    for (QDockWidget *dock : m_openScriptDocks)
+        if (dock->windowTitle() == title) return dock;
     return nullptr;
 }
 
@@ -496,9 +508,10 @@ void MainWindow::installDockTitleBar(QDockWidget *dock)
 void MainWindow::closeDock(QDockWidget *dock)
 {
     if (!dock) return;
-    // The Workspace, Action and strip docks hide (reopened via their menu action / View strip); a
+    // The Workspace, Action, strip and script docks hide (reopened via their menu action / View strip); a
     // project dock is destroyed (reopened from the project list).
-    if (dock == ui->dockWidgetWorkspace || dock == ui->dockWidgetAction || m_openStripDocks.contains(dock)) {
+    if (dock == ui->dockWidgetWorkspace || dock == ui->dockWidgetAction || m_openStripDocks.contains(dock)
+        || m_openScriptDocks.contains(dock)) {
         dock->close();
         return;
     }

@@ -16,6 +16,7 @@
 #include "names.hpp"
 #include "compositionstore.hpp"
 #include "scriptstore.hpp"
+#include "stripdiff.hpp"
 
 #include <platemaker/infrastructure/control/cancellation_token.hpp>
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
@@ -855,6 +856,18 @@ private:
     void watchScripts();
     //! Looks at every script's file once notifications have settled: reloads, ignores our own save, or asks.
     void checkScriptsOnDisk();
+
+    QList<QDockWidget *> m_openScriptDocks;   //!< Every script-editor dock created (one per project), keyed as strip docks are.
+    QAction *m_actionScriptEditor = nullptr;  //!< View → Script editor: the current project's.
+    //! Opens the project's script editor as a tab beside the Workspace, or raises it.
+    void openScriptEditorDock(int projectIndex);
+    [[nodiscard]] QDockWidget *dockForScriptEditor(int modelIndex) const;
+    //! Shows the project's script in @p dock, made to follow the strip's pages.
+    void refreshScriptEditor(QDockWidget *dock);
+    //! The project's pages as the script sees them; @p fileNames gets each page's file name.
+    [[nodiscard]] Script::Strip scriptStripOf(int projectIndex, QStringList *fileNames = nullptr) const;
+    //! A dock's title for the project @p name.
+    [[nodiscard]] QString scriptDockTitle(const QString &name) const { return tr("Script — %1").arg(name); }
 
     /**
      * \brief Every standing advisory in the application — conditions, not events.

@@ -137,4 +137,14 @@ struct Reading
 //! How wide write() makes a separator.
 inline constexpr int k_separatorWidth = 36;
 
+/**
+ * \brief Moves page-box @p from to stand before the one now at @p before (after the last when @p before is the count).
+ * @return Whether it moved: false for an index out of range or a drop onto its own place.
+ */
+bool movePage(Document& document, int from, int before);
+
+//! Moves text-box @p text of page-box @p page into page-box @p toPage, before its text-box now at @p before, as
+//! movePage() does.
+bool moveText(Document& document, int page, int text, int toPage, int before);
+
 }  // namespace Script

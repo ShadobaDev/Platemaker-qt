@@ -2,8 +2,12 @@
 // another program.
 
 #include "mainwindow.hpp"
+#include "ui_mainwindow.h"
 
+#include "scripteditor.hpp"
 #include "history.hpp"
+
+#include <QDockWidget>
 
 #include <QDateTime>
 #include <QDir>
@@ -14,6 +18,8 @@
 #include <QPushButton>
 #include <QSaveFile>
 #include <QTimer>
+#include <QUndoGroup>
+#include <QUndoStack>
 
 namespace {
 
@@ -54,6 +60,7 @@ protected:
     {
         m_window.m_scripts.setDocument(m_uid, to);
         m_window.setDirty(m_window.isWorkspaceModified());
+        m_window.refreshScriptEditor(m_window.dockForScriptEditor(m_window.projectIndexForUid(m_uid)));
     }
 
 private:
@@ -140,11 +147,19 @@ void MainWindow::checkScriptsOnDisk()
         const QString file    = Script::findFile(dir, uid, Script::fileName(QString::fromStdString(project.name), uid));
         if (file.isEmpty())
             continue;   // a file deleted outside: the script stays, and the next save writes it again
+        if (const QDockWidget *dock = dockForScriptEditor(index)) {
+            const auto *editor = qobject_cast<ScriptEdit::Editor *>(dock->widget());
+            if (editor && editor->editing()) {
+                m_scriptSettle->start();   // never under the author's hands: looked at again after the pause
+                continue;
+            }
+        }
         const QByteArray bytes = contentsOf(QDir(dir).filePath(file));
 
         const auto reload = [&] {
             historyFor(index)->edit(tr("Script changed on disk"), {{History::k_script}},
                                     [&] { m_scripts.reload(uid, file, bytes); });
+            refreshScriptEditor(dockForScriptEditor(index));
         };
         switch (m_scripts.onDisk(uid, bytes)) {
         case Script::Store::OnDisk::Same:
@@ -186,4 +201,115 @@ void MainWindow::checkScriptsOnDisk()
     }
     setDirty(isWorkspaceModified());
     watchScripts();
+}
+
+Script::Strip MainWindow::scriptStripOf(int projectIndex, QStringList *fileNames) const
+{
+    Script::Strip strip;
+    if (projectIndex < 0 || projectIndex >= static_cast<int>(m_workspace.projectItems.size()))
+        return strip;
+    for (const auto &input : m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].inputsInOrder()) {
+        strip.pages << QString::fromStdString(input.uid);
+        if (fileNames)
+            *fileNames << QFileInfo(QString::fromStdString(input.filePath)).fileName();
+    }
+    // The words come with the strip editor's side of the diff: the standalone editor compares no text.
+    return strip;
+}
+
+QDockWidget *MainWindow::dockForScriptEditor(int modelIndex) const
+{
+    const QString uid = projectUidAt(modelIndex);
+    if (uid.isEmpty())
+        return nullptr;
+    for (QDockWidget *dock : m_openScriptDocks)
+        if (dock->property("projectUid").toString() == uid)
+            return dock;
+    return nullptr;
+}
+
+void MainWindow::refreshScriptEditor(QDockWidget *dock)
+{
+    auto *editor = dock ? qobject_cast<ScriptEdit::Editor *>(dock->widget()) : nullptr;
+    const int idx = projectIndexOf(dock);
+    if (!editor || idx < 0)
+        return;
+    QStringList         files;
+    const Script::Strip strip  = scriptStripOf(idx, &files);
+    const QString       uid    = dock->property("projectUid").toString();
+    Script::Document    script = m_scripts.document(uid);
+    // Shown as it follows the strip's pages; stored so only when the author edits it, so opening the editor writes
+    // no file.
+    Script::follow(script, strip);
+    editor->setScript(script, strip, files, m_scripts.has(uid));
+}
+
+void MainWindow::openScriptEditorDock(int projectIndex)
+{
+    if (projectIndex < 0 || projectIndex >= static_cast<int>(m_workspace.projectItems.size()))
+        return;
+    if (QDockWidget *existing = dockForScriptEditor(projectIndex)) {
+        existing->show();
+        existing->raise();
+        refreshScriptEditor(existing);
+        return;
+    }
+
+    const QString projectUid = projectUidAt(projectIndex);
+    auto *dock = new QDockWidget(this);
+    dock->setWindowTitle(scriptDockTitle(QString::fromStdString(
+        m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].name)));
+    dock->setProperty("projectUid", projectUid);
+    dock->setObjectName(QStringLiteral("script:") + projectUid);
+    dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable |
+                      QDockWidget::DockWidgetFloatable);
+    dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
+
+    auto *editor = new ScriptEdit::Editor(dock);
+    // An edit is one step of the project's history, so Ctrl+Z in either editor undoes it in order.
+    connect(editor, &ScriptEdit::Editor::edited, this,
+            [this, projectUid](const Script::Document &script, const QString &undoText) {
+        const int idx = projectIndexForUid(projectUid);
+        if (idx < 0)
+            return;   // the project was removed: nothing left to edit
+        historyFor(idx)->edit(undoText, {{History::k_script}}, [&] { m_scripts.setDocument(projectUid, script); });
+        setDirty(isWorkspaceModified());
+    });
+    // A script is made only when the author asks: one page-box per strip page, as one undoable step.
+    connect(editor, &ScriptEdit::Editor::createRequested, this, [this, projectUid] {
+        const int idx = projectIndexForUid(projectUid);
+        if (idx < 0)
+            return;
+        Script::Document script;
+        Script::follow(script, scriptStripOf(idx));
+        historyFor(idx)->edit(tr("Create script"), {{History::k_script}},
+                              [&] { m_scripts.setDocument(projectUid, script); });
+        setDirty(isWorkspaceModified());
+        refreshScriptEditor(dockForScriptEditor(idx));
+    });
+    dock->setWidget(editor);
+    installDockTitleBar(dock);
+
+    // Looking at a script is looking at its chapter: its history is the one Ctrl+Z targets.
+    connect(dock, &QDockWidget::visibilityChanged, this, [this, dock](bool visible) {
+        const int idx = projectIndexOf(dock);
+        if (!visible) {
+            if (idx == m_activeProjectIndex)
+                retargetActiveProject(idx);
+            return;
+        }
+        if (idx < 0 || idx >= int(m_workspace.projectItems.size()))
+            return;
+        m_undoGroup->setActiveStack(historyFor(idx)->stack());
+        m_activeProjectIndex = idx;
+        refreshProjectActions();
+        retargetStatusAdvisories();
+    });
+
+    tabifyDockWidget(ui->dockWidgetWorkspace, dock);
+    m_openScriptDocks.append(dock);
+    refreshScriptEditor(dock);
+    dock->show();
+    dock->raise();
+    wireDockTabBars();
 }

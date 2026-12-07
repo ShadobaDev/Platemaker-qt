@@ -175,6 +175,26 @@ TEST(Script, TheAuthorsImportsAreReadWithoutAQuestionWhereTheyCanBe)
     EXPECT_EQ(three.document.pages[0].texts[0].text, QStringLiteral("Three days later."));
     ASSERT_EQ(three.document.pages[1].texts.size(), 1);
     EXPECT_EQ(three.document.pages[1].texts[0].text, QStringLiteral("Then go."));
+
+    // Only the first is asked how it is divided; dividing it as the author answered gives the second.
+    EXPECT_TRUE(divisible(one.document));
+    EXPECT_FALSE(divisible(two.document));
+    EXPECT_FALSE(divisible(three.document));
+    EXPECT_FALSE(divisible(read("One line.\n").document)) << "nothing to divide";
+    EXPECT_FALSE(divisible(read("+---+\n+ speaker: Ann\n\nOne.\n\nTwo.\n").document)) << "a text-box the file made";
+    Document byParagraph = one.document;
+    divide(byParagraph, Division::BlankLine);
+    EXPECT_EQ(byParagraph, two.document);
+    Document byLine = one.document;
+    divide(byLine, Division::EachLine);
+    ASSERT_EQ(byLine.pages[0].texts.size(), 6) << "a blank line is no text-box";
+    EXPECT_EQ(byLine.pages[0].texts[2].text, QStringLiteral("*stay* here."));
+    Document whole = one.document;
+    divide(whole, Division::Whole);
+    EXPECT_EQ(whole, one.document);
+    Document spaced = read("A.\n  \nB.\n").document;
+    divide(spaced, Division::BlankLine);
+    EXPECT_EQ(spaced.pages[0].texts.size(), 2) << "a line of spaces is blank";
 }
 
 /**
@@ -279,6 +299,11 @@ TEST(Script, ProblemsAreToldWithTheirLines)
     ASSERT_EQ(r.document.pages.size(), 2);
     ASSERT_EQ(r.document.pages[1].texts.size(), 4);
     EXPECT_EQ(r.document.pages[1].texts[1].text, QStringLiteral("what they did.")) << "a separator all the same";
+    const Reading asked = read(asText(file, {22}));
+    EXPECT_EQ(asked.document.pages[1].texts[0].text, QStringLiteral("Not after\n+------+\nwhat they did."))
+        << "the author said it is text";
+    EXPECT_FALSE(asked.problems.contains(Problem{22, K::SeparatorInText}));
+    EXPECT_EQ(asked.problems.size(), r.problems.size() - 1) << "the other lines as they were";
     EXPECT_EQ(r.document.pages[1].texts[2].meta, Entries{comment("lost?")}) << "ended by the separator";
     EXPECT_EQ(r.document.pages[1].texts[3].meta, Entries{comment("kept")}) << "ended by the file";
     EXPECT_EQ(valueOf(r.document.pages[0].meta, k_page), QStringLiteral("1")) << "the first is the one read";
@@ -413,6 +438,8 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
 {
     EXPECT_EQ(fileName(QStringLiteral("Chapter 1: \"The\" Bridge?\t"), QStringLiteral("proj-9a2c")),
               QStringLiteral("Chapter 1_ _The_ Bridge__ [proj-9a2c].pmscript.txt"));
+    EXPECT_EQ(exportName(QStringLiteral("Chapter 1: \"The\" Bridge?\t")),
+              QStringLiteral("Chapter 1_ _The_ Bridge__.pmscript.txt"));
 
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());

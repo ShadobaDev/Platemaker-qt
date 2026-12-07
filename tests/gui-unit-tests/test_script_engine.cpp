@@ -304,6 +304,45 @@ A free page after file-2.
 }
 
 /**
+ * \brief labelled(): the chapter's name and each page-box's page number and file, for a reader of the file: replaced
+ *        where they stand, first where they are new, gone from a page-box with no page.
+ */
+TEST(ScriptEngine, AFileTellsItsReaderEachPagesNumberAndFile)
+{
+    const Strip    strip{{"file-1", "file-2"}, {}};
+    const Document d = labelled(read(R"(# chapter: Old name
+# [[the author's]]
+
+#####
+
+A free page lined up with page 1.
+
+#####
+## page-id: file-2
+## page: 7
+## page: 8
+
+#####
+## page: 9
+## file: old.png
+
+Free, after the last page.
+)").document,
+                                strip, QStringLiteral("The Bridge"), {QStringLiteral("p1.png"), QStringLiteral("p2.png")});
+
+    EXPECT_EQ(d.chapter, (Entries{{Entry::Kind::Pair, "chapter", "The Bridge"}, {Entry::Kind::Comment, {}, "the author's"}}))
+        << "replaced where it stood";
+    EXPECT_EQ(d.pages[0].meta, (Entries{{Entry::Kind::Pair, "page", "1"}, {Entry::Kind::Pair, "file", "p1.png"}}))
+        << "a free page-box lined up with page 1";
+    EXPECT_EQ(d.pages[1].meta, (Entries{{Entry::Kind::Pair, "page-id", "file-2"},
+                                        {Entry::Kind::Pair, "page", "2"},
+                                        {Entry::Kind::Pair, "file", "p2.png"}}))
+        << "the number replaced, its second copy gone, the file right after it";
+    EXPECT_TRUE(d.pages[2].meta.isEmpty()) << "no page for it: no number, no file";
+    EXPECT_EQ(compare(d, strip).pages, compare(read(write(d)).document, strip).pages) << "labels bind nothing";
+}
+
+/**
  * \brief An import's text-boxes pair with the project's by a shared id, then by an equal text, then in order between
  *        those pairs within their page's pair; ← gives a pair its text, moves it to its page, or lands one the
  *        project lacks between its neighbours' pairs. Without page separators the import pairs across every page.

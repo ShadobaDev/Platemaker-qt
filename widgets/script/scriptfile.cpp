@@ -303,6 +303,60 @@ bool moveText(Document& document, int page, int text, int toPage, int before)
     return true;
 }
 
+bool divisible(const Document& document)
+{
+    bool broken = false;
+    for (const Page& page : document.pages) {
+        if (page.texts.size() > 1)
+            return false;
+        for (const Text& t : page.texts) {
+            if (!t.meta.isEmpty())
+                return false;
+            broken = broken || t.text.contains(u'\n');
+        }
+    }
+    return broken;
+}
+
+void divide(Document& document, Division how)
+{
+    if (how == Division::Whole)
+        return;
+    for (Page& page : document.pages) {
+        QList<Text> parts;
+        for (const Text& t : std::as_const(page.texts)) {
+            QStringList pieces;
+            if (how == Division::EachLine) {
+                pieces = t.text.split(u'\n');
+            } else {
+                QStringList paragraph;
+                for (const QString& line : t.text.split(u'\n')) {
+                    if (line.trimmed().isEmpty()) {
+                        pieces << paragraph.join(u'\n');
+                        paragraph.clear();
+                    } else {
+                        paragraph << line;
+                    }
+                }
+                pieces << paragraph.join(u'\n');
+            }
+            for (const QString& piece : std::as_const(pieces))
+                if (!piece.trimmed().isEmpty())
+                    parts.append({t.meta, piece});
+        }
+        page.texts = parts;
+    }
+}
+
+QByteArray asText(const QByteArray& bytes, const QList<int>& lines)
+{
+    QList<QByteArray> out = bytes.split('\n');
+    for (const int line : lines)
+        if (line >= 1 && line <= out.size())
+            out[line - 1].prepend(QByteArray(k_textEscape.data(), k_textEscape.size()));
+    return out.join('\n');
+}
+
 QByteArray write(const Document& document)
 {
     QStringList out;

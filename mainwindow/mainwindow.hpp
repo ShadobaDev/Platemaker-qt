@@ -866,6 +866,16 @@ private:
     void refreshScriptEditor(QDockWidget *dock);
     //! The project's pages as the script sees them; @p fileNames gets each page's file name.
     [[nodiscard]] Script::Strip scriptStripOf(int projectIndex, QStringList *fileNames = nullptr) const;
+    /**
+     * \brief Reads a file the author picks into the project's script, which holds no text yet, as one undo step. The
+     *        file is only read. Lines that may be separators inside a text, and how a file with no text separators
+     *        is divided, are asked; any other problem is told with its line.
+     */
+    void importScript(const QString &projectUid);
+    //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.
+    void replaceScript(const QString &projectUid, Script::Document script, const QString &undoText);
+    //! Writes the project's script, with its page numbers and files, to a file the author picks.
+    void exportScript(const QString &projectUid);
     //! A dock's title for the project @p name.
     [[nodiscard]] QString scriptDockTitle(const QString &name) const { return tr("Script — %1").arg(name); }
 

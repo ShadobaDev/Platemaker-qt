@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QMessageBox>
@@ -276,17 +277,10 @@ void MainWindow::openScriptEditorDock(int projectIndex)
         setDirty(isWorkspaceModified());
     });
     // A script is made only when the author asks: one page-box per strip page, as one undoable step.
-    connect(editor, &ScriptEdit::Editor::createRequested, this, [this, projectUid] {
-        const int idx = projectIndexForUid(projectUid);
-        if (idx < 0)
-            return;
-        Script::Document script;
-        Script::follow(script, scriptStripOf(idx));
-        historyFor(idx)->edit(tr("Create script"), {{History::k_script}},
-                              [&] { m_scripts.setDocument(projectUid, script); });
-        setDirty(isWorkspaceModified());
-        refreshScriptEditor(dockForScriptEditor(idx));
-    });
+    connect(editor, &ScriptEdit::Editor::createRequested, this,
+            [this, projectUid] { replaceScript(projectUid, {}, tr("Create script")); });
+    connect(editor, &ScriptEdit::Editor::importRequested, this, [this, projectUid] { importScript(projectUid); });
+    connect(editor, &ScriptEdit::Editor::exportRequested, this, [this, projectUid] { exportScript(projectUid); });
     dock->setWidget(editor);
     installDockTitleBar(dock);
 
@@ -312,4 +306,128 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     dock->show();
     dock->raise();
     wireDockTabBars();
+}
+
+void MainWindow::replaceScript(const QString &projectUid, Script::Document script, const QString &undoText)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (idx < 0)
+        return;   // the project was removed
+    Script::follow(script, scriptStripOf(idx));
+    historyFor(idx)->edit(undoText, {{History::k_script}}, [&] { m_scripts.setDocument(projectUid, script); });
+    setDirty(isWorkspaceModified());
+    refreshScriptEditor(dockForScriptEditor(idx));
+}
+
+void MainWindow::importScript(const QString &projectUid)
+{
+    const QString path = QFileDialog::getOpenFileName(this, tr("Import Script"), defaultDialogDir(),
+                                                      tr("Text files (*.txt);;All files (*)"));
+    if (path.isEmpty())
+        return;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, tr("Import Script"),
+                             tr("The file could not be read:\n%1").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    QByteArray      bytes   = file.readAll();
+    Script::Reading reading = Script::read(bytes);
+    using Kind              = Script::Problem::Kind;
+
+    // A separator between two lines of text may be meant as text: the author says which.
+    QList<int>  suspects;
+    QStringList numbers;
+    for (const Script::Problem &p : reading.problems)
+        if (p.kind == Kind::SeparatorInText) {
+            suspects << p.line;
+            numbers << QString::number(p.line);
+        }
+    if (!suspects.isEmpty()) {
+        QMessageBox box(QMessageBox::Question, tr("Import Script"),
+                        tr("These lines look like separators, with text right above and below them: line %1. "
+                           "Do they divide the text, or are they part of it?")
+                            .arg(numbers.join(QStringLiteral(", "))),
+                        QMessageBox::Cancel, this);
+        QPushButton *const separators = box.addButton(tr("They divide it"), QMessageBox::AcceptRole);
+        QPushButton *const text       = box.addButton(tr("Part of the text"), QMessageBox::ActionRole);
+        box.setDefaultButton(separators);
+        box.exec();
+        if (box.clickedButton() == text) {
+            bytes   = Script::asText(bytes, suspects);
+            reading = Script::read(bytes);
+        } else if (box.clickedButton() != separators) {
+            return;
+        }
+    }
+
+    // A file with no text separators: where one text ends is the author's to say.
+    if (Script::divisible(reading.document)) {
+        QMessageBox box(QMessageBox::Question, tr("Import Script"),
+                        tr("The file does not say where one text ends and the next begins. Where do they?"),
+                        QMessageBox::Cancel, this);
+        QPushButton *const blank = box.addButton(tr("At each blank line"), QMessageBox::AcceptRole);
+        QPushButton *const line  = box.addButton(tr("At each line"), QMessageBox::ActionRole);
+        QPushButton *const whole = box.addButton(tr("Nowhere: a page is one text"), QMessageBox::ActionRole);
+        box.setDefaultButton(blank);
+        box.exec();
+        if (box.clickedButton() == blank)
+            Script::divide(reading.document, Script::Division::BlankLine);
+        else if (box.clickedButton() == line)
+            Script::divide(reading.document, Script::Division::EachLine);
+        else if (box.clickedButton() != whole)
+            return;
+    }
+
+    replaceScript(projectUid, reading.document, tr("Import script"));
+    logAction(LogLevel::Info, tr("Script imported: %1").arg(QDir::toNativeSeparators(path)));
+
+    // What else the file has wrong is read all the same, and told with its line.
+    QStringList told;
+    for (const Script::Problem &p : std::as_const(reading.problems)) {
+        QString what;
+        switch (p.kind) {
+        case Kind::MisplacedMetadata: what = tr("a line of another block's metadata, read as text"); break;
+        case Kind::DuplicateKey: what = tr("a key given twice: the first is read"); break;
+        case Kind::DuplicateId: what = tr("an id another text has already: this text is the script's own"); break;
+        case Kind::DuplicatePageId: what = tr("a page-id another page has already: this page is free"); break;
+        case Kind::NotAnId: what = tr("an id that is not a number in hex: this text is the script's own"); break;
+        case Kind::UnclosedComment: what = tr("a comment never closed: it ends at the next separator"); break;
+        case Kind::SeparatorInText: continue;   // asked above
+        }
+        told << tr("Line %1: %2").arg(p.line).arg(what);
+    }
+    if (!told.isEmpty()) {
+        QMessageBox box(QMessageBox::Information, tr("Import Script"),
+                        tr("The script was imported. Some lines of the file may not say what was meant."),
+                        QMessageBox::Ok, this);
+        box.setDetailedText(told.join(QLatin1Char('\n')));
+        box.exec();
+    }
+}
+
+void MainWindow::exportScript(const QString &projectUid)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (idx < 0)
+        return;
+    const QString name = QString::fromStdString(m_workspace.projectItems[static_cast<std::size_t>(idx)].name);
+    const QString path = QFileDialog::getSaveFileName(this, tr("Export a Copy of the Script"),
+                                                      QDir(defaultDialogDir()).filePath(Script::exportName(name)),
+                                                      tr("Text files (*.txt)"));
+    if (path.isEmpty())
+        return;
+
+    QStringList         files;
+    const Script::Strip strip  = scriptStripOf(idx, &files);
+    Script::Document    script = m_scripts.document(projectUid);
+    Script::follow(script, strip);
+    const QByteArray bytes = Script::write(Script::labelled(script, strip, name, files));
+    QSaveFile        out(path);
+    if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit()) {
+        QMessageBox::warning(this, tr("Export a Copy of the Script"),
+                             tr("The copy could not be written:\n%1").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    logAction(LogLevel::Info, tr("Script copy written: %1").arg(QDir::toNativeSeparators(path)));
 }

@@ -147,4 +147,23 @@ bool movePage(Document& document, int from, int before);
 //! movePage() does.
 bool moveText(Document& document, int page, int text, int toPage, int before);
 
+//! How an imported file with no text separators is divided into text-boxes.
+enum class Division {
+    BlankLine,   //!< At each blank line: a paragraph is a text-box.
+    EachLine,    //!< At each line break: a line is a text-box.
+    Whole,       //!< Not at all: each page-box's text is one text-box.
+};
+
+/**
+ * \brief Whether @p document, as read, could be divided otherwise than its file says: it has no text separator (no
+ *        page-box holds more than one text-box, none with metadata) and some text has a line break.
+ */
+[[nodiscard]] bool divisible(const Document& document);
+
+//! Divides each text-box of @p document as @p how says; a part that is blank is no text-box.
+void divide(Document& document, Division how);
+
+//! @p bytes with each of their @p lines (counted from 1) read as text: written after k_textEscape.
+[[nodiscard]] QByteArray asText(const QByteArray& bytes, const QList<int>& lines);
+
 }  // namespace Script

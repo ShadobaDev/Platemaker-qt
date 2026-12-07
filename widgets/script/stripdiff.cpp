@@ -223,6 +223,40 @@ void follow(Document& script, const Strip& strip)
     }
 }
 
+Document labelled(Document script, const Strip& strip, const QString& chapter, const QStringList& fileNames)
+{
+    // A label replaces the one there, in its place, or comes first among the block's lines; an empty one goes.
+    const auto label = [](Entries& entries, QLatin1StringView key, const QString& value, qsizetype first) {
+        const auto same = [key](const Entry& e) {
+            return e.kind == Entry::Kind::Pair && e.key.compare(key, Qt::CaseInsensitive) == 0;
+        };
+        const auto at = std::find_if(entries.begin(), entries.end(), same);
+        if (value.isEmpty()) {
+            entries.removeIf(same);
+        } else if (at != entries.end()) {
+            at->value = value;
+            entries.erase(std::remove_if(at + 1, entries.end(), same), entries.end());
+        } else {
+            entries.insert(std::min(first, entries.size()), {Entry::Kind::Pair, QString(key), value});
+        }
+    };
+
+    label(script.chapter, k_chapter, chapter, 0);
+    const QList<PageState> states = bindingsOf(script, strip);
+    for (int p = 0; p < script.pages.size(); ++p) {
+        const int page = states[p].binding == PageState::Binding::Bound
+                                 || states[p].binding == PageState::Binding::Tentative
+                             ? states[p].page
+                             : -1;
+        Entries& meta = script.pages[p].meta;
+        label(meta, k_page, page < 0 ? QString() : QString::number(page + 1), 0);   // counted from 1
+        const auto number = std::find_if(meta.cbegin(), meta.cend(), [](const Entry& e) { return e.key == k_page; });
+        label(meta, k_file, page < 0 || page >= fileNames.size() ? QString() : fileNames[page],
+              number == meta.cend() ? 0 : number - meta.cbegin() + 1);   // right after its number
+    }
+    return script;
+}
+
 bool toScript(Document& script, const Strip& strip, int page, int text)
 {
     const Comparison c = compare(script, strip);

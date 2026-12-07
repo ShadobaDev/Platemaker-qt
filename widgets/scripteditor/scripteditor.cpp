@@ -7,6 +7,7 @@
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QMenu>
 #include <QMimeData>
@@ -19,6 +20,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -38,9 +40,11 @@ constexpr QLatin1StringView k_boxMime{"application/x-platemaker-script-box"};
 //! How thick the line showing where a dragged box would land is.
 constexpr int k_dropLineWidth = 2;
 
-//! The grip a box is dragged by (≡), and the button of its menu (…).
+//! The grip a box is dragged by (≡).
 constexpr char16_t k_gripGlyph = 0x2261;
-constexpr char16_t k_menuGlyph = 0x2026;
+
+//! Where a comment's badge is cut short (…).
+constexpr char16_t k_ellipsis = 0x2026;
 
 QLabel* badge(const QString& text, const QString& tooltip = {})
 {
@@ -82,11 +86,11 @@ private:
 
 using MenuMaker = std::function<QMenu*(QWidget*)>;
 
-//! The `…` button that opens the menu @p make makes, when clicked: so it shows the script as it is then.
+//! The ⋮ button that opens the menu @p make makes, when clicked: so it shows the script as it is then.
 QToolButton* menuButton(const QString& tooltip, const MenuMaker& make)
 {
     auto* button = new QToolButton;
-    button->setText(QString(QChar(k_menuGlyph)));
+    button->setIcon(QIcon(QStringLiteral(":/icons/more.svg")));
     button->setToolTip(tooltip);
     button->setAutoRaise(true);
     QObject::connect(button, &QToolButton::clicked, button, [button, make] {
@@ -117,6 +121,20 @@ Editor::Editor(QWidget* parent) : QWidget(parent)
     m_scroll->setFrameShape(QFrame::NoFrame);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
+    auto* bar = new QHBoxLayout;
+    bar->setContentsMargins(0, 0, 0, 0);
+    m_import = new QPushButton(tr("Import…"));
+    m_export = new QPushButton(tr("Export a copy…"));
+    m_export->setToolTip(tr("Writes the script to a file of your choice, for another program or another person."));
+    connect(m_import, &QPushButton::clicked, this, &Editor::importRequested);
+    connect(m_export, &QPushButton::clicked, this, [this] {
+        commit();   // what was just typed is in the copy
+        emit exportRequested();
+    });
+    bar->addWidget(m_import);
+    bar->addWidget(m_export);
+    bar->addStretch();
+    outer->addLayout(bar);
     outer->addWidget(m_scroll);
 
     m_idle = new QTimer(this);
@@ -214,6 +232,15 @@ void Editor::rebuild()
         }
     }
     m_layout->addStretch();
+
+    // Read into a script that holds no text: one that does is merged through the diff view.
+    const bool empty = std::all_of(m_script.pages.cbegin(), m_script.pages.cend(),
+                                   [](const Script::Page& p) { return p.texts.isEmpty(); });
+    m_import->setEnabled(!m_exists || empty);
+    m_import->setToolTip(m_import->isEnabled()
+                             ? tr("Reads a script written elsewhere. The file itself is left as it is.")
+                             : tr("This script has text already: importing into it is not possible yet."));
+    m_export->setEnabled(m_exists);
 
     m_dropLine = new QWidget(m_content);   // outside the layout: laid over it while a box is dragged
     m_dropLine->setBackgroundRole(QPalette::Highlight);
@@ -373,7 +400,7 @@ QWidget* Editor::textBox(int page, int text)
         const QString all   = comments.join(QLatin1Char('\n'));
         QString       shown = all.section(QLatin1Char('\n'), 0, 0);
         if (shown.size() > k_commentPreview || all.contains(QLatin1Char('\n')))
-            shown = shown.left(k_commentPreview) + QChar(k_menuGlyph);
+            shown = shown.left(k_commentPreview) + QChar(k_ellipsis);
         badges->addWidget(badge(QStringLiteral("[[") + shown + QStringLiteral("]]"), all));
     }
     const bool excluded = Script::valueOf(t.meta, Script::k_script).compare(Script::k_no, Qt::CaseInsensitive) == 0;

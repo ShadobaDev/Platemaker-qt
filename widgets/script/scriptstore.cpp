@@ -18,6 +18,17 @@ QString endingOf(const QString& uid)
     return QStringLiteral(" [") + uid + QStringLiteral("]") + k_extension;
 }
 
+//! @p name with each character no file name can hold written `_`.
+QString sanitized(QString name)
+{
+    // Windows' reserved characters, and the control characters no file system takes.
+    static const QString k_reserved(QStringLiteral("<>:\"/\\|?*"));
+    for (QChar& c : name)
+        if (c.unicode() < u' ' || k_reserved.contains(c))
+            c = u'_';
+    return name;
+}
+
 }  // namespace
 
 QString scriptsDir(const QString& workspacePath)
@@ -27,13 +38,12 @@ QString scriptsDir(const QString& workspacePath)
 
 QString fileName(const QString& projectName, const QString& projectUid)
 {
-    // Windows' reserved characters, and the control characters no file system takes.
-    static const QString k_reserved(QStringLiteral("<>:\"/\\|?*"));
-    QString name = projectName;
-    for (QChar& c : name)
-        if (c.unicode() < u' ' || k_reserved.contains(c))
-            c = u'_';
-    return name + endingOf(projectUid);
+    return sanitized(projectName) + endingOf(projectUid);
+}
+
+QString exportName(const QString& projectName)
+{
+    return sanitized(projectName) + k_extension;
 }
 
 QString findFile(const QString& dir, const QString& uid, const QString& preferred)

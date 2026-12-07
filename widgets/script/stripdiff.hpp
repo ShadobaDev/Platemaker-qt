@@ -92,6 +92,14 @@ struct Comparison
 void follow(Document& script, const Strip& strip);
 
 /**
+ * \brief @p script with what a reader of its file is told and Platemaker never reads back: the chapter's name
+ *        (`chapter`), and each page-box's page number and file name (`page`, `file`, from @p fileNames) while it is
+ *        bound or lined up with a strip page; a page-box with no page has neither.
+ */
+[[nodiscard]] Document labelled(Document script, const Strip& strip, const QString& chapter,
+                                const QStringList& fileNames);
+
+/**
  * \brief ← on the text-box @p text of page-box @p page: the script takes what the strip says.
  *
  * A text-box of the script's own, gone or excluded is removed. Otherwise it takes its words' text and, when the page

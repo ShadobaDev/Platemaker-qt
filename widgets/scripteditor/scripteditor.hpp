@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class QMenu;
+class QPushButton;
 class QScrollArea;
 class QTextEdit;
 class QTimer;
@@ -20,7 +21,7 @@ class QVBoxLayout;
  * is the main window's. Each page-box says which strip page it stands for (bound, lined up by order, waiting for a
  * removed page, or with no page yet); a text-box shows its speaker and whether it carries a comment, never its id.
  *
- * Page-boxes and text-boxes are added and deleted from their `…` menu (or a right click), and dragged by their
+ * Page-boxes and text-boxes are added and deleted from their ⋮ menu (or a right click), and dragged by their
  * handle. A bound page-box is neither dragged nor deleted: it stands for its strip page, which is always in the
  * script in the strip's order (Script::follow()). Its text-boxes are, as any.
  */
@@ -48,6 +49,10 @@ signals:
     void edited(const Script::Document& script, const QString& undoText);
     //! The author asked for a script for a project that has none.
     void createRequested();
+    //! The author asked to read a file into a script that holds no text yet.
+    void importRequested();
+    //! The author asked for a copy of the script outside the workspace.
+    void exportRequested();
 
 private:
     struct Field
@@ -89,6 +94,8 @@ private:
     QStringList             m_fileNames;
     bool                    m_exists  = false;
     QScrollArea*            m_scroll  = nullptr;
+    QPushButton*            m_import  = nullptr;
+    QPushButton*            m_export  = nullptr;
     QWidget*                m_content = nullptr;
     QVBoxLayout*            m_layout  = nullptr;
     QTimer*                 m_idle    = nullptr;   //!< A pause in typing says it.

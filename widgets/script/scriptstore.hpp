@@ -20,6 +20,10 @@ namespace Script {
  */
 [[nodiscard]] QString fileName(const QString& projectName, const QString& projectUid);
 
+//! The name a copy of a project's script is offered under, outside the workspace: `<name>.pmscript.txt`, written as
+//! fileName() writes the name.
+[[nodiscard]] QString exportName(const QString& projectName);
+
 /**
  * \brief Every project's script: as the app holds it, and as it was last read from or written to its file.
  *

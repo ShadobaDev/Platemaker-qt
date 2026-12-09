@@ -3,10 +3,13 @@
 #include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSplitter>
+#include <QSplitterHandle>
 #include <QVBoxLayout>
 
 namespace Diff {
@@ -15,8 +18,49 @@ namespace {
 
 //! How far below the top of a side a difference stands once *Next* or *Previous* has gone to it.
 constexpr int k_differenceMargin = 8;
+//! The width of the gutter of connectors between the columns.
+constexpr int k_gutterWidth = 48;
+//! How opaque a connector's fill is, out of 255: the columns' own colours show through.
+constexpr int k_fillAlpha = 90;
+
+//! A connector's colour by what it joins: page pairs grey, texts in step grey too, the rest as Meld colours them.
+QColor colourOf(View::Link::State state)
+{
+    switch (state) {
+    case View::Link::State::Same: return QColor(128, 128, 128, k_fillAlpha);
+    case View::Link::State::Differs: return QColor(70, 130, 220, k_fillAlpha);
+    case View::Link::State::Moved: return QColor(230, 150, 40, k_fillAlpha);
+    case View::Link::State::Alone: return QColor(80, 180, 80, k_fillAlpha);
+    }
+    return {};
+}
 
 }  // namespace
+
+//! The splitter's handle between the columns, drawn as the gutter; it still moves the columns' border.
+class View::Gutter : public QSplitterHandle
+{
+public:
+    Gutter(const View* view, QSplitter* parent) : QSplitterHandle(Qt::Horizontal, parent), m_view(view) {}
+
+protected:
+    void paintEvent(QPaintEvent*) override { m_view->paintGutter(*this); }
+
+private:
+    const View* m_view;
+};
+
+class View::Splitter : public QSplitter
+{
+public:
+    explicit Splitter(const View* view) : QSplitter(Qt::Horizontal), m_view(view) {}
+
+protected:
+    QSplitterHandle* createHandle() override { return new Gutter(m_view, this); }
+
+private:
+    const View* m_view;
+};
 
 View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
 {
@@ -50,8 +94,9 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
 
     m_leftTitle = new QLabel;
     m_leftTitle->hide();
-    m_sides = new QSplitter(Qt::Horizontal);
+    m_sides = new Splitter(this);
     m_sides->setChildrenCollapsible(false);
+    m_sides->setHandleWidth(k_gutterWidth);
     m_sides->addWidget(column(m_leftTitle, m_left));
 
     auto* layout = new QVBoxLayout(this);
@@ -86,6 +131,7 @@ void View::open(const Sides& sides, const Titles& titles)
     m_rightScroll = sides.rightScroll;
     m_pairs       = sides.pairs;
     m_differences = sides.differences;
+    m_links       = sides.links;
     m_hint->setText(titles.hint);
     m_leftTitle->setText(titles.left);
     m_leftTitle->show();
@@ -95,6 +141,17 @@ void View::open(const Sides& sides, const Titles& titles)
     m_bar->show();
     connect(m_leftScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_right, [this] { follow(true); });
     connect(m_rightScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_right, [this] { follow(false); });
+    // A side that scrolls or grows moves what the gutter joins.
+    for (QScrollArea* scroll : {m_leftScroll.data(), m_rightScroll.data()}) {
+        connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, m_right, [this] { refresh(); });
+        connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, m_right, [this] { refresh(); });
+    }
+}
+
+void View::refresh()
+{
+    if (m_right)
+        m_sides->handle(1)->update();
 }
 
 void View::close()
@@ -108,6 +165,7 @@ void View::close()
     m_right       = nullptr;
     m_pairs       = {};
     m_differences = {};
+    m_links       = {};
     m_leftTitle->hide();
     m_bar->hide();
     const QSignalBlocker quiet(m_only);   // the next diff starts with everything shown; nobody to tell now
@@ -123,6 +181,42 @@ void View::follow(bool fromLeft)
     QScrollBar* const    other = (fromLeft ? m_rightScroll : m_leftScroll)->verticalScrollBar();
     other->setValue(levelWith(anchorsOf(m_pairs()), from->value(), fromLeft));
     m_following = false;
+}
+
+void View::paintGutter(QWidget& gutter) const
+{
+    if (!m_right || !m_leftScroll || !m_rightScroll || !m_pairs)
+        return;
+    QPainter painter(&gutter);
+    painter.setRenderHint(QPainter::Antialiasing);
+    // Each side's heights are of its content, which scrolls; drawn only where both sides are seen.
+    const auto topOf = [&gutter](const QWidget* w) { return gutter.mapFromGlobal(w->mapToGlobal(QPoint())).y(); };
+    const int  leftAt  = topOf(m_leftScroll->widget());
+    const int  rightAt = topOf(m_rightScroll->widget());
+    const int  top     = std::max(topOf(m_leftScroll->viewport()), topOf(m_rightScroll->viewport()));
+    const int  bottom  = std::min(topOf(m_leftScroll->viewport()) + m_leftScroll->viewport()->height(),
+                                  topOf(m_rightScroll->viewport()) + m_rightScroll->viewport()->height());
+    painter.setClipRect(0, top, gutter.width(), bottom - top);
+
+    const qreal width = gutter.width();
+    const auto  join  = [&](const PagePair& p, const QColor& fill) {
+        const qreal l0 = leftAt + p.leftTop, l1 = l0 + p.leftHeight;
+        const qreal r0 = rightAt + p.rightTop, r1 = r0 + p.rightHeight;
+        const qreal mid = width / 2;   // where each curve turns, as Meld's
+        QPainterPath path(QPointF(0, l0));
+        path.cubicTo(mid, l0, mid, r0, width, r0);
+        path.lineTo(width, r1);
+        path.cubicTo(mid, r1, mid, l1, 0, l1);
+        path.closeSubpath();
+        painter.setPen(fill.darker());
+        painter.setBrush(fill);
+        painter.drawPath(path);
+    };
+    for (const PagePair& p : m_pairs())
+        join(p, colourOf(Link::State::Same).lighter());
+    if (m_links)
+        for (const Link& link : m_links())
+            join(link.spans, colourOf(link.state));
 }
 
 void View::goToDifference(bool forward)

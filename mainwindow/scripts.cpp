@@ -703,11 +703,63 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                         out.append({true, editor->textSpan(p, t).first});
             return out;
         };
+        // Each text joined to its pair; one a side has alone points below the last text of the other side's page
+        // above it that is paired on this page (or the page's top), as near as it can say where it would land.
+        auto links = [this, uid, editor, file, view] {
+            using Link = Diff::View::Link;
+            QList<Link> out;
+            const auto  open = m_scriptImports.value(uid);
+            if (!open)
+                return out;
+            const Script::ImportComparison c = Script::compareImport(open->working, open->imported);
+            const auto bottom = [](std::pair<int, int> span) { return span.first + span.second; };
+            // In step and hidden by Differences only: not drawn, and not a place to point at.
+            const auto hidden = [&](const Script::ImportPair &pair) {
+                return view->differencesOnly() && !pair.textDiffers && !pair.pageDiffers;
+            };
+            for (int p = 0; p < c.texts.size(); ++p) {
+                int leftPoint = c.pages[p] >= 0 ? editor->pageSpan(c.pages[p]).first : -1;
+                for (int t = 0; t < c.texts[p].size(); ++t) {
+                    const Script::ImportPair &pair  = c.texts[p][t];
+                    const auto [rightTop, rightHeight] = file->textSpan(p, t);
+                    if (pair.project.isNull()) {
+                        if (leftPoint >= 0)
+                            out.append({{leftPoint, 0, rightTop, rightHeight}, Link::State::Alone});
+                        continue;
+                    }
+                    if (hidden(pair))
+                        continue;
+                    const auto left = editor->textSpan(pair.project.page, pair.project.text);
+                    out.append({{left.first, left.second, rightTop, rightHeight},
+                                pair.pageDiffers   ? Link::State::Moved
+                                : pair.textDiffers ? Link::State::Differs
+                                                   : Link::State::Same});
+                    if (pair.project.page == c.pages[p])
+                        leftPoint = bottom(left);
+                }
+            }
+            for (int p = 0; p < c.project.size(); ++p) {
+                const int filePage  = int(c.pages.indexOf(p));
+                int       rightPoint = filePage >= 0 ? file->pageSpan(filePage).first : -1;
+                for (int t = 0; t < c.project[p].size(); ++t) {
+                    const Script::Address &pair = c.project[p][t];
+                    if (!pair.isNull()) {
+                        if (pair.page == filePage && !hidden(c.texts[pair.page][pair.text]))
+                            rightPoint = bottom(file->textSpan(pair.page, pair.text));
+                        continue;
+                    }
+                    const auto [leftTop, leftHeight] = editor->textSpan(p, t);
+                    if (rightPoint >= 0)
+                        out.append({{leftTop, leftHeight, rightPoint, 0}, Link::State::Alone});
+                }
+            }
+            return out;
+        };
         const Diff::View::Titles titles{
             tr("The script"), tr("The file — %1").arg(QFileInfo(open.path).fileName()),
             tr("Take what you want from the file with ←, or drag it by ≡ onto a page-box, then Apply. Cancel "
                "leaves the script as it was.")};
-        view->open({file, editor->scrollArea(), file->scrollArea(), pairs, differences}, titles);
+        view->open({file, editor->scrollArea(), file->scrollArea(), pairs, differences, links}, titles);
     }
 
     // The script first: taking it says what was typed, which may change it; the marks are then of what is shown.
@@ -757,6 +809,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
 
     editor->setMarks(scriptMarks);
     file->setMarks(fileMarks, fileHeaders);
+    view->refresh();   // a pair's state may change with no side growing
 }
 
 void MainWindow::dropScriptImports()

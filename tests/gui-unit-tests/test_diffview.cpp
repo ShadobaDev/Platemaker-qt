@@ -8,7 +8,8 @@ using namespace Diff;
 
 /**
  * \brief Pages level at their tops; within a pair both sides move together until the shorter page ends, then it
- *        waits; between and past pairs they move together; a pair out of order is left out.
+ *        waits; between and past pairs they move together; a pair out of order is left out. *Next* and *Previous*
+ *        stop at each difference, either side's, where the left side stands for it.
  */
 TEST(DiffView, TwoSidesScrollTogetherPageByPage)
 {
@@ -29,4 +30,12 @@ TEST(DiffView, TwoSidesScrollTogetherPageByPage)
 
     EXPECT_EQ(anchorsOf({{0, 10, 100, 10}, {50, 10, 20, 10}}), (QList<Anchor>{{0, 100}, {10, 110}}))
         << "a pair that would scroll the right side backwards is left out";
+
+    // Next and previous difference, on the left side's heights.
+    const QList<int> stops = stopsOnLeft(anchors, {{true, 300}, {false, 345}, {false, 50}, {true, 50}});
+    EXPECT_EQ(stops, (QList<int>{50, 145, 300})) << "a right stop at the left height level with it; once, in order";
+    EXPECT_EQ(nextStop(stops, 50, true), 145) << "below, not where it stands";
+    EXPECT_EQ(nextStop(stops, 50, false), -1) << "nothing above";
+    EXPECT_EQ(nextStop(stops, 200, false), 145);
+    EXPECT_EQ(nextStop(stops, 300, true), -1) << "nothing below";
 }

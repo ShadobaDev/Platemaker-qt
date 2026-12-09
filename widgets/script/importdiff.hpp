@@ -73,6 +73,14 @@ struct ImportComparison
 bool take(Document& project, const Document& imported, int page, int text);
 
 /**
+ * \brief *All ←*: the project's script made the file's, as far as the order allows. Every text-box only the project
+ *        has goes, then every imported one is taken (take()), in order, again until nothing more changes: a pair
+ *        moved to its page may let one before it move too. @return How many text-boxes changed: taken, given
+ *        their text or page, or removed.
+ */
+int takeAll(Document& project, const Document& imported);
+
+/**
  * \brief An imported text-box with no pair dragged onto the project's page-box @p onto: taken there, if landing()
  *        allows it. On the page of the one before it, it lands right after that one; elsewhere, first in the page.
  */

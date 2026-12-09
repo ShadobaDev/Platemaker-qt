@@ -381,7 +381,25 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
     EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello!", "Whispers.", "New line."}));
     EXPECT_EQ(compareImport(d, imported).texts[0][2], (ImportPair{{0, 2}, false, false}));
 
-    const Document mine   = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBye.\n").document;
+    d = project;
+    EXPECT_EQ(takeAll(d, imported), 4) << "Only here. removed; Hello!, Bye! (text and page) and New line. taken";
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello!", "Whispers.", "New line."}));
+    EXPECT_EQ(textsOf(d, 1), (QStringList{"Bye!", "Go."}));
+    EXPECT_EQ(idOf(d.pages[1].texts[0]), ElementId(2)) << "the project's text-box kept, its id with it";
+    EXPECT_EQ(takeAll(d, imported), 0) << "nothing left to take";
+
+    const Document before = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nX.\n\n+---+\n+ id: 2\n\nY.\n\n"
+                                 "#####\n## page-id: b\n")
+                                .document;
+    const Document after  = read("#####\n## page-id: a\n\n"
+                                 "#####\n## page-id: b\n\n+---+\n+ id: 1\n\nX.\n\n+---+\n+ id: 2\n\nY.\n")
+                               .document;
+    d = before;
+    EXPECT_EQ(takeAll(d, after), 2);
+    EXPECT_EQ(textsOf(d, 1), (QStringList{"X.", "Y."}))
+        << "X. may move only once Y., after it, stands on page b: a second pass";
+
+    const Document mine  = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBye.\n").document;
     const Document theirs = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBye now.\n").document;
     EXPECT_EQ(compareImport(mine, theirs).texts[0][1], (ImportPair{{0, 1}, true, false}))
         << "in order, after a pair: rewritten, one of its two words in the other";

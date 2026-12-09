@@ -79,4 +79,39 @@ struct PagePair
     return to(anchors.last()) + y - from(anchors.last());
 }
 
+//! A difference *Next* and *Previous* stop at: the top of what differs, on one side.
+struct Stop
+{
+    bool left = true;
+    int  y    = 0;
+};
+
+/**
+ * \brief Where the left side stands for each of @p stops, in order and once each: a right side's stop at the
+ *        left height level with it.
+ */
+[[nodiscard]] inline QList<int> stopsOnLeft(const QList<Anchor>& anchors, const QList<Stop>& stops)
+{
+    QList<int> out;
+    for (const Stop& s : stops)
+        out.append(s.left ? s.y : levelWith(anchors, s.y, false));
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+/**
+ * \brief The stop to go to from the left height @p at, among @p sorted: the first below it (@p forward), or the last
+ *        above it; -1 when there is none.
+ */
+[[nodiscard]] inline int nextStop(const QList<int>& sorted, int at, bool forward)
+{
+    if (forward) {
+        const auto it = std::upper_bound(sorted.begin(), sorted.end(), at);
+        return it == sorted.end() ? -1 : *it;
+    }
+    const auto it = std::lower_bound(sorted.begin(), sorted.end(), at);
+    return it == sorted.begin() ? -1 : *(it - 1);
+}
+
 }  // namespace Diff

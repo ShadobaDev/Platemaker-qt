@@ -9,6 +9,7 @@
 
 #include <utility>
 
+class QDropEvent;
 class QMenu;
 class QPushButton;
 class QScrollArea;
@@ -26,6 +27,9 @@ class QVBoxLayout;
  * Page-boxes and text-boxes are added and deleted from their ⋮ menu (or a right click), and dragged by their
  * handle. A bound page-box is neither dragged nor deleted: it stands for its strip page, which is always in the
  * script in the strip's order (Script::follow()). Its text-boxes are, as any.
+ *
+ * In a diff it is either side: the script, or a file read only, whose text-boxes are dragged onto the script's
+ * page-boxes or copied there (*Copy to…*); what that does is the owner's.
  */
 namespace ScriptEdit {
 
@@ -46,11 +50,12 @@ public:
     //! Whether the author is typing: a text has the focus, or what was typed is not said yet.
     [[nodiscard]] bool editing() const;
 
-    //! What a diff says of one text-box: a badge, and an arrow when the arrow's tooltip is not empty.
+    //! What a diff says of one text-box: a badge (none: in step), and an arrow when the arrow's tooltip is not empty.
     struct Mark
     {
         QString badge;
         QString arrow;
+        bool    drag = false;   //!< It may be dragged onto the other side's page-boxes (textDropped() there).
     };
 
     /**
@@ -65,10 +70,17 @@ public:
     //! While a diff is open, *Import…* and *Export a copy…* are hidden: they wait for it to end.
     void setInDiff(bool inDiff);
 
+    //! *Differences only:* a text-box marked in step (an empty badge) is hidden, from the next setMarks() on.
+    void setDifferencesOnly(bool only) { m_differencesOnly = only; }
+
     [[nodiscard]] QScrollArea* scrollArea() const { return m_scroll; }
 
     //! Where page-box @p page stands in the scrolled content: its top and its height.
     [[nodiscard]] std::pair<int, int> pageSpan(int page) const;
+    //! Where text-box @p text of page-box @p page stands in the scrolled content: its top and its height.
+    [[nodiscard]] std::pair<int, int> textSpan(int page, int text) const;
+    //! What page-box @p page's header says.
+    [[nodiscard]] QString pageTitle(int page) const { return m_pageTitles.value(page); }
 
 signals:
     //! The author changed the script into @p script; @p undoText names the step.
@@ -81,6 +93,10 @@ signals:
     void exportRequested();
     //! The arrow of text-box @p text of page-box @p page was clicked.
     void arrowClicked(int page, int text);
+    //! On a side that shows a file: *Copy to…* on text-box @p text of page-box @p page.
+    void copyRequested(int page, int text);
+    //! Text-box @p text of page-box @p page of the other side was dropped onto this side's page-box @p onto.
+    void textDropped(int page, int text, int onto);
 
 private:
     struct Field
@@ -110,12 +126,19 @@ private:
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
     void                   addText(int page, int before);
     void                   startDrag(const Spot& dragged, QWidget* box);
+    //! Drags text-box @p text of page-box @p page out to the other side.
+    void                   startTake(int page, int text, QWidget* box);
+    //! The page-box under @p y (in the content's coordinates): the last one starting above it.
+    [[nodiscard]] int      pageAt(int y) const;
     //! Where the dragged box would be dropped at @p y (in the content's coordinates), and the line that shows it.
     //! A page-box lands before a page-box (Spot::page; the count for last); a text-box, before a text-box of a
     //! page-box (Spot::text; the page-box's text count for last).
     [[nodiscard]] Spot dropAt(int y, QRect* line) const;
-    //! Handles @p event if it is a box of this editor dragged over @p target (the content, or a text over it).
+    //! Handles @p event if it is a box of this editor, or of the other side, dragged over @p target (the content, or a
+    //! text over it).
     [[nodiscard]] bool dragEvent(QWidget* target, QEvent* event);
+    //! dragEvent() for a text-box of the other side: onto the page-box under it, which textDropped() names.
+    bool takeEvent(QWidget* target, QDropEvent* drop);
 
     Script::Document        m_script;
     Script::Strip           m_strip;
@@ -123,6 +146,7 @@ private:
     bool                    m_exists   = false;
     bool                    m_readOnly = false;
     bool                    m_inDiff   = false;
+    bool                    m_differencesOnly = false;
     QList<QList<Mark>>      m_marks;
     QStringList             m_headers;
     QWidget*                m_bar      = nullptr;
@@ -136,6 +160,7 @@ private:
     QList<QWidget*>         m_pageBoxes;   //!< As the script's page-boxes.
     QList<QList<QWidget*>>  m_textBoxes;   //!< As each page-box's text-boxes.
     QList<QWidget*>         m_pageEnds;    //!< Each page-box's last row: a text-box dropped last stands above it.
+    QStringList             m_pageTitles;  //!< Each page-box's header.
     QWidget*                m_dropLine = nullptr;
     Spot                    m_dragged;
     Spot                    m_focusAfter;   //!< The text-box given the focus once shown: one just added.

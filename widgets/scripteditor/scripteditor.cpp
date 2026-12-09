@@ -36,6 +36,9 @@ constexpr int k_commentPreview = 40;
 //! The drag's own data: a box of this editor, which nothing else accepts.
 constexpr QLatin1StringView k_boxMime{"application/x-platemaker-script-box"};
 
+//! A text-box of a diff's other side dragged out to be taken: its page-box and place, as "page text".
+constexpr QLatin1StringView k_takeMime{"application/x-platemaker-script-take"};
+
 //! How thick the line showing where a dragged box would land is.
 constexpr int k_dropLineWidth = 2;
 
@@ -190,6 +193,14 @@ std::pair<int, int> Editor::pageSpan(int page) const
     return {box->mapTo(m_content, QPoint()).y(), box->height()};
 }
 
+std::pair<int, int> Editor::textSpan(int page, int text) const
+{
+    if (page < 0 || page >= m_textBoxes.size() || text < 0 || text >= m_textBoxes[page].size())
+        return {0, 0};
+    const QWidget* box = m_textBoxes[page][text];
+    return {box->mapTo(m_content, QPoint()).y(), box->height()};
+}
+
 bool Editor::editing() const
 {
     if (m_idle->isActive())
@@ -238,6 +249,7 @@ void Editor::rebuild()
     m_pageBoxes.clear();
     m_textBoxes.clear();
     m_pageEnds.clear();
+    m_pageTitles.clear();
     m_content = new QWidget;
     m_layout  = new QVBoxLayout(m_content);
     m_content->setAcceptDrops(true);
@@ -339,6 +351,10 @@ QMenu* Editor::pageMenu(int page, QWidget* parent)
 QMenu* Editor::textMenu(int page, int text, QWidget* parent)
 {
     auto* menu = new QMenu(parent);
+    if (m_readOnly) {   // a file's text: only a copy of it goes anywhere
+        menu->addAction(tr("Copy to…"), this, [this, page, text] { emit copyRequested(page, text); });
+        return menu;
+    }
     menu->addAction(tr("Add text before"), this, [this, page, text] { addText(page, text); });
     menu->addAction(tr("Add text after"), this, [this, page, text] { addText(page, text + 1); });
     menu->addSeparator();
@@ -372,7 +388,8 @@ QWidget* Editor::pageBox(int page, const Script::PageState& state)
     if (!bound && !m_readOnly)   // a bound page-box stands where its strip page does
         top->addWidget(new Grip(tr("Drag to move this page"), [this, page, box] { startDrag({page, -1}, box); }));
     const bool headed = m_headers.size() == m_script.pages.size();
-    auto*      header = new QLabel(headed ? m_headers[page] : headerOf(state));
+    m_pageTitles.append(headed ? m_headers[page] : headerOf(state));
+    auto* header = new QLabel(m_pageTitles.last());
     QFont      bold   = header->font();
     bold.setBold(true);
     header->setFont(bold);
@@ -417,14 +434,18 @@ QWidget* Editor::textBox(int page, int text)
     box->setFrameShadow(QFrame::Plain);
     auto*           layout = new QVBoxLayout(box);
     const MenuMaker menu   = [this, page, text](QWidget* parent) { return textMenu(page, text, parent); };
-    if (!m_readOnly)
-        openOnRightClick(box, menu);
+    openOnRightClick(box, menu);
 
     // Badges: what a diff says of it, who speaks and whether there is a comment. The id binds the text to its
     // words, and means nothing to the author.
     auto* badges = new QHBoxLayout;
     if (page < m_marks.size() && text < m_marks[page].size()) {
         const Mark& mark = m_marks[page][text];
+        if (m_differencesOnly && mark.badge.isEmpty())
+            box->hide();   // in step: kept, so every place still has its box, and not shown
+        if (mark.drag)
+            badges->addWidget(new Grip(tr("Drag onto a page-box of the script to take it there"),
+                                       [this, page, text, box] { startTake(page, text, box); }));
         if (!mark.arrow.isEmpty()) {
             auto* arrow = new QToolButton;
             arrow->setText(QString(QChar(k_leftArrow)));
@@ -462,8 +483,7 @@ QWidget* Editor::textBox(int page, int text)
     if (excluded)
         badges->addWidget(badge(tr("kept out of the script")));
     badges->addStretch();
-    if (!m_readOnly)
-        badges->addWidget(menuButton(tr("Text actions"), menu));
+    badges->addWidget(menuButton(tr("Text actions"), menu));
     layout->addLayout(badges);
     m_textBoxes.last().append(box);
 
@@ -476,7 +496,10 @@ QWidget* Editor::textBox(int page, int text)
     edit->setFrameShape(QFrame::NoFrame);
     edit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     edit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    // As tall as its text: the page-box, not each text, scrolls.
+    // As tall as its text: the page-box, not each text, scrolls. A fixed height alone still lets the edit's Expanding
+    // policy make its text-box and page-box take a share of a short side's spare height; Fixed keeps them as tall as
+    // their content.
+    edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     const auto fit = [edit] {
         edit->setFixedHeight(int(edit->document()->size().height()) + 2 * edit->frameWidth());
     };
@@ -509,6 +532,24 @@ void Editor::startDrag(const Spot& dragged, QWidget* box)
     m_dropLine->hide();
 }
 
+void Editor::startTake(int page, int text, QWidget* box)
+{
+    auto* drag = new QDrag(this);
+    auto* data = new QMimeData;
+    data->setData(QString(k_takeMime), QStringLiteral("%1 %2").arg(page).arg(text).toUtf8());
+    drag->setMimeData(data);
+    drag->setPixmap(box->grab());
+    drag->exec(Qt::CopyAction);   // the file keeps it
+}
+
+int Editor::pageAt(int y) const
+{
+    int page = 0;
+    while (page + 1 < m_pageBoxes.size() && m_pageBoxes[page + 1]->mapTo(m_content, QPoint()).y() <= y)
+        ++page;
+    return page;
+}
+
 Editor::Spot Editor::dropAt(int y, QRect* line) const
 {
     const auto at     = [this](const QWidget* w) { return w->mapTo(m_content, QPoint()); };
@@ -532,13 +573,11 @@ Editor::Spot Editor::dropAt(int y, QRect* line) const
 
     // A text-box: into the page-box under it (the last one starting above it), before the first text-box whose
     // middle is below.
-    int page = 0;
-    while (page + 1 < pages && at(m_pageBoxes[page + 1]).y() <= y)
-        ++page;
+    const int              page   = pageAt(y);
     const QList<QWidget*>& texts  = m_textBoxes[page];
     int                    before = 0;
-    while (before < texts.size() && middle(texts[before]) < y)
-        ++before;
+    while (before < texts.size() && (texts[before]->isHidden() || middle(texts[before]) < y))
+        ++before;   // a hidden one (differences only) has no place to show: the drop goes past it
     const QWidget* below = before < texts.size() ? texts[before] : m_pageEnds[page];
     lineAt(below, at(below).y());
     return {page, before};
@@ -555,6 +594,8 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
     if (type != QEvent::DragEnter && type != QEvent::DragMove && type != QEvent::Drop)
         return false;
     auto* drop = static_cast<QDropEvent*>(event);
+    if (drop->mimeData()->hasFormat(QString(k_takeMime)))
+        return takeEvent(target, drop);
     if (!drop->mimeData()->hasFormat(QString(k_boxMime)))
         return false;   // words dragged into a text: the text's
     if (m_dragged.page < 0 || m_pageBoxes.isEmpty()) {
@@ -580,6 +621,33 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
                           : Script::moveText(m_script, from.page, from.text, to.page, to.text))
             changed(from.text < 0 ? tr("Move script page") : tr("Move script text"));
     });
+    return true;
+}
+
+bool Editor::takeEvent(QWidget* target, QDropEvent* drop)
+{
+    if (m_readOnly || m_pageBoxes.isEmpty()) {
+        drop->ignore();
+        return true;
+    }
+    // The page-box under it, marked by a bar down its side: where in it, the order says (the owner's).
+    const int      onto = pageAt(target->mapTo(m_content, drop->position().toPoint()).y());
+    const QWidget* box  = m_pageBoxes[onto];
+    const QPoint   at   = box->mapTo(m_content, QPoint());
+    drop->acceptProposedAction();
+    if (drop->type() != QEvent::Drop) {
+        m_dropLine->setGeometry(at.x(), at.y(), k_dropLineWidth, box->height());
+        m_dropLine->raise();
+        m_dropLine->show();
+        return true;
+    }
+    m_dropLine->hide();
+    const QStringList from = QString::fromUtf8(drop->mimeData()->data(QString(k_takeMime))).split(QLatin1Char(' '));
+    if (from.size() != 2)
+        return true;
+    const int page = from[0].toInt(), text = from[1].toInt();
+    // Said once the drag is over: what it changes rebuilds the content it was dropped on.
+    QTimer::singleShot(0, this, [this, page, text, onto] { emit textDropped(page, text, onto); });
     return true;
 }
 

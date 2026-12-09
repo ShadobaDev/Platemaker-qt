@@ -867,6 +867,11 @@ private:
     //! Changes the script the project's dock shows (its import's while one is open) by @p change, as one step.
     void editShownScript(const QString &projectUid, const QString &undoText,
                          const std::function<void(Script::Document &)> &change);
+    /**
+     * \brief The open import's text-box @p text of page-box @p page taken into the script: by its arrow (@p onto -1),
+     *        or dropped onto the script's page-box @p onto. Refused by the file's order, it says why at the pointer.
+     */
+    void takeFromImport(const QString &projectUid, int page, int text, int onto);
     //! The workspace's projects, as their scripts' files need them.
     [[nodiscard]] QList<Script::Store::Project> scriptProjects() const;
     //! Reads every project's script, after the workspace was opened; a file that cannot be read is logged.

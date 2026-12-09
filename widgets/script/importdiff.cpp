@@ -231,6 +231,34 @@ bool take(Document& project, const Document& imported, int page, int text)
     return changed;
 }
 
+int takeAll(Document& project, const Document& imported)
+{
+    int                          changed = 0;
+    const QList<QList<Address>>  pairs   = compareImport(project, imported).project;
+    for (int p = int(pairs.size()) - 1; p >= 0; --p)
+        for (int t = int(pairs[p].size()) - 1; t >= 0; --t)
+            if (pairs[p][t].isNull()) {
+                project.pages[p].texts.removeAt(t);
+                ++changed;
+            }
+
+    // Each pass that changes something lets at least one more text-box in; as many passes as text-boxes bound it,
+    // should equal texts ever pair otherwise after a take.
+    QSet<std::pair<int, int>> taken;
+    const qsizetype           passes = flatten(imported).size() + 1;
+    bool                      more   = true;
+    for (qsizetype pass = 0; more && pass < passes; ++pass) {
+        more = false;
+        for (int p = 0; p < imported.pages.size(); ++p)
+            for (int t = 0; t < imported.pages[p].texts.size(); ++t)
+                if (take(project, imported, p, t)) {
+                    taken.insert({p, t});
+                    more = true;
+                }
+    }
+    return changed + int(taken.size());
+}
+
 bool takeOnto(Document& project, const Document& imported, int page, int text, int onto)
 {
     if (page < 0 || page >= imported.pages.size() || text < 0 || text >= imported.pages[page].texts.size())

@@ -703,8 +703,8 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                         out.append({true, editor->textSpan(p, t).first});
             return out;
         };
-        // Each text joined to its pair; one a side has alone points below the last text of the other side's page
-        // above it that is paired on this page (or the page's top), as near as it can say where it would land.
+        // Each text joined to its pair; one a side has alone points below the pair of the last text above it (on the
+        // paired page, if its page has one; else the page's top), as near as it can say where it would land.
         auto links = [this, uid, editor, file, view] {
             using Link = Diff::View::Link;
             QList<Link> out;
@@ -734,7 +734,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                                 pair.pageDiffers   ? Link::State::Moved
                                 : pair.textDiffers ? Link::State::Differs
                                                    : Link::State::Same});
-                    if (pair.project.page == c.pages[p])
+                    if (c.pages[p] < 0 || pair.project.page == c.pages[p])
                         leftPoint = bottom(left);
                 }
             }
@@ -744,7 +744,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                 for (int t = 0; t < c.project[p].size(); ++t) {
                     const Script::Address &pair = c.project[p][t];
                     if (!pair.isNull()) {
-                        if (pair.page == filePage && !hidden(c.texts[pair.page][pair.text]))
+                        if ((filePage < 0 || pair.page == filePage) && !hidden(c.texts[pair.page][pair.text]))
                             rightPoint = bottom(file->textSpan(pair.page, pair.text));
                         continue;
                     }

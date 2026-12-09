@@ -1,9 +1,12 @@
 #include "stripdiff.hpp"
 
+#include "chain.hpp"
+
 #include <QHash>
 #include <QSet>
 
 #include <algorithm>
+#include <tuple>
 
 namespace Script {
 
@@ -144,6 +147,33 @@ bool add(Document& script, const Strip& strip, int words, const Text& text)
 }
 
 }  // namespace
+
+QList<StripWords> wordsOf(const QStringList& pages, const std::vector<Platemaker::Models::StripOverlay>& overlays,
+                          const Composition::Map& compositions)
+{
+    QList<const Platemaker::Models::StripOverlay*> objects;
+    for (const auto& o : overlays)
+        objects << &o;
+    // A page not in the strip (removed: its objects wait) comes after every page that is.
+    const auto pageOf = [&pages](const Platemaker::Models::StripOverlay* o) {
+        const int at = int(pages.indexOf(QString::fromStdString(o->anchorInputUid)));
+        return at < 0 ? int(pages.size()) : at;
+    };
+    std::stable_sort(objects.begin(), objects.end(), [&](const auto* a, const auto* b) {
+        return std::tuple(pageOf(a), a->yFrac, a->xFrac) < std::tuple(pageOf(b), b->yFrac, b->xFrac);
+    });
+
+    QList<StripWords> out;
+    for (const auto* o : std::as_const(objects)) {
+        const QString      uid = QString::fromStdString(o->uid);
+        const Composition  c   = compositions.value(uid);   // none for a raster: no words
+        for (const ElementId id : Chain::wordsInOrder(c))
+            for (const Words& w : c.words)
+                if (w.id == id)
+                    out.append({id, w.text.body, QString::fromStdString(o->anchorInputUid), uid});
+    }
+    return out;
+}
 
 Comparison compare(const Document& script, const Strip& strip)
 {

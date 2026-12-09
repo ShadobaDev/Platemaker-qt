@@ -6,7 +6,9 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QAbstractScrollArea>
 #include <QScrollArea>
+#include <QStyle>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QSplitterHandle>
@@ -81,9 +83,14 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     auto* cancel = new QPushButton(tr("Cancel"));
     cancel->setToolTip(tr("Puts the script back as it was before the diff opened."));
     bar->addWidget(m_hint, 1);
-    for (QWidget* w : {static_cast<QWidget*>(m_only), static_cast<QWidget*>(previous), static_cast<QWidget*>(next),
-                       static_cast<QWidget*>(all), static_cast<QWidget*>(apply), static_cast<QWidget*>(cancel)})
+    for (QWidget* w : {static_cast<QWidget*>(m_only), static_cast<QWidget*>(previous), static_cast<QWidget*>(next)})
         bar->addWidget(w);
+    m_all            = new QWidget;
+    auto* allButtons = new QHBoxLayout(m_all);
+    allButtons->setContentsMargins(0, 0, 0, 0);
+    for (QWidget* w : {static_cast<QWidget*>(all), static_cast<QWidget*>(apply), static_cast<QWidget*>(cancel)})
+        allButtons->addWidget(w);
+    bar->addWidget(m_all);
     connect(m_only, &QCheckBox::toggled, this, &View::differencesOnlyChanged);
     connect(previous, &QPushButton::clicked, this, [this] { goToDifference(false); });
     connect(next, &QPushButton::clicked, this, [this] { goToDifference(true); });
@@ -97,7 +104,9 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     m_sides = new Splitter(this);
     m_sides->setChildrenCollapsible(false);
     m_sides->setHandleWidth(k_gutterWidth);
-    m_sides->addWidget(column(m_leftTitle, m_left));
+    QWidget* leftColumn = column(m_leftTitle, m_left);
+    m_leftColumn        = qobject_cast<QVBoxLayout*>(leftColumn->layout());
+    m_sides->addWidget(leftColumn);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -125,7 +134,7 @@ QWidget* View::column(QLabel* title, QWidget* side)
 
 void View::open(const Sides& sides, const Titles& titles)
 {
-    close();
+    Q_ASSERT(!isOpen());
     m_right       = sides.right;
     m_leftScroll  = sides.leftScroll;
     m_rightScroll = sides.rightScroll;
@@ -137,14 +146,24 @@ void View::open(const Sides& sides, const Titles& titles)
     m_leftTitle->show();
     m_rightColumn = column(new QLabel(titles.right), m_right);
     m_sides->addWidget(m_rightColumn);
-    m_sides->setSizes({1, 1});   // half and half
+    // Half and half, now and as the view grows.
+    m_sides->setStretchFactor(0, 1);
+    m_sides->setStretchFactor(1, 1);
+    m_sides->setSizes({1, 1});
+    // A scrolled list on the left scrolls by a bar on its left, so the gutter meets both sides' boxes; its title
+    // stands clear of the bar. Its content reads left to right as before (the side sees to it).
+    if (auto* list = qobject_cast<QScrollArea*>(m_leftScroll.data())) {
+        list->setLayoutDirection(Qt::RightToLeft);
+        m_leftTitle->setIndent(style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+    }
+    m_all->setVisible(sides.ends);
     m_bar->show();
-    connect(m_leftScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_right, [this] { follow(true); });
-    connect(m_rightScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_right, [this] { follow(false); });
+    connect(m_leftScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(true); });
+    connect(m_rightScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(false); });
     // A side that scrolls or grows moves what the gutter joins.
-    for (QScrollArea* scroll : {m_leftScroll.data(), m_rightScroll.data()}) {
-        connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, m_right, [this] { refresh(); });
-        connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, m_right, [this] { refresh(); });
+    for (QAbstractScrollArea* scroll : {m_leftScroll.data(), m_rightScroll.data()}) {
+        connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { refresh(); });
+        connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, m_rightColumn, [this] { refresh(); });
     }
 }
 
@@ -154,11 +173,20 @@ void View::refresh()
         m_sides->handle(1)->update();
 }
 
-void View::close()
+void View::takeBackLeft()
+{
+    m_leftColumn->addWidget(m_left, 1);
+    m_left->show();
+}
+
+QWidget* View::close()
 {
     if (!m_right)
-        return;
-    // Its connections go with it: each was made in its context.
+        return nullptr;
+    // The connections go with its column, their context; the side itself is the owner's, and outlives it.
+    QWidget* const right = m_right;
+    right->hide();
+    right->setParent(nullptr);
     m_rightColumn->hide();
     m_rightColumn->deleteLater();
     m_rightColumn = nullptr;
@@ -167,9 +195,13 @@ void View::close()
     m_differences = {};
     m_links       = {};
     m_leftTitle->hide();
+    m_leftTitle->setIndent(-1);
+    if (m_leftScroll)
+        m_leftScroll->unsetLayoutDirection();
     m_bar->hide();
     const QSignalBlocker quiet(m_only);   // the next diff starts with everything shown; nobody to tell now
     m_only->setChecked(false);
+    return right;
 }
 
 void View::follow(bool fromLeft)
@@ -191,8 +223,8 @@ void View::paintGutter(QWidget& gutter) const
     painter.setRenderHint(QPainter::Antialiasing);
     // Each side's heights are of its content, which scrolls; drawn only where both sides are seen.
     const auto topOf = [&gutter](const QWidget* w) { return gutter.mapFromGlobal(w->mapToGlobal(QPoint())).y(); };
-    const int  leftAt  = topOf(m_leftScroll->widget());
-    const int  rightAt = topOf(m_rightScroll->widget());
+    const int  leftAt  = topOf(m_leftScroll->viewport()) - m_leftScroll->verticalScrollBar()->value();
+    const int  rightAt = topOf(m_rightScroll->viewport()) - m_rightScroll->verticalScrollBar()->value();
     const int  top     = std::max(topOf(m_leftScroll->viewport()), topOf(m_rightScroll->viewport()));
     const int  bottom  = std::min(topOf(m_leftScroll->viewport()) + m_leftScroll->viewport()->height(),
                                   topOf(m_rightScroll->viewport()) + m_rightScroll->viewport()->height());

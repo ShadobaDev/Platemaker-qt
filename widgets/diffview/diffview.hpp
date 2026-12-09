@@ -9,7 +9,8 @@
 
 class QCheckBox;
 class QLabel;
-class QScrollArea;
+class QAbstractScrollArea;
+class QVBoxLayout;
 class QSplitter;
 
 /**
@@ -62,18 +63,23 @@ public:
     //! The right side, and how the two stand against each other: asked each time, so they follow every change.
     struct Sides
     {
-        QWidget*                         right = nullptr;   //!< Owned from the diff's opening.
-        QScrollArea*                     leftScroll  = nullptr;
-        QScrollArea*                     rightScroll = nullptr;
+        QWidget*                         right = nullptr;   //!< Held from the diff's opening; close() gives it back.
+        //! Each side's scrolled area: a height on a side is in its content, the top of what it scrolls being 0.
+        QAbstractScrollArea*             leftScroll  = nullptr;
+        QAbstractScrollArea*             rightScroll = nullptr;
         std::function<QList<PagePair>()> pairs;         //!< The pages that stand level, joined in the gutter.
         std::function<QList<Stop>()>     differences;   //!< Where *Next* and *Previous* stop.
         std::function<QList<Link>()>     links;         //!< The texts joined in the gutter.
+        //! Whether the diff is a session that ends with *Apply* or *Cancel*, and takes all with *All ←*.
+        bool ends = true;
     };
 
-    //! Opens a diff: @p sides' right side beside the left one, scrolled together through their page pairs.
+    //! Opens a diff, none being open: @p sides' right side beside the left one, scrolled together through their pages.
     void open(const Sides& sides, const Titles& titles);
-    //! Ends the diff: the right side goes, the left one is shown alone.
-    void close();
+    //! Ends the diff, the left side shown alone. @return The right side, hidden and with no parent: the owner's.
+    QWidget* close();
+    //! The left side back in its column, after its owner lent it to another view's diff.
+    void takeBackLeft();
     //! What the sides say has changed: the gutter is drawn again.
     void refresh();
 
@@ -104,9 +110,11 @@ private:
     QLabel*               m_hint        = nullptr;
     QCheckBox*            m_only        = nullptr;
     QLabel*               m_leftTitle   = nullptr;
+    QVBoxLayout*          m_leftColumn  = nullptr;   //!< The left side under its title.
+    QWidget*              m_all         = nullptr;   //!< *All ←*, *Apply*, *Cancel*: a session's.
     QSplitter*            m_sides       = nullptr;
-    QPointer<QScrollArea> m_leftScroll;
-    QPointer<QScrollArea> m_rightScroll;
+    QPointer<QAbstractScrollArea> m_leftScroll;
+    QPointer<QAbstractScrollArea> m_rightScroll;
     std::function<QList<PagePair>()> m_pairs;
     std::function<QList<Stop>()>     m_differences;
     std::function<QList<Link>()>     m_links;

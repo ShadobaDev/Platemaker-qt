@@ -27,6 +27,8 @@ QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
 QT_END_NAMESPACE
 
+namespace Diff { class View; }
+
 class QDockWidget;
 class QListWidgetItem;
 class QMenu;
@@ -890,8 +892,21 @@ private:
     [[nodiscard]] QDockWidget *dockForScriptEditor(int modelIndex) const;
     //! Shows the project's script in @p dock, made to follow the strip's pages.
     void refreshScriptEditor(QDockWidget *dock);
-    //! The project's pages as the script sees them; @p fileNames gets each page's file name.
-    [[nodiscard]] Script::Strip scriptStripOf(int projectIndex, QStringList *fileNames = nullptr) const;
+    //! The project's pages as the script sees them, and with @p words its words; @p fileNames gets each page's file.
+    [[nodiscard]] Script::Strip scriptStripOf(int projectIndex, QStringList *fileNames = nullptr,
+                                              bool words = false) const;
+    /**
+     * \brief The *Script* toggle of the project's strip editor: the strip compared with the script (@p on), the
+     *        script's editor lent by its dock to the strip editor's diff, or given back. Refused while an import of the
+     *        script is open.
+     */
+    void compareWithScript(const QString &projectUid, bool on);
+    //! Ends the project's comparison of the strip with the script, if it is open: the script's editor back in its dock.
+    void endStripDiff(const QString &projectUid);
+    //! The diff of the project's strip editor while it compares the strip with the script; nullptr otherwise.
+    [[nodiscard]] Diff::View *stripDiffOf(int projectIndex) const;
+    //! Shows the project's script in its editor, lent to the strip's diff (@p view), each text-box marked by its state.
+    void showStripDiff(QDockWidget *dock, Diff::View *view);
     /**
      * \brief Reads a file the author picks into the project's script, which holds no text yet, as one undo step. The
      *        file is only read. Lines that may be separators inside a text, and how a file with no text separators

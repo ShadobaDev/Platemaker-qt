@@ -1,13 +1,17 @@
 #pragma once
 
+#include "composition.hpp"
 #include "elementid.hpp"
 #include "scriptfile.hpp"
+
+#include <platemaker/models/strip_overlay.hpp>
 
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 #include <optional>
+#include <vector>
 
 /**
  * \brief The manuscript against the strip: where each page-box and text-box stands, and what an arrow does.
@@ -17,7 +21,7 @@
  * its `page-id` names; one without a `page-id` is free, and lines up by order with the pages around it that have no
  * page-box.
  *
- * Pure: the strip comes in as a Strip, made by whoever holds the project.
+ * Pure: the strip comes in as a Strip, made by whoever holds the project (its words by wordsOf()).
  */
 namespace Script {
 
@@ -27,6 +31,7 @@ struct StripWords
     ElementId id;
     QString   text;   //!< Its plain text.
     QString   page;   //!< The uid of the page its object is anchored to: a removed page's while the object waits.
+    QString   object;   //!< The uid of the object it is on: where the strip shows it.
 };
 
 //! The strip as the script sees it.
@@ -35,6 +40,15 @@ struct Strip
     QStringList       pages;   //!< Its pages' uids, in order.
     QList<StripWords> words;   //!< Every words, in reading order.
 };
+
+/**
+ * \brief The words of @p overlays, in reading order: page by page in @p pages' order, then the objects waiting on a
+ *        removed page; on a page, object by object from the top, then from the left; in an object, wordsInOrder().
+ *        An object with no composition (a raster) has none.
+ */
+[[nodiscard]] QList<StripWords> wordsOf(const QStringList&                                   pages,
+                                        const std::vector<Platemaker::Models::StripOverlay>& overlays,
+                                        const Composition::Map&                              compositions);
 
 //! Where a page-box stands.
 struct PageState

@@ -5,6 +5,7 @@
 #include "ui_mainwindow.h"
 
 #include "diffview.hpp"
+#include "editor.hpp"
 #include "importdiff.hpp"
 #include "scripteditor.hpp"
 #include "history.hpp"
@@ -23,6 +24,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScrollArea>
 #include <QTimer>
 #include <QToolTip>
 #include <QUndoGroup>
@@ -285,7 +287,7 @@ void MainWindow::checkScriptsOnDisk()
     watchScripts();
 }
 
-Script::Strip MainWindow::scriptStripOf(int projectIndex, QStringList *fileNames) const
+Script::Strip MainWindow::scriptStripOf(int projectIndex, QStringList *fileNames, bool words) const
 {
     Script::Strip strip;
     if (projectIndex < 0 || projectIndex >= static_cast<int>(m_workspace.projectItems.size()))
@@ -295,7 +297,12 @@ Script::Strip MainWindow::scriptStripOf(int projectIndex, QStringList *fileNames
         if (fileNames)
             *fileNames << QFileInfo(QString::fromStdString(input.filePath)).fileName();
     }
-    // The words come with the strip editor's side of the diff: the standalone editor compares no text.
+    // The words only for the strip's diff: the standalone editor compares no text.
+    if (words) {
+        const auto &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+        strip.words = Script::wordsOf(strip.pages, project.getStripOverlays(),
+                                      m_overlayCompositions.compositions(QString::fromStdString(project.uid)));
+    }
     return strip;
 }
 
@@ -316,6 +323,10 @@ void MainWindow::refreshScriptEditor(QDockWidget *dock)
     const int idx    = projectIndexOf(dock);
     if (!editor || idx < 0)
         return;
+    if (Diff::View *view = stripDiffOf(idx)) {
+        showStripDiff(dock, view);
+        return;
+    }
     QStringList         files;
     const Script::Strip strip = scriptStripOf(idx, &files);
     const QString       uid   = dock->property("projectUid").toString();
@@ -336,6 +347,10 @@ void MainWindow::openScriptEditorDock(int projectIndex)
 {
     if (projectIndex < 0 || projectIndex >= static_cast<int>(m_workspace.projectItems.size()))
         return;
+    if (stripDiffOf(projectIndex)) {   // its editor stands beside the strip
+        openStripEditorDock(projectIndex);
+        return;
+    }
     if (QDockWidget *existing = dockForScriptEditor(projectIndex)) {
         existing->show();
         existing->raise();
@@ -585,7 +600,7 @@ void MainWindow::closeScriptImport(const QString &projectUid, bool apply)
     }
     QDockWidget *dock = dockForScriptEditor(idx);
     if (auto *view = dock ? qobject_cast<Diff::View *>(dock->widget()) : nullptr)
-        view->close();
+        delete view->close();   // the file's side is the import's alone
     if (active)
         m_undoGroup->setActiveStack(historyFor(idx)->stack());
     refreshScriptEditor(dock);
@@ -617,6 +632,8 @@ void MainWindow::editShownScript(const QString &projectUid, const QString &undoT
         m_scripts.setDocument(projectUid, script);
     });
     setDirty(isWorkspaceModified());
+    if (stripDiffOf(idx))   // beside the strip, its states follow the edit
+        refreshScriptEditor(dockForScriptEditor(idx));
 }
 
 void MainWindow::takeFromImport(const QString &projectUid, int page, int text, int onto)
@@ -810,6 +827,197 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
     editor->setMarks(scriptMarks);
     file->setMarks(fileMarks, fileHeaders);
     view->refresh();   // a pair's state may change with no side growing
+}
+
+Diff::View *MainWindow::stripDiffOf(int projectIndex) const
+{
+    const QDockWidget *dock  = dockForStripEditor(projectIndex);
+    const auto        *strip = dock ? qobject_cast<StripEdit::Editor *>(dock->widget()) : nullptr;
+    return strip && strip->diff()->isOpen() ? strip->diff() : nullptr;
+}
+
+void MainWindow::compareWithScript(const QString &projectUid, bool on)
+{
+    const int    idx       = projectIndexForUid(projectUid);
+    QDockWidget *stripDock = dockForStripEditor(idx);
+    auto        *strip     = stripDock ? qobject_cast<StripEdit::Editor *>(stripDock->widget()) : nullptr;
+    if (!strip)
+        return;
+    if (!on) {
+        endStripDiff(projectUid);
+        refreshScriptEditor(dockForScriptEditor(idx));
+        return;
+    }
+    if (strip->diff()->isOpen())
+        return;
+    if (m_scriptImports.contains(projectUid)) {
+        QToolTip::showText(QCursor::pos(), tr("Apply or cancel the script's import first."));
+        strip->setComparing(false);
+        return;
+    }
+    if (!dockForScriptEditor(idx))
+        openScriptEditorDock(idx);   // the script's editor, made once
+    QDockWidget *scriptDock = dockForScriptEditor(idx);
+    auto        *editor     = editorOf(scriptDock);
+    scriptDock->hide();   // its editor is lent to the strip
+    stripDock->show();
+    stripDock->raise();
+
+    // What both sides say, asked again at every scroll and paint: the script as shown against the strip as it is.
+    struct Both
+    {
+        Script::Strip      strip;
+        Script::Comparison c;
+    };
+    const auto both = [this, projectUid] {
+        const int        idx    = projectIndexForUid(projectUid);
+        Both             out{scriptStripOf(idx, nullptr, true), {}};
+        Script::Document script = m_scripts.document(projectUid);
+        Script::follow(script, out.strip);
+        out.c = Script::compare(script, out.strip);
+        return out;
+    };
+    const auto bottom = [](std::pair<int, int> span) { return span.first + span.second; };
+    const auto hidden = [strip](unsigned flags) {
+        return strip->diff()->differencesOnly() && (flags == 0 || flags == Script::Excluded);
+    };
+    auto pairs = [both, strip, editor] {
+        QList<Diff::PagePair> out;
+        const Both b = both();
+        for (int p = 0; p < b.c.pages.size(); ++p) {
+            if (b.c.pages[p].page < 0)
+                continue;
+            const auto [leftTop, leftHeight]   = strip->pageSpan(b.strip.pages[b.c.pages[p].page]);
+            const auto [rightTop, rightHeight] = editor->pageSpan(p);
+            if (leftHeight > 0 && rightHeight > 0)   // both shown: no script shows no page-box
+                out.append({leftTop, leftHeight, rightTop, rightHeight});
+        }
+        return out;
+    };
+    // What differs: the text-boxes that are not in step, and the words no text-box has.
+    auto differences = [both, strip, editor] {
+        QList<Diff::Stop> out;
+        const Both b = both();
+        for (int p = 0; p < b.c.texts.size(); ++p)
+            for (int t = 0; t < b.c.texts[p].size(); ++t)
+                if (const unsigned flags = b.c.texts[p][t].flags; flags != 0 && flags != Script::Excluded)
+                    out.append({false, editor->textSpan(p, t).first});
+        for (const int w : b.c.stripOnly)
+            if (const auto span = strip->objectSpan(b.strip.words[w].object); span.second > 0)
+                out.append({true, span.first});
+        return out;
+    };
+    // Each text-box joined to its words' object; one the other side has alone points below the last one joined
+    // above it on its page (or at the page's top), as near as it can say where it would stand.
+    auto links = [both, strip, editor, bottom, hidden] {
+        using Link = Diff::View::Link;
+        QList<Link> out;
+        const Both  b = both();
+        for (int p = 0; p < b.c.texts.size(); ++p) {
+            const int  page     = b.c.pages[p].page;
+            const auto pageSpan = page >= 0 ? strip->pageSpan(b.strip.pages[page]) : std::pair{0, 0};
+            int        stripAt  = pageSpan.second > 0 ? pageSpan.first : -1;
+            for (int t = 0; t < b.c.texts[p].size(); ++t) {
+                const Script::TextState &state         = b.c.texts[p][t];
+                const auto [rightTop, rightHeight]     = editor->textSpan(p, t);
+                if (state.words < 0) {
+                    if (stripAt >= 0)
+                        out.append({{stripAt, 0, rightTop, rightHeight}, Link::State::Alone});
+                    continue;
+                }
+                const auto left = strip->objectSpan(b.strip.words[state.words].object);
+                if (hidden(state.flags) || left.second == 0)
+                    continue;
+                out.append({{left.first, left.second, rightTop, rightHeight},
+                            (state.flags & Script::PageDiffers)   ? Link::State::Moved
+                            : (state.flags & Script::TextDiffers) ? Link::State::Differs
+                                                                  : Link::State::Same});
+                if (!(state.flags & Script::PageDiffers))
+                    stripAt = bottom(left);
+            }
+        }
+        for (const int w : b.c.stripOnly) {
+            const Script::StripWords &words = b.strip.words[w];
+            const auto                left  = strip->objectSpan(words.object);
+            const int                 page  = int(b.strip.pages.indexOf(words.page));
+            if (left.second == 0 || page < 0)
+                continue;
+            for (int p = 0; p < b.c.pages.size(); ++p) {
+                if (b.c.pages[p].page != page)
+                    continue;
+                const auto box = editor->pageSpan(p);
+                if (box.second == 0)
+                    continue;   // not shown: a project with no script shows none
+                int scriptAt = box.first;
+                for (int t = 0; t < b.c.texts[p].size(); ++t)
+                    if (b.c.texts[p][t].words >= 0 && b.c.texts[p][t].words < w)
+                        scriptAt = bottom(editor->textSpan(p, t));
+                out.append({{left.first, left.second, scriptAt, 0}, Link::State::Alone});
+            }
+        }
+        return out;
+    };
+    const Diff::View::Titles titles{tr("The strip"), tr("The script"),
+                                    tr("Each text of the script beside its words on the strip; the colours between "
+                                       "them say what differs.")};
+    strip->setComparing(true);   // laid out first, so the diff opens at the width it has
+    strip->diff()->open({editor, strip->canvas(), editor->scrollArea(), pairs, differences, links, false}, titles);
+    refreshScriptEditor(scriptDock);
+}
+
+void MainWindow::endStripDiff(const QString &projectUid)
+{
+    for (QDockWidget *dock : std::as_const(m_openStripDocks)) {
+        auto *strip = dock->property("projectUid").toString() == projectUid
+                          ? qobject_cast<StripEdit::Editor *>(dock->widget())
+                          : nullptr;
+        if (!strip)
+            continue;
+        if (strip->diff()->close())   // the script's editor, back to its dock
+            for (QDockWidget *script : std::as_const(m_openScriptDocks))
+                if (script->property("projectUid").toString() == projectUid)
+                    if (auto *view = qobject_cast<Diff::View *>(script->widget()))
+                        view->takeBackLeft();
+        strip->setComparing(false);
+    }
+}
+
+void MainWindow::showStripDiff(QDockWidget *dock, Diff::View *view)
+{
+    auto         *editor = editorOf(dock);
+    const int     idx    = projectIndexOf(dock);
+    const QString uid    = dock->property("projectUid").toString();
+    QStringList   files;
+    const Script::Strip strip  = scriptStripOf(idx, &files, true);
+    Script::Document    script = m_scripts.document(uid);
+    Script::follow(script, strip);
+    editor->setInDiff(true);
+    editor->setDifferencesOnly(view->differencesOnly());
+    editor->setScript(script, strip, files, m_scripts.has(uid));
+
+    // Each text-box's state as a badge; one kept out of the script says so itself, and is in step.
+    const Script::Comparison                c = Script::compare(script, strip);
+    QList<QList<ScriptEdit::Editor::Mark>> marks;
+    for (const QList<Script::TextState> &page : c.texts) {
+        QList<ScriptEdit::Editor::Mark> row;
+        for (const Script::TextState &state : page) {
+            QStringList says;
+            if (state.flags & Script::ScriptOnly)
+                says << tr("only in the script");
+            if (state.flags & Script::Gone)
+                says << tr("gone from the strip");
+            if (state.flags & Script::TextDiffers)
+                says << tr("text differs");
+            if (state.flags & Script::PageDiffers)
+                says << tr("page differs");
+            if (state.flags & Script::Waiting)
+                says << tr("waiting: its page is not on the strip");
+            row.append({says.join(QStringLiteral(", ")), {}});
+        }
+        marks << row;
+    }
+    editor->setMarks(marks);
+    view->refresh();
 }
 
 void MainWindow::dropScriptImports()

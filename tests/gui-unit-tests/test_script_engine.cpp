@@ -177,6 +177,52 @@ TEST(ScriptEngine, EachTextBoxStandsWhereItsIdPutsIt)
 }
 
 /**
+ * \brief The strip's words, as the script sees them: page by page, the objects waiting on a removed page last; on a
+ *        page from the top, then from the left; in an object, along its balloon before its captions. A raster object
+ *        has no words.
+ */
+TEST(ScriptEngine, TheStripsWordsAreReadPageByPageFromTheTop)
+{
+    using Platemaker::Models::StripOverlay;
+    const auto object = [](const char* uid, const char* page, double x, double y) {
+        StripOverlay o;
+        o.uid            = uid;
+        o.anchorInputUid = page;
+        o.xFrac          = x;
+        o.yFrac          = y;
+        return o;
+    };
+    const auto oneWords = [](const char* text) {
+        Composition c = textObject();
+        c.words.first().text.body = QString::fromUtf8(text);
+        return c;
+    };
+    // A balloon's own words, then a caption put before them in the list: the balloon's are read first.
+    Composition balloon = withBalloon(textObject(), BalloonLook{});
+    balloon.words.first().text.body = QStringLiteral("Said.");
+    Words caption;
+    caption.id        = ElementId::mint();
+    caption.text.body = QStringLiteral("Captioned.");
+    balloon.words.prepend(caption);
+
+    const std::vector<StripOverlay> overlays{
+        object("waits", "file-gone", 0.0, 0.0), object("low", "file-1", 0.1, 0.8), object("right", "file-1", 0.7, 0.2),
+        object("left", "file-1", 0.2, 0.2),     object("second", "file-2", 0.0, 0.0), object("raster", "file-1", 0.0, 0.0)};
+    const Composition::Map compositions{{"waits", oneWords("Waiting.")}, {"low", balloon},
+                                        {"right", oneWords("Right.")},   {"left", oneWords("Left.")},
+                                        {"second", oneWords("Page two.")}};
+
+    QStringList read, objects;
+    for (const StripWords& w : wordsOf({"file-1", "file-2"}, overlays, compositions)) {
+        read << w.text + QLatin1Char('@') + w.page;
+        objects << w.object;
+    }
+    EXPECT_EQ(read, (QStringList{"Left.@file-1", "Right.@file-1", "Said.@file-1", "Captioned.@file-1",
+                                 "Page two.@file-2", "Waiting.@file-gone"}));
+    EXPECT_EQ(objects, (QStringList{"left", "right", "low", "low", "second", "waits"}));
+}
+
+/**
  * \brief ← makes a text-box what the strip says, or removes one with no words to say it; → asks the strip for the
  *        script's text and page; a strip-only words gets a text-box, or one keeping it out, in its page's page-box in
  *        reading order. An arrow with nothing to do changes nothing.

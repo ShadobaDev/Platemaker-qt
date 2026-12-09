@@ -251,6 +251,7 @@ void Editor::rebuild()
     m_pageEnds.clear();
     m_pageTitles.clear();
     m_content = new QWidget;
+    m_content->setLayoutDirection(Qt::LeftToRight);   // read left to right, wherever a diff puts the scroll bar
     m_layout  = new QVBoxLayout(m_content);
     m_content->setAcceptDrops(true);
     m_content->installEventFilter(this);

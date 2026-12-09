@@ -24,7 +24,9 @@
 #include <string>
 #include <vector>
 
+class QAbstractScrollArea;
 class QGraphicsView;
+class QToolButton;
 class QGraphicsScene;
 class QGraphicsItem;
 class QGraphicsLineItem;
@@ -39,6 +41,7 @@ class AdvisoryBar;
 class Advisories;
 
 namespace Ui { class Editor; }
+namespace Diff { class View; }
 
 class QMimeData;
 
@@ -235,6 +238,22 @@ public:
     //! The whole strip's size, in strip pixels.
     [[nodiscard]] QSize stripSize() const { return m_layout.stripSize(); }
 
+    //! The view around the canvas: the strip alone, or the strip as the left side of a diff with the script.
+    [[nodiscard]] Diff::View* diff() const { return m_diff; }
+    //! The canvas, as a side of a diff.
+    [[nodiscard]] QAbstractScrollArea* canvas() const;
+    /**
+     * \brief Lays the editor out for comparing the strip with the script, or back: OBJECT STATE and OBJECT STACK on the
+     *        left, the tool rail and TOOL OPTIONS hidden, only selecting and moving. The owner calls it once the diff is
+     *        opened or closed (or refused), so the toggle says what is shown.
+     */
+    void setComparing(bool on);
+    //! Where page @p inputUid stands in the canvas's content, and how tall, at the zoom shown; {0, 0} for a page not
+    //! on the strip.
+    [[nodiscard]] std::pair<int, int> pageSpan(const QString& inputUid) const;
+    //! Where object @p uid stands in the canvas's content, and how tall; {0, 0} for none.
+    [[nodiscard]] std::pair<int, int> objectSpan(const QString& uid) const;
+
 signals:
     /**
      * \brief The "Render & view" button — asks the owner (MainWindow) to (re)render this project. The strip
@@ -300,6 +319,8 @@ signals:
      */
     void pictureImportRequested(const QString& sourceFile, double xFrac, double yFrac, double wFrac,
                                 QSize naturalSize, const QString& anchorInputUid);
+    //! The *Script* toggle: the author asks to compare the strip with the script (@p on), or to stop.
+    void comparingRequested(bool on);
 
 
 protected:
@@ -368,6 +389,9 @@ private:
     QGraphicsScene *m_scene      = nullptr; //!< The scene that holds the strip and the seam guides (owned by the view).
     QGraphicsItem  *m_item       = nullptr; //!< The single StripItem drawing all pages (owned by the scene).
     QLabel         *m_zoomLabel  = nullptr; //!< == ui->labelZoom (cached).
+    Diff::View     *m_diff       = nullptr; //!< Around m_view, in its place in the splitter.
+    QToolButton    *m_compare    = nullptr; //!< The *Script* toggle.
+    QByteArray      m_bodyState;            //!< The splitter as the author left it, while comparing lays it out anew.
 
     /**
      * \brief Where every drawable page landed (those the render would skip are dropped). Indices into this

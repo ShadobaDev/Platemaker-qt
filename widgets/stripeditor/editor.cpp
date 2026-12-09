@@ -26,6 +26,7 @@
 #include "tooloptions/masktooloptions.hpp"
 #include "tooloptions/censortooloptions.hpp"
 #include "tooloptions/bubbletooloptions.hpp"
+#include "diffview.hpp"
 
 #include <platemaker/models/colour_correction.hpp>
 
@@ -209,6 +210,15 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
             seam->setVisible(on);
     });
     connect(ui->buttonRenderView, &QToolButton::clicked, this, [this] { emit renderAndViewRequested(); });
+    // Comparing with the script: the canvas becomes the left side of a diff, the owner gives the right.
+    m_compare = new QToolButton;
+    m_compare->setText(tr("Script"));
+    m_compare->setCheckable(true);
+    m_compare->setToolTip(tr("Compares the strip with the chapter's script, side by side."));
+    ui->toolLayout->insertWidget(ui->toolLayout->indexOf(ui->buttonRenderView) + 1, m_compare);
+    connect(m_compare, &QToolButton::toggled, this, &Editor::comparingRequested);
+    m_diff = new Diff::View(m_view);
+    ui->editorBody->insertWidget(1, m_diff);   // where the canvas was: the view takes it in
 
     // --- Editor shell: the splitters, canvas, tool-options stack and object stack come from the .ui
     // (editorBody = toolbox | canvas | rightPanel). Here we only fill the toolbox with a flowing grid of
@@ -721,6 +731,51 @@ namespace {
 QString splitterKey(const QString& name) { return QStringLiteral("stripEditor/splitter/") + name; }
 }
 
+QAbstractScrollArea* Editor::canvas() const
+{
+    return m_view;
+}
+
+void Editor::setComparing(bool on)
+{
+    const QSignalBlocker quiet(m_compare);
+    m_compare->setChecked(on);
+    if (on == ui->toolColumn->isHidden())   // already laid out so
+        return;
+    if (on) {
+        m_bodyState = ui->editorBody->saveState();
+        setTool(QStringLiteral("select"));   // the rail is hidden: nothing else can be armed
+        ui->toolColumn->hide();
+        ui->editorBody->insertWidget(0, ui->rightPanel);   // the panels on the left, the script on the right
+        // The strip has half the room it had: all of its width in view, once the diff beside it is laid out.
+        QTimer::singleShot(0, this, &Editor::fitWidth);
+    } else {
+        ui->editorBody->insertWidget(2, ui->rightPanel);
+        ui->toolColumn->show();
+        ui->editorBody->restoreState(m_bodyState);
+    }
+}
+
+std::pair<int, int> Editor::pageSpan(const QString& inputUid) const
+{
+    const int page = m_layout.pageForAnchor(inputUid);
+    if (page < 0)
+        return {0, 0};
+    const QRectF rect = m_layout.pageRect(page);
+    const int    top  = m_view->mapFromScene(rect.topLeft()).y();
+    return {top + m_view->verticalScrollBar()->value(), m_view->mapFromScene(rect.bottomLeft()).y() - top};
+}
+
+std::pair<int, int> Editor::objectSpan(const QString& uid) const
+{
+    const Object* object = m_objects ? m_objects->object(uid) : nullptr;
+    if (!object)
+        return {0, 0};
+    const QRectF rect = object->sceneBoundingRect();
+    const int    top  = m_view->mapFromScene(rect.topLeft()).y();
+    return {top + m_view->verticalScrollBar()->value(), m_view->mapFromScene(rect.bottomLeft()).y() - top};
+}
+
 bool Editor::restoreSplitterState()
 {
     bool    toolsRestored = false;
@@ -742,7 +797,8 @@ void Editor::storeSplitterState() const
     if (!m_shown)
         return;
     QSettings st;
-    st.setValue(splitterKey(QStringLiteral("editorBody")), ui->editorBody->saveState());
+    st.setValue(splitterKey(QStringLiteral("editorBody")),
+                m_compare->isChecked() ? m_bodyState : ui->editorBody->saveState());
     if (!m_pendingToolSplit)
         st.setValue(splitterKey(QStringLiteral("toolRails")), ui->toolColumn->saveState());
     st.setValue(splitterKey(QStringLiteral("rightPanel")), ui->rightPanel->saveState());

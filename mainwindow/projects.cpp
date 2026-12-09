@@ -7,6 +7,7 @@
 #include "outputprofiledialog.hpp"
 #include "templatesdialog.hpp"
 #include "renderworker.hpp"
+#include "diffview.hpp"
 #include "editor.hpp"
 #include "docktitlebar.hpp"
 #include "dockattention.hpp"
@@ -204,7 +205,8 @@ void MainWindow::removeProject(int modelIndex)
         m_openProjectDocks.removeOne(dock);
         dock->deleteLater();
     }
-    // ...and its strip editor dock, if open.
+    // ...and its strip editor dock, if open, the script's editor first given back if it stands beside the strip.
+    endStripDiff(goingUid);
     if (QDockWidget *strip = dockForStripEditor(modelIndex)) {
         m_openStripDocks.removeOne(strip);
         strip->deleteLater();
@@ -574,6 +576,9 @@ void MainWindow::refreshStripEditor(QDockWidget *dock)
     editor->setOverlaySource(project.getStripOverlays(),
                              m_overlayCompositions.compositions(QString::fromStdString(project.uid)),
                              project.getOverlayGroups());
+    // Compared with the script: what the strip now says changes the script's states.
+    if (editor->diff()->isOpen())
+        refreshScriptEditor(dockForScriptEditor(idx));
 }
 
 void MainWindow::reserveRoomForDocks()
@@ -634,6 +639,12 @@ void MainWindow::openStripEditorDock(int projectIndex)
     // project; onRenderFinished refreshes this editor when it completes. If the project is already up to
     // date, startRender is a no-op and the already-loaded committed slices stay shown.
     connect(editor, &StripEdit::Editor::presetsDialogRequested, this, &MainWindow::openPresetsDialog);
+    // Comparing with the script: its editor beside the strip, its states shown again when *Differences only* turns.
+    connect(editor, &StripEdit::Editor::comparingRequested, this,
+            [this, projectUid](bool on) { compareWithScript(projectUid, on); });
+    connect(editor->diff(), &Diff::View::differencesOnlyChanged, this, [this, projectUid] {
+        refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
+    });
     connect(editor, &StripEdit::Editor::renderAndViewRequested, this, [this, projectUid] {
         if (const int idx = projectIndexForUid(projectUid); idx >= 0)
             (void)startRender(idx);

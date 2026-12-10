@@ -30,6 +30,10 @@ class QVBoxLayout;
  *
  * In a diff it is either side: the script, or a file read only, whose text-boxes are dragged onto the script's
  * page-boxes or copied there (*Copy to…*); what that does is the owner's.
+ *
+ * What it is given is laid against what it shows, page-box by page-box: one whose boxes are the same keeps its
+ * widgets, its texts and badges changed in place, so a text being typed in is never made anew; only a page-box whose
+ * boxes changed is built again. Meanwhile what was in view stays where it stood.
  */
 namespace ScriptEdit {
 
@@ -43,6 +47,7 @@ public:
      * \brief Shows @p script against @p strip's pages (@p fileNames: each page's file name, for its header). A text
      *        being typed keeps its place: what was typed is said first (edited()). When the project has no script
      *        (@p exists false), only the way to create one is shown: a script is made on demand, never by looking.
+     *        The marks stay until the next setMarks().
      */
     void setScript(const Script::Document& script, const Script::Strip& strip, const QStringList& fileNames,
                    bool exists);
@@ -60,6 +65,8 @@ public:
         QString left;    //!< The ← arrow's tooltip.
         QString right;   //!< The → arrow's tooltip.
         bool    drag = false;   //!< It may be dragged onto the other side's page-boxes (textDropped() there).
+
+        [[nodiscard]] bool operator==(const Mark&) const = default;
     };
 
     //! What the other side has and no text-box here: shown greyed in page-box @p page, before its text-box @p before.
@@ -68,17 +75,25 @@ public:
         int     page   = -1;
         int     before = 0;
         QString text;
+
+        [[nodiscard]] bool operator==(const Absent&) const = default;
     };
 
     /**
      * \brief Marks each text-box (as the script's page-boxes and text-boxes; none where the lists fall short), shows
      *        @p absent, and, when @p headers has one per page-box, heads each with its own line. Kept until the next
-     *        setScript().
+     *        setMarks(): as many as the script given then has.
      */
     void setMarks(const QList<QList<Mark>>& marks, const QStringList& headers = {}, const QList<Absent>& absent = {});
 
     //! A side that shows a file: its text is read, nothing is added, moved, deleted or typed.
     void setReadOnly(bool readOnly);
+
+    /**
+     * \brief Beside the strip: page-box @p page at least @p heights[@p page] tall, its strip page's height as shown,
+     *        so the two scroll level; none past the list. An empty list: each as tall as its texts.
+     */
+    void setPageHeights(const QList<int>& heights);
 
     //! While a diff is open, *Import…* and *Export a copy…* are hidden: they wait for it to end.
     void setInDiff(bool inDiff);
@@ -95,7 +110,7 @@ public:
     //! Where absent text @p absent (in setMarks()' list) stands in the scrolled content: its top and its height.
     [[nodiscard]] std::pair<int, int> absentSpan(int absent) const;
     //! What page-box @p page's header says.
-    [[nodiscard]] QString pageTitle(int page) const { return m_pageTitles.value(page); }
+    [[nodiscard]] QString pageTitle(int page) const { return m_pages.value(page).look.title; }
 
 signals:
     //! The author changed the script into @p script; @p undoText names the step.
@@ -116,11 +131,45 @@ signals:
     void textDropped(int page, int text, int onto);
 
 private:
-    struct Field
+    //! What a text-box's badge row shows: when it changes, the row is made anew; the text below it stays.
+    struct TextLook
     {
-        int        page = -1;
-        int        text = -1;
-        QTextEdit* edit = nullptr;
+        Mark        mark;
+        bool        marked   = false;   //!< The marks reach it.
+        QString     speaker;
+        QStringList comments;
+        bool        excluded = false;   //!< Kept out of the script: no text to edit.
+
+        [[nodiscard]] bool operator==(const TextLook&) const = default;
+    };
+
+    //! What a page-box's own widgets show: when it changes, the page-box is made anew.
+    struct PageLook
+    {
+        QString                     title;
+        bool                        dimmed = false;   //!< Its header greyed: it stands for no page for sure.
+        bool                        grip   = false;   //!< It is dragged by a grip.
+        QList<bool>                 excluded;         //!< Its text-boxes, each kept out of the script or not.
+        QList<std::pair<int, Absent>> absent;         //!< What the other side has alone in it, by its index.
+
+        [[nodiscard]] bool operator==(const PageLook&) const = default;
+    };
+
+    struct TextView
+    {
+        QWidget*   box    = nullptr;
+        QWidget*   badges = nullptr;   //!< Its badge row.
+        QTextEdit* edit   = nullptr;   //!< None when kept out of the script.
+        TextLook   look;
+    };
+
+    struct PageView
+    {
+        QWidget*                        box = nullptr;
+        QWidget*                        end = nullptr;   //!< Its last row: a text-box dropped last stands above it.
+        PageLook                        look;
+        QList<TextView>                 texts;
+        QList<std::pair<int, QWidget*>> absent;   //!< Each absent text's row, by its index in m_absent.
     };
 
     //! A page-box or a text-box being dragged (text -1 for a page-box), or a place it would be dropped.
@@ -130,15 +179,40 @@ private:
         int text = -1;
     };
 
+    //! A box in view, and how far below the top of the view it stood.
+    struct Place
+    {
+        int page   = -1;
+        int text   = -1;   //!< -1: the page-box itself.
+        int offset = 0;
+    };
+
     bool eventFilter(QObject* watched, QEvent* event) override;
+    //! Lays what it is given against what it shows: rebuilds all only when what kind of content it shows changes.
+    void refresh();
+    //! Makes the content anew.
     void rebuild();
+    //! Lays the script's page-boxes against those shown; says whether any widget was made anew or resized.
+    bool reconcile();
+    //! Updates page-box @p page's texts and badges in place; says whether any changed.
+    bool updateTexts(int page);
+    //! Remembers what is in view (unless a change still settling did); keepPlace() scrolls it back.
+    void holdPlace();
+    void keepPlace();
+    //! Keeps the place until the new widgets have their heights; @p repaint holds the painting until then.
+    void settle(bool repaint);
     //! Says what was typed, if anything was.
     void commit();
     //! Says the script changed as @p undoText names, and shows it.
     void changed(const QString& undoText);
-    [[nodiscard]] QWidget* pageBox(int page, const Script::PageState& state);
-    [[nodiscard]] QWidget* textBox(int page, int text);
+    [[nodiscard]] PageLook pageLook(int page, const Script::PageState& state) const;
+    [[nodiscard]] TextLook textLook(int page, int text) const;
+    [[nodiscard]] PageView pageBox(int page, const PageLook& look);
+    [[nodiscard]] TextView textBox(int page, int text);
+    [[nodiscard]] QWidget* badgeRow(int page, int text, QWidget* box, const TextLook& look);
     [[nodiscard]] QWidget* absentBox(int absent);
+    //! The text-box hidden by *Differences only*.
+    [[nodiscard]] bool     hiddenBy(const TextLook& look) const;
     [[nodiscard]] QString  headerOf(const Script::PageState& state) const;
     [[nodiscard]] QMenu*   pageMenu(int page, QWidget* parent);
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
@@ -168,7 +242,7 @@ private:
     QList<QList<Mark>>      m_marks;
     QStringList             m_headers;
     QList<Absent>           m_absent;
-    QList<QWidget*>         m_absentBoxes;   //!< As m_absent: each one's row, once shown.
+    QList<int>              m_pageHeights;   //!< setPageHeights().
     QWidget*                m_bar      = nullptr;
     QScrollArea*            m_scroll  = nullptr;
     QPushButton*            m_import  = nullptr;
@@ -176,14 +250,12 @@ private:
     QWidget*                m_content = nullptr;
     QVBoxLayout*            m_layout  = nullptr;
     QTimer*                 m_idle    = nullptr;   //!< A pause in typing says it.
-    QList<Field>            m_fields;
-    QList<QWidget*>         m_pageBoxes;   //!< As the script's page-boxes.
-    QList<QList<QWidget*>>  m_textBoxes;   //!< As each page-box's text-boxes.
-    QList<QWidget*>         m_pageEnds;    //!< Each page-box's last row: a text-box dropped last stands above it.
-    QStringList             m_pageTitles;  //!< Each page-box's header.
+    QList<PageView>         m_pages;   //!< As the script's page-boxes, when shown.
+    bool                    m_paged = false;   //!< The content shows page-boxes (not *Create script* or *Add page*).
     QWidget*                m_dropLine = nullptr;
     Spot                    m_dragged;
     Spot                    m_focusAfter;   //!< The text-box given the focus once shown: one just added.
+    Place                   m_place;   //!< What stays in view while new widgets take their heights.
 };
 
 }  // namespace ScriptEdit

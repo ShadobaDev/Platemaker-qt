@@ -7,9 +7,9 @@
 /**
  * \brief Two sides of a diff scrolled together page by page: where one side stands when the other is at a height.
  *
- * Each pair of pages (one on each side) is level at its top, and both scroll together while both have height left;
- * then the shorter side waits at its page's end while the taller one goes on, as side-by-side diff tools keep
- * matching blocks level. Between pairs, and past them, the sides move together.
+ * Each pair of pages (one on each side) is level at its top and at its end; within it both sides move in proportion,
+ * the taller page faster. Neither side waits, so scrolling either one moves the other smoothly: a side that waited
+ * would make the other jump across what it passed. Between pairs, and past them, the sides move together.
  *
  * Pure: heights in, heights out.
  */
@@ -34,8 +34,8 @@ struct PagePair
 };
 
 /**
- * \brief The heights that stand level for @p pairs, in order: each pair's tops, the point where the shorter page
- *        ends, and both ends. A pair that would run back up either side (out of order) is left out.
+ * \brief The heights that stand level for @p pairs, in order: each pair's tops and its ends. A pair that would run
+ *        back up either side (out of order) is left out.
  */
 [[nodiscard]] inline QList<Anchor> anchorsOf(const QList<PagePair>& pairs)
 {
@@ -49,9 +49,7 @@ struct PagePair
     for (const PagePair& p : pairs) {
         if (!out.isEmpty() && (p.leftTop < out.last().left || p.rightTop < out.last().right))
             continue;   // out of order: it would scroll one side backwards
-        const int together = std::min(p.leftHeight, p.rightHeight);
         add({p.leftTop, p.rightTop});
-        add({p.leftTop + together, p.rightTop + together});
         add({p.leftTop + p.leftHeight, p.rightTop + p.rightHeight});
     }
     return out;

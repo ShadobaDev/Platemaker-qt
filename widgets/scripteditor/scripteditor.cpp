@@ -15,11 +15,13 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QTextCursor>
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -62,6 +64,12 @@ QLabel* badge(const QString& text, const QString& tooltip = {})
     label->setFont(font);
     label->setForegroundRole(QPalette::PlaceholderText);
     return label;
+}
+
+//! A text kept out of the script: its words are not the script's.
+bool keptOut(const Script::Text& text)
+{
+    return Script::valueOf(text.meta, Script::k_script).compare(Script::k_no, Qt::CaseInsensitive) == 0;
 }
 
 //! A handle that starts a drag once the mouse pressed on it has moved far enough.
@@ -145,6 +153,8 @@ Editor::Editor(QWidget* parent) : QWidget(parent)
     bar->addStretch();
     outer->addWidget(m_bar);
     outer->addWidget(m_scroll);
+    // New widgets take their heights only once laid out at their width: as they do, what was in view is kept there.
+    connect(m_scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this, &Editor::keepPlace);
 
     m_idle = new QTimer(this);
     m_idle->setSingleShot(true);
@@ -161,10 +171,7 @@ void Editor::setScript(const Script::Document& script, const Script::Strip& stri
     m_script    = script;
     m_strip     = strip;
     m_fileNames = fileNames;
-    m_marks.clear();
-    m_headers.clear();
-    m_absent.clear();
-    rebuild();
+    refresh();
 }
 
 void Editor::setMarks(const QList<QList<Mark>>& marks, const QStringList& headers, const QList<Absent>& absent)
@@ -172,7 +179,7 @@ void Editor::setMarks(const QList<QList<Mark>>& marks, const QStringList& header
     m_marks   = marks;
     m_headers = headers;
     m_absent  = absent;
-    rebuild();
+    refresh();
 }
 
 void Editor::setReadOnly(bool readOnly)
@@ -180,6 +187,15 @@ void Editor::setReadOnly(bool readOnly)
     m_readOnly = readOnly;
     m_bar->setVisible(!m_readOnly && !m_inDiff);
     rebuild();
+}
+
+void Editor::setPageHeights(const QList<int>& heights)
+{
+    if (heights == m_pageHeights)
+        return;
+    m_pageHeights = heights;
+    for (int p = 0; p < m_pages.size(); ++p)
+        m_pages[p].box->setMinimumHeight(m_pageHeights.value(p, 0));
 }
 
 void Editor::setInDiff(bool inDiff)
@@ -190,35 +206,37 @@ void Editor::setInDiff(bool inDiff)
 
 std::pair<int, int> Editor::pageSpan(int page) const
 {
-    if (page < 0 || page >= m_pageBoxes.size())
+    if (page < 0 || page >= m_pages.size())
         return {0, 0};
-    const QWidget* box = m_pageBoxes[page];
+    const QWidget* box = m_pages[page].box;
     return {box->mapTo(m_content, QPoint()).y(), box->height()};
 }
 
 std::pair<int, int> Editor::textSpan(int page, int text) const
 {
-    if (page < 0 || page >= m_textBoxes.size() || text < 0 || text >= m_textBoxes[page].size())
+    if (page < 0 || page >= m_pages.size() || text < 0 || text >= m_pages[page].texts.size())
         return {0, 0};
-    const QWidget* box = m_textBoxes[page][text];
+    const QWidget* box = m_pages[page].texts[text].box;
     return {box->mapTo(m_content, QPoint()).y(), box->height()};
 }
 
 std::pair<int, int> Editor::absentSpan(int absent) const
 {
-    const QWidget* box = m_absentBoxes.value(absent);
-    if (!box)
-        return {0, 0};
-    return {box->mapTo(m_content, QPoint()).y(), box->height()};
+    for (const PageView& page : m_pages)
+        for (const auto& [index, box] : page.absent)
+            if (index == absent)
+                return {box->mapTo(m_content, QPoint()).y(), box->height()};
+    return {0, 0};
 }
 
 bool Editor::editing() const
 {
     if (m_idle->isActive())
         return true;
-    for (const Field& f : m_fields)
-        if (f.edit->hasFocus())
-            return true;
+    for (const PageView& page : m_pages)
+        for (const TextView& text : page.texts)
+            if (text.edit && text.edit->hasFocus())
+                return true;
     return false;
 }
 
@@ -226,22 +244,28 @@ void Editor::commit()
 {
     m_idle->stop();
     bool typed = false;
-    for (const Field& f : std::as_const(m_fields)) {
-        QString&      text = m_script.pages[f.page].texts[f.text].text;
-        const QString now  = f.edit->toPlainText();
-        if (now != text) {
-            text  = now;
-            typed = true;
+    for (int p = 0; p < m_pages.size(); ++p)
+        for (int t = 0; t < m_pages[p].texts.size(); ++t) {
+            const QTextEdit* edit = m_pages[p].texts[t].edit;
+            if (!edit)
+                continue;
+            QString&      text = m_script.pages[p].texts[t].text;
+            const QString now  = edit->toPlainText();
+            if (now != text) {
+                text  = now;
+                typed = true;
+            }
         }
-    }
     if (typed)
         emit edited(m_script, tr("Edit script text"));
 }
 
 void Editor::changed(const QString& undoText)
 {
+    // Shown first: whoever is told may give the script back (setScript()), which says what was typed by the texts
+    // shown, and they must be the script's.
+    refresh();
     emit edited(m_script, undoText);
-    rebuild();
 }
 
 bool Editor::eventFilter(QObject* watched, QEvent* event)
@@ -253,21 +277,26 @@ bool Editor::eventFilter(QObject* watched, QEvent* event)
     return QWidget::eventFilter(watched, event);
 }
 
+void Editor::refresh()
+{
+    if (!m_paged || !m_exists || m_script.pages.isEmpty()) {
+        rebuild();   // to or from page-boxes, or *Create script* / *Add page*: no text in it to keep
+        return;
+    }
+    holdPlace();
+    settle(reconcile());
+}
+
 void Editor::rebuild()
 {
-    const int scrolled = m_scroll->verticalScrollBar()->value();
-    m_fields.clear();
-    m_pageBoxes.clear();
-    m_textBoxes.clear();
-    m_pageEnds.clear();
-    m_pageTitles.clear();
-    m_absentBoxes = QList<QWidget*>(m_absent.size(), nullptr);
+    holdPlace();
+    m_pages.clear();
     m_content = new QWidget;
-    m_content->setLayoutDirection(Qt::LeftToRight);   // read left to right, wherever a diff puts the scroll bar
     m_layout  = new QVBoxLayout(m_content);
     m_content->setAcceptDrops(true);
     m_content->installEventFilter(this);
 
+    m_paged = m_exists && !m_script.pages.isEmpty();
     if (!m_exists) {
         m_layout->addWidget(new QLabel(tr("This project has no script yet.")));
         auto* create = new QPushButton(tr("Create script"));
@@ -276,22 +305,19 @@ void Editor::rebuild()
             create->setToolTip(tr("Add pages to the project first: the script starts with one page-box per page."));
         connect(create, &QPushButton::clicked, this, &Editor::createRequested);
         m_layout->addWidget(create, 0, Qt::AlignLeft);
-    } else {
-        const QList<Script::PageState> pages = Script::compare(m_script, m_strip).pages;
-        for (int p = 0; p < m_script.pages.size(); ++p)
-            m_layout->addWidget(pageBox(p, pages[p]));
-        if (m_script.pages.isEmpty()) {
-            m_layout->addWidget(new QLabel(tr("This script has no pages.")));
-            auto* add = new QPushButton(tr("Add page"));
-            connect(add, &QPushButton::clicked, this, [this] {
-                commit();
-                m_script.pages.append(Script::Page{});
-                changed(tr("Add script page"));
-            });
-            m_layout->addWidget(add, 0, Qt::AlignLeft);
-        }
+    } else if (!m_paged) {
+        m_layout->addWidget(new QLabel(tr("This script has no pages.")));
+        auto* add = new QPushButton(tr("Add page"));
+        connect(add, &QPushButton::clicked, this, [this] {
+            commit();
+            m_script.pages.append(Script::Page{});
+            changed(tr("Add script page"));
+        });
+        m_layout->addWidget(add, 0, Qt::AlignLeft);
     }
     m_layout->addStretch();
+    if (m_paged)
+        reconcile();   // every page-box new, before the stretch
 
     m_export->setEnabled(m_exists);
 
@@ -301,17 +327,200 @@ void Editor::rebuild()
     m_dropLine->hide();
 
     // The old content goes later: this may run from a click on one of its buttons.
-    if (QWidget* old = m_scroll->takeWidget())
-        old->deleteLater();
-    m_scroll->setWidget(m_content);
-    m_scroll->verticalScrollBar()->setValue(scrolled);
+    {
+        const QSignalBlocker quiet(m_scroll->verticalScrollBar());   // the swap is no scroll
+        if (QWidget* old = m_scroll->takeWidget())
+            old->deleteLater();
+        m_scroll->setWidget(m_content);
+    }
+    settle(true);
+}
 
-    for (const Field& f : std::as_const(m_fields))
-        if (f.page == m_focusAfter.page && f.text == m_focusAfter.text) {
-            f.edit->setFocus();
-            m_scroll->ensureWidgetVisible(f.edit);
+bool Editor::reconcile()
+{
+    // The text being typed in: kept, unless its page-box is made anew, when the new one takes the focus and cursor.
+    Spot typing;
+    int  cursor = -1;
+    for (int p = 0; p < m_pages.size(); ++p)
+        for (int t = 0; t < m_pages[p].texts.size(); ++t)
+            if (const QTextEdit* edit = m_pages[p].texts[t].edit; edit && edit->hasFocus()) {
+                typing = {p, t};
+                cursor = edit->textCursor().position();
+            }
+
+    const QList<Script::PageState> states = Script::compare(m_script, m_strip).pages;
+    QList<PageView>                pages;
+    QList<QWidget*>                retired;
+    bool                           changed = false;
+    for (int p = 0; p < m_script.pages.size(); ++p) {
+        const PageLook look = pageLook(p, states[p]);
+        if (p < m_pages.size() && m_pages[p].look == look) {
+            pages.append(m_pages[p]);
+            continue;
         }
-    m_focusAfter = {};
+        PageView view = pageBox(p, look);
+        if (p < m_pages.size()) {
+            m_layout->insertWidget(m_layout->indexOf(m_pages[p].box), view.box);
+            retired.append(m_pages[p].box);
+        } else {
+            m_layout->insertWidget(m_layout->count() - 1, view.box);   // before the stretch
+        }
+        pages.append(view);
+        changed = true;
+    }
+    for (int p = int(m_script.pages.size()); p < m_pages.size(); ++p) {
+        retired.append(m_pages[p].box);
+        changed = true;
+    }
+    // All shown as given before the old go: a focus leaving them says what was typed, and only what was.
+    m_pages = pages;
+    for (int p = 0; p < m_pages.size(); ++p)
+        changed |= updateTexts(p);
+    for (QWidget* box : std::as_const(retired)) {
+        m_layout->removeWidget(box);
+        box->hide();
+        box->deleteLater();   // this may run from a click on one of its buttons
+    }
+
+    if (m_focusAfter.page < 0 && typing.page >= 0 && typing.page < m_pages.size()
+        && typing.text < m_pages[typing.page].texts.size())
+        if (QTextEdit* edit = m_pages[typing.page].texts[typing.text].edit; edit && !edit->hasFocus()) {
+            edit->setFocus();
+            QTextCursor at = edit->textCursor();
+            at.setPosition(std::min(cursor, int(edit->toPlainText().size())));
+            edit->setTextCursor(at);
+        }
+    if (m_focusAfter.page >= 0 && m_focusAfter.page < m_pages.size()
+        && m_focusAfter.text < m_pages[m_focusAfter.page].texts.size())
+        if (QTextEdit* edit = m_pages[m_focusAfter.page].texts[m_focusAfter.text].edit)
+            edit->setFocus();
+    return changed;
+}
+
+bool Editor::updateTexts(int page)
+{
+    PageView&           view    = m_pages[page];
+    const Script::Page& script  = m_script.pages[page];
+    bool                changed = false;
+    for (int t = 0; t < view.texts.size(); ++t) {
+        TextView&      text = view.texts[t];
+        const TextLook look = textLook(page, t);
+        if (look != text.look) {
+            QWidget* row = badgeRow(page, t, text.box, look);
+            delete text.box->layout()->replaceWidget(text.badges, row);
+            text.badges->hide();
+            text.badges->deleteLater();   // this may run from a click on one of its arrows
+            text.badges = row;
+            text.look   = look;
+            changed     = true;
+        }
+        if (text.box->isHidden() != hiddenBy(look)) {
+            text.box->setHidden(hiddenBy(look));
+            changed = true;
+        }
+        if (text.edit && text.edit->toPlainText() != script.texts[t].text) {   // changed elsewhere: undone, taken
+            const QSignalBlocker quiet(text.edit);   // not typed
+            const int            cursor = text.edit->textCursor().position();
+            text.edit->setPlainText(script.texts[t].text);
+            QTextCursor at = text.edit->textCursor();
+            at.setPosition(std::min(cursor, int(script.texts[t].text.size())));
+            text.edit->setTextCursor(at);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+void Editor::holdPlace()
+{
+    if (m_place.page >= 0 || m_pages.isEmpty())
+        return;   // a change still settling holds the place from before it
+    const QScrollBar* bar = m_scroll->verticalScrollBar();
+    const int         top = bar->value();
+    const auto        at  = [this](const QWidget* w) { return w->mapTo(m_content, QPoint()).y(); };
+    // The text typed in, if it is in view; otherwise the page-box at the top of the view.
+    for (int p = 0; p < m_pages.size(); ++p)
+        for (int t = 0; t < m_pages[p].texts.size(); ++t) {
+            const TextView& text = m_pages[p].texts[t];
+            if (text.edit && text.edit->hasFocus() && at(text.box) + text.box->height() > top
+                && at(text.box) < top + m_scroll->viewport()->height()) {
+                m_place = {p, t, at(text.box) - top};
+                return;
+            }
+        }
+    const int page = pageAt(top);
+    m_place        = {page, -1, at(m_pages[page].box) - top};
+}
+
+void Editor::keepPlace()
+{
+    if (m_place.page < 0 || m_place.page >= m_pages.size())
+        return;
+    const PageView& page = m_pages[m_place.page];
+    const QWidget*  box  = m_place.text >= 0 && m_place.text < page.texts.size()
+                               && !page.texts[m_place.text].box->isHidden()
+                               ? page.texts[m_place.text].box
+                               : page.box;
+    QScrollBar* const bar = m_scroll->verticalScrollBar();
+    {
+        const QSignalBlocker quiet(bar);   // no scroll: whatever follows this side's scrolling stays
+        bar->setValue(box->mapTo(m_content, QPoint()).y() - m_place.offset);
+    }
+    m_content->move(m_content->x(), -bar->value());   // what the scroll area does on a scroll, unsaid
+}
+
+void Editor::settle(bool repaint)
+{
+    keepPlace();
+    if (repaint)
+        m_content->setUpdatesEnabled(false);   // new widgets are seen once they have their heights
+    QTimer::singleShot(0, this, [this] {
+        keepPlace();
+        m_place = {};
+        if (!m_content->updatesEnabled())
+            m_content->setUpdatesEnabled(true);
+        if (m_focusAfter.page >= 0 && m_focusAfter.page < m_pages.size()
+            && m_focusAfter.text < m_pages[m_focusAfter.page].texts.size())   // just added: brought into view
+            m_scroll->ensureWidgetVisible(m_pages[m_focusAfter.page].texts[m_focusAfter.text].box);
+        m_focusAfter = {};
+    });
+}
+
+Editor::PageLook Editor::pageLook(int page, const Script::PageState& state) const
+{
+    PageLook   look;
+    const bool bound  = state.binding == Script::PageState::Binding::Bound;
+    const bool headed = m_headers.size() == m_script.pages.size();
+    look.title        = headed ? m_headers[page] : headerOf(state);
+    look.dimmed       = !bound && !headed;
+    look.grip         = !bound && !m_readOnly;   // a bound page-box stands where its strip page does
+    for (const Script::Text& text : m_script.pages[page].texts)
+        look.excluded.append(keptOut(text));
+    for (int a = 0; a < m_absent.size(); ++a)
+        if (m_absent[a].page == page)
+            look.absent.append({a, m_absent[a]});
+    return look;
+}
+
+Editor::TextLook Editor::textLook(int page, int text) const
+{
+    const Script::Text& t = m_script.pages[page].texts[text];
+    TextLook            look;
+    if (page < m_marks.size() && text < m_marks[page].size()) {
+        look.mark   = m_marks[page][text];
+        look.marked = true;
+    }
+    look.speaker = Script::valueOf(t.meta, Script::k_speaker);
+    for (const Script::Entry& e : t.meta)
+        if (e.kind == Script::Entry::Kind::Comment)
+            look.comments << e.value;
+    look.excluded = keptOut(t);
+    return look;
+}
+
+bool Editor::hiddenBy(const TextLook& look) const
+{
+    return m_differencesOnly && look.marked && look.mark.badge.isEmpty();   // in step: kept, so every place has its box
 }
 
 QString Editor::headerOf(const Script::PageState& state) const
@@ -387,26 +596,24 @@ void Editor::addText(int page, int before)
     changed(tr("Add script text"));
 }
 
-QWidget* Editor::pageBox(int page, const Script::PageState& state)
+Editor::PageView Editor::pageBox(int page, const PageLook& look)
 {
-    auto* box = new QFrame;
+    PageView view;
+    auto*    box = new QFrame;
     box->setFrameShape(QFrame::StyledPanel);
     auto*           layout = new QVBoxLayout(box);
     const MenuMaker menu   = [this, page](QWidget* parent) { return pageMenu(page, parent); };
     if (!m_readOnly)
         openOnRightClick(box, menu);
 
-    auto*      top   = new QHBoxLayout;
-    const bool bound = state.binding == Script::PageState::Binding::Bound;
-    if (!bound && !m_readOnly)   // a bound page-box stands where its strip page does
+    auto* top = new QHBoxLayout;
+    if (look.grip)
         top->addWidget(new Grip(tr("Drag to move this page"), [this, page, box] { startDrag({page, -1}, box); }));
-    const bool headed = m_headers.size() == m_script.pages.size();
-    m_pageTitles.append(headed ? m_headers[page] : headerOf(state));
-    auto* header = new QLabel(m_pageTitles.last());
-    QFont      bold   = header->font();
+    auto* header = new QLabel(look.title);
+    QFont bold   = header->font();
     bold.setBold(true);
     header->setFont(bold);
-    if (!bound && !headed)
+    if (look.dimmed)
         header->setForegroundRole(QPalette::PlaceholderText);
     top->addWidget(header);
     top->addStretch();
@@ -414,24 +621,27 @@ QWidget* Editor::pageBox(int page, const Script::PageState& state)
         top->addWidget(menuButton(tr("Page actions"), menu));
     layout->addLayout(top);
 
-    m_textBoxes.append(QList<QWidget*>());
-    const Script::Page& p = m_script.pages[page];
+    const qsizetype texts = look.excluded.size();
     // What the other side has alone stands where it would come: before the text-box it names, or last.
     const auto absentBefore = [&](int t, bool last) {
-        for (int a = 0; a < m_absent.size(); ++a)
-            if (m_absent[a].page == page && (m_absent[a].before == t || (last && m_absent[a].before > t)))
-                layout->addWidget(absentBox(a));
+        for (const auto& [index, absent] : look.absent)
+            if (absent.before == t || (last && absent.before > t)) {
+                QWidget* row = absentBox(index);
+                layout->addWidget(row);
+                view.absent.append({index, row});
+            }
     };
-    for (int t = 0; t < p.texts.size(); ++t) {
+    for (int t = 0; t < texts; ++t) {
         absentBefore(t, false);
-        layout->addWidget(textBox(page, t));
+        view.texts.append(textBox(page, t));
+        layout->addWidget(view.texts.last().box);
     }
-    absentBefore(int(p.texts.size()), true);
+    absentBefore(int(texts), true);
 
     auto* end    = new QWidget;
     auto* endRow = new QHBoxLayout(end);
     endRow->setContentsMargins(0, 0, 0, 0);
-    if (p.texts.isEmpty())
+    if (texts == 0)
         endRow->addWidget(badge(tr("No text on this page yet.")));
     if (!m_readOnly) {
         auto* add = new QPushButton(tr("Add text"));
@@ -442,10 +652,13 @@ QWidget* Editor::pageBox(int page, const Script::PageState& state)
     }
     endRow->addStretch();
     layout->addWidget(end);
+    layout->addStretch();   // a page-box taller than its texts (setPageHeights()) has the room below them
+    box->setMinimumHeight(m_pageHeights.value(page, 0));
 
-    m_pageBoxes.append(box);
-    m_pageEnds.append(end);
-    return box;
+    view.box  = box;
+    view.end  = end;
+    view.look = look;
+    return view;
 }
 
 QWidget* Editor::absentBox(int absent)
@@ -480,27 +693,62 @@ QWidget* Editor::absentBox(int absent)
     text->setWordWrap(true);
     text->setForegroundRole(QPalette::PlaceholderText);
     layout->addWidget(text);
-    m_absentBoxes[absent] = box;
     return box;
 }
 
-QWidget* Editor::textBox(int page, int text)
+Editor::TextView Editor::textBox(int page, int text)
 {
-    const Script::Text& t = m_script.pages[page].texts[text];
-    auto*               box = new QFrame;
+    TextView view;
+    view.look = textLook(page, text);
+    auto* box = new QFrame;
     box->setFrameShape(QFrame::Box);
     box->setFrameShadow(QFrame::Plain);
-    auto*           layout = new QVBoxLayout(box);
-    const MenuMaker menu   = [this, page, text](QWidget* parent) { return textMenu(page, text, parent); };
-    openOnRightClick(box, menu);
+    auto* layout = new QVBoxLayout(box);
+    openOnRightClick(box, [this, page, text](QWidget* parent) { return textMenu(page, text, parent); });
+    view.box    = box;
+    view.badges = badgeRow(page, text, box, view.look);
+    layout->addWidget(view.badges);
+    if (hiddenBy(view.look))
+        box->hide();   // never shown here: with no parent yet, it would be a window of its own
+    if (view.look.excluded)
+        return view;   // its words are not in the script: no text to edit
 
+    auto* edit = new QTextEdit;
+    edit->setAcceptRichText(false);
+    edit->setPlainText(m_script.pages[page].texts[text].text);
+    edit->setFrameShape(QFrame::NoFrame);
+    edit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    edit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // As tall as its text: the page-box, not each text, scrolls. A fixed height alone still lets the edit's Expanding
+    // policy make its text-box and page-box take a share of a short side's spare height; Fixed keeps them as tall as
+    // their content.
+    edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    const auto fit = [edit] {
+        edit->setFixedHeight(int(edit->document()->size().height()) + 2 * edit->frameWidth());
+    };
+    connect(edit->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, edit, fit);
+    fit();
+    layout->addWidget(edit);
+    view.edit = edit;
+    if (m_readOnly) {
+        edit->setReadOnly(true);
+        return view;   // nothing typed, nothing dropped
+    }
+    connect(edit, &QTextEdit::textChanged, m_idle, qOverload<>(&QTimer::start));
+    edit->installEventFilter(this);
+    edit->viewport()->installEventFilter(this);   // a box dragged over a text lands as over its text-box
+    return view;
+}
+
+QWidget* Editor::badgeRow(int page, int text, QWidget* box, const TextLook& look)
+{
     // Badges: what a diff says of it, who speaks and whether there is a comment. The id binds the text to its
     // words, and means nothing to the author.
-    auto* badges = new QHBoxLayout;
-    if (page < m_marks.size() && text < m_marks[page].size()) {
-        const Mark& mark = m_marks[page][text];
-        if (m_differencesOnly && mark.badge.isEmpty())
-            box->hide();   // in step: kept, so every place still has its box, and not shown
+    auto* row    = new QWidget;
+    auto* badges = new QHBoxLayout(row);
+    badges->setContentsMargins(0, 0, 0, 0);
+    if (look.marked) {
+        const Mark& mark = look.mark;
         if (mark.drag)
             badges->addWidget(new Grip(tr("Drag onto a page-box of the script to take it there"),
                                        [this, page, text, box] { startTake(page, text, box); }));
@@ -526,57 +774,21 @@ QWidget* Editor::textBox(int page, int text)
     if (!m_readOnly)
         badges->addWidget(
             new Grip(tr("Drag to move this text"), [this, page, text, box] { startDrag({page, text}, box); }));
-    const QString speaker = Script::valueOf(t.meta, Script::k_speaker);
-    if (!speaker.isEmpty())
-        badges->addWidget(badge(speaker));
-    QStringList comments;
-    for (const Script::Entry& e : t.meta)
-        if (e.kind == Script::Entry::Kind::Comment)
-            comments << e.value;
-    if (!comments.isEmpty()) {
-        const QString all   = comments.join(QLatin1Char('\n'));
+    if (!look.speaker.isEmpty())
+        badges->addWidget(badge(look.speaker));
+    if (!look.comments.isEmpty()) {
+        const QString all   = look.comments.join(QLatin1Char('\n'));
         QString       shown = all.section(QLatin1Char('\n'), 0, 0);
         if (shown.size() > k_commentPreview || all.contains(QLatin1Char('\n')))
             shown = shown.left(k_commentPreview) + QChar(k_ellipsis);
         badges->addWidget(badge(QStringLiteral("[[") + shown + QStringLiteral("]]"), all));
     }
-    const bool excluded = Script::valueOf(t.meta, Script::k_script).compare(Script::k_no, Qt::CaseInsensitive) == 0;
-    if (excluded)
+    if (look.excluded)
         badges->addWidget(badge(tr("kept out of the script")));
     badges->addStretch();
-    badges->addWidget(menuButton(tr("Text actions"), menu));
-    layout->addLayout(badges);
-    m_textBoxes.last().append(box);
-
-    if (excluded)
-        return box;   // its words are not in the script: no text to edit
-
-    auto* edit = new QTextEdit;
-    edit->setAcceptRichText(false);
-    edit->setPlainText(t.text);
-    edit->setFrameShape(QFrame::NoFrame);
-    edit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    edit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    // As tall as its text: the page-box, not each text, scrolls. A fixed height alone still lets the edit's Expanding
-    // policy make its text-box and page-box take a share of a short side's spare height; Fixed keeps them as tall as
-    // their content.
-    edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    const auto fit = [edit] {
-        edit->setFixedHeight(int(edit->document()->size().height()) + 2 * edit->frameWidth());
-    };
-    connect(edit->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, edit, fit);
-    fit();
-    if (m_readOnly) {
-        edit->setReadOnly(true);
-        layout->addWidget(edit);
-        return box;   // nothing typed, nothing dropped
-    }
-    connect(edit, &QTextEdit::textChanged, m_idle, qOverload<>(&QTimer::start));
-    edit->installEventFilter(this);
-    edit->viewport()->installEventFilter(this);   // a box dragged over a text lands as over its text-box
-    layout->addWidget(edit);
-    m_fields.append({page, text, edit});
-    return box;
+    badges->addWidget(menuButton(tr("Text actions"),
+                                 [this, page, text](QWidget* parent) { return textMenu(page, text, parent); }));
+    return row;
 }
 
 void Editor::startDrag(const Spot& dragged, QWidget* box)
@@ -606,7 +818,7 @@ void Editor::startTake(int page, int text, QWidget* box)
 int Editor::pageAt(int y) const
 {
     int page = 0;
-    while (page + 1 < m_pageBoxes.size() && m_pageBoxes[page + 1]->mapTo(m_content, QPoint()).y() <= y)
+    while (page + 1 < m_pages.size() && m_pages[page + 1].box->mapTo(m_content, QPoint()).y() <= y)
         ++page;
     return page;
 }
@@ -618,28 +830,29 @@ Editor::Spot Editor::dropAt(int y, QRect* line) const
         *line = QRect(at(across).x(), lineY - k_dropLineWidth / 2, across->width(), k_dropLineWidth);
     };
     const auto middle = [&](const QWidget* w) { return at(w).y() + w->height() / 2; };
-    const int  pages  = int(m_pageBoxes.size());
+    const int  pages  = int(m_pages.size());
 
     if (m_dragged.text < 0) {   // a page-box: before the first page-box whose middle is below
         int before = 0;
-        while (before < pages && middle(m_pageBoxes[before]) < y)
+        while (before < pages && middle(m_pages[before].box) < y)
             ++before;
-        const int gap = m_layout->spacing() / 2;
+        const int      gap  = m_layout->spacing() / 2;
+        const QWidget* last = m_pages.last().box;
         if (before < pages)
-            lineAt(m_pageBoxes[before], at(m_pageBoxes[before]).y() - gap);
+            lineAt(m_pages[before].box, at(m_pages[before].box).y() - gap);
         else
-            lineAt(m_pageBoxes.last(), at(m_pageBoxes.last()).y() + m_pageBoxes.last()->height() + gap);
+            lineAt(last, at(last).y() + last->height() + gap);
         return {before, -1};
     }
 
     // A text-box: into the page-box under it (the last one starting above it), before the first text-box whose
     // middle is below.
     const int              page   = pageAt(y);
-    const QList<QWidget*>& texts  = m_textBoxes[page];
+    const QList<TextView>& texts  = m_pages[page].texts;
     int                    before = 0;
-    while (before < texts.size() && (texts[before]->isHidden() || middle(texts[before]) < y))
+    while (before < texts.size() && (texts[before].box->isHidden() || middle(texts[before].box) < y))
         ++before;   // a hidden one (differences only) has no place to show: the drop goes past it
-    const QWidget* below = before < texts.size() ? texts[before] : m_pageEnds[page];
+    const QWidget* below = before < texts.size() ? texts[before].box : m_pages[page].end;
     lineAt(below, at(below).y());
     return {page, before};
 }
@@ -659,7 +872,7 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
         return takeEvent(target, drop);
     if (!drop->mimeData()->hasFormat(QString(k_boxMime)))
         return false;   // words dragged into a text: the text's
-    if (m_dragged.page < 0 || m_pageBoxes.isEmpty()) {
+    if (m_dragged.page < 0 || m_pages.isEmpty()) {
         drop->ignore();
         return true;
     }
@@ -687,13 +900,13 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
 
 bool Editor::takeEvent(QWidget* target, QDropEvent* drop)
 {
-    if (m_readOnly || m_pageBoxes.isEmpty()) {
+    if (m_readOnly || m_pages.isEmpty()) {
         drop->ignore();
         return true;
     }
     // The page-box under it, marked by a bar down its side: where in it, the order says (the owner's).
     const int      onto = pageAt(target->mapTo(m_content, drop->position().toPoint()).y());
-    const QWidget* box  = m_pageBoxes[onto];
+    const QWidget* box  = m_pages[onto].box;
     const QPoint   at   = box->mapTo(m_content, QPoint());
     drop->acceptProposedAction();
     if (drop->type() != QEvent::Drop) {

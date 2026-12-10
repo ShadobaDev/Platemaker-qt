@@ -7,7 +7,6 @@
 #include <QPainterPath>
 #include <QPushButton>
 #include <QAbstractScrollArea>
-#include <QScrollArea>
 #include <QStyle>
 #include <QScrollBar>
 #include <QSplitter>
@@ -72,6 +71,10 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     m_hint->setWordWrap(true);
     m_only = new QCheckBox(tr("Differences only"));
     m_only->setToolTip(tr("Hides what both sides already say alike."));
+    m_together = new QCheckBox(tr("Scroll together"));
+    m_together->setChecked(true);
+    m_together->setToolTip(tr("Scrolling one side scrolls the other. Off, each side scrolls alone; on again, the other "
+                              "side comes level with the one scrolled last."));
     auto* previous = new QPushButton(tr("Previous"));
     previous->setToolTip(tr("Goes to the difference above."));
     auto* next = new QPushButton(tr("Next"));
@@ -85,7 +88,8 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     auto* cancel = new QPushButton(tr("Cancel"));
     cancel->setToolTip(tr("Puts the script back as it was before the diff opened."));
     bar->addWidget(m_hint, 1);
-    for (QWidget* w : {static_cast<QWidget*>(m_only), static_cast<QWidget*>(previous), static_cast<QWidget*>(next)})
+    for (QWidget* w : {static_cast<QWidget*>(m_together), static_cast<QWidget*>(m_only), static_cast<QWidget*>(previous),
+                       static_cast<QWidget*>(next)})
         bar->addWidget(w);
     bar->addWidget(all);
     bar->addWidget(m_allRight);
@@ -96,6 +100,10 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     ends->addWidget(cancel);
     bar->addWidget(m_ends);
     connect(m_only, &QCheckBox::toggled, this, &View::differencesOnlyChanged);
+    connect(m_together, &QCheckBox::toggled, this, [this](bool on) {
+        if (on)
+            follow(m_lastFromLeft);
+    });
     connect(previous, &QPushButton::clicked, this, [this] { goToDifference(false); });
     connect(next, &QPushButton::clicked, this, [this] { goToDifference(true); });
     connect(all, &QPushButton::clicked, this, [this] { emit allRequested(false); });
@@ -155,12 +163,11 @@ void View::open(const Sides& sides, const Titles& titles)
     m_sides->setStretchFactor(0, 1);
     m_sides->setStretchFactor(1, 1);
     m_sides->setSizes({1, 1});
-    // A scrolled list on the left scrolls by a bar on its left, so the gutter meets both sides' boxes; its title
-    // stands clear of the bar. Its content reads left to right as before (the side sees to it).
-    if (auto* list = qobject_cast<QScrollArea*>(m_leftScroll.data())) {
-        list->setLayoutDirection(Qt::RightToLeft);
-        m_leftTitle->setIndent(style()->pixelMetric(QStyle::PM_ScrollBarExtent));
-    }
+    // The left side scrolls by a bar on its left, so the gutter meets both sides' content; its title stands clear of
+    // the bar. What it shows still reads left to right: only the frame is turned.
+    m_leftScroll->setLayoutDirection(Qt::RightToLeft);
+    m_leftScroll->viewport()->setLayoutDirection(Qt::LeftToRight);
+    m_leftTitle->setIndent(style()->pixelMetric(QStyle::PM_ScrollBarExtent));
     m_ends->setVisible(sides.ends);
     m_allRight->setVisible(sides.bothWays);
     m_bar->show();
@@ -202,17 +209,24 @@ QWidget* View::close()
     m_links       = {};
     m_leftTitle->hide();
     m_leftTitle->setIndent(-1);
-    if (m_leftScroll)
+    if (m_leftScroll) {
         m_leftScroll->unsetLayoutDirection();
+        m_leftScroll->viewport()->unsetLayoutDirection();
+    }
     m_bar->hide();
     const QSignalBlocker quiet(m_only);   // the next diff starts with everything shown; nobody to tell now
     m_only->setChecked(false);
+    const QSignalBlocker still(m_together);   // and scrolled together
+    m_together->setChecked(true);
     return right;
 }
 
-void View::follow(bool fromLeft)
+void View::follow(bool fromLeft, bool always)
 {
     if (m_following || !m_right || !m_leftScroll || !m_rightScroll || !m_pairs)
+        return;
+    m_lastFromLeft = fromLeft;   // a side the author scrolled, not one that followed
+    if (!always && !m_together->isChecked())
         return;
     m_following                = true;
     QScrollBar* const    from  = (fromLeft ? m_leftScroll : m_rightScroll)->verticalScrollBar();
@@ -264,8 +278,10 @@ void View::goToDifference(bool forward)
     QScrollBar* const bar  = m_leftScroll->verticalScrollBar();
     const int         stop = nextStop(stopsOnLeft(anchorsOf(m_pairs()), m_differences()),
                                       bar->value() + k_differenceMargin, forward);
-    if (stop >= 0)
-        bar->setValue(stop - k_differenceMargin);   // the right side follows
+    if (stop >= 0) {
+        bar->setValue(stop - k_differenceMargin);
+        follow(true, true);   // the right side comes to it too, scrolled together or not
+    }
 }
 
 }  // namespace Diff

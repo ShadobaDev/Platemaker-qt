@@ -76,7 +76,8 @@ public:
         bool bothWays = false;
     };
 
-    //! Opens a diff, none being open: @p sides' right side beside the left one, scrolled together through their pages.
+    //! Opens a diff, none being open: @p sides' right side beside the left one, scrolled together through their pages
+    //! (unless *Scroll together* is unchecked).
     void open(const Sides& sides, const Titles& titles);
     //! Ends the diff, the left side shown alone. @return The right side, hidden and with no parent: the owner's.
     QWidget* close();
@@ -96,7 +97,8 @@ private:
     class Gutter;
     class Splitter;
 
-    void follow(bool fromLeft);
+    //! The other side level with the one scrolled (@p fromLeft: the left), if they scroll together or @p always.
+    void follow(bool fromLeft, bool always = false);
     //! Draws the gutter between the columns: a band from each page pair's and text's span on the left to its span
     //! on the right, as Meld's middle strip.
     void paintGutter(QWidget& gutter) const;
@@ -111,6 +113,7 @@ private:
     QWidget*              m_bar         = nullptr;
     QLabel*               m_hint        = nullptr;
     QCheckBox*            m_only        = nullptr;
+    QCheckBox*            m_together    = nullptr;   //!< *Scroll together*.
     QLabel*               m_leftTitle   = nullptr;
     QVBoxLayout*          m_leftColumn  = nullptr;   //!< The left side under its title.
     QWidget*              m_ends        = nullptr;   //!< *Apply*, *Cancel*: a session's.
@@ -122,6 +125,7 @@ private:
     std::function<QList<Stop>()>     m_differences;
     std::function<QList<Link>()>     m_links;
     bool                            m_following = false;   //!< One side is being moved to follow the other.
+    bool                            m_lastFromLeft = true;   //!< The side scrolled last is the left one.
 };
 
 }  // namespace Diff

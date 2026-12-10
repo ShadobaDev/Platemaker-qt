@@ -28,6 +28,7 @@
 #include <QPushButton>
 #include <QSaveFile>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QTimer>
 #include <QToolTip>
 #include <QUndoGroup>
@@ -360,12 +361,14 @@ void MainWindow::refreshScriptEditor(QDockWidget *dock)
     const QString       uid   = dock->property("projectUid").toString();
     const auto          open  = m_scriptImports.value(uid);
     editor->setInDiff(open != nullptr);
+    editor->setPageHeights({});   // beside no strip: each page-box as tall as its texts
     if (!open) {
         Script::Document script = m_scripts.document(uid);
         // Shown as it follows the strip's pages; stored so only when the author edits it, so opening the editor
         // writes no file.
         Script::follow(script, strip);
         editor->setScript(script, strip, files, m_scripts.has(uid));
+        editor->setMarks({});   // no diff: nothing marked
         return;
     }
     showScriptImport(dock, *open, strip, files);
@@ -987,11 +990,18 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
     strip->setComparing(true);   // laid out first, so the diff opens at the width it has
     strip->diff()->open({editor, strip->canvas(), editor->scrollArea(), pairs, differences, links, false, true},
                         titles);
+    // A zoom changes the strip's page heights, which the page-boxes stand as tall as.
+    m_stripZoomLinks.insert(projectUid,
+                            connect(strip->canvas()->verticalScrollBar(), &QScrollBar::rangeChanged, this,
+                                    [this, projectUid] {
+                                        refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
+                                    }));
     refreshScriptEditor(scriptDock);
 }
 
 void MainWindow::endStripDiff(const QString &projectUid)
 {
+    disconnect(m_stripZoomLinks.take(projectUid));
     for (QDockWidget *dock : std::as_const(m_openStripDocks)) {
         auto *strip = dock->property("projectUid").toString() == projectUid
                           ? qobject_cast<StripEdit::Editor *>(dock->widget())
@@ -1054,6 +1064,13 @@ void MainWindow::showStripDiff(QDockWidget *dock, Diff::View *view)
     for (const auto &[words, shown] : absentOf(c, strip))
         absent << shown;
     editor->setMarks(marks, {}, absent);
+
+    // Each page-box at least as tall as its strip page, so both scroll level wherever its texts fit.
+    const auto *stripEditor = qobject_cast<StripEdit::Editor *>(dockForStripEditor(idx)->widget());
+    QList<int>  heights;
+    for (const Script::PageState &page : c.pages)
+        heights << (page.page >= 0 ? stripEditor->pageSpan(strip.pages[page.page]).second : 0);
+    editor->setPageHeights(heights);
     view->refresh();
 }
 

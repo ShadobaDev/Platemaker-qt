@@ -901,6 +901,8 @@ private:
      *        script is open.
      */
     void compareWithScript(const QString &projectUid, bool on);
+    //! Each strip diff's link from its strip's zoom to the page-boxes' heights, by project uid.
+    QHash<QString, QMetaObject::Connection> m_stripZoomLinks;
     //! Ends the project's comparison of the strip with the script, if it is open: the script's editor back in its dock.
     void endStripDiff(const QString &projectUid);
     //! The diff of the project's strip editor while it compares the strip with the script; nullptr otherwise.

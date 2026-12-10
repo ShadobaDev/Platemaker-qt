@@ -149,4 +149,13 @@ struct StripChange
  */
 [[nodiscard]] std::optional<StripChange> toStrip(const Document& script, const Strip& strip, int page, int text);
 
+/**
+ * \brief *All* into the script: every text-box whose text or page differs, of its own or gone, resolved by toScript(),
+ *        and a text-box added for every strip-only words that has a page-box. @return How many it changed.
+ */
+int allToScript(Document& script, const Strip& strip);
+
+//! *All* onto the strip: what toStrip() asks for every text-box whose text or page differs, in the script's order.
+[[nodiscard]] QList<StripChange> allToStrip(const Document& script, const Strip& strip);
+
 }  // namespace Script

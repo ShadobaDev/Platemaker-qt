@@ -4,8 +4,11 @@
 #include "mainwindow.hpp"
 #include "ui_mainwindow.h"
 
+#include "composition.hpp"
 #include "diffview.hpp"
 #include "editor.hpp"
+#include "project.hpp"
+#include "retext.hpp"
 #include "importdiff.hpp"
 #include "scripteditor.hpp"
 #include "history.hpp"
@@ -84,6 +87,31 @@ QString orderRefusal(const Script::Document& working, const Script::Document& im
     return MainWindow::tr("To keep the file's order, this text can go only onto the script's page-boxes %1 to %2: "
                           "the file's texts before and after it already stand there.").arg(first + 1).arg(last + 1)
            + QLatin1Char(' ') + copy;
+}
+
+/**
+ * \brief The strip's words no text-box carries, each with where the script shows it: in its page's page-box, before the
+ *        first text-box whose words come after it in reading order. Words whose page has no page-box are not shown.
+ */
+QList<std::pair<int, ScriptEdit::Editor::Absent>> absentOf(const Script::Comparison &c, const Script::Strip &strip)
+{
+    QList<std::pair<int, ScriptEdit::Editor::Absent>> out;
+    for (const int w : c.stripOnly) {
+        const int page = int(strip.pages.indexOf(strip.words[w].page));
+        for (int p = 0; page >= 0 && p < c.pages.size(); ++p) {
+            if (c.pages[p].page != page)
+                continue;
+            int before = int(c.texts[p].size());
+            for (int t = 0; t < c.texts[p].size(); ++t)
+                if (c.texts[p][t].words > w) {
+                    before = t;
+                    break;
+                }
+            out.append({w, {p, before, strip.words[w].text}});
+            break;
+        }
+    }
+    return out;
 }
 
 }  // namespace
@@ -375,11 +403,18 @@ void MainWindow::openScriptEditorDock(int projectIndex)
             [this, projectUid](const Script::Document &script, const QString &undoText) {
         editShownScript(projectUid, undoText, [&](Script::Document &shown) { shown = script; });
     });
-    // On the script's side of an import, the arrow removes a text-box the file does not have.
-    connect(editor, &ScriptEdit::Editor::arrowClicked, this, [this, projectUid](int page, int text) {
+    // Beside the strip, an arrow goes either way; on the script's side of an import, it removes a text-box the file
+    // does not have.
+    connect(editor, &ScriptEdit::Editor::arrowClicked, this, [this, projectUid](int page, int text, bool right) {
+        if (stripDiffOf(projectIndexForUid(projectUid))) {
+            stripArrow(projectUid, page, text, right);
+            return;
+        }
         editShownScript(projectUid, tr("Remove a text the file does not have"),
                         [&](Script::Document &shown) { shown.pages[page].texts.removeAt(text); });
     });
+    connect(editor, &ScriptEdit::Editor::absentClicked, this,
+            [this, projectUid](int absent, bool keepOut) { stripAbsent(projectUid, absent, keepOut); });
     // A script is made only when the author asks: one page-box per strip page, as one undoable step.
     connect(editor, &ScriptEdit::Editor::createRequested, this,
             [this, projectUid] { replaceScript(projectUid, {}, tr("Create script")); });
@@ -389,7 +424,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     connect(editor, &ScriptEdit::Editor::textDropped, this,
             [this, projectUid](int page, int text, int onto) { takeFromImport(projectUid, page, text, onto); });
     auto *view = new Diff::View(editor, dock);
-    connect(view, &Diff::View::allTakenRequested, this, [this, projectUid] {
+    connect(view, &Diff::View::allRequested, this, [this, projectUid] {
         const auto open = m_scriptImports.value(projectUid);
         if (!open)
             return;
@@ -803,7 +838,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
         QList<ScriptEdit::Editor::Mark> row;
         for (const Script::ImportPair &pair : c.texts[p]) {
             if (pair.project.isNull())
-                row.append({tr("only in the file"), tr("Take it into the script"), true});
+                row.append({tr("only in the file"), tr("Take it into the script"), {}, true});
             else if (pair.textDiffers || pair.pageDiffers)
                 row.append({differences(pair), tr("Take what the file says")});
             else
@@ -936,32 +971,22 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
                     stripAt = bottom(left);
             }
         }
-        for (const int w : b.c.stripOnly) {
-            const Script::StripWords &words = b.strip.words[w];
-            const auto                left  = strip->objectSpan(words.object);
-            const int                 page  = int(b.strip.pages.indexOf(words.page));
-            if (left.second == 0 || page < 0)
-                continue;
-            for (int p = 0; p < b.c.pages.size(); ++p) {
-                if (b.c.pages[p].page != page)
-                    continue;
-                const auto box = editor->pageSpan(p);
-                if (box.second == 0)
-                    continue;   // not shown: a project with no script shows none
-                int scriptAt = box.first;
-                for (int t = 0; t < b.c.texts[p].size(); ++t)
-                    if (b.c.texts[p][t].words >= 0 && b.c.texts[p][t].words < w)
-                        scriptAt = bottom(editor->textSpan(p, t));
-                out.append({{left.first, left.second, scriptAt, 0}, Link::State::Alone});
-            }
+        // Words no text-box carries, joined to where the script shows them absent (none without a script).
+        const auto absent = absentOf(b.c, b.strip);
+        for (int a = 0; a < absent.size(); ++a) {
+            const auto left  = strip->objectSpan(b.strip.words[absent[a].first].object);
+            const auto right = editor->absentSpan(a);
+            if (left.second > 0 && right.second > 0)
+                out.append({{left.first, left.second, right.first, right.second}, Link::State::Alone});
         }
         return out;
     };
     const Diff::View::Titles titles{tr("The strip"), tr("The script"),
-                                    tr("Each text of the script beside its words on the strip; the colours between "
-                                       "them say what differs.")};
+                                    tr("Each text of the script beside its words on the strip. → takes what the strip "
+                                       "says into the script, ← gives the strip what the script says.")};
     strip->setComparing(true);   // laid out first, so the diff opens at the width it has
-    strip->diff()->open({editor, strip->canvas(), editor->scrollArea(), pairs, differences, links, false}, titles);
+    strip->diff()->open({editor, strip->canvas(), editor->scrollArea(), pairs, differences, links, false, true},
+                        titles);
     refreshScriptEditor(scriptDock);
 }
 
@@ -995,12 +1020,13 @@ void MainWindow::showStripDiff(QDockWidget *dock, Diff::View *view)
     editor->setDifferencesOnly(view->differencesOnly());
     editor->setScript(script, strip, files, m_scripts.has(uid));
 
-    // Each text-box's state as a badge; one kept out of the script says so itself, and is in step.
+    // Each text-box's state as a badge, with its arrows; one kept out of the script says so itself, and is in step.
     const Script::Comparison                c = Script::compare(script, strip);
     QList<QList<ScriptEdit::Editor::Mark>> marks;
-    for (const QList<Script::TextState> &page : c.texts) {
+    for (int p = 0; p < c.texts.size(); ++p) {
         QList<ScriptEdit::Editor::Mark> row;
-        for (const Script::TextState &state : page) {
+        for (int t = 0; t < c.texts[p].size(); ++t) {
+            const Script::TextState &state = c.texts[p][t];
             QStringList says;
             if (state.flags & Script::ScriptOnly)
                 says << tr("only in the script");
@@ -1012,12 +1038,114 @@ void MainWindow::showStripDiff(QDockWidget *dock, Diff::View *view)
                 says << tr("page differs");
             if (state.flags & Script::Waiting)
                 says << tr("waiting: its page is not on the strip");
-            row.append({says.join(QStringLiteral(", ")), {}});
+            ScriptEdit::Editor::Mark mark{says.join(QStringLiteral(", ")), {}, {}};
+            if (state.flags & (Script::TextDiffers | Script::PageDiffers)) {
+                mark.right = tr("Take what the strip says into the script");
+                if (Script::toStrip(script, strip, p, t))   // none for a page-box whose page is gone
+                    mark.left = tr("Give the strip what the script says");
+            } else if (state.flags & (Script::ScriptOnly | Script::Gone)) {
+                mark.right = tr("Remove it: the strip has no words for it");
+            }
+            row.append(mark);
         }
         marks << row;
     }
-    editor->setMarks(marks);
+    QList<ScriptEdit::Editor::Absent> absent;
+    for (const auto &[words, shown] : absentOf(c, strip))
+        absent << shown;
+    editor->setMarks(marks, {}, absent);
     view->refresh();
+}
+
+void MainWindow::stripArrow(const QString &projectUid, int page, int text, bool right)
+{
+    const int           idx   = projectIndexForUid(projectUid);
+    const Script::Strip strip = scriptStripOf(idx, nullptr, true);
+    if (right) {
+        editShownScript(projectUid, tr("Take a text from the strip"), [&](Script::Document &shown) {
+            Script::follow(shown, strip);   // as the editor shows it
+            Script::toScript(shown, strip, page, text);
+        });
+        return;
+    }
+    Script::Document shown = m_scripts.document(projectUid);
+    Script::follow(shown, strip);
+    if (const auto change = Script::toStrip(shown, strip, page, text))
+        giveToStrip(idx, strip, {*change}, tr("Give a text to the strip"));
+}
+
+void MainWindow::stripAbsent(const QString &projectUid, int absent, bool keepOut)
+{
+    const int           idx   = projectIndexForUid(projectUid);
+    const Script::Strip strip = scriptStripOf(idx, nullptr, true);
+    Script::Document    shown = m_scripts.document(projectUid);
+    Script::follow(shown, strip);
+    const auto all = absentOf(Script::compare(shown, strip), strip);
+    if (absent < 0 || absent >= all.size())
+        return;
+    const int words = all[absent].first;
+    editShownScript(projectUid, keepOut ? tr("Keep a text out of the script") : tr("Add a text from the strip"),
+                    [&](Script::Document &script) {
+        Script::follow(script, strip);
+        if (keepOut)
+            Script::keepOutOfScript(script, strip, words);
+        else
+            Script::addToScript(script, strip, words);
+    });
+}
+
+void MainWindow::allWithStrip(const QString &projectUid, bool right)
+{
+    const int           idx   = projectIndexForUid(projectUid);
+    const Script::Strip strip = scriptStripOf(idx, nullptr, true);
+    Script::Document    after = m_scripts.document(projectUid);
+    Script::follow(after, strip);
+
+    if (!right) {   // All ←: the strip takes every text the script says otherwise
+        const QList<Script::StripChange> changes = Script::allToStrip(after, strip);
+        if (changes.isEmpty()) {
+            QToolTip::showText(QCursor::pos(), tr("Nothing to give: the strip says what the script says, but for the "
+                                                  "texts that have no balloon yet."));
+            return;
+        }
+        giveToStrip(idx, strip, changes, tr("Give all to the strip (%n texts)", nullptr, int(changes.size())));
+        return;
+    }
+
+    // All →: counted first, so the step says how many.
+    const int changed = Script::allToScript(after, strip);
+    if (changed == 0) {
+        QToolTip::showText(QCursor::pos(), tr("Nothing to take: the script says what the strip says."));
+        return;
+    }
+    editShownScript(projectUid, tr("Take all from the strip (%n texts)", nullptr, changed),
+                    [&](Script::Document &shown) { shown = after; });
+}
+
+void MainWindow::giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,
+                             const QString &undoText)
+{
+    Project *project = projectWidget(projectIndex);
+    if (!project || changes.isEmpty())
+        return;   // a project with no widget takes no edit, as the strip editor's own edits are dropped then
+    const auto      &item         = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+    auto             overlays     = item.getStripOverlays();
+    Composition::Map compositions = m_overlayCompositions.compositions(QString::fromStdString(item.uid));
+    for (const Script::StripChange &change : changes) {
+        const auto words = std::find_if(strip.words.cbegin(), strip.words.cend(),
+                                        [&](const Script::StripWords &w) { return w.id == change.words; });
+        if (words == strip.words.cend())
+            continue;
+        if (change.text && compositions.contains(words->object))
+            for (Words &w : compositions[words->object].words)
+                if (w.id == change.words)
+                    Script::retext(w.text, *change.text);   // its lettering stays where its characters are
+        if (change.page)
+            for (auto &o : overlays)
+                if (QString::fromStdString(o.uid) == words->object)
+                    o.anchorInputUid = change.page->toStdString();   // at the same place on its new page
+    }
+    project->applyOverlays(overlays, compositions, item.getOverlayGroups(), undoText);
 }
 
 void MainWindow::dropScriptImports()

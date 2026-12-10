@@ -351,4 +351,40 @@ std::optional<StripChange> toStrip(const Document& script, const Strip& strip, i
     return change;
 }
 
+int allToScript(Document& script, const Strip& strip)
+{
+    // One at a time, compared again after each: a removal or a move shifts the text-boxes after it.
+    const auto one = [&] {
+        const Comparison c = compare(script, strip);
+        for (int p = 0; p < c.texts.size(); ++p)
+            for (int t = 0; t < c.texts[p].size(); ++t)
+                if (c.texts[p][t].flags & (TextDiffers | PageDiffers | ScriptOnly | Gone))
+                    if (toScript(script, strip, p, t))
+                        return true;
+        for (const int w : c.stripOnly)
+            if (addToScript(script, strip, w))
+                return true;
+        return false;
+    };
+    // Each change settles one text-box or one words for good; the bound only guards against one that would not.
+    qsizetype bound = strip.words.size();
+    for (const Page& p : std::as_const(script.pages))
+        bound += p.texts.size();
+    int changed = 0;
+    while (changed <= bound && one())
+        ++changed;
+    return changed;
+}
+
+QList<StripChange> allToStrip(const Document& script, const Strip& strip)
+{
+    const Comparison   c = compare(script, strip);
+    QList<StripChange> out;
+    for (int p = 0; p < c.texts.size(); ++p)
+        for (int t = 0; t < c.texts[p].size(); ++t)
+            if (const auto change = toStrip(script, strip, p, t))
+                out << *change;
+    return out;
+}
+
 }  // namespace Script

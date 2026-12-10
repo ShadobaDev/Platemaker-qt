@@ -50,19 +50,32 @@ public:
     //! Whether the author is typing: a text has the focus, or what was typed is not said yet.
     [[nodiscard]] bool editing() const;
 
-    //! What a diff says of one text-box: a badge (none: in step), and an arrow when the arrow's tooltip is not empty.
+    /**
+     * \brief What a diff says of one text-box: a badge (none: in step), and an arrow each way whose tooltip is not
+     *        empty; an arrow points at the side it changes.
+     */
     struct Mark
     {
         QString badge;
-        QString arrow;
+        QString left;    //!< The ← arrow's tooltip.
+        QString right;   //!< The → arrow's tooltip.
         bool    drag = false;   //!< It may be dragged onto the other side's page-boxes (textDropped() there).
     };
 
+    //! What the other side has and no text-box here: shown greyed in page-box @p page, before its text-box @p before.
+    struct Absent
+    {
+        int     page   = -1;
+        int     before = 0;
+        QString text;
+    };
+
     /**
-     * \brief Marks each text-box (as the script's page-boxes and text-boxes; none where the lists fall short) and,
-     *        when @p headers has one per page-box, heads each with its own line. Kept until the next setScript().
+     * \brief Marks each text-box (as the script's page-boxes and text-boxes; none where the lists fall short), shows
+     *        @p absent, and, when @p headers has one per page-box, heads each with its own line. Kept until the next
+     *        setScript().
      */
-    void setMarks(const QList<QList<Mark>>& marks, const QStringList& headers = {});
+    void setMarks(const QList<QList<Mark>>& marks, const QStringList& headers = {}, const QList<Absent>& absent = {});
 
     //! A side that shows a file: its text is read, nothing is added, moved, deleted or typed.
     void setReadOnly(bool readOnly);
@@ -79,6 +92,8 @@ public:
     [[nodiscard]] std::pair<int, int> pageSpan(int page) const;
     //! Where text-box @p text of page-box @p page stands in the scrolled content: its top and its height.
     [[nodiscard]] std::pair<int, int> textSpan(int page, int text) const;
+    //! Where absent text @p absent (in setMarks()' list) stands in the scrolled content: its top and its height.
+    [[nodiscard]] std::pair<int, int> absentSpan(int absent) const;
     //! What page-box @p page's header says.
     [[nodiscard]] QString pageTitle(int page) const { return m_pageTitles.value(page); }
 
@@ -91,8 +106,10 @@ signals:
     void importRequested();
     //! The author asked for a copy of the script outside the workspace.
     void exportRequested();
-    //! The arrow of text-box @p text of page-box @p page was clicked.
-    void arrowClicked(int page, int text);
+    //! An arrow of text-box @p text of page-box @p page was clicked: → (@p right) or ←.
+    void arrowClicked(int page, int text, bool right);
+    //! The → of absent text @p absent (in setMarks()' list) was clicked, or (@p keepOut) its *Keep out of the script*.
+    void absentClicked(int absent, bool keepOut);
     //! On a side that shows a file: *Copy to…* on text-box @p text of page-box @p page.
     void copyRequested(int page, int text);
     //! Text-box @p text of page-box @p page of the other side was dropped onto this side's page-box @p onto.
@@ -121,6 +138,7 @@ private:
     void changed(const QString& undoText);
     [[nodiscard]] QWidget* pageBox(int page, const Script::PageState& state);
     [[nodiscard]] QWidget* textBox(int page, int text);
+    [[nodiscard]] QWidget* absentBox(int absent);
     [[nodiscard]] QString  headerOf(const Script::PageState& state) const;
     [[nodiscard]] QMenu*   pageMenu(int page, QWidget* parent);
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
@@ -149,6 +167,8 @@ private:
     bool                    m_differencesOnly = false;
     QList<QList<Mark>>      m_marks;
     QStringList             m_headers;
+    QList<Absent>           m_absent;
+    QList<QWidget*>         m_absentBoxes;   //!< As m_absent: each one's row, once shown.
     QWidget*                m_bar      = nullptr;
     QScrollArea*            m_scroll  = nullptr;
     QPushButton*            m_import  = nullptr;

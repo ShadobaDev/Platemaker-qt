@@ -45,8 +45,9 @@ constexpr int k_dropLineWidth = 2;
 //! The grip a box is dragged by (≡).
 constexpr char16_t k_gripGlyph = 0x2261;
 
-//! The arrow that takes what a diff's side says into the script (←).
-constexpr char16_t k_leftArrow = 0x2190;
+//! The arrows of a diff, each pointing at the side it changes (← →).
+constexpr char16_t k_leftArrow  = 0x2190;
+constexpr char16_t k_rightArrow = 0x2192;
 
 //! Where a comment's badge is cut short (…).
 constexpr char16_t k_ellipsis = 0x2026;
@@ -162,13 +163,15 @@ void Editor::setScript(const Script::Document& script, const Script::Strip& stri
     m_fileNames = fileNames;
     m_marks.clear();
     m_headers.clear();
+    m_absent.clear();
     rebuild();
 }
 
-void Editor::setMarks(const QList<QList<Mark>>& marks, const QStringList& headers)
+void Editor::setMarks(const QList<QList<Mark>>& marks, const QStringList& headers, const QList<Absent>& absent)
 {
     m_marks   = marks;
     m_headers = headers;
+    m_absent  = absent;
     rebuild();
 }
 
@@ -198,6 +201,14 @@ std::pair<int, int> Editor::textSpan(int page, int text) const
     if (page < 0 || page >= m_textBoxes.size() || text < 0 || text >= m_textBoxes[page].size())
         return {0, 0};
     const QWidget* box = m_textBoxes[page][text];
+    return {box->mapTo(m_content, QPoint()).y(), box->height()};
+}
+
+std::pair<int, int> Editor::absentSpan(int absent) const
+{
+    const QWidget* box = m_absentBoxes.value(absent);
+    if (!box)
+        return {0, 0};
     return {box->mapTo(m_content, QPoint()).y(), box->height()};
 }
 
@@ -250,6 +261,7 @@ void Editor::rebuild()
     m_textBoxes.clear();
     m_pageEnds.clear();
     m_pageTitles.clear();
+    m_absentBoxes = QList<QWidget*>(m_absent.size(), nullptr);
     m_content = new QWidget;
     m_content->setLayoutDirection(Qt::LeftToRight);   // read left to right, wherever a diff puts the scroll bar
     m_layout  = new QVBoxLayout(m_content);
@@ -404,8 +416,17 @@ QWidget* Editor::pageBox(int page, const Script::PageState& state)
 
     m_textBoxes.append(QList<QWidget*>());
     const Script::Page& p = m_script.pages[page];
-    for (int t = 0; t < p.texts.size(); ++t)
+    // What the other side has alone stands where it would come: before the text-box it names, or last.
+    const auto absentBefore = [&](int t, bool last) {
+        for (int a = 0; a < m_absent.size(); ++a)
+            if (m_absent[a].page == page && (m_absent[a].before == t || (last && m_absent[a].before > t)))
+                layout->addWidget(absentBox(a));
+    };
+    for (int t = 0; t < p.texts.size(); ++t) {
+        absentBefore(t, false);
         layout->addWidget(textBox(page, t));
+    }
+    absentBefore(int(p.texts.size()), true);
 
     auto* end    = new QWidget;
     auto* endRow = new QHBoxLayout(end);
@@ -424,6 +445,42 @@ QWidget* Editor::pageBox(int page, const Script::PageState& state)
 
     m_pageBoxes.append(box);
     m_pageEnds.append(end);
+    return box;
+}
+
+QWidget* Editor::absentBox(int absent)
+{
+    auto* box = new QFrame;
+    box->setFrameShape(QFrame::StyledPanel);
+    auto* layout = new QVBoxLayout(box);
+    auto* row    = new QHBoxLayout;
+    auto* take   = new QToolButton;
+    take->setText(QString(QChar(k_rightArrow)));
+    take->setToolTip(tr("Add it to the script"));
+    connect(take, &QToolButton::clicked, this, [this, absent] {
+        commit();
+        emit absentClicked(absent, false);
+    });
+    row->addWidget(take);
+    QLabel* state = badge(tr("only on the strip"));
+    state->setForegroundRole(QPalette::Link);
+    row->addWidget(state);
+    row->addStretch();
+    auto* keep = new QPushButton(tr("Keep out of the script"));
+    keep->setFlat(true);
+    keep->setToolTip(tr("Says the script leaves these words out: a sign in the art, a sound effect."));
+    connect(keep, &QPushButton::clicked, this, [this, absent] {
+        commit();
+        emit absentClicked(absent, true);
+    });
+    row->addWidget(keep);
+    layout->addLayout(row);
+    auto* text = new QLabel(m_absent[absent].text);
+    text->setTextFormat(Qt::PlainText);
+    text->setWordWrap(true);
+    text->setForegroundRole(QPalette::PlaceholderText);
+    layout->addWidget(text);
+    m_absentBoxes[absent] = box;
     return box;
 }
 
@@ -447,13 +504,16 @@ QWidget* Editor::textBox(int page, int text)
         if (mark.drag)
             badges->addWidget(new Grip(tr("Drag onto a page-box of the script to take it there"),
                                        [this, page, text, box] { startTake(page, text, box); }));
-        if (!mark.arrow.isEmpty()) {
+        for (const bool right : {false, true}) {
+            const QString& tip = right ? mark.right : mark.left;
+            if (tip.isEmpty())
+                continue;
             auto* arrow = new QToolButton;
-            arrow->setText(QString(QChar(k_leftArrow)));
-            arrow->setToolTip(mark.arrow);
-            connect(arrow, &QToolButton::clicked, this, [this, page, text] {
+            arrow->setText(QString(QChar(right ? k_rightArrow : k_leftArrow)));
+            arrow->setToolTip(tip);
+            connect(arrow, &QToolButton::clicked, this, [this, page, text, right] {
                 commit();   // what was typed is said before the arrow changes the script
-                emit arrowClicked(page, text);
+                emit arrowClicked(page, text, right);
             });
             badges->addWidget(arrow);
         }

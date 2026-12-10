@@ -284,6 +284,24 @@ TEST(ScriptEngine, AnArrowResolvesItsTextBoxInItsDirection)
 
     for (const auto& [p, t] : {std::pair{0, 0}, {0, 1}, {1, 2}, {2, 0}, {3, 0}})
         EXPECT_FALSE(toStrip(script, k_strip, p, t)) << p << "/" << t << ": nothing for the strip to take";
+
+    // All, each way: the arrows above, every one that has something to do.
+    const QList<StripChange> given = allToStrip(script, k_strip);
+    ASSERT_EQ(given.size(), 2);
+    EXPECT_EQ(given[0].words, ElementId(0xa2));
+    EXPECT_EQ(given[1].words, ElementId(0xa3));
+
+    d = script;
+    EXPECT_EQ(allToScript(d, k_strip), 6) << "a text, a page, two of the script's own, one gone, one strip-only";
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"Three days later.", "We can't stay here."}));
+    EXPECT_EQ(textsOf(d, 1), (QStringList{"Not after what they did.", "Then go."}));
+    EXPECT_EQ(textsOf(d, 2), (QStringList{"Run!", ""}));
+    const Comparison all = compare(d, k_strip);
+    EXPECT_TRUE(all.stripOnly.isEmpty());
+    for (const QList<TextState>& page : all.texts)
+        for (const TextState& t : page)
+            EXPECT_EQ(t.flags & ~(Excluded | Waiting), k_inStep) << "only the excluded and the waiting are left";
+    EXPECT_EQ(allToScript(d, k_strip), 0) << "nothing left";
 }
 
 /**

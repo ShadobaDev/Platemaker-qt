@@ -77,7 +77,9 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     auto* next = new QPushButton(tr("Next"));
     next->setToolTip(tr("Goes to the difference below."));
     auto* all = new QPushButton(tr("All ←"));
-    all->setToolTip(tr("Takes everything the right side says, as far as its order allows, as one step."));
+    all->setToolTip(tr("Everything the right side says, into the left, as far as it can go, as one step."));
+    m_allRight = new QPushButton(tr("All →"));
+    m_allRight->setToolTip(tr("Everything the left side says, into the right, as far as it can go, as one step."));
     auto* apply = new QPushButton(tr("Apply"));
     apply->setToolTip(tr("Keeps what was taken, as one step that Undo takes back whole."));
     auto* cancel = new QPushButton(tr("Cancel"));
@@ -85,16 +87,19 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     bar->addWidget(m_hint, 1);
     for (QWidget* w : {static_cast<QWidget*>(m_only), static_cast<QWidget*>(previous), static_cast<QWidget*>(next)})
         bar->addWidget(w);
-    m_all            = new QWidget;
-    auto* allButtons = new QHBoxLayout(m_all);
-    allButtons->setContentsMargins(0, 0, 0, 0);
-    for (QWidget* w : {static_cast<QWidget*>(all), static_cast<QWidget*>(apply), static_cast<QWidget*>(cancel)})
-        allButtons->addWidget(w);
-    bar->addWidget(m_all);
+    bar->addWidget(all);
+    bar->addWidget(m_allRight);
+    m_ends     = new QWidget;
+    auto* ends = new QHBoxLayout(m_ends);
+    ends->setContentsMargins(0, 0, 0, 0);
+    ends->addWidget(apply);
+    ends->addWidget(cancel);
+    bar->addWidget(m_ends);
     connect(m_only, &QCheckBox::toggled, this, &View::differencesOnlyChanged);
     connect(previous, &QPushButton::clicked, this, [this] { goToDifference(false); });
     connect(next, &QPushButton::clicked, this, [this] { goToDifference(true); });
-    connect(all, &QPushButton::clicked, this, &View::allTakenRequested);
+    connect(all, &QPushButton::clicked, this, [this] { emit allRequested(false); });
+    connect(static_cast<QPushButton*>(m_allRight), &QPushButton::clicked, this, [this] { emit allRequested(true); });
     connect(apply, &QPushButton::clicked, this, &View::applyRequested);
     connect(cancel, &QPushButton::clicked, this, &View::cancelRequested);
     m_bar->hide();
@@ -156,7 +161,8 @@ void View::open(const Sides& sides, const Titles& titles)
         list->setLayoutDirection(Qt::RightToLeft);
         m_leftTitle->setIndent(style()->pixelMetric(QStyle::PM_ScrollBarExtent));
     }
-    m_all->setVisible(sides.ends);
+    m_ends->setVisible(sides.ends);
+    m_allRight->setVisible(sides.bothWays);
     m_bar->show();
     connect(m_leftScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(true); });
     connect(m_rightScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(false); });

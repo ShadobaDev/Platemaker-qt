@@ -70,8 +70,10 @@ public:
         std::function<QList<PagePair>()> pairs;         //!< The pages that stand level, joined in the gutter.
         std::function<QList<Stop>()>     differences;   //!< Where *Next* and *Previous* stop.
         std::function<QList<Link>()>     links;         //!< The texts joined in the gutter.
-        //! Whether the diff is a session that ends with *Apply* or *Cancel*, and takes all with *All ←*.
+        //! Whether the diff is a session that ends with *Apply* or *Cancel*.
         bool ends = true;
+        //! Whether everything can go both ways (*All →* beside *All ←*), or only into the left side.
+        bool bothWays = false;
     };
 
     //! Opens a diff, none being open: @p sides' right side beside the left one, scrolled together through their pages.
@@ -86,8 +88,8 @@ public:
 signals:
     void applyRequested();
     void cancelRequested();
-    //! *All ←*: everything the right side says, taken into the left.
-    void allTakenRequested();
+    //! *All ←*: everything the right side says, into the left; or, *All →* (@p right), the left's into the right.
+    void allRequested(bool right);
     void differencesOnlyChanged(bool only);
 
 private:
@@ -111,7 +113,8 @@ private:
     QCheckBox*            m_only        = nullptr;
     QLabel*               m_leftTitle   = nullptr;
     QVBoxLayout*          m_leftColumn  = nullptr;   //!< The left side under its title.
-    QWidget*              m_all         = nullptr;   //!< *All ←*, *Apply*, *Cancel*: a session's.
+    QWidget*              m_ends        = nullptr;   //!< *Apply*, *Cancel*: a session's.
+    QWidget*              m_allRight    = nullptr;   //!< *All →*: a diff that goes both ways.
     QSplitter*            m_sides       = nullptr;
     QPointer<QAbstractScrollArea> m_leftScroll;
     QPointer<QAbstractScrollArea> m_rightScroll;

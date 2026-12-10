@@ -908,6 +908,18 @@ private:
     //! Shows the project's script in its editor, lent to the strip's diff (@p view), each text-box marked by its state.
     void showStripDiff(QDockWidget *dock, Diff::View *view);
     /**
+     * \brief An arrow of the script's text-box @p text of page-box @p page, beside the strip: → (@p right) takes what
+     *        the strip says into the script, ← gives the strip what the script says. One step of the project's history.
+     */
+    void stripArrow(const QString &projectUid, int page, int text, bool right);
+    //! The strip's words shown absent from the script, @p absent in their list: added to the script, or kept out of it.
+    void stripAbsent(const QString &projectUid, int absent, bool keepOut);
+    //! *All →* (@p right): the script takes everything the strip says; *All ←*: the strip takes the script's texts.
+    void allWithStrip(const QString &projectUid, bool right);
+    //! The project's strip given @p changes (texts through their lettering, pages), as one step named @p undoText.
+    void giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,
+                     const QString &undoText);
+    /**
      * \brief Reads a file the author picks into the project's script, which holds no text yet, as one undo step. The
      *        file is only read. Lines that may be separators inside a text, and how a file with no text separators
      *        is divided, are asked; any other problem is told with its line.

@@ -642,6 +642,8 @@ void MainWindow::openStripEditorDock(int projectIndex)
     // Comparing with the script: its editor beside the strip, its states shown again when *Differences only* turns.
     connect(editor, &StripEdit::Editor::comparingRequested, this,
             [this, projectUid](bool on) { compareWithScript(projectUid, on); });
+    connect(editor->diff(), &Diff::View::allRequested, this,
+            [this, projectUid](bool right) { allWithStrip(projectUid, right); });
     connect(editor->diff(), &Diff::View::differencesOnlyChanged, this, [this, projectUid] {
         refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
     });

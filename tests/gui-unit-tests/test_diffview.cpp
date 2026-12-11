@@ -39,3 +39,19 @@ TEST(DiffView, TwoSidesScrollTogetherPageByPage)
     EXPECT_EQ(nextStop(stops, 320, true), -1) << "nothing below";
     EXPECT_EQ(stopsOnLeft(anchors, {{true, 50}, {true, 50}}), (QList<int>{50})) << "once each";
 }
+
+/**
+ * \brief Boxes stacked down a page each stand level with what they stand for, unless that would overlap the box above,
+ *        when they stand just below it, in their own order.
+ */
+TEST(DiffView, BoxesStandLevelWithWhatTheyStandFor)
+{
+    constexpr int start = 40;   // below a header
+    constexpr int gap   = 6;
+    // A box aimed above the start, one aimed far below, two side by side with it, one with no target.
+    const QList<Level> boxes{{50, 10}, {50, 300}, {80, 320}, {60, 330}, {30, -1}};
+    EXPECT_EQ(levelled(boxes, start, gap), (QList<int>{40, 300, 356, 442, 508}))
+        << "no higher than the start; at its target; side by side, stacked below one another; with none, below";
+    EXPECT_EQ(levelled({{10, 500}, {10, 100}}, 0, gap), (QList<int>{500, 516})) << "the order kept, never resorted";
+    EXPECT_TRUE(levelled({}, start, gap).isEmpty());
+}

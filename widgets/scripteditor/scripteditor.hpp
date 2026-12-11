@@ -89,11 +89,22 @@ public:
     //! A side that shows a file: its text is read, nothing is added, moved, deleted or typed.
     void setReadOnly(bool readOnly);
 
+    //! Beside the strip, where the boxes stand to be level with what they stand for there; none past a list.
+    struct Levels
+    {
+        QList<int>        pages;    //!< Each page-box at least this tall: its strip page's height as shown.
+        QList<QList<int>> texts;    //!< Each text-box's top below its page-box's top: its object's below its page's.
+        QList<int>        absent;   //!< Each absent text's top likewise, by its index in setMarks()' list.
+
+        [[nodiscard]] bool operator==(const Levels&) const = default;
+    };
+
     /**
-     * \brief Beside the strip: page-box @p page at least @p heights[@p page] tall, its strip page's height as shown,
-     *        so the two scroll level; none past the list. An empty list: each as tall as its texts.
+     * \brief Beside the strip: each page-box at least as tall as its strip page, so the two scroll level, and each box
+     *        in it level with its object where the boxes above leave room (Diff::levelled()). None given: each
+     *        page-box as tall as its texts, stacked.
      */
-    void setPageHeights(const QList<int>& heights);
+    void setLevels(const Levels& levels);
 
     //! While a diff is open, *Import…* and *Export a copy…* are hidden: they wait for it to end.
     void setInDiff(bool inDiff);
@@ -208,6 +219,10 @@ private:
     [[nodiscard]] PageLook pageLook(int page, const Script::PageState& state) const;
     [[nodiscard]] TextLook textLook(int page, int text) const;
     [[nodiscard]] PageView pageBox(int page, const PageLook& look);
+    //! No room at the content's sides in a diff, so the page-boxes meet the gutter; the style's alone.
+    void                   fitMargins();
+    //! Gives page-box @p page's boxes their levels (setLevels()).
+    void                   level(const PageView& view, int page) const;
     [[nodiscard]] TextView textBox(int page, int text);
     [[nodiscard]] QWidget* badgeRow(int page, int text, QWidget* box, const TextLook& look);
     [[nodiscard]] QWidget* absentBox(int absent);
@@ -242,7 +257,7 @@ private:
     QList<QList<Mark>>      m_marks;
     QStringList             m_headers;
     QList<Absent>           m_absent;
-    QList<int>              m_pageHeights;   //!< setPageHeights().
+    Levels                  m_levels;   //!< setLevels().
     QWidget*                m_bar      = nullptr;
     QScrollArea*            m_scroll  = nullptr;
     QPushButton*            m_import  = nullptr;

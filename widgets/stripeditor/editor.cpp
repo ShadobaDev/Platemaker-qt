@@ -747,10 +747,12 @@ void Editor::setComparing(bool on)
         setTool(QStringLiteral("select"));   // the rail is hidden: nothing else can be armed
         ui->toolColumn->hide();
         ui->editorBody->insertWidget(0, ui->rightPanel);   // the panels on the left, the script on the right
+        m_view->setAlignment(Qt::AlignRight | Qt::AlignTop);   // zoomed out, the pages still meet the gutter
         // The strip has half the room it had: all of its width in view, once the diff beside it is laid out.
         QTimer::singleShot(0, this, &Editor::fitWidth);
     } else {
         ui->editorBody->insertWidget(2, ui->rightPanel);
+        m_view->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
         ui->toolColumn->show();
         ui->editorBody->restoreState(m_bodyState);
     }
@@ -956,6 +958,7 @@ void Editor::applyZoom(double z)
     updateVisiblePages();       // zoom changes how many pages are on screen
     if (m_input)
         m_input->updateCursor();   // ...and what sits under a pointer that never moved
+    emit zoomChanged();
 }
 
 void Editor::userZoom(double z)

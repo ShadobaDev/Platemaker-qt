@@ -28,7 +28,6 @@
 #include <QPushButton>
 #include <QSaveFile>
 #include <QScrollArea>
-#include <QScrollBar>
 #include <QTimer>
 #include <QToolTip>
 #include <QUndoGroup>
@@ -361,7 +360,7 @@ void MainWindow::refreshScriptEditor(QDockWidget *dock)
     const QString       uid   = dock->property("projectUid").toString();
     const auto          open  = m_scriptImports.value(uid);
     editor->setInDiff(open != nullptr);
-    editor->setPageHeights({});   // beside no strip: each page-box as tall as its texts
+    editor->setLevels({});   // beside no strip: each page-box as tall as its texts, stacked
     if (!open) {
         Script::Document script = m_scripts.document(uid);
         // Shown as it follows the strip's pages; stored so only when the author edits it, so opening the editor
@@ -378,10 +377,9 @@ void MainWindow::openScriptEditorDock(int projectIndex)
 {
     if (projectIndex < 0 || projectIndex >= static_cast<int>(m_workspace.projectItems.size()))
         return;
-    if (stripDiffOf(projectIndex)) {   // its editor stands beside the strip
-        openStripEditorDock(projectIndex);
-        return;
-    }
+    // Lent to the strip's diff, the editor comes back to its own dock: the comparison ends.
+    if (stripDiffOf(projectIndex))
+        endStripDiff(projectUidAt(projectIndex));
     if (QDockWidget *existing = dockForScriptEditor(projectIndex)) {
         existing->show();
         existing->raise();
@@ -990,9 +988,10 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
     strip->setComparing(true);   // laid out first, so the diff opens at the width it has
     strip->diff()->open({editor, strip->canvas(), editor->scrollArea(), pairs, differences, links, false, true},
                         titles);
-    // A zoom changes the strip's page heights, which the page-boxes stand as tall as.
+    // A zoom changes the strip's page heights, which the page-boxes stand as tall as. Said by the zoom itself: a
+    // strip that fits in view at both zooms has no scroll range to change.
     m_stripZoomLinks.insert(projectUid,
-                            connect(strip->canvas()->verticalScrollBar(), &QScrollBar::rangeChanged, this,
+                            connect(strip, &StripEdit::Editor::zoomChanged, this,
                                     [this, projectUid] {
                                         refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
                                     }));
@@ -1060,17 +1059,35 @@ void MainWindow::showStripDiff(QDockWidget *dock, Diff::View *view)
         }
         marks << row;
     }
+    const auto absentWords = absentOf(c, strip);
     QList<ScriptEdit::Editor::Absent> absent;
-    for (const auto &[words, shown] : absentOf(c, strip))
+    for (const auto &[words, shown] : absentWords)
         absent << shown;
     editor->setMarks(marks, {}, absent);
 
-    // Each page-box at least as tall as its strip page, so both scroll level wherever its texts fit.
+    // Each page-box at least as tall as its strip page, so both scroll level wherever its texts fit, and each box in
+    // it as far below its top as its words' object is below the page's.
     const auto *stripEditor = qobject_cast<StripEdit::Editor *>(dockForStripEditor(idx)->widget());
-    QList<int>  heights;
-    for (const Script::PageState &page : c.pages)
-        heights << (page.page >= 0 ? stripEditor->pageSpan(strip.pages[page.page]).second : 0);
-    editor->setPageHeights(heights);
+    const auto  pageOf      = [&](int p) {
+        return c.pages[p].page >= 0 ? stripEditor->pageSpan(strip.pages[c.pages[p].page]) : std::pair{0, 0};
+    };
+    // -1 for words with no object shown on page-box @p p's page.
+    const auto below = [&](int p, int words) {
+        const auto page   = pageOf(p);
+        const auto object = words >= 0 ? stripEditor->objectSpan(strip.words[words].object) : std::pair{0, 0};
+        return page.second > 0 && object.second > 0 ? object.first - page.first : -1;
+    };
+    ScriptEdit::Editor::Levels levels;
+    for (int p = 0; p < c.pages.size(); ++p) {
+        levels.pages << pageOf(p).second;
+        QList<int> tops;
+        for (const Script::TextState &state : c.texts[p])   // a text whose words moved has its object elsewhere
+            tops << (state.flags & Script::PageDiffers ? -1 : below(p, state.words));
+        levels.texts << tops;
+    }
+    for (const auto &[words, shown] : absentWords)
+        levels.absent << below(shown.page, words);
+    editor->setLevels(levels);
     view->refresh();
 }
 

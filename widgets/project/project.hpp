@@ -23,7 +23,7 @@
 namespace Ui { class Project; }
 class QListWidgetItem;
 class OutputFormatOptionsWidget;
-class QVBoxLayout;
+class QGridLayout;
 class History;
 class QUndoStack;
 class QEvent;
@@ -167,6 +167,9 @@ public:
      * when it is not, are the main window's, which holds the lock for every project at once.
      */
     void setWriteGuard(std::function<bool()> guard) { m_writeGuard = std::move(guard); }
+
+    //! How many pages the project's script has, -1 when it has none: the scripts are MainWindow's.
+    void setScriptPages(int pages);
 
     /**
      * \brief Adopts this project's authoring compositions (read back from its assets).
@@ -340,6 +343,8 @@ signals:
     void renderToggleRequested(int projectIndex);   //!< Render/Stop button clicked
     //! Open the strip editor for this project, arming @p toolId there; an empty id keeps the armed tool.
     void viewStripRequested(int projectIndex, const QString& toolId);
+    void scriptRequested(int projectIndex);   //!< Open the project's script in its own editor.
+    void syncRequested(int projectIndex);     //!< Open the strip editor, comparing the strip with the script.
 
     /**
      * \brief A workspace-level edit was made from this project dock (canvas-profile content edit,
@@ -428,10 +433,11 @@ private:
                       const QString& question, const QString& undoText);
     void addDroppedUrls(const QList<QUrl>& urls);                           //!< Turns dropped file/folder URLs into image paths (folders scanned like Add from directory) and adds them as one undo step.
     /**
-     * \brief Rebuilds the "Workflow" tab's pipeline map from the current project — a read-only row of
-     * StageCards (Inputs → Margin crop → Colour correction → Resize → Slice → Text & bubbles → Output)
-     * that doubles as a launchpad: fixed stages jump to the Input/Output tab, the optional CC/text
-     * stages open the strip editor (and enable themselves). Called from populate().
+     * \brief Rebuilds the "Workflow" tab's pipeline map from the current project: StageCards in three
+     * columns that double as a launchpad. The pages run Inputs → Margin crop → Colour correction →
+     * Resize → Slice; Text & bubbles and the Script meet in Sync strip; both lines meet in Overlay, then
+     * Output. Fixed stages jump to the Input/Output tab; Colour correction, Text & bubbles, Sync strip
+     * and Overlay open the strip editor; Script opens the script's editor. Called from populate().
      */
     void refreshWorkflowMap();
 
@@ -511,7 +517,8 @@ private:
     Composition::Map m_compositions;                                //!< The compositions of this project's overlays, by uid.
     QString m_cacheDir;                                     //!< Directory where cached thumbnails and other temporary files are stored.
     OutputFormatOptionsWidget* m_formatOptions = nullptr;   //!< Shared widget for editing the selected output profile's format/options.
-    QVBoxLayout* m_workflowStack = nullptr;                  //!< Vertical stack of the Workflow tab's StageCards (built in the ctor, rebuilt by refreshWorkflowMap()).
+    QGridLayout* m_workflowGrid = nullptr;                   //!< The Workflow tab's StageCards (built in the ctor, rebuilt by refreshWorkflowMap()).
+    int          m_scriptPages  = -1;                        //!< See setScriptPages().
     // Owned by MainWindow and alive for the session — see the constructor.
     QPointer<History> m_history;            //!< This project's whole history.
     QPointer<History> m_workspaceHistory;   //!< The workspace's, for the workspace-level edits made here.

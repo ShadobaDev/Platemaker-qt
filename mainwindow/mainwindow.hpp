@@ -887,7 +887,8 @@ private:
 
     QList<QDockWidget *> m_openScriptDocks;   //!< Every script-editor dock created (one per project), keyed as strip docks are.
     QAction *m_actionScriptEditor = nullptr;  //!< View → Script editor: the current project's.
-    //! Opens the project's script editor as a tab beside the Workspace, or raises it.
+    //! Opens the project's script editor as a tab beside the Workspace, or raises it; a comparison of the strip with
+    //! the script, which has the editor, ends first.
     void openScriptEditorDock(int projectIndex);
     [[nodiscard]] QDockWidget *dockForScriptEditor(int modelIndex) const;
     //! Shows the project's script in @p dock, made to follow the strip's pages.

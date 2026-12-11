@@ -1,5 +1,7 @@
 #include "scripteditor.hpp"
 
+#include "scrollsync.hpp"
+
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QDrag>
@@ -9,12 +11,14 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
+#include <QLayout>
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QStyle>
 #include <QTextCursor>
 #include <QTextEdit>
 #include <QTimer>
@@ -126,6 +130,112 @@ void openOnRightClick(QWidget* box, const MenuMaker& make)
     });
 }
 
+/**
+ * \brief A page-box's rows, top to bottom, each level with what it stands for where the rows above leave room
+ *        (Diff::levelled()), the box at least as tall as its minimum. A row's height follows its content, so a text
+ *        typed taller pushes down only the rows it reaches.
+ */
+class LevelLayout : public QLayout
+{
+public:
+    explicit LevelLayout(QWidget* parent) : QLayout(parent) {}
+    ~LevelLayout() override
+    {
+        while (QLayoutItem* item = LevelLayout::takeAt(0))
+            delete item;
+    }
+
+    void addItem(QLayoutItem* item) override { m_rows.append({item, -1}); }
+    void addRow(QLayout* row)
+    {
+        addChildLayout(row);
+        addItem(row);
+    }
+    [[nodiscard]] int          count() const override { return int(m_rows.size()); }
+    [[nodiscard]] QLayoutItem* itemAt(int index) const override
+    {
+        return index >= 0 && index < m_rows.size() ? m_rows[index].first : nullptr;
+    }
+    QLayoutItem* takeAt(int index) override
+    {
+        return index >= 0 && index < m_rows.size() ? m_rows.takeAt(index).first : nullptr;
+    }
+
+    //! @p row's top below the box's top (-1: none, it follows the row above).
+    void setTarget(const QWidget* row, int top)
+    {
+        for (auto& [item, target] : m_rows)
+            if (item->widget() == row && target != top) {
+                target = top;
+                invalidate();
+            }
+    }
+    void setMinimumHeight(int height)
+    {
+        if (height != m_minimum) {
+            m_minimum = height;
+            invalidate();
+        }
+    }
+
+    [[nodiscard]] Qt::Orientations expandingDirections() const override { return {}; }
+    [[nodiscard]] bool             hasHeightForWidth() const override { return true; }
+    [[nodiscard]] int heightForWidth(int width) const override { return place(QRect(0, 0, width, 0), false); }
+    [[nodiscard]] QSize sizeHint() const override { return sized(&QLayoutItem::sizeHint); }
+    [[nodiscard]] QSize minimumSize() const override { return sized(&QLayoutItem::minimumSize); }
+    void setGeometry(const QRect& rect) override
+    {
+        QLayout::setGeometry(rect);
+        place(rect, true);
+    }
+
+private:
+    //! As wide as the widest row's @p size, as tall as the rows laid out at that width.
+    [[nodiscard]] QSize sized(QSize (QLayoutItem::*size)() const) const
+    {
+        const QMargins margins = contentsMargins();
+        int            width   = 0;
+        for (const auto& [item, target] : m_rows)
+            if (!item->isEmpty())
+                width = std::max(width, (item->*size)().width());
+        width += margins.left() + margins.right();
+        return {width, heightForWidth(width)};
+    }
+
+    //! Lays the rows out in @p rect (only measures, unless @p apply); says how tall the box is then.
+    int place(const QRect& rect, bool apply) const
+    {
+        const QMargins            margins = contentsMargins();
+        const int                 width   = rect.width() - margins.left() - margins.right();
+        QList<QLayoutItem*>       shown;
+        QList<Diff::Level>        rows;
+        for (const auto& [item, target] : m_rows)
+            if (!item->isEmpty()) {   // a hidden text-box takes no room
+                shown << item;
+                rows << Diff::Level{item->hasHeightForWidth() ? item->heightForWidth(width) : item->sizeHint().height(),
+                                    target};
+            }
+        const QList<int> tops = Diff::levelled(rows, margins.top(), gap());
+        if (apply)
+            for (int r = 0; r < shown.size(); ++r)
+                shown[r]->setGeometry(
+                    QRect(rect.left() + margins.left(), rect.top() + tops[r], width, rows[r].height));
+        const int bottom = tops.isEmpty() ? margins.top() : tops.last() + rows.last().height;
+        return std::max(bottom + margins.bottom(), m_minimum);
+    }
+
+    [[nodiscard]] int gap() const
+    {
+        if (spacing() >= 0)
+            return spacing();
+        const QWidget* box = parentWidget();
+        return box ? box->style()->pixelMetric(QStyle::PM_LayoutVerticalSpacing, nullptr, box) : 0;
+    }
+
+    QList<std::pair<QLayoutItem*, int>> m_rows;   //!< Each row, and its target.
+    int                                 m_minimum = 0;
+};
+
 }  // namespace
 
 Editor::Editor(QWidget* parent) : QWidget(parent)
@@ -189,19 +299,31 @@ void Editor::setReadOnly(bool readOnly)
     rebuild();
 }
 
-void Editor::setPageHeights(const QList<int>& heights)
+void Editor::setLevels(const Levels& levels)
 {
-    if (heights == m_pageHeights)
+    if (levels == m_levels)
         return;
-    m_pageHeights = heights;
+    m_levels = levels;
     for (int p = 0; p < m_pages.size(); ++p)
-        m_pages[p].box->setMinimumHeight(m_pageHeights.value(p, 0));
+        level(m_pages[p], p);
 }
 
 void Editor::setInDiff(bool inDiff)
 {
     m_inDiff = inDiff;
     m_bar->setVisible(!m_readOnly && !m_inDiff);
+    fitMargins();
+}
+
+void Editor::fitMargins()
+{
+    if (!m_layout)
+        return;
+    // In a diff the page-boxes meet the gutter; alone, they keep the style's room from the dock's edges.
+    QMargins margins = m_layout->contentsMargins();
+    margins.setLeft(m_inDiff ? 0 : style()->pixelMetric(QStyle::PM_LayoutLeftMargin));
+    margins.setRight(m_inDiff ? 0 : style()->pixelMetric(QStyle::PM_LayoutRightMargin));
+    m_layout->setContentsMargins(margins);
 }
 
 std::pair<int, int> Editor::pageSpan(int page) const
@@ -293,6 +415,7 @@ void Editor::rebuild()
     m_pages.clear();
     m_content = new QWidget;
     m_layout  = new QVBoxLayout(m_content);
+    fitMargins();
     m_content->setAcceptDrops(true);
     m_content->installEventFilter(this);
 
@@ -601,7 +724,7 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
     PageView view;
     auto*    box = new QFrame;
     box->setFrameShape(QFrame::StyledPanel);
-    auto*           layout = new QVBoxLayout(box);
+    auto*           layout = new LevelLayout(box);
     const MenuMaker menu   = [this, page](QWidget* parent) { return pageMenu(page, parent); };
     if (!m_readOnly)
         openOnRightClick(box, menu);
@@ -619,7 +742,7 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
     top->addStretch();
     if (!m_readOnly)
         top->addWidget(menuButton(tr("Page actions"), menu));
-    layout->addLayout(top);
+    layout->addRow(top);
 
     const qsizetype texts = look.excluded.size();
     // What the other side has alone stands where it would come: before the text-box it names, or last.
@@ -652,13 +775,22 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
     }
     endRow->addStretch();
     layout->addWidget(end);
-    layout->addStretch();   // a page-box taller than its texts (setPageHeights()) has the room below them
-    box->setMinimumHeight(m_pageHeights.value(page, 0));
 
     view.box  = box;
     view.end  = end;
     view.look = look;
+    level(view, page);
     return view;
+}
+
+void Editor::level(const PageView& view, int page) const
+{
+    auto* layout = static_cast<LevelLayout*>(view.box->layout());
+    layout->setMinimumHeight(m_levels.pages.value(page, 0));
+    for (int t = 0; t < view.texts.size(); ++t)
+        layout->setTarget(view.texts[t].box, m_levels.texts.value(page).value(t, -1));
+    for (const auto& [index, row] : view.absent)
+        layout->setTarget(row, m_levels.absent.value(index, -1));
 }
 
 QWidget* Editor::absentBox(int absent)

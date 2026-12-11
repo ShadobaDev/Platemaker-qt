@@ -41,6 +41,9 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QRegularExpression>
+#include <QGridLayout>
+#include <QPainter>
+#include <QPointer>
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <QAction>
@@ -113,6 +116,83 @@ bool isInternalReorder(const QMimeData* mime)
 {
     return mime && mime->hasFormat(QStringLiteral("application/x-qabstractitemmodeldatalist"));
 }
+
+//! The height of the row between two cards of a column, which the line joining them crosses.
+constexpr int k_workflowGap = 24;
+
+//! The Workflow tab's columns: where each line of work starts.
+enum WorkflowColumn { PagesColumn, LetteringColumn, ScriptColumn, WorkflowColumns };
+
+/**
+ * \brief The Workflow tab's sheet: it draws the lines that take a card's work to the card it goes on in, under
+ *        it or in another column.
+ */
+class WorkflowSheet : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+    //! A line from @p from's bottom down to @p to: to its top when @p to is under it, else across to its side.
+    void join(QWidget* from, QWidget* to)
+    {
+        m_joins.append(std::pair{QPointer(from), QPointer(to)});
+        update();
+    }
+    void clearJoins()
+    {
+        m_joins.clear();
+        update();
+    }
+
+protected:
+    bool event(QEvent* event) override
+    {
+        const bool done = QWidget::event(event);
+        if (event->type() == QEvent::LayoutRequest)   // the cards moved: the lines follow
+            update();
+        return done;
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QColor ink = palette().color(QPalette::Disabled, QPalette::WindowText);   // muted, palette-derived
+        painter.setPen(QPen(ink, k_lineWidth));
+        for (const auto& [from, to] : std::as_const(m_joins)) {
+            if (!from || !to)
+                continue;
+            const QRectF  a = from->geometry();
+            const QRectF  b = to->geometry();
+            const qreal   x = a.center().x();
+            QPolygonF     line{QPointF(x, a.bottom())};
+            QPointF       tip;
+            QPointF       heading;   // a unit step along the line's last stretch
+            if (x >= b.left() && x <= b.right()) {
+                tip     = {x, b.top()};
+                heading = {0, 1};
+                line << tip;
+            } else {
+                const bool rightward = x < b.left();
+                tip     = {rightward ? b.left() : b.right(), b.center().y()};
+                heading = {rightward ? 1.0 : -1.0, 0};
+                line << QPointF(x, tip.y()) << tip;
+            }
+            painter.setBrush(Qt::NoBrush);
+            painter.drawPolyline(line);
+            const QPointF back   = tip - heading * k_headLength;
+            const QPointF across = QPointF(-heading.y(), heading.x()) * (k_headLength / 2);
+            painter.setBrush(ink);
+            painter.drawPolygon(QPolygonF{tip, back + across, back - across});
+        }
+    }
+
+private:
+    static constexpr qreal k_lineWidth  = 1.0;
+    static constexpr qreal k_headLength = 6.0;   //!< The arrowhead, from its tip back.
+
+    QList<std::pair<QPointer<QWidget>, QPointer<QWidget>>> m_joins;
+};
 
 } // namespace
 
@@ -299,9 +379,9 @@ Project::Project(int projectIndex,
     });
 
     // --- Workflow tab: a read-only pipeline map that doubles as a launchpad. It reads top-to-bottom like
-    // the strip itself — a vertical stack of stage bars (so every step is visible without scrolling and it
-    // fits the narrow panel). The .ui gives only the empty tab + its layout; the header hint and the
-    // scrollable, centred column are built here, and the column is (re)filled by refreshWorkflowMap().
+    // the strip itself, in three columns: the pages, the text & bubbles, the script. The .ui gives only the
+    // empty tab + its layout; the header hint and the scrollable sheet are built here, and the sheet is
+    // (re)filled by refreshWorkflowMap().
     {
         auto* hint = new QLabel(
             tr("The pipeline your pages run through. Click a step to configure it"),
@@ -313,15 +393,17 @@ Project::Project(int projectIndex,
         auto* scroll = new QScrollArea(this);
         scroll->setWidgetResizable(true);
         scroll->setFrameShape(QFrame::NoFrame);
-        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);   // three columns may not fit
         scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
-        // The bars are added centred (Qt::AlignHCenter) at their fixed width, so they read as a neat
-        // column and don't stretch absurdly wide on a wide panel — no wrapper widget needed.
-        auto* contents = new QWidget(scroll);
-        m_workflowStack = new QVBoxLayout(contents);
-        m_workflowStack->setContentsMargins(8, 8, 8, 8);
-        m_workflowStack->setSpacing(2);
+        // The bars are added centred (Qt::AlignHCenter), as wide as their column lets them up to their
+        // own width, so they read as neat columns and don't stretch absurdly wide on a wide panel.
+        auto* contents = new WorkflowSheet(scroll);
+        m_workflowGrid = new QGridLayout(contents);
+        m_workflowGrid->setContentsMargins(8, 8, 8, 8);
+        m_workflowGrid->setVerticalSpacing(2);
+        for (int column = 0; column < WorkflowColumns; ++column)
+            m_workflowGrid->setColumnStretch(column, 1);
         scroll->setWidget(contents);
 
         ui->workflowTabLayout->addWidget(scroll, 1); // fills the tab
@@ -582,13 +664,15 @@ void Project::refreshLetteringViews()
 
 void Project::refreshWorkflowMap()
 {
-    if (!m_workflowStack) // built in the ctor; guard in case populate() runs earlier
+    if (!m_workflowGrid) // built in the ctor; guard in case populate() runs earlier
         return;
 
-    // Clear the previous cards/arrows. deleteLater (not delete): activating an optional step repopulates
+    // Clear the previous cards. deleteLater (not delete): activating an optional step repopulates
     // the map from inside a card's own clicked() handler, so the emitting card may be one of these — and
     // deleting the sender synchronously mid-signal would crash.
-    while (QLayoutItem* item = m_workflowStack->takeAt(0)) {
+    auto* sheet = static_cast<WorkflowSheet*>(m_workflowGrid->parentWidget());
+    sheet->clearJoins();
+    while (QLayoutItem* item = m_workflowGrid->takeAt(0)) {
         if (QWidget* w = item->widget())
             w->deleteLater();
         delete item;
@@ -633,33 +717,39 @@ void Project::refreshWorkflowMap()
         });
     };
 
-    auto addArrow = [this]{
-        auto* arrow = new QLabel(QStringLiteral("↓")); // downwards arrow (UTF-8 source, as elsewhere)
-        arrow->setAlignment(Qt::AlignCenter);
-        arrow->setEnabled(false); // muted, palette-derived
-        m_workflowStack->addWidget(arrow, 0, Qt::AlignHCenter);
+    // Each card at its row and column, centred; between two cards of a column, a row that only the line
+    // joining them crosses.
+    auto place = [this](QWidget* w, int row, int column) {
+        m_workflowGrid->addWidget(w, row, column, Qt::AlignHCenter);
     };
-    auto addFixed = [this](const QString& title, const QString& subtitle, const std::function<void()>& jump) {
+    auto gap = [this](int row) { m_workflowGrid->setRowMinimumHeight(row, k_workflowGap); };
+    auto addFixed = [this, place](const QString& title, const QString& subtitle, const std::function<void()>& jump,
+                                  int row, int column) {
         auto* c = new StageCard;
         c->setKind(StageCard::Kind::Fixed);
         c->setTitle(title);
         c->setSubtitle(subtitle);
         c->setActions(false, false, false);
         connect(c, &StageCard::clicked, this, jump);
-        m_workflowStack->addWidget(c, 0, Qt::AlignHCenter);
+        place(c, row, column);
+        return c;
     };
 
-    addFixed(tr("Inputs"),      tr("%1 pages").arg(nInputs), goInput);
-    addArrow();
-    addFixed(tr("Margin crop"), tr("trim scan edges"),       goInput);
-    addArrow();
+    // The pages, down the first column.
+    int row = 0;
+    StageCard* const inputs = addFixed(tr("Inputs"), tr("%1 pages").arg(nInputs), goInput, row++, PagesColumn);
+    gap(row++);
+    const int cropRow = row;
+    StageCard* const crop = addFixed(tr("Margin crop"), tr("trim scan edges"), goInput, row++, PagesColumn);
+    gap(row++);
 
-    // Colour correction (optional), with exactly the grammar of Text & bubbles below: greyed while there
+    // Colour correction (optional), with exactly the grammar of Text & bubbles: greyed while there
     // is nothing in it, no in-place "+" because a grade is made in the editor, Edit / click to go there,
     // and "−" to take it back out. What "−" removes is the grade itself — there is no switch that could
     // leave a grade parked where the render will not run it.
+    auto* const grade = new StageCard;
     {
-        auto* c = new StageCard;
+        StageCard* const c = grade;
         c->setKind(StageCard::Kind::Optional);
         c->setTitle(tr("Colour correction"));
         c->setActive(ccOn);
@@ -669,35 +759,81 @@ void Project::refreshWorkflowMap()
         connect(c, &StageCard::editRequested,   this, openEditor(QStringLiteral("grade")));
         connect(c, &StageCard::clicked,         this, openEditor(QStringLiteral("grade")));
         connect(c, &StageCard::removeRequested, this, resetCC);
-        m_workflowStack->addWidget(c, 0, Qt::AlignHCenter);
+        place(c, row++, PagesColumn);
     }
-    addArrow();
+    gap(row++);
 
-    addFixed(tr("Resize"), tr("fit canvas width"), goOutput);
-    addArrow();
-    addFixed(tr("Slice"),  tr("cut to slices"),    goOutput);
-    addArrow();
+    StageCard* const resize = addFixed(tr("Resize"), tr("fit canvas width"), goOutput, row++, PagesColumn);
+    gap(row++);
+    StageCard* const slice = addFixed(tr("Slice"), tr("cut to slices"), goOutput, row++, PagesColumn);
 
-    // Text & bubbles (optional). A bubble only exists once authored in the editor, so there is no in-place
-    // "+" — Edit / click / double-click open the editor; "−" clears the overlays once there are any.
-    {
-        const bool tbOn = nOverlays > 0;
-        auto* c = new StageCard;
-        c->setKind(StageCard::Kind::Optional);
-        c->setTitle(tr("Text & bubbles"));
-        c->setActive(tbOn);
-        c->setSubtitle(tbOn ? tr("%1 objects").arg(nOverlays) : tr("optional"));
-        c->setActions(/*add*/false, /*edit*/true, /*remove*/tbOn);
-        connect(c, &StageCard::editRequested,   this, openEditor(QStringLiteral("bubble")));
-        connect(c, &StageCard::clicked,         this, openEditor(QStringLiteral("bubble")));
-        connect(c, &StageCard::removeRequested, this, clearOverlays);
-        m_workflowStack->addWidget(c, 0, Qt::AlignHCenter);
+    // Text & bubbles (optional), what the strip editor makes. A bubble only exists once authored in the
+    // editor, so there is no in-place "+" — Edit / click / double-click open the editor; "−" clears the
+    // overlays once there are any.
+    const bool tbOn = nOverlays > 0;
+    auto* lettering = new StageCard;
+    lettering->setKind(StageCard::Kind::Optional);
+    lettering->setTitle(tr("Text & bubbles"));
+    lettering->setActive(tbOn);
+    lettering->setSubtitle(tbOn ? tr("%1 objects").arg(nOverlays) : tr("optional"));
+    lettering->setActions(/*add*/false, /*edit*/true, /*remove*/tbOn);
+    connect(lettering, &StageCard::editRequested,   this, openEditor(QStringLiteral("bubble")));
+    connect(lettering, &StageCard::clicked,         this, openEditor(QStringLiteral("bubble")));
+    connect(lettering, &StageCard::removeRequested, this, clearOverlays);
+    place(lettering, 0, LetteringColumn);
+
+    // The script (optional), in its own editor, which offers to make one while there is none.
+    const bool scriptOn = m_scriptPages >= 0;
+    auto* script = new StageCard;
+    script->setKind(StageCard::Kind::Optional);
+    script->setTitle(tr("Script"));
+    script->setActive(scriptOn);
+    script->setSubtitle(scriptOn ? tr("%1 pages").arg(m_scriptPages) : tr("optional"));
+    script->setActions(/*add*/false, /*edit*/true, /*remove*/false);
+    const auto openScript = [this] { emit scriptRequested(m_projectIndex); };
+    connect(script, &StageCard::editRequested, this, openScript);
+    connect(script, &StageCard::clicked,       this, openScript);
+    place(script, 0, ScriptColumn);
+
+    // Sync strip (optional): the strip editor comparing the bubbles with the script. Nothing to compare
+    // until there is a script.
+    auto* sync = new StageCard;
+    sync->setKind(StageCard::Kind::Optional);
+    sync->setTitle(tr("Sync strip"));
+    sync->setActive(scriptOn);
+    sync->setSubtitle(scriptOn ? tr("with the script") : tr("optional"));
+    sync->setActions(/*add*/false, /*edit*/scriptOn, /*remove*/false);
+    if (scriptOn) {
+        const auto openSync = [this] { emit syncRequested(m_projectIndex); };
+        connect(sync, &StageCard::editRequested, this, openSync);
+        connect(sync, &StageCard::clicked,       this, openSync);
     }
-    addArrow();
+    place(sync, cropRow, LetteringColumn);
 
-    addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goOutput);
+    // Overlay: where both lines meet, the bubbles drawn onto the slices.
+    StageCard* const overlay =
+        addFixed(tr("Overlay"), tr("bubbles onto slices"), openEditor(QStringLiteral("bubble")), row++, LetteringColumn);
+    gap(row++);
+    StageCard* const output = addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goOutput, row++, LetteringColumn);
+    m_workflowGrid->setRowStretch(row, 1);   // the map at the top of a tall panel
 
-    m_workflowStack->addStretch(1);
+    sheet->join(inputs, crop);
+    sheet->join(crop, grade);
+    sheet->join(grade, resize);
+    sheet->join(resize, slice);
+    sheet->join(overlay, output);
+    sheet->join(lettering, sync);
+    sheet->join(script, sync);
+    sheet->join(slice, overlay);
+    sheet->join(sync, overlay);
+}
+
+void Project::setScriptPages(int pages)
+{
+    if (pages == m_scriptPages)
+        return;
+    m_scriptPages = pages;
+    refreshWorkflowMap();
 }
 
 void Project::refreshProfileViews()

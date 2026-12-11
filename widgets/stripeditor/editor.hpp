@@ -255,6 +255,9 @@ public:
     [[nodiscard]] std::pair<int, int> objectSpan(const QString& uid) const;
 
 signals:
+    //! The strip is shown at another zoom: its pages and objects stand at other heights (pageSpan(), objectSpan()).
+    void zoomChanged();
+
     /**
      * \brief The "Render & view" button — asks the owner (MainWindow) to (re)render this project. The strip
      *        shows the same pixels before and after, so this is about producing the output files, not the view.

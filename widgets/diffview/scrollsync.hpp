@@ -112,4 +112,29 @@ struct Stop
     return it == sorted.begin() ? -1 : *(it - 1);
 }
 
+//! A box stacked down a page by levelled(): its height, and the top it would stand at (-1: none, it follows the one
+//! before it).
+struct Level
+{
+    int height = 0;
+    int target = -1;
+};
+
+/**
+ * \brief Each of @p boxes' tops, in order, the first no higher than @p start: at its target, level with what it stands
+ *        for on the other side, unless that would overlap the box before it (@p gap between them), when it stands just
+ *        below it. The order is kept: boxes whose targets are close (things side by side) stack one under another.
+ */
+[[nodiscard]] inline QList<int> levelled(const QList<Level>& boxes, int start, int gap)
+{
+    QList<int> tops;
+    int        next = start;
+    for (const Level& box : boxes) {
+        const int top = std::max(next, box.target);
+        tops << top;
+        next = top + box.height + gap;
+    }
+    return tops;
+}
+
 }  // namespace Diff

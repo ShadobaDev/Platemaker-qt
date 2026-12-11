@@ -331,6 +331,20 @@ void MainWindow::openProjectDock(int projectIndex)
     projectWidget->setWorkspacePath(m_workspacePath);
     projectWidget->setWriteGuard([this] { return canWriteWorkspace(); });
     projectWidget->setCompositions(m_overlayCompositions.compositions(projectUid));
+    // The Workflow tab's script: the scripts are kept here, and every change of one is a step of the project's
+    // history, done or undone.
+    const auto showScript = [this, projectWidget, projectUid] {
+        projectWidget->setScriptPages(m_scripts.has(projectUid)
+                                          ? static_cast<int>(m_scripts.document(projectUid).pages.size())
+                                          : -1);
+    };
+    showScript();
+    connect(historyFor(projectIndex)->stack(), &QUndoStack::indexChanged, projectWidget, showScript);
+    connect(projectWidget, &Project::scriptRequested, this, &MainWindow::openScriptEditorDock);
+    connect(projectWidget, &Project::syncRequested, this, [this, projectUid](int idx) {
+        openStripEditorDock(idx);
+        compareWithScript(projectUid, true);
+    });
     connect(projectWidget, &Project::compositionsChanged, this,
             [this, projectUid](const Composition::Map& compositions) {
         // Only the cache: the strip is told by projectModified(), which follows every composition change and

@@ -421,6 +421,8 @@ void MainWindow::openScriptEditorDock(int projectIndex)
             [this, projectUid] { replaceScript(projectUid, {}, tr("Create script")); });
     connect(editor, &ScriptEdit::Editor::importRequested, this, [this, projectUid] { importScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::exportRequested, this, [this, projectUid] { exportScript(projectUid); });
+    connect(editor, &ScriptEdit::Editor::textFocused, this,
+            [this, projectUid](int page, int text) { pickOnStrip(projectUid, page, text); });
     // A text-box of the file dropped onto one of the script's page-boxes.
     connect(editor, &ScriptEdit::Editor::textDropped, this,
             [this, projectUid](int page, int text, int onto) { takeFromImport(projectUid, page, text, onto); });
@@ -1088,7 +1090,45 @@ void MainWindow::showStripDiff(QDockWidget *dock, Diff::View *view)
     for (const auto &[words, shown] : absentWords)
         levels.absent << below(shown.page, words);
     editor->setLevels(levels);
+    editor->setSelected(Script::pickedTexts(c, strip, stripEditor->pickedObjects(), stripEditor->pickedWords().element));
     view->refresh();
+}
+
+void MainWindow::pickOnStrip(const QString &projectUid, int page, int text)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (!stripDiffOf(idx))
+        return;   // the selection is shared beside the strip only
+    auto                *stripEditor = qobject_cast<StripEdit::Editor *>(dockForStripEditor(idx)->widget());
+    const Script::Strip  strip       = scriptStripOf(idx, nullptr, true);
+    Script::Document     script      = m_scripts.document(projectUid);
+    Script::follow(script, strip);   // as the editor shows it
+    const Script::Comparison c = Script::compare(script, strip);
+    const int words = page < c.texts.size() && text < c.texts[page].size() ? c.texts[page][text].words : -1;
+    if (words < 0) {
+        stripEditor->selectWords({}, {}, false);
+        return;
+    }
+    const Script::StripWords &w = strip.words[words];
+    // Words alone only when the object has several: one words is its object.
+    const auto onIt = std::count_if(strip.words.cbegin(), strip.words.cend(),
+                                    [&w](const Script::StripWords &o) { return o.object == w.object; });
+    stripEditor->selectWords(w.object, w.id, onIt > 1);
+}
+
+void MainWindow::markStripPicked(const QString &projectUid)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (!stripDiffOf(idx))
+        return;
+    auto                *editor      = editorOf(dockForScriptEditor(idx));
+    const auto          *stripEditor = qobject_cast<StripEdit::Editor *>(dockForStripEditor(idx)->widget());
+    const Script::Strip  strip       = scriptStripOf(idx, nullptr, true);
+    Script::Document     script      = m_scripts.document(projectUid);
+    Script::follow(script, strip);
+    if (editor)
+        editor->setSelected(Script::pickedTexts(Script::compare(script, strip), strip, stripEditor->pickedObjects(),
+                                                stripEditor->pickedWords().element));
 }
 
 void MainWindow::stripArrow(const QString &projectUid, int page, int text, bool right)

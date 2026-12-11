@@ -223,6 +223,18 @@ Comparison compare(const Document& script, const Strip& strip)
     return c;
 }
 
+QList<std::pair<int, int>> pickedTexts(const Comparison& c, const Strip& strip, const QStringList& objects,
+                                       ElementId words)
+{
+    QList<std::pair<int, int>> out;
+    for (int p = 0; p < c.texts.size(); ++p)
+        for (int t = 0; t < c.texts[p].size(); ++t)
+            if (const int k = c.texts[p][t].words; k >= 0)
+                if (words ? strip.words[k].id == words : objects.contains(strip.words[k].object))
+                    out.append({p, t});
+    return out;
+}
+
 void follow(Document& script, const Strip& strip)
 {
     QList<int> rank;

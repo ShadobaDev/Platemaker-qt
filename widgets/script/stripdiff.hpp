@@ -96,6 +96,13 @@ struct Comparison
 [[nodiscard]] Comparison compare(const Document& script, const Strip& strip);
 
 /**
+ * \brief The text-boxes (page-box, text-box) of @p c that stand for what is picked on @p strip: the words @p words when
+ *        picked alone (none: they are not), else every words of the objects @p objects.
+ */
+[[nodiscard]] QList<std::pair<int, int>> pickedTexts(const Comparison& c, const Strip& strip,
+                                                     const QStringList& objects, ElementId words);
+
+/**
  * \brief Makes @p script follow @p strip's pages, as the view always shows it: bound page-boxes in the strip's order,
  *        an empty bound page-box for every strip page no page-box is bound or lined up with (in its place among
  *        them), and in every page-box the text-boxes whose words are on the strip in reading order.

@@ -9,6 +9,7 @@
 #include <QSize>
 #include <QString>
 
+#include "objects/selection.hpp"
 #include "objects/striplayout.hpp"
 #include "canvas/pagesource.hpp"
 #include "composition.hpp"
@@ -206,6 +207,14 @@ public:
      */
     void selectAfterFeed(const QStringList& uids);
 
+    //! Selects words @p words of object @p uid: alone (@p alone, one of its several), or as the object. None for an
+    //! empty @p uid. Nothing scrolls.
+    void selectWords(const QString& uid, ElementId words, bool alone);
+    //! The objects picked on the strip, in pick order: not those only carrying a picked element.
+    [[nodiscard]] QStringList pickedObjects() const;
+    //! The words picked on their own; none otherwise.
+    [[nodiscard]] ElementRef pickedWords() const;
+
     /**
      * \brief Gives this editor its own advisory bar, along the bottom edge, for @p projectUid.
      *
@@ -255,6 +264,8 @@ public:
     [[nodiscard]] std::pair<int, int> objectSpan(const QString& uid) const;
 
 signals:
+    //! What is selected on the strip changed (pickedObjects(), pickedWords()).
+    void selectionChanged();
     //! The strip is shown at another zoom: its pages and objects stand at other heights (pageSpan(), objectSpan()).
     void zoomChanged();
 

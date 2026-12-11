@@ -481,6 +481,7 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         connect(m_objects, &ObjectController::compositionCreated,          this, &Editor::compositionCreated);
         connect(m_objects, &ObjectController::overlaysCommitted,      this, &Editor::overlaysCommitted);
         connect(m_objects, &ObjectController::pictureImportRequested, this, &Editor::pictureImportRequested);
+        connect(m_objects, &ObjectController::selectionChanged,       this, &Editor::selectionChanged);
         // The mask tools are on SPECIALIZED TOOLS while one mask is selected; one armed when it stops being
         // selected falls back to Select.
         connect(m_objects, &ObjectController::subjectChanged,         this, [this] {
@@ -1051,6 +1052,24 @@ void Editor::setOverlaySource(const std::vector<Platemaker::Models::StripOverlay
 void Editor::selectAfterFeed(const QStringList& uids)
 {
     m_objects->selectAfterFeed(uids);
+}
+
+void Editor::selectWords(const QString& uid, ElementId words, bool alone)
+{
+    if (alone)
+        m_objects->selectWords(uid, words);
+    else
+        m_objects->selectOverlay(uid);
+}
+
+QStringList Editor::pickedObjects() const
+{
+    return m_objects->pickedSubjects();
+}
+
+ElementRef Editor::pickedWords() const
+{
+    return m_objects->selectedWords();
 }
 
 void Editor::setAdvisories(Advisories* registry, const QString& projectUid)

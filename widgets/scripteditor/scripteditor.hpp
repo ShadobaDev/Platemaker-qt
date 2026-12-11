@@ -106,6 +106,10 @@ public:
      */
     void setLevels(const Levels& levels);
 
+    //! Marks text-boxes @p texts (page-box, text-box) as selected: what is selected on the strip is theirs. Kept until
+    //! the next call, as many as the script then has.
+    void setSelected(const QList<std::pair<int, int>>& texts);
+
     //! While a diff is open, *Import…* and *Export a copy…* are hidden: they wait for it to end.
     void setInDiff(bool inDiff);
 
@@ -140,6 +144,8 @@ signals:
     void copyRequested(int page, int text);
     //! Text-box @p text of page-box @p page of the other side was dropped onto this side's page-box @p onto.
     void textDropped(int page, int text, int onto);
+    //! The text of text-box @p text of page-box @p page got the focus: the author is at it.
+    void textFocused(int page, int text);
 
 private:
     //! What a text-box's badge row shows: when it changes, the row is made anew; the text below it stays.
@@ -221,6 +227,8 @@ private:
     [[nodiscard]] PageView pageBox(int page, const PageLook& look);
     //! No room at the content's sides in a diff, so the page-boxes meet the gutter; the style's alone.
     void                   fitMargins();
+    //! Frames the text-boxes setSelected() names in the highlight colour, the others plainly.
+    void                   showSelected();
     //! Gives page-box @p page's boxes their levels (setLevels()).
     void                   level(const PageView& view, int page) const;
     [[nodiscard]] TextView textBox(int page, int text);
@@ -258,6 +266,7 @@ private:
     QStringList             m_headers;
     QList<Absent>           m_absent;
     Levels                  m_levels;   //!< setLevels().
+    QList<std::pair<int, int>> m_selected;   //!< setSelected().
     QWidget*                m_bar      = nullptr;
     QScrollArea*            m_scroll  = nullptr;
     QPushButton*            m_import  = nullptr;

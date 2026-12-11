@@ -174,6 +174,20 @@ TEST(ScriptEngine, EachTextBoxStandsWhereItsIdPutsIt)
     EXPECT_EQ(c.texts[2], (QList<TextState>{{Excluded, 5}}));
     EXPECT_EQ(c.texts[3], (QList<TextState>{{Waiting, 6}})) << "the page-box and its words wait on the same page";
     EXPECT_EQ(c.stripOnly, QList<int>{4});
+
+    // What is picked on the strip is marked on the text-boxes that stand for it.
+    Strip lettered = k_strip;
+    for (StripWords& w : lettered.words)
+        w.object = QStringLiteral("on-") + w.page;   // one object per page
+    const Comparison onObjects = compare(read(k_everyState).document, lettered);
+    using At                   = QList<std::pair<int, int>>;
+    EXPECT_EQ(pickedTexts(onObjects, lettered, {"on-file-1"}, {}), (At{{0, 0}, {0, 2}})) << "every words of an object";
+    EXPECT_EQ(pickedTexts(onObjects, lettered, {"on-file-2"}, {}), (At{{0, 3}, {1, 0}}))
+        << "a text-box on another page stands for its words still";
+    EXPECT_EQ(pickedTexts(onObjects, lettered, {"on-file-1"}, ElementId(0xa2)), (At{{0, 2}}))
+        << "words picked alone: only theirs";
+    EXPECT_EQ(pickedTexts(onObjects, lettered, {"on-file-3"}, {}), (At{{2, 0}}))
+        << "words kept out of the script have their text-box; the strip's own words have none";
 }
 
 /**

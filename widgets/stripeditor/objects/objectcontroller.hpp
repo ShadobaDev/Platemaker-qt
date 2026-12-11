@@ -172,6 +172,8 @@ public:
     [[nodiscard]] const QList<ElementRef>& selectedTails() const { return m_selection.elements(); }
     //! The words picked on their own (Subject::Words); none otherwise.
     [[nodiscard]] ElementRef selectedWords() const { return m_selection.words(); }
+    //! The objects picked, in pick order: without those only carrying a picked element.
+    [[nodiscard]] QStringList pickedSubjects() const { return m_selection.picked(); }
     //! The body picked on its own (Subject::Body); none otherwise.
     [[nodiscard]] ElementRef selectedBody() const { return m_selection.body(); }
     //! The mask picked on its own (Subject::Mask); none otherwise.

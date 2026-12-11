@@ -910,6 +910,11 @@ private:
     [[nodiscard]] Diff::View *stripDiffOf(int projectIndex) const;
     //! Shows the project's script in its editor, lent to the strip's diff (@p view), each text-box marked by its state.
     void showStripDiff(QDockWidget *dock, Diff::View *view);
+    //! Beside the strip: the author at text-box @p text of page-box @p page selects its words on the strip, or nothing
+    //! for a text-box with none. Nothing scrolls.
+    void pickOnStrip(const QString &projectUid, int page, int text);
+    //! Beside the strip: the text-boxes of what is picked on the strip are marked.
+    void markStripPicked(const QString &projectUid);
     /**
      * \brief An arrow of the script's text-box @p text of page-box @p page, beside the strip: → (@p right) takes what
      *        the strip says into the script, ← gives the strip what the script says. One step of the project's history.

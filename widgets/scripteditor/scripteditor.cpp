@@ -48,6 +48,10 @@ constexpr QLatin1StringView k_takeMime{"application/x-platemaker-script-take"};
 //! How thick the line showing where a dragged box would land is.
 constexpr int k_dropLineWidth = 2;
 
+//! A text-box framed as selected: a pixel wider than its plain frame, and rounded as the style rounds it (by eye).
+constexpr int k_selectedFrameWidth = 2;
+constexpr int k_frameRadius        = 4;
+
 //! The grip a box is dragged by (≡).
 constexpr char16_t k_gripGlyph = 0x2261;
 
@@ -396,6 +400,11 @@ bool Editor::eventFilter(QObject* watched, QEvent* event)
         return true;
     if (event->type() == QEvent::FocusOut)
         commit();
+    if (event->type() == QEvent::FocusIn)
+        for (int p = 0; p < m_pages.size(); ++p)
+            for (int t = 0; t < m_pages[p].texts.size(); ++t)
+                if (m_pages[p].texts[t].edit == watched)
+                    emit textFocused(p, t);
     return QWidget::eventFilter(watched, event);
 }
 
@@ -407,6 +416,7 @@ void Editor::refresh()
     }
     holdPlace();
     settle(reconcile());
+    showSelected();
 }
 
 void Editor::rebuild()
@@ -457,6 +467,28 @@ void Editor::rebuild()
         m_scroll->setWidget(m_content);
     }
     settle(true);
+    showSelected();
+}
+
+void Editor::setSelected(const QList<std::pair<int, int>>& texts)
+{
+    m_selected = texts;
+    showSelected();
+}
+
+void Editor::showSelected()
+{
+    for (int p = 0; p < m_pages.size(); ++p)
+        for (int t = 0; t < m_pages[p].texts.size(); ++t)
+            if (QWidget* box = m_pages[p].texts[t].box)
+                // A plain frame is drawn in the palette's WindowText, which its children would inherit: the colour is
+                // set on the frame alone, by a style sheet, rounded as the style's frame is.
+                box->setStyleSheet(m_selected.contains(std::pair{p, t})
+                                       ? QStringLiteral("#%1 { border: %2px solid palette(highlight); border-radius: %3px; }")
+                                             .arg(box->objectName())
+                                             .arg(k_selectedFrameWidth)
+                                             .arg(k_frameRadius)
+                                       : QString());
 }
 
 bool Editor::reconcile()
@@ -833,6 +865,7 @@ Editor::TextView Editor::textBox(int page, int text)
     TextView view;
     view.look = textLook(page, text);
     auto* box = new QFrame;
+    box->setObjectName(QStringLiteral("textBox"));   // what showSelected() frames, and none of its children
     box->setFrameShape(QFrame::Box);
     box->setFrameShadow(QFrame::Plain);
     auto* layout = new QVBoxLayout(box);

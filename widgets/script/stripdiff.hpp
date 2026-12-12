@@ -56,7 +56,7 @@ struct PageState
     enum class Binding {
         Bound,       //!< Its `page-id` names a strip page.
         Waiting,     //!< Its `page-id` names a removed page: it waits, as the page's objects do.
-        Tentative,   //!< Free, lined up by order with a strip page that has no page-box.
+        Tentative,   //!< Free, lined up by order with a strip page that has no page-box: a hint, nothing compared.
         Unplaced,    //!< Free, with no such page left for it: more pages in the script than in the art.
     };
 
@@ -105,7 +105,7 @@ struct Comparison
 /**
  * \brief Makes @p script follow @p strip's pages, as the view always shows it: bound page-boxes in the strip's order,
  *        an empty bound page-box for every strip page no page-box is bound or lined up with (in its place among
- *        them), and in every page-box the text-boxes whose words are on the strip in reading order.
+ *        them; one lined up keeps its page open for bind()), and in every page-box the text-boxes whose words are on the strip in reading order.
  *
  * What is bound to nothing (a free or waiting page-box, a text-box of the script's own) keeps its place after the one
  * it followed. Page numbers follow from the order and are not written here.
@@ -115,7 +115,7 @@ void follow(Document& script, const Strip& strip);
 /**
  * \brief @p script with what a reader of its file is told and Platemaker never reads back: the chapter's name
  *        (`chapter`), and each page-box's page number and file name (`page`, `file`, from @p fileNames) while it is
- *        bound or lined up with a strip page; a page-box with no page has neither.
+ *        bound to a strip page; a free page-box has neither, lined up with a page or not.
  */
 [[nodiscard]] Document labelled(Document script, const Strip& strip, const QString& chapter,
                                 const QStringList& fileNames);
@@ -124,14 +124,15 @@ void follow(Document& script, const Strip& strip);
  * \brief → on the text-box @p text of page-box @p page: the script takes what the strip says.
  *
  * A text-box of the script's own, gone or excluded is removed. Otherwise it takes its words' text and, when the page
- * differs, moves into the page-box of its words' page, in reading order. @return Whether the script changed.
+ * differs, moves into the page-box bound to its words' page, in reading order: a new one in its place when none is
+ * (a free page-box lined up with that page stays free). @return Whether the script changed.
  */
 bool toScript(Document& script, const Strip& strip, int page, int text);
 
 /**
  * \brief → on the strip's words @p words, which no text-box carries: a text-box for it, with its id and text, in its
- *        page's page-box in reading order. @return false when its page has no page-box (the script does not follow
- *        the strip) or a text-box carries it already.
+ *        page's page-box in reading order, as toScript() finds or makes it. @return false when a text-box carries
+ *        it already, or its page is gone from the strip and no page-box waits for it.
  */
 bool addToScript(Document& script, const Strip& strip, int words);
 
@@ -165,6 +166,25 @@ struct StripChange
 
 //! The text-box @p text of page-box @p page carries @p id from now on: bound to those words.
 void setId(Document& script, int page, int text, ElementId id);
+
+/**
+ * \brief The strip pages the free page-box @p box may be bound to: those no page-box is bound to, or only an empty one;
+ *        the one it lines up with first. None for a page-box that is not free.
+ */
+[[nodiscard]] QList<int> pagesToBind(const Document& script, const Strip& strip, int box);
+
+/**
+ * \brief The free page-boxes strip page @p page may take (pagesToBind() seen from the page): the one lined up with it
+ *        first. None for a page a page-box with text is bound to.
+ */
+[[nodiscard]] QList<int> boxesToBind(const Document& script, const Strip& strip, int page);
+
+/**
+ * \brief *Bind to page…* / *Bind a script page…*: the free page-box @p box bound to strip page @p page, taking the place
+ *        of the empty page-box bound to it, if any. Only the author's act binds a free page-box. @return Whether
+ *        pagesToBind() allowed it.
+ */
+bool bind(Document& script, const Strip& strip, int box, int page);
 
 /**
  * \brief *All* into the script: every text-box whose text or page differs, of its own or gone, resolved by toScript(),

@@ -79,10 +79,11 @@ QList<PageState> bindingsOf(const Document& script, const Strip& strip)
     return out;
 }
 
-//! The page a page-box stands for: its strip page's uid, a waiting one's `page-id`, or none.
+//! The page a page-box stands for: its strip page's uid, a waiting one's `page-id`, or none. A free page-box
+//! stands for none, even lined up with a page: that is a hint, not a binding.
 QString uidOf(const Document& script, const Strip& strip, const PageState& state, int page)
 {
-    if (state.page >= 0)
+    if (state.binding == PageState::Binding::Bound)
         return strip.pages[state.page];
     if (state.binding == PageState::Binding::Waiting)
         return valueOf(script.pages[page].meta, k_pageId);
@@ -133,16 +134,42 @@ int placeOf(const QList<TextState>& row, int words)
     return int(row.size());
 }
 
-//! @p text, for the strip-only words @p words, put in its page's page-box in reading order.
+//! A new empty page-box bound to strip page @p page, before the page-box of the next page bound. @return Its index.
+int insertBound(Document& script, const Strip& strip, int page)
+{
+    const QList<PageState> states = bindingsOf(script, strip);
+    const auto             later  = std::find_if(states.cbegin(), states.cend(), [&](const PageState& s) {
+        return s.binding == PageState::Binding::Bound && s.page > page;
+    });
+    Page box;
+    box.meta.append({Entry::Kind::Pair, QString(k_pageId), strip.pages[page]});
+    const int at = int(later - states.cbegin());
+    script.pages.insert(at, box);
+    return at;
+}
+
+/**
+ * \brief The page-box of the page @p uid; for a strip page none is bound to, a new one in its place: the author's arrow
+ *        binds it, a free page-box lined up with it stays free. -1 for a page not on the strip with no page-box.
+ */
+int boxFor(Document& script, const Strip& strip, const QString& uid)
+{
+    const int box = boxOf(script, strip, compare(script, strip), uid);
+    if (box >= 0)
+        return box;
+    const int page = pageIndex(strip, uid);
+    return page < 0 ? -1 : insertBound(script, strip, page);
+}
+
+//! @p text, for the strip-only words @p words, put in its page's page-box (boxFor()) in reading order.
 bool add(Document& script, const Strip& strip, int words, const Text& text)
 {
-    const Comparison c = compare(script, strip);
-    if (!c.stripOnly.contains(words))
+    if (!compare(script, strip).stripOnly.contains(words))
         return false;
-    const int box = boxOf(script, strip, c, strip.words[words].page);
+    const int box = boxFor(script, strip, strip.words[words].page);
     if (box < 0)
         return false;
-    script.pages[box].texts.insert(placeOf(c.texts[box], words), text);
+    script.pages[box].texts.insert(placeOf(compare(script, strip).texts[box], words), text);
     return true;
 }
 
@@ -247,12 +274,7 @@ void follow(Document& script, const Strip& strip)
     for (int p = 0; p < strip.pages.size(); ++p) {
         if (std::any_of(states.cbegin(), states.cend(), [&](const PageState& s) { return s.page == p; }))
             continue;
-        const auto later = std::find_if(states.cbegin(), states.cend(), [&](const PageState& s) {
-            return s.binding == PageState::Binding::Bound && s.page > p;
-        });
-        Page page;
-        page.meta.append({Entry::Kind::Pair, QString(k_pageId), strip.pages[p]});
-        script.pages.insert(later - states.cbegin(), page);
+        insertBound(script, strip, p);
         states = bindingsOf(script, strip);
     }
 
@@ -286,10 +308,7 @@ Document labelled(Document script, const Strip& strip, const QString& chapter, c
     label(script.chapter, k_chapter, chapter, 0);
     const QList<PageState> states = bindingsOf(script, strip);
     for (int p = 0; p < script.pages.size(); ++p) {
-        const int page = states[p].binding == PageState::Binding::Bound
-                                 || states[p].binding == PageState::Binding::Tentative
-                             ? states[p].page
-                             : -1;
+        const int page = states[p].binding == PageState::Binding::Bound ? states[p].page : -1;
         Entries& meta = script.pages[p].meta;
         label(meta, k_page, page < 0 ? QString() : QString::number(page + 1), 0);   // counted from 1
         const auto number = std::find_if(meta.cbegin(), meta.cend(), [](const Entry& e) { return e.key == k_page; });
@@ -316,12 +335,11 @@ bool toScript(Document& script, const Strip& strip, int page, int text)
         script.pages[page].texts[text].text = w.text;
         changed                             = true;
     }
-    if (s.flags & PageDiffers) {
-        const int box = boxOf(script, strip, c, w.page);
-        if (box >= 0) {
-            script.pages[box].texts.insert(placeOf(c.texts[box], s.words), script.pages[page].texts.takeAt(text));
-            changed = true;
-        }
+    if (s.flags & PageDiffers) {   // its words' page is on the strip: boxFor() finds or makes its page-box
+        const Text moved = script.pages[page].texts.takeAt(text);
+        const int  box   = boxFor(script, strip, w.page);
+        script.pages[box].texts.insert(placeOf(compare(script, strip).texts[box], s.words), moved);
+        changed = true;
     }
     return changed;
 }
@@ -384,6 +402,73 @@ void setId(Document& script, int page, int text, ElementId id)
         at->value = idValue(id);
     else
         meta.append({Entry::Kind::Pair, QString(k_id), idValue(id)});
+}
+
+namespace {
+
+//! Whether the page-box standing as @p s is free: no strip page bound to it (lined up with one or not).
+bool isFree(const PageState& s)
+{
+    return s.binding == PageState::Binding::Tentative || s.binding == PageState::Binding::Unplaced;
+}
+
+//! The page-box bound to strip page @p page among @p states, or -1.
+int boundTo(const QList<PageState>& states, int page)
+{
+    for (int i = 0; i < states.size(); ++i)
+        if (states[i].binding == PageState::Binding::Bound && states[i].page == page)
+            return i;
+    return -1;
+}
+
+//! Whether strip page @p page may take a free page-box: none is bound to it, or only an empty one.
+bool isOpen(const Document& script, const QList<PageState>& states, int page)
+{
+    const int bound = boundTo(states, page);
+    return bound < 0 || script.pages[bound].texts.isEmpty();
+}
+
+}  // namespace
+
+QList<int> pagesToBind(const Document& script, const Strip& strip, int box)
+{
+    const QList<PageState> states = bindingsOf(script, strip);
+    if (box < 0 || box >= states.size() || !isFree(states[box]))
+        return {};
+    QList<int> out;
+    for (int p = 0; p < strip.pages.size(); ++p)
+        if (isOpen(script, states, p))
+            out.append(p);
+    if (out.removeOne(states[box].page))   // the one it lines up with first
+        out.prepend(states[box].page);
+    return out;
+}
+
+QList<int> boxesToBind(const Document& script, const Strip& strip, int page)
+{
+    const QList<PageState> states = bindingsOf(script, strip);
+    if (page < 0 || page >= strip.pages.size() || !isOpen(script, states, page))
+        return {};
+    QList<int> out;
+    for (int i = 0; i < states.size(); ++i)
+        if (isFree(states[i]))
+            out.insert(states[i].page == page ? 0 : out.size(), i);   // the one lined up with it first
+    return out;
+}
+
+bool bind(Document& script, const Strip& strip, int box, int page)
+{
+    if (!pagesToBind(script, strip, box).contains(page))
+        return false;
+    const int empty = boundTo(bindingsOf(script, strip), page);   // the empty page-box it takes the place of
+    Entries&  meta  = script.pages[box].meta;
+    meta.removeIf([](const Entry& e) {
+        return e.kind == Entry::Kind::Pair && e.key.compare(k_pageId, Qt::CaseInsensitive) == 0;
+    });
+    meta.prepend({Entry::Kind::Pair, QString(k_pageId), strip.pages[page]});
+    if (empty >= 0)
+        script.pages.removeAt(empty);
+    return true;
 }
 
 int allToScript(Document& script, const Strip& strip)

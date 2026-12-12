@@ -420,6 +420,51 @@ A free page after file-2.
 }
 
 /**
+ * \brief A free page-box lined up with a strip page is a hint: nothing in it is compared, and → on that page's words
+ *        makes the page its own bound page-box. Only the author binds a free page-box, to a page with no page-box
+ *        or an empty one, from either side; it then takes that empty page-box's place.
+ */
+TEST(ScriptEngine, AFreePageBoxIsBoundOnlyByTheAuthor)
+{
+    const Document script = read(R"(#####
+## page-id: file-1
+
+#####
+
++---+
++ id: a3
+
+Not after what they did.
+
+#####
+## page-id: file-3
+)").document;
+    using B = PageState::Binding;
+    const Comparison c = compare(script, k_strip);
+    ASSERT_EQ(c.pages, (QList<PageState>{{B::Bound, 0}, {B::Tentative, 1}, {B::Bound, 2}}));
+    EXPECT_EQ(c.texts[1][0].flags, unsigned(Waiting)) << "lined up with file-2, not compared with it";
+
+    Document d = script;
+    EXPECT_TRUE(addToScript(d, k_strip, 3)) << "Then go., on file-2";
+    ASSERT_EQ(d.pages.size(), 4);
+    EXPECT_EQ(valueOf(d.pages[2].meta, k_pageId), QStringLiteral("file-2")) << "a page-box of its own, in its place";
+    EXPECT_EQ(textsOf(d, 2), QStringList{"Then go."});
+    EXPECT_EQ(compare(d, k_strip).pages[1].binding, B::Unplaced) << "the free one left free";
+
+    EXPECT_EQ(pagesToBind(script, k_strip, 1), (QList<int>{1, 0, 2})) << "the page it lines up with first; empty ones";
+    EXPECT_TRUE(pagesToBind(script, k_strip, 0).isEmpty()) << "a bound page-box";
+    EXPECT_EQ(boxesToBind(script, k_strip, 0), QList<int>{1}) << "from the page's side";
+    EXPECT_EQ(boxesToBind(d, k_strip, 1), QList<int>{}) << "a page whose page-box has text takes none";
+
+    d = script;
+    EXPECT_FALSE(bind(d, k_strip, 0, 1));
+    EXPECT_TRUE(bind(d, k_strip, 1, 0));
+    EXPECT_EQ(compare(d, k_strip).pages, (QList<PageState>{{B::Bound, 0}, {B::Bound, 2}}))
+        << "in the empty page-box's place";
+    EXPECT_EQ(compare(d, k_strip).texts[0][0].flags, unsigned(PageDiffers)) << "now compared: its words are on file-2";
+}
+
+/**
  * \brief labelled(): the chapter's name and each page-box's page number and file, for a reader of the file: replaced
  *        where they stand, first where they are new, gone from a page-box with no page.
  */
@@ -430,6 +475,8 @@ TEST(ScriptEngine, AFileTellsItsReaderEachPagesNumberAndFile)
 # [[the author's]]
 
 #####
+## page: 1
+## file: p1.png
 
 A free page lined up with page 1.
 
@@ -448,8 +495,7 @@ Free, after the last page.
 
     EXPECT_EQ(d.chapter, (Entries{{Entry::Kind::Pair, "chapter", "The Bridge"}, {Entry::Kind::Comment, {}, "the author's"}}))
         << "replaced where it stood";
-    EXPECT_EQ(d.pages[0].meta, (Entries{{Entry::Kind::Pair, "page", "1"}, {Entry::Kind::Pair, "file", "p1.png"}}))
-        << "a free page-box lined up with page 1";
+    EXPECT_TRUE(d.pages[0].meta.isEmpty()) << "lined up with page 1, a hint: no page chosen, none written";
     EXPECT_EQ(d.pages[1].meta, (Entries{{Entry::Kind::Pair, "page-id", "file-2"},
                                         {Entry::Kind::Pair, "page", "2"},
                                         {Entry::Kind::Pair, "file", "p2.png"}}))

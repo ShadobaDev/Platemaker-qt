@@ -2,6 +2,7 @@
 #define STRIPEDIT_EDITOR_HPP
 
 #include <QWidget>
+#include <functional>
 #include <QHash>
 #include <QList>
 #include <QPixmap>
@@ -37,6 +38,7 @@ class QResizeEvent;
 class QAction;
 class QButtonGroup;
 class QGraphicsRectItem;
+class QDropEvent;
 class QListWidgetItem;
 class AdvisoryBar;
 class Advisories;
@@ -230,6 +232,15 @@ public:
                                                           double level) const;
 
     /**
+     * \brief Whether a drag of another kind over the strip is taken: asked with no page (@p pageUid empty) whether it
+     *        is wanted at all, then for the page under the pointer, which lights while it would take it; @p drop: it
+     *        was dropped there, and the owner does what it means.
+     */
+    using PageDrop = std::function<bool(const QDropEvent& drag, const QString& pageUid, bool drop)>;
+    //! What a drag of another kind may do on the strip's pages (none: nothing taken).
+    void setPageDrop(PageDrop pageDrop) { m_pageDrop = std::move(pageDrop); }
+
+    /**
      * \brief Gives this editor its own advisory bar, along the bottom edge, for @p projectUid.
      *
      * It exists because this widget's window is not always the main window: dragged out, the dock is a
@@ -415,6 +426,10 @@ private:
     Ui::Editor *ui               = nullptr; //!< Designer form (toolbar buttons + graphics view).
     QGraphicsView  *m_view       = nullptr; //!< == ui->graphicsView (cached).
     QGraphicsScene *m_scene      = nullptr; //!< The scene that holds the strip and the seam guides (owned by the view).
+    PageDrop            m_pageDrop;               //!< setPageDrop().
+    QGraphicsRectItem*  m_pageLight = nullptr;    //!< The page a drag would land on, lit; the scene's (cleared with it).
+    //! Lights strip page @p page for a drag over it (-1: none).
+    void lightPage(int page);
     QGraphicsItem  *m_item       = nullptr; //!< The single StripItem drawing all pages (owned by the scene).
     QLabel         *m_zoomLabel  = nullptr; //!< == ui->labelZoom (cached).
     Diff::View     *m_diff       = nullptr; //!< Around m_view, in its place in the splitter.

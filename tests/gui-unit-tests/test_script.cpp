@@ -499,16 +499,20 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     EXPECT_EQ(store.onDisk(a, write(edited)), D::Same) << "our own save";
     EXPECT_EQ(store.pathOf(workspace, a), renamed);
 
-    // A page the strip gains is in the file at the next save; the text did not change, so nothing was edited.
+    // A page the strip gains is in the file at the next save; the text did not change, so nothing was edited. Its
+    // page-box names it already (bound to a page the strip does not have yet): a free one would get no labels.
+    edited.pages[0].meta = {pair("page-id", "file-1")};
+    store.setDocument(a, edited);
+    EXPECT_TRUE(store.save(workspace, projects).isEmpty());
     projects[0].strip = Strip{{QStringLiteral("file-1")}, {}};
     projects[0].files = {QStringLiteral("p1.png")};
     EXPECT_FALSE(store.modified());
     EXPECT_TRUE(store.save(workspace, projects).isEmpty());
     Document numbered = edited;
-    numbered.pages[0].meta = {pair("page", "1"), pair("file", "p1.png")};
-    EXPECT_EQ(contentsOf(renamed), write(numbered)) << "its free page-box lined up with page 1";
+    numbered.pages[0].meta = {pair("page", "1"), pair("file", "p1.png"), pair("page-id", "file-1")};
+    EXPECT_EQ(contentsOf(renamed), write(numbered)) << "its page-box bound to page 1";
     Document unnumbered = store.document(a);
-    unnumbered.pages[0].meta.clear();
+    unnumbered.pages[0].meta = {pair("page-id", "file-1")};
     store.setDocument(a, unnumbered);
     EXPECT_FALSE(store.modified()) << "the labels are no edit: undoing across a save takes them away";
     EXPECT_EQ(store.onDisk(a, "Bye.\n"), D::Reload) << "nor a conflict";

@@ -12,6 +12,7 @@
 class QDropEvent;
 class QHBoxLayout;
 class QMenu;
+class QMimeData;
 class QPushButton;
 class QScrollArea;
 class QSpacerItem;
@@ -142,6 +143,8 @@ public:
     [[nodiscard]] std::pair<int, int> absentSpan(int absent) const;
     //! What page-box @p page's header says.
     [[nodiscard]] QString pageTitle(int page) const { return m_pages.value(page).look.title; }
+    //! The page-box a drag from a script editor carries (@p data its MIME data), or -1: a text-box, or no such drag.
+    [[nodiscard]] static int draggedPage(const QMimeData* data);
 
 signals:
     //! The author changed the script into @p script; @p undoText names the step.
@@ -164,6 +167,9 @@ signals:
     void textDropped(int page, int text, int onto, int before);
     //! The text of text-box @p text of page-box @p page got the focus: the author is at it.
     void textFocused(int page, int text);
+    //! Its boxes were laid out again (moved or resized, the whole height the same or not): what is drawn beside them
+    //! follows. Once for every burst of changes.
+    void laidOut();
 
 private:
     //! What a text-box's badge row shows: when it changes, the row is made anew; the text below it stays.
@@ -272,6 +278,8 @@ private:
     //! A page-box lands before a page-box (Spot::page; the count for last); a text-box, before a text-box of a
     //! page-box (Spot::text; the page-box's text count for last). @p pageBox: the box dragged is a page-box.
     [[nodiscard]] Spot dropAt(int y, QRect* line, bool pageBox) const;
+    //! The empty bound page-box at @p y the page-box being dragged may be bound to (dropped on its middle), or -1.
+    [[nodiscard]] int bindTarget(int y) const;
     //! Handles @p event if it is a box of this editor, or of the other side, dragged over @p target (the content, or a
     //! text over it).
     [[nodiscard]] bool dragEvent(QWidget* target, QEvent* event);
@@ -299,6 +307,7 @@ private:
     QTimer*                 m_idle    = nullptr;   //!< A pause in typing says it.
     QList<PageView>         m_pages;   //!< As the script's page-boxes, when shown.
     QList<QSpacerItem*>     m_rooms;   //!< Levels::rooms, in m_layout.
+    bool                    m_laidOutDue = false;   //!< laidOut() is on its way.
     bool                    m_paged = false;   //!< The content shows page-boxes (not *Create script* or *Add page*).
     QWidget*                m_dropLine = nullptr;
     Spot                    m_dragged;

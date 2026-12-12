@@ -14,6 +14,7 @@
 #include "history.hpp"
 
 #include <QDockWidget>
+#include <QDropEvent>
 
 #include <algorithm>
 #include <set>
@@ -160,8 +161,9 @@ void levelImport(ScriptEdit::Editor* script, ScriptEdit::Editor* file, const Scr
 }
 
 /**
- * \brief The strip's words no text-box carries, each with where the script shows it: in its page's page-box, before the
- *        first text-box whose words come after it in reading order. Words whose page has no page-box are not shown.
+ * \brief The strip's words no text-box carries, each with where the script shows it: in the page-box bound or lined up
+ *        with its page, before the first text-box whose words come after it in reading order. Words whose page has no
+ *        page-box are not shown.
  */
 QList<std::pair<int, ScriptEdit::Editor::Absent>> absentOf(const Script::Comparison &c, const Script::Strip &strip)
 {
@@ -170,7 +172,7 @@ QList<std::pair<int, ScriptEdit::Editor::Absent>> absentOf(const Script::Compari
         const int page = int(strip.pages.indexOf(strip.words[w].page));
         for (int p = 0; page >= 0 && p < c.pages.size(); ++p) {
             if (c.pages[p].page != page)
-                continue;
+                continue;   // shown in a free page-box lined up with it too: its → still makes the page's own
             int before = int(c.texts[p].size());
             for (int t = 0; t < c.texts[p].size(); ++t)
                 if (c.texts[p][t].words > w) {
@@ -959,8 +961,11 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             levelImport(editor, file, open->working, open->imported, view->differencesOnly());
     };
     if (made)
-        for (const ScriptEdit::Editor *side : {editor, file})
+        for (const ScriptEdit::Editor *side : {editor, file}) {
             connect(side->scrollArea()->verticalScrollBar(), &QScrollBar::rangeChanged, file, level);
+            // The gutter follows every layout, not only a scroll or a new height.
+            connect(side, &ScriptEdit::Editor::laidOut, view, &Diff::View::refresh, Qt::UniqueConnection);
+        }
     QTimer::singleShot(0, file, level);
 }
 
@@ -997,6 +1002,32 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
     scriptDock->hide();   // its editor is lent to the strip
     stripDock->show();
     stripDock->raise();
+
+    // The gutter follows every layout of the script's side, not only a scroll or a new height.
+    connect(editor, &ScriptEdit::Editor::laidOut, strip->diff(), &Diff::View::refresh, Qt::UniqueConnection);
+
+    // A free page-box of the script dragged onto a strip page binds it there, as its menu's Bind to page (C58).
+    strip->setPageDrop([this, projectUid, editor](const QDropEvent &drag, const QString &pageUid, bool drop) {
+        const int box = ScriptEdit::Editor::draggedPage(drag.mimeData());
+        if (drag.source() != editor || box < 0)
+            return false;
+        if (pageUid.isEmpty())
+            return true;   // wanted: a page under it may take it
+        const Script::Strip shownStrip = scriptStripOf(projectIndexForUid(projectUid), nullptr, true);
+        Script::Document    shown      = m_scripts.document(projectUid);
+        Script::follow(shown, shownStrip);   // the page-boxes as the editor shows them
+        const int page = int(shownStrip.pages.indexOf(pageUid));
+        if (!Script::pagesToBind(shown, shownStrip, box).contains(page))
+            return false;
+        if (drop)   // once the drag is over: the editor it came from is rebuilt by the edit
+            QTimer::singleShot(0, this, [this, projectUid, shownStrip, box, page] {
+                editShownScript(projectUid, tr("Bind script page"), [&](Script::Document &script) {
+                    Script::follow(script, shownStrip);
+                    Script::bind(script, shownStrip, box, page);
+                });
+            });
+        return true;
+    });
 
     // What both sides say, asked again at every scroll and paint: the script as shown against the strip as it is.
     struct Both
@@ -1112,6 +1143,7 @@ void MainWindow::endStripDiff(const QString &projectUid)
                     if (auto *view = qobject_cast<Diff::View *>(script->widget()))
                         view->takeBackLeft();
         strip->setComparing(false);
+        strip->setPageDrop({});   // no script beside it to bind
     }
 }
 

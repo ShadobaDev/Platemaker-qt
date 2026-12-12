@@ -6,6 +6,7 @@
 #include <QPointF>
 #include <QString>
 
+class QDropEvent;
 class QGraphicsView;
 class QMimeData;
 class QRubberBand;
@@ -59,6 +60,10 @@ signals:
     void sampleRequested(QPointF scenePos, bool secondary);       //!< The colour picker pressed here.
     void colourApplyRequested(QPointF scenePos, bool secondary);  //!< The bucket pressed here.
     void zoomStepRequested(int direction);                        //!< Ctrl+wheel: +1 in, -1 out.
+    //! Another kind of drag entering, moving over or dropped on the strip, ignored until a receiver accepts it
+    //! (a direct connection: before this returns).
+    void otherDrag(QDropEvent* drag, QPointF scenePos);
+    void dragLeft();   //!< A drag left the strip.
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

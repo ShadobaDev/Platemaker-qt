@@ -40,6 +40,8 @@
 #include <QMessageBox>
 #include <QGraphicsItem>
 #include <QGraphicsLineItem>
+#include <QDropEvent>
+#include <QGraphicsRectItem>
 #include <QGraphicsScene>
 #include <QGraphicsSimpleTextItem>
 #include <QGraphicsView>
@@ -118,6 +120,10 @@ constexpr int k_rightColumnPx = 340;
  * \brief Pages built beyond the viewport on each side. One page is several slices tall, so ±1 already covers a comfortable scroll ahead; a larger margin would multiply a much heavier unit of work.
  */
 constexpr int k_prefetchPages = 1;
+
+//! A page a drag would land on is lit: the highlight colour, this opaque (of 255), over the page and its objects.
+constexpr int   k_pageLightAlpha = 70;
+constexpr qreal k_pageLightZ     = 1000;
 
 /**
  * \brief Qt's pixmap cache, in KiB, while the editor is open: room for the objects' pictures over two 4K screens
@@ -505,6 +511,18 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         connect(m_input, &CanvasInput::pictureDropped, this, [this](const QString& file, QPointF at) {
             m_objects->placePictureAt(file, at);
         });
+        // Another kind of drag: kept while the owner wants it, so it may reach a page that takes it, which lights.
+        connect(m_input, &CanvasInput::otherDrag, this, [this](QDropEvent* drag, QPointF at) {
+            const bool    drop   = drag->type() == QEvent::Drop;
+            const int     page   = m_layout.pageAtSceneY(at.y());
+            const QString uid    = m_layout.anchorUidForPage(page);
+            const bool    wanted = m_pageDrop && m_pageDrop(*drag, {}, false);
+            const bool    takes  = wanted && !uid.isEmpty() && m_pageDrop(*drag, uid, drop);
+            if (wanted)
+                drag->acceptProposedAction();
+            lightPage(takes && !drop ? page : -1);
+        });
+        connect(m_input, &CanvasInput::dragLeft, this, [this] { lightPage(-1); });
         connect(m_input, &CanvasInput::sampleRequested, this, [this](QPointF at, bool secondary) {
             if (!m_colours || !m_pages)
                 return;
@@ -833,7 +851,8 @@ void Editor::rebuildScene()
     m_objects->setSyncing(true);  // scene->clear() drops the selection; that is not a user action
     m_scene->clear();           // deletes every item (incl. the StripItem)
     m_objects->setSyncing(false);
-    m_item = nullptr;
+    m_item      = nullptr;
+    m_pageLight = nullptr;
     m_seamItems.clear();
     m_layout.clear();
     m_pages->reset();
@@ -900,7 +919,8 @@ void Editor::showEmptyState()
     m_objects->setSyncing(true);
     m_scene->clear();
     m_objects->setSyncing(false);
-    m_item = nullptr;
+    m_item      = nullptr;
+    m_pageLight = nullptr;
     m_seamItems.clear();
     m_layout.clear();
 
@@ -1073,6 +1093,24 @@ QStringList Editor::pickedObjects() const
 ElementRef Editor::pickedWords() const
 {
     return m_objects->selectedWords();
+}
+
+void Editor::lightPage(int page)
+{
+    if (page < 0) {
+        if (m_pageLight)
+            m_pageLight->hide();
+        return;
+    }
+    if (!m_pageLight) {
+        m_pageLight = m_scene->addRect(QRectF(), Qt::NoPen);
+        QColor light = palette().color(QPalette::Highlight);
+        light.setAlpha(k_pageLightAlpha);
+        m_pageLight->setBrush(light);
+        m_pageLight->setZValue(k_pageLightZ);
+    }
+    m_pageLight->setRect(m_layout.pageRect(page));
+    m_pageLight->show();
 }
 
 std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, const QString& pageUid,

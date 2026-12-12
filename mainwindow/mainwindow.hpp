@@ -930,16 +930,16 @@ private:
     void stripAbsent(const QString &projectUid, int absent, bool keepOut);
     //! *All →* (@p right): the script takes everything the strip says; *All ←*: the strip takes the script's texts.
     void allWithStrip(const QString &projectUid, bool right);
-    //! The project's strip given @p changes (texts through their lettering, pages), as one step named @p undoText.
-    void giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,
-                     const QString &undoText);
     /**
-     * \brief ← on text-box @p text of page-box @p page (as the script beside @p strip shows it), which has no words: a
-     *        balloon saying its text on page @p pageUid, level with it (or centred on @p centre, a drop's point in the
-     *        strip's scene), its words' id written into it. One step.
+     * \brief The project's strip given @p changes (texts through their lettering, pages) and a balloon for each text-box
+     *        of @p balloons (page-box, text-box, as the script beside @p strip shows them) that has no words: saying
+     *        its text on its page, level with it and clear of what is there and of those made before it (or centred
+     *        on @p centre, a drop's point in the strip's scene), its words' id written into it. One step named
+     *        @p undoText.
      */
-    void balloonFromScript(int projectIndex, const Script::Strip &strip, int page, int text, const QString &pageUid,
-                           std::optional<QPointF> centre = std::nullopt);
+    void giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,
+                     const QString &undoText, const QList<std::pair<int, int>> &balloons = {},
+                     std::optional<QPointF> centre = std::nullopt);
     //! Text-box @p text of page-box @p page dropped on bubble @p bubble: said there (StripEdit::Edits::sayOn()), its
     //! words' id written into the text-box. One step.
     void wordsFromScript(int projectIndex, const Script::Strip &strip, int page, int text, const StripEdit::ElementRef &bubble);

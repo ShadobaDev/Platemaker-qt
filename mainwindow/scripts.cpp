@@ -1040,7 +1040,7 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
             QTimer::singleShot(0, this, [this, projectUid, shownStrip, box, text, at] {
                 const int idx = projectIndexForUid(projectUid);
                 if (at.bubble.object.isEmpty())
-                    balloonFromScript(idx, shownStrip, box, text, at.pageUid, at.at);
+                    giveToStrip(idx, shownStrip, {}, tr("Make a balloon from the script"), {{box, text}}, at.at);
                 else
                     wordsFromScript(idx, shownStrip, box, text, at.bubble);
             });
@@ -1295,62 +1295,8 @@ void MainWindow::stripArrow(const QString &projectUid, int page, int text, bool 
     Script::follow(shown, strip);
     if (const auto change = Script::toStrip(shown, strip, page, text))
         giveToStrip(idx, strip, {*change}, tr("Give a text to the strip"));
-    else if (const auto onPage = Script::balloonPage(shown, strip, page, text))
-        balloonFromScript(idx, strip, page, text, *onPage);
-}
-
-void MainWindow::balloonFromScript(int projectIndex, const Script::Strip &strip, int page, int text,
-                                   const QString &pageUid, std::optional<QPointF> centre)
-{
-    Project    *project      = projectWidget(projectIndex);
-    auto       *scriptEditor = editorOf(dockForScriptEditor(projectIndex));
-    QDockWidget *stripDock   = dockForStripEditor(projectIndex);
-    auto       *stripEditor  = stripDock ? qobject_cast<StripEdit::Editor *>(stripDock->widget()) : nullptr;
-    if (!project || !scriptEditor || !stripEditor)
-        return;
-    const QString uid = projectUidAt(projectIndex);
-    Script::Document script = m_scripts.document(uid);
-    Script::follow(script, strip);   // as the editor shows it: the indexes are its
-
-    // Level with its text-box: as far down its page as the text-box is down its page-box.
-    const auto   box     = scriptEditor->pageSpan(page);
-    const double level   = box.second > 0 ? double(scriptEditor->textSpan(page, text).first - box.first) / box.second
-                                          : 0.0;
-    const auto   balloon = stripEditor->balloonSaying(script.pages[page].texts[text].text, pageUid, level, centre);
-    if (!balloon)
-        return;
-
-    const auto &item     = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
-    auto        overlays = item.getStripOverlays();
-    std::set<std::string> before;
-    for (const auto &o : overlays)
-        before.insert(o.uid);
-    Platemaker::Models::StripOverlay added;   // no uid: a new one, made from the composition given with it
-    added.anchorInputUid = balloon->at.anchor.toStdString();
-    added.xFrac          = balloon->at.xFrac;
-    added.yFrac          = balloon->at.yFrac;
-    added.wFrac          = balloon->at.wFrac;
-    overlays.push_back(added);
-
-    // The balloon and the text-box's id, one step: the id written only if the balloon was made.
-    const QString undoText = tr("Make a balloon from the script");
-    QString       made;
-    historyFor(projectIndex)->edit(undoText, {{History::k_script}}, [&] {
-        project->applyOverlays(overlays, m_overlayCompositions.compositions(uid), item.getOverlayGroups(), undoText,
-                               {balloon->composition});
-        for (const auto &o : item.getStripOverlays())
-            if (!before.count(o.uid))
-                made = QString::fromStdString(o.uid);
-        const Composition c = m_overlayCompositions.compositions(uid).value(made);
-        if (made.isEmpty() || c.words.isEmpty())
-            return;   // refused (no saved workspace, a file not written): the script stays as it was
-        Script::setId(script, page, text, c.words.front().id);
-        m_scripts.setDocument(uid, script);
-    });
-    setDirty(isWorkspaceModified());
-    refreshScriptEditor(dockForScriptEditor(projectIndex));
-    if (!made.isEmpty())
-        stripEditor->selectWords(made, {}, false);
+    else if (Script::balloonPage(shown, strip, page, text))
+        giveToStrip(idx, strip, {}, tr("Make a balloon from the script"), {{page, text}});
 }
 
 void MainWindow::wordsFromScript(int projectIndex, const Script::Strip &strip, int page, int text,
@@ -1418,14 +1364,20 @@ void MainWindow::allWithStrip(const QString &projectUid, bool right)
     Script::Document    after = m_scripts.document(projectUid);
     Script::follow(after, strip);
 
-    if (!right) {   // All ←: the strip takes every text the script says otherwise
+    if (!right) {   // All ←: the strip takes every text the script says otherwise, and a balloon for each it has not
         const QList<Script::StripChange> changes = Script::allToStrip(after, strip);
-        if (changes.isEmpty()) {
+        QList<std::pair<int, int>>       balloons;
+        for (int p = 0; p < after.pages.size(); ++p)
+            for (int t = 0; t < after.pages[p].texts.size(); ++t)
+                if (Script::balloonPage(after, strip, p, t))   // none on a free page-box: it waits for its page
+                    balloons.append({p, t});
+        const int count = int(changes.size() + balloons.size());
+        if (count == 0) {
             QToolTip::showText(QCursor::pos(), tr("Nothing to give: the strip says what the script says, but for the "
-                                                  "texts that have no balloon yet."));
+                                                  "texts of page-boxes bound to no page."));
             return;
         }
-        giveToStrip(idx, strip, changes, tr("Give all to the strip (%n texts)", nullptr, int(changes.size())));
+        giveToStrip(idx, strip, changes, tr("Give all to the strip (%n texts)", nullptr, count), balloons);
         return;
     }
 
@@ -1440,10 +1392,11 @@ void MainWindow::allWithStrip(const QString &projectUid, bool right)
 }
 
 void MainWindow::giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,
-                             const QString &undoText)
+                             const QString &undoText, const QList<std::pair<int, int>> &balloons,
+                             std::optional<QPointF> centre)
 {
     Project *project = projectWidget(projectIndex);
-    if (!project || changes.isEmpty())
+    if (!project || (changes.isEmpty() && balloons.isEmpty()))
         return;   // a project with no widget takes no edit, as the strip editor's own edits are dropped then
     const auto      &item         = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
     auto             overlays     = item.getStripOverlays();
@@ -1462,7 +1415,71 @@ void MainWindow::giveToStrip(int projectIndex, const Script::Strip &strip, const
                 if (QString::fromStdString(o.uid) == words->object)
                     o.anchorInputUid = change.page->toStdString();   // at the same place on its new page
     }
-    project->applyOverlays(overlays, compositions, item.getOverlayGroups(), undoText);
+
+    // The balloons, each placed clear of those before it; their words' ids known before they are made.
+    auto        *scriptEditor = editorOf(dockForScriptEditor(projectIndex));
+    QDockWidget *stripDock    = dockForStripEditor(projectIndex);
+    auto        *stripEditor  = stripDock ? qobject_cast<StripEdit::Editor *>(stripDock->widget()) : nullptr;
+    const QString    uid    = QString::fromStdString(item.uid);
+    Script::Document script = m_scripts.document(uid);
+    Script::follow(script, strip);   // as the editor shows it: the indexes are its
+    QList<Composition> made;
+    QList<QRectF>      placed;
+    struct Pending
+    {
+        int       page, text;
+        ElementId words;
+    };
+    QList<Pending> pending;
+    for (const auto &[page, text] : balloons) {
+        const auto onPage = Script::balloonPage(script, strip, page, text);
+        if (!onPage || !scriptEditor || !stripEditor)
+            continue;
+        // Level with its text-box: as far down its page as the text-box is down its page-box.
+        const auto   box     = scriptEditor->pageSpan(page);
+        const double level   = box.second > 0
+                                   ? double(scriptEditor->textSpan(page, text).first - box.first) / box.second
+                                   : 0.0;
+        const auto   balloon = stripEditor->balloonSaying(script.pages[page].texts[text].text, *onPage, level,
+                                                          centre, placed);
+        if (!balloon || balloon->composition.words.isEmpty())
+            continue;
+        Platemaker::Models::StripOverlay added;   // no uid: a new one, made from the composition given with it
+        added.anchorInputUid = balloon->at.anchor.toStdString();
+        added.xFrac          = balloon->at.xFrac;
+        added.yFrac          = balloon->at.yFrac;
+        added.wFrac          = balloon->at.wFrac;
+        overlays.push_back(added);
+        made << balloon->composition;
+        placed << balloon->drawn;
+        pending.append({page, text, balloon->composition.words.front().id});
+    }
+    if (made.isEmpty()) {
+        if (!changes.isEmpty())
+            project->applyOverlays(overlays, compositions, item.getOverlayGroups(), undoText);
+        return;
+    }
+
+    // The strip's edit and the text-boxes' ids, one step: an id written only for a balloon that was made with it.
+    QString last;
+    historyFor(projectIndex)->edit(undoText, {{History::k_script}}, [&] {
+        project->applyOverlays(overlays, compositions, item.getOverlayGroups(), undoText, made);
+        const Composition::Map now = m_overlayCompositions.compositions(uid);
+        bool                   any = false;
+        for (const Pending &p : std::as_const(pending))
+            for (auto c = now.cbegin(); c != now.cend(); ++c)
+                if (std::any_of(c->words.cbegin(), c->words.cend(), [&](const Words &w) { return w.id == p.words; })) {
+                    Script::setId(script, p.page, p.text, p.words);
+                    last = c.key();
+                    any  = true;
+                }
+        if (any)   // refused (no saved workspace, a file not written): the script stays as it was
+            m_scripts.setDocument(uid, script);
+    });
+    setDirty(isWorkspaceModified());
+    refreshScriptEditor(dockForScriptEditor(projectIndex));
+    if (made.size() == 1 && !last.isEmpty())   // one made: picked, as the Balloon tool picks its own
+        stripEditor->selectWords(last, {}, false);
 }
 
 void MainWindow::dropScriptImports()

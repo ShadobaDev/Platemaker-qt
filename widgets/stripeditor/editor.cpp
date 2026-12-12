@@ -1135,7 +1135,8 @@ void Editor::lightPage(int page)
 }
 
 std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, const QString& pageUid, double level,
-                                                        std::optional<QPointF> centre) const
+                                                        std::optional<QPointF> centre,
+                                                        const QList<QRectF>& placed) const
 {
     const int page = m_layout.pageForAnchor(pageUid);
     if (page < 0)
@@ -1159,16 +1160,18 @@ std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, con
     const QPointF boxAt(std::clamp(left, leftmost, std::max(leftmost, pageRect.right() - bounds.right())),
                         std::clamp(top, pageRect.top(), lowest));
     if (centre)   // dropped: where the author let it go
-        return NewBalloon{a, m_layout.anchoredOn(pageUid, boxAt + bounds.topLeft(), bounds.width())};
+        return NewBalloon{a, m_layout.anchoredOn(pageUid, boxAt + bounds.topLeft(), bounds.width()),
+                          QRectF(boxAt + bounds.topLeft(), bounds.size())};
 
-    // Made by ←: clear of the lettered objects on the page, under them, else beside them (a picture is the art).
-    QList<QRectF> taken;
+    // Made by ←: clear of the lettered objects on the page and of those just placed, under them, else beside them (a
+    // picture is the art).
+    QList<QRectF> taken = placed;
     for (QGraphicsItem* item : m_scene->items(pageRect))
         if (const auto* o = dynamic_cast<const Object*>(item); o && o->isVisible() && !o->composition().picture)
             taken.append(o->mapRectToScene(o->contentBounds()));
     const QPointF drawn = StripLayout::freePlace(pageRect, taken, bounds.size(), boxAt + bounds.topLeft(),
                                                  k_balloonRoom * pageRect.width());
-    return NewBalloon{a, m_layout.anchoredOn(pageUid, drawn, bounds.width())};
+    return NewBalloon{a, m_layout.anchoredOn(pageUid, drawn, bounds.width()), QRectF(drawn, bounds.size())};
 }
 
 void Editor::setAdvisories(Advisories* registry, const QString& projectUid)

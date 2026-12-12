@@ -1,5 +1,6 @@
 #include "scripteditor.hpp"
 
+#include "diffview.hpp"
 #include "scrollsync.hpp"
 
 #include <QAbstractTextDocumentLayout>
@@ -41,6 +42,22 @@ constexpr int k_commentPreview = 40;
 
 //! The drag's own data: a box of this editor, which nothing else accepts.
 constexpr QLatin1StringView k_boxMime{"application/x-platemaker-script-box"};
+
+//! The words of @p edit's text that the other side does not say, highlighted as the gutter colours a text that
+//! differs; the text itself untouched.
+void highlightChanged(QTextEdit* edit, const QList<std::pair<qsizetype, qsizetype>>& changed)
+{
+    QList<QTextEdit::ExtraSelection> marked;
+    for (const auto& [from, length] : changed) {
+        QTextEdit::ExtraSelection s;
+        s.cursor = QTextCursor(edit->document());
+        s.cursor.setPosition(int(from));
+        s.cursor.setPosition(int(from + length), QTextCursor::KeepAnchor);
+        s.format.setBackground(Diff::View::Link::colourOf(Diff::View::Link::State::Differs));
+        marked << s;
+    }
+    edit->setExtraSelections(marked);
+}
 
 //! A text-box of a diff's other side dragged out to be taken: its page-box and place, as "page text".
 constexpr QLatin1StringView k_takeMime{"application/x-platemaker-script-take"};
@@ -631,6 +648,8 @@ bool Editor::updateTexts(int page)
             text.edit->setTextCursor(at);
             changed = true;
         }
+        if (text.edit)   // after the text: the spans are of what the script says now
+            highlightChanged(text.edit, look.mark.changed);
     }
     return changed;
 }
@@ -979,6 +998,7 @@ Editor::TextView Editor::textBox(int page, int text)
     fit();
     layout->addWidget(edit);
     view.edit = edit;
+    highlightChanged(edit, view.look.mark.changed);
     if (m_readOnly) {
         edit->setReadOnly(true);
         return view;   // nothing typed, nothing dropped

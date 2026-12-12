@@ -211,13 +211,11 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 - [ ] **An advisory for a balloon across a slice seam.** The editor draws the line a balloon must not be split
   by; one more advisory reports a balloon that crosses it. A joined balloon is long, so more likely to.
 
-- [ ] **The chapter's text at once: a script out and back in.** Every words of a project in reading order
-  (down the strip; in a joined balloon along its chain; in a body, its words in order), written to a plain
-  text file, one paragraph per words, and read back into the same words in that order, as one undo step. It
-  serves a translator's round trip, and a script poured into balloons already placed. A larger form is a list
-  of every words of the chapter, edited in place (Clip Studio's Story Editor). To decide: what a run becomes
-  when its text is replaced; a file whose count does not match (refuse, or report the difference); whether
-  text objects and lettered pictures are included.
+- [ ] **The script: what synchronising by hand leaves to automate.** Each only as an act the author asks for,
+  never a default. A remembered base, so a difference changed on one side only settles itself; *push everything
+  that does not conflict*, and what a translator may change, as a mode of the reload; *pair by order* in an
+  import's diff; a page placed by its pixels (*auto-place page*); balloon presets named in the chapter's
+  metadata.
 
 - [ ] **Lettering: readings over a word (ruby / furigana).** A small text set above (or beside, in vertical
   text) a word, as a reading. Today several words in one balloon can set a small text over a word by hand.

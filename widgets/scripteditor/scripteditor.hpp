@@ -68,6 +68,8 @@ public:
         QString left;    //!< The ← arrow's tooltip.
         QString right;   //!< The → arrow's tooltip.
         bool    drag = false;   //!< It may be dragged onto the other side's page-boxes (textDropped() there).
+        //! Where its text says what the other side does not (Script::changedWords()), highlighted.
+        QList<std::pair<qsizetype, qsizetype>> changed;
 
         [[nodiscard]] bool operator==(const Mark&) const = default;
     };

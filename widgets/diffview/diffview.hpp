@@ -59,6 +59,9 @@ public:
         };
         PagePair spans;
         State    state = State::Same;
+
+        //! Its colour in the gutter, and of the words that differ in a text-box: as Meld colours them, translucent.
+        [[nodiscard]] static QColor colourOf(State state);
     };
 
     //! The right side, and how the two stand against each other: asked each time, so they follow every change.

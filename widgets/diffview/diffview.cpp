@@ -25,18 +25,6 @@ constexpr int k_gutterWidth = 48;
 //! How opaque a connector's fill is, out of 255: the columns' own colours show through.
 constexpr int k_fillAlpha = 90;
 
-//! A connector's colour by what it joins: page pairs grey, texts in step grey too, the rest as Meld colours them.
-QColor colourOf(View::Link::State state)
-{
-    switch (state) {
-    case View::Link::State::Same: return QColor(128, 128, 128, k_fillAlpha);
-    case View::Link::State::Differs: return QColor(70, 130, 220, k_fillAlpha);
-    case View::Link::State::Moved: return QColor(230, 150, 40, k_fillAlpha);
-    case View::Link::State::Alone: return QColor(80, 180, 80, k_fillAlpha);
-    case View::Link::State::Offered: return QColor(210, 70, 70, k_fillAlpha);
-    }
-    return {};
-}
 
 }  // namespace
 
@@ -292,10 +280,10 @@ void View::paintGutter(QWidget& gutter) const
         painter.drawPath(path);
     };
     for (const PagePair& p : m_pairs())
-        join(p, colourOf(Link::State::Same).lighter());
+        join(p, Link::colourOf(Link::State::Same).lighter());
     if (m_links)
         for (const Link& link : m_links())
-            join(link.spans, colourOf(link.state));
+            join(link.spans, Link::colourOf(link.state));
 }
 
 void View::goToDifference(bool forward)
@@ -309,6 +297,19 @@ void View::goToDifference(bool forward)
         bar->setValue(stop - k_differenceMargin);
         follow(true, true);   // the right side comes to it too, scrolled together or not
     }
+}
+
+QColor View::Link::colourOf(State state)
+{
+    // Page pairs grey, texts in step grey too, the rest as Meld colours them.
+    switch (state) {
+    case State::Same: return QColor(128, 128, 128, k_fillAlpha);
+    case State::Differs: return QColor(70, 130, 220, k_fillAlpha);
+    case State::Moved: return QColor(230, 150, 40, k_fillAlpha);
+    case State::Alone: return QColor(80, 180, 80, k_fillAlpha);
+    case State::Offered: return QColor(210, 70, 70, k_fillAlpha);
+    }
+    return {};
 }
 
 }  // namespace Diff

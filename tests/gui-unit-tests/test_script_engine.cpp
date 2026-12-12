@@ -158,6 +158,24 @@ TEST(ScriptEngine, ATextGivenToWordsKeepsItsLetteringWhereItsCharactersAre)
 }
 
 /**
+ * \brief A text that differs shows the words the other side does not say, whole, neighbours as one span; a text the
+ *        same, or only spaced otherwise, shows none.
+ */
+TEST(ScriptEngine, WhatATextSaysOtherwiseIsMarkedWordByWord)
+{
+    using Spans = QList<std::pair<qsizetype, qsizetype>>;
+    const QString line = QStringLiteral("We can't stay here.");
+    EXPECT_EQ(Script::changedWords(line, line), Spans{});
+    EXPECT_EQ(Script::changedWords(line, QStringLiteral("We  can't\nstay here.")), Spans{}) << "spacing is no word";
+    EXPECT_EQ(Script::changedWords(line, QStringLiteral("We can't stay there.")), (Spans{{14, 5}})) << "a word whole";
+    EXPECT_EQ(Script::changedWords(line, QStringLiteral("We can stay there.")), (Spans{{3, 5}, {14, 5}}));
+    EXPECT_EQ(Script::changedWords(QStringLiteral("We must not stay here."), line), (Spans{{3, 8}}))
+        << "two words together: one span, the space between them with them";
+    EXPECT_EQ(Script::changedWords(QString(), line), Spans{});
+    EXPECT_EQ(Script::changedWords(line, QString()), (Spans{{0, 19}}));
+}
+
+/**
  * \brief Every text-box pairs by its id alone, and stands in the state that tells it from its words: in step, its text
  *        or its page differing, the script's own (no id, or one an earlier text-box has), gone, excluded, or waiting
  *        with a removed page. Words no text-box carries are the strip's alone.

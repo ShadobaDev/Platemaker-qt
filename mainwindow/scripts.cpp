@@ -43,6 +43,12 @@ namespace {
 //! How long notifications are gathered before the files are looked at: Drive reports a save late, or twice.
 constexpr int k_scriptSettleMs = 500;
 
+//! The text of text-box @p at of @p script.
+const QString &textAt(const Script::Document &script, const Script::Address &at)
+{
+    return script.pages[at.page].texts[at.text].text;
+}
+
 QByteArray contentsOf(const QString& path)
 {
     QFile f(path);

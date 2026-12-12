@@ -3,6 +3,8 @@
 #include "composition.hpp"
 #include "lcs.hpp"
 
+#include <QRegularExpression>
+
 namespace Script {
 
 void retext(TextProperties& t, const QString& body)
@@ -27,6 +29,34 @@ void retext(TextProperties& t, const QString& body)
     t.body = body;
     t.runs = runs;
     tidyRuns(t);
+}
+
+QList<std::pair<qsizetype, qsizetype>> changedWords(const QString& text, const QString& other)
+{
+    static const QRegularExpression word(QStringLiteral("\\S+"));
+    QList<std::pair<qsizetype, qsizetype>> where;   // each of the text's words
+    const auto words = [&](const QString& s, bool mine) {
+        QStringList out;
+        for (auto m = word.globalMatch(s); m.hasNext();) {
+            const QRegularExpressionMatch w = m.next();
+            out << w.captured();
+            if (mine)
+                where.append({w.capturedStart(), w.capturedLength()});
+        }
+        return out;
+    };
+    const QStringList      mine = words(text, true);
+    const QList<qsizetype> at   = lcs(mine, words(other, false));
+    QList<std::pair<qsizetype, qsizetype>> out;
+    for (qsizetype i = 0; i < at.size(); ++i) {
+        if (at[i] >= 0)
+            continue;
+        if (i > 0 && at[i - 1] < 0)   // the one before is marked: one span
+            out.last().second = where[i].first + where[i].second - out.last().first;
+        else
+            out.append(where[i]);
+    }
+    return out;
 }
 
 }  // namespace Script

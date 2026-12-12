@@ -588,6 +588,16 @@ public:
     //! Esc while held: that bubble does not join, and counts again only once the tip has left it; whether one was held.
     bool cancelJoin();
 
+    // --- a drag from elsewhere (a script's text-box) armed over a bubble, as a tail's join is: held until it lights ---
+    //! The topmost balloon's bubble at @p scenePos, @p except's skipped; empty for none.
+    [[nodiscard]] ElementRef bubbleAt(const QPointF& scenePos, const QString& except = {}) const;
+    //! The drag at @p scenePos: a new bubble under it starts the hold's count; none, or another, puts the last out.
+    void aimDrop(const QPointF& scenePos);
+    //! The bubble lit under the drag: dropped now, it takes the drop; empty while none is.
+    [[nodiscard]] ElementRef dropArmed() const { return m_dropLit ? m_dropAt : ElementRef{}; }
+    //! The drag over or gone: the light out.
+    void endDrop();
+
     // --- a new object: asked for here, created by the owner, selected when it comes back in the feed ---
     //! Asks the owner for a new authored object; it is selected when the feed brings it back.
     void requestComposition(const Composition& composition, double xFrac, double yFrac, double wFrac,
@@ -860,6 +870,9 @@ private:
     ElementRef m_joinAt;               //!< The bubble under its tip (joinTargetAt()); empty for none.
     QTimer*    m_joinHold = nullptr;   //!< Runs while the tip is held there; lights the bubble when it fires.
     bool       m_joinLit  = false;     //!< The bubble is lit: releasing now joins, where the two may join.
+    ElementRef m_dropAt;               //!< The bubble under a drag from elsewhere (aimDrop()); empty for none.
+    QTimer*    m_dropHold = nullptr;   //!< Runs while the drag is held there; lights the bubble when it fires.
+    bool       m_dropLit  = false;     //!< That bubble is lit: dropped now, it takes the drop.
     //! How far off a hairline outline or a thin letter a press may land and still count, in screen px.
     static constexpr qreal k_pickSlackPx = 3.0;
     //! How near a mask brush stroke's regions keep to it, in screen px: closer than the eye can tell.

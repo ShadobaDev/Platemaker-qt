@@ -180,6 +180,11 @@ bool removeTails(Composition& c, QList<int> indexes);
  *        its one words).
  */
 ElementId addWords(Composition& c, ElementId from, ElementId seat = {});
+/**
+ * \brief @p text said on bubble @p seat of @p c: in its first words with no text, or else in words added on it
+ *        (addWords()). Returns their id; none when @p seat is nothing of @p c's to sit on.
+ */
+ElementId sayOn(Composition& c, ElementId seat, const QString& text);
 //! Removes @p c's words @p id. False when there are no such words, or they are the last: a balloon keeps somewhere to type.
 bool removeWords(Composition& c, ElementId id);
 /**

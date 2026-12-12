@@ -185,7 +185,8 @@ TEST(Edits, EachSaysWhetherItChangedTheObject)
 
 /**
  * \brief Words added to a balloon sit in the lower half of its body, lettered as the words they came from, with no
- *        text; a picture takes them too, a text object does not; the last words cannot be removed.
+ *        text; a text said on a bubble fills its empty words first; a picture takes them too, a text object does
+ *        not; the last words cannot be removed.
  */
 TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
 {
@@ -213,6 +214,23 @@ TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
     EXPECT_TRUE(E::paint(balloon, Geometry::Part::Text, Qt::red, added));
     EXPECT_EQ(balloon.words.last().text.fill.colour, QColor(Qt::red));
     EXPECT_NE(balloon.words.first().text.fill.colour, QColor(Qt::red));
+
+    // Said on a bubble: into its words with no text, then into words added beside them.
+    const ElementId seat  = balloon.words.first().seat;
+    Words           stray = balloon.words.last();   // empty, on another seat: not this bubble's
+    stray.id   = ElementId::mint();
+    stray.seat = ElementId::mint();
+    balloon.words.insert(1, stray);
+    EXPECT_EQ(E::sayOn(balloon, seat, QStringLiteral("Bye")), added) << "the empty words take it";
+    EXPECT_EQ(balloon.words.last().text.body, QStringLiteral("Bye"));
+    const ElementId third = E::sayOn(balloon, seat, QStringLiteral("Now"));
+    ASSERT_EQ(balloon.words.size(), 4) << "none empty: added";
+    EXPECT_EQ(balloon.words.last().id, third);
+    EXPECT_EQ(balloon.words.last().seat, seat);
+    EXPECT_EQ(balloon.words.last().text.body, QStringLiteral("Now"));
+    EXPECT_TRUE(E::sayOn(balloon, ElementId::mint(), QStringLiteral("x")).isNull()) << "no such bubble";
+    EXPECT_TRUE(E::removeWords(balloon, third));
+    EXPECT_TRUE(E::removeWords(balloon, stray.id));
 
     EXPECT_TRUE(E::removeWords(balloon, added));
     EXPECT_FALSE(E::removeWords(balloon, first)) << "the last words stay";

@@ -143,8 +143,9 @@ public:
     [[nodiscard]] std::pair<int, int> absentSpan(int absent) const;
     //! What page-box @p page's header says.
     [[nodiscard]] QString pageTitle(int page) const { return m_pages.value(page).look.title; }
-    //! The page-box a drag from a script editor carries (@p data its MIME data), or -1: a text-box, or no such drag.
-    [[nodiscard]] static int draggedPage(const QMimeData* data);
+    //! The box a drag from a script editor carries (@p data its MIME data): its page-box and text-box, the text-box -1
+    //! for a page-box; both -1 for no such drag.
+    [[nodiscard]] static std::pair<int, int> draggedBox(const QMimeData* data);
 
 signals:
     //! The author changed the script into @p script; @p undoText names the step.

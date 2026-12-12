@@ -124,6 +124,8 @@ constexpr int k_prefetchPages = 1;
 //! A page a drag would land on is lit: the highlight colour, this opaque (of 255), over the page and its objects.
 constexpr int   k_pageLightAlpha = 70;
 constexpr qreal k_pageLightZ     = 1000;
+//! The room a balloon made from the script keeps around it from the others, in fractions of the page's width.
+constexpr qreal k_balloonRoom = 0.02;
 
 /**
  * \brief Qt's pixmap cache, in KiB, while the editor is open: room for the objects' pictures over two 4K screens
@@ -511,18 +513,37 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         connect(m_input, &CanvasInput::pictureDropped, this, [this](const QString& file, QPointF at) {
             m_objects->placePictureAt(file, at);
         });
-        // Another kind of drag: kept while the owner wants it, so it may reach a page that takes it, which lights.
+        // Another kind of drag: kept while the owner wants it, so it may reach a page that takes it, which lights,
+        // and a bubble there held under it until it lights too.
         connect(m_input, &CanvasInput::otherDrag, this, [this](QDropEvent* drag, QPointF at) {
-            const bool    drop   = drag->type() == QEvent::Drop;
-            const int     page   = m_layout.pageAtSceneY(at.y());
-            const QString uid    = m_layout.anchorUidForPage(page);
-            const bool    wanted = m_pageDrop && m_pageDrop(*drag, {}, false);
-            const bool    takes  = wanted && !uid.isEmpty() && m_pageDrop(*drag, uid, drop);
-            if (wanted)
-                drag->acceptProposedAction();
-            lightPage(takes && !drop ? page : -1);
+            const bool    drop = drag->type() == QEvent::Drop;
+            const int     page = m_layout.pageAtSceneY(at.y());
+            const QString uid  = m_layout.anchorUidForPage(page);
+            const auto    ask  = [&](const QString& onPage, bool dropped) {
+                return m_pageDrop(*drag, DropAt{onPage, at, m_objects->dropArmed(), dropped});
+            };
+            const DropTakes wanted = m_pageDrop ? ask({}, false) : DropTakes::Nothing;
+            if (wanted == DropTakes::Nothing)
+                return;
+            drag->acceptProposedAction();
+            const bool takes = !uid.isEmpty() && ask(uid, false) != DropTakes::Nothing;
+            if (!drop) {
+                if (takes && wanted == DropTakes::Bubble)
+                    m_objects->aimDrop(at);
+                else
+                    m_objects->endDrop();
+                lightPage(takes ? page : -1);
+                return;
+            }
+            lightPage(-1);
+            if (takes)
+                ask(uid, true);
+            m_objects->endDrop();
         });
-        connect(m_input, &CanvasInput::dragLeft, this, [this] { lightPage(-1); });
+        connect(m_input, &CanvasInput::dragLeft, this, [this] {
+            lightPage(-1);
+            m_objects->endDrop();
+        });
         connect(m_input, &CanvasInput::sampleRequested, this, [this](QPointF at, bool secondary) {
             if (!m_colours || !m_pages)
                 return;
@@ -1113,8 +1134,8 @@ void Editor::lightPage(int page)
     m_pageLight->show();
 }
 
-std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, const QString& pageUid,
-                                                        double level) const
+std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, const QString& pageUid, double level,
+                                                        std::optional<QPointF> centre) const
 {
     const int page = m_layout.pageForAnchor(pageUid);
     if (page < 0)
@@ -1126,14 +1147,28 @@ std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, con
         for (BalloonTail& t : a.balloon->tails)
             t.tail.tip = firstTailTip(sizeOf(a));
 
-    // The box centred across the page, its top at the level asked; the drawing (tails too) kept on the page.
+    // The box centred across the page, its top at the level asked, or centred on the point given; the drawing (tails
+    // too) kept on the page.
     const QRectF  pageRect = m_layout.pageRect(page);
     const QRectF  bounds   = Geometry::bounds(a);
     const QSizeF  box      = sizeOf(a);
     const qreal   lowest   = std::max(pageRect.top(), pageRect.bottom() - bounds.bottom());
-    const QPointF boxAt(pageRect.center().x() - box.width() / 2,
-                        std::clamp(pageRect.top() + level * pageRect.height(), pageRect.top(), lowest));
-    return NewBalloon{a, m_layout.anchoredOn(pageUid, boxAt + bounds.topLeft(), bounds.width())};
+    const qreal   leftmost = pageRect.left() - bounds.left();
+    const qreal   left     = centre ? centre->x() - box.width() / 2 : pageRect.center().x() - box.width() / 2;
+    const qreal   top      = centre ? centre->y() - box.height() / 2 : pageRect.top() + level * pageRect.height();
+    const QPointF boxAt(std::clamp(left, leftmost, std::max(leftmost, pageRect.right() - bounds.right())),
+                        std::clamp(top, pageRect.top(), lowest));
+    if (centre)   // dropped: where the author let it go
+        return NewBalloon{a, m_layout.anchoredOn(pageUid, boxAt + bounds.topLeft(), bounds.width())};
+
+    // Made by ←: clear of the lettered objects on the page, under them, else beside them (a picture is the art).
+    QList<QRectF> taken;
+    for (QGraphicsItem* item : m_scene->items(pageRect))
+        if (const auto* o = dynamic_cast<const Object*>(item); o && o->isVisible() && !o->composition().picture)
+            taken.append(o->mapRectToScene(o->contentBounds()));
+    const QPointF drawn = StripLayout::freePlace(pageRect, taken, bounds.size(), boxAt + bounds.topLeft(),
+                                                 k_balloonRoom * pageRect.width());
+    return NewBalloon{a, m_layout.anchoredOn(pageUid, drawn, bounds.width())};
 }
 
 void Editor::setAdvisories(Advisories* registry, const QString& projectUid)

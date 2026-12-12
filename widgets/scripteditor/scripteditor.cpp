@@ -1044,11 +1044,13 @@ void Editor::addMark(QHBoxLayout* row, const Mark& mark, int page, int text, QWi
     }
 }
 
-int Editor::draggedPage(const QMimeData* data)
+std::pair<int, int> Editor::draggedBox(const QMimeData* data)
 {
-    bool      number = false;
-    const int page   = data ? data->data(QString(k_boxMime)).toInt(&number) : -1;
-    return number ? page : -1;
+    const QList<QByteArray> said = data ? data->data(QString(k_boxMime)).split(' ') : QList<QByteArray>();
+    bool                    page = false, text = true;
+    const int at   = said.value(0).toInt(&page);
+    const int whom = said.size() == 2 ? said[1].toInt(&text) : -1;
+    return page && text && said.size() <= 2 ? std::pair{at, whom} : std::pair{-1, -1};
 }
 
 int Editor::bindTarget(int y) const
@@ -1072,8 +1074,11 @@ void Editor::startDrag(const Spot& dragged, QWidget* box)
     m_dragged  = dragged;
     auto* drag = new QDrag(this);
     auto* data = new QMimeData;
-    // A page-box says which (draggedPage()): dropped on the strip beside it, it may be bound to a page.
-    data->setData(QString(k_boxMime), dragged.text < 0 ? QByteArray::number(dragged.page) : QByteArray());
+    // It says which (draggedBox()): dropped on the strip beside it, a page-box may be bound to a page, a text-box
+    // made a balloon.
+    data->setData(QString(k_boxMime), dragged.text < 0
+                                          ? QByteArray::number(dragged.page)
+                                          : QByteArray::number(dragged.page) + ' ' + QByteArray::number(dragged.text));
     drag->setMimeData(data);
     drag->setPixmap(box->grab());
     drag->exec(Qt::MoveAction);

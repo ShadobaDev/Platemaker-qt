@@ -49,6 +49,9 @@ class AdvisoryBar;
 class Project;
 class RenderWorker;
 class VerticalLabel;
+namespace StripEdit {
+struct ElementRef;
+}
 class WorkspaceLock;
 namespace StripEdit { class PresetStore; }
 
@@ -932,9 +935,14 @@ private:
                      const QString &undoText);
     /**
      * \brief ← on text-box @p text of page-box @p page (as the script beside @p strip shows it), which has no words: a
-     *        balloon saying its text on page @p pageUid, level with it, its words' id written into it. One step.
+     *        balloon saying its text on page @p pageUid, level with it (or centred on @p centre, a drop's point in the
+     *        strip's scene), its words' id written into it. One step.
      */
-    void balloonFromScript(int projectIndex, const Script::Strip &strip, int page, int text, const QString &pageUid);
+    void balloonFromScript(int projectIndex, const Script::Strip &strip, int page, int text, const QString &pageUid,
+                           std::optional<QPointF> centre = std::nullopt);
+    //! Text-box @p text of page-box @p page dropped on bubble @p bubble: said there (StripEdit::Edits::sayOn()), its
+    //! words' id written into the text-box. One step.
+    void wordsFromScript(int projectIndex, const Script::Strip &strip, int page, int text, const StripEdit::ElementRef &bubble);
     /**
      * \brief Reads a file the author picks and opens its diff against the project's script, an empty one too:
      *        nothing lands unasked. The file is only read. Lines that may be separators inside a text, and how a file with no text separators

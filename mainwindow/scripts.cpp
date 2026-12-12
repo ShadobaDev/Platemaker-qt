@@ -10,6 +10,7 @@
 #include "project.hpp"
 #include "retext.hpp"
 #include "importdiff.hpp"
+#include "objects/document.hpp"
 #include "scripteditor.hpp"
 #include "history.hpp"
 
@@ -1006,27 +1007,44 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
     // The gutter follows every layout of the script's side, not only a scroll or a new height.
     connect(editor, &ScriptEdit::Editor::laidOut, strip->diff(), &Diff::View::refresh, Qt::UniqueConnection);
 
-    // A free page-box of the script dragged onto a strip page binds it there, as its menu's Bind to page (C58).
-    strip->setPageDrop([this, projectUid, editor](const QDropEvent &drag, const QString &pageUid, bool drop) {
-        const int box = ScriptEdit::Editor::draggedPage(drag.mimeData());
+    // Dragged from the script onto a strip page: a free page-box is bound there, as its menu's Bind to page; a
+    // text-box ← would make a balloon for, onto that page only, is made a balloon where it is dropped, or said in the
+    // bubble held under it until it lit.
+    using Takes = StripEdit::Editor::DropTakes;
+    strip->setPageDrop([this, projectUid, editor](const QDropEvent &drag, const StripEdit::Editor::DropAt &at) {
+        const auto [box, text] = ScriptEdit::Editor::draggedBox(drag.mimeData());
         if (drag.source() != editor || box < 0)
-            return false;
-        if (pageUid.isEmpty())
-            return true;   // wanted: a page under it may take it
+            return Takes::Nothing;
+        const Takes kind = text < 0 ? Takes::Page : Takes::Bubble;
+        if (at.pageUid.isEmpty())
+            return kind;   // wanted: a page under it may take it
         const Script::Strip shownStrip = scriptStripOf(projectIndexForUid(projectUid), nullptr, true);
         Script::Document    shown      = m_scripts.document(projectUid);
         Script::follow(shown, shownStrip);   // the page-boxes as the editor shows them
-        const int page = int(shownStrip.pages.indexOf(pageUid));
-        if (!Script::pagesToBind(shown, shownStrip, box).contains(page))
-            return false;
-        if (drop)   // once the drag is over: the editor it came from is rebuilt by the edit
-            QTimer::singleShot(0, this, [this, projectUid, shownStrip, box, page] {
-                editShownScript(projectUid, tr("Bind script page"), [&](Script::Document &script) {
-                    Script::follow(script, shownStrip);
-                    Script::bind(script, shownStrip, box, page);
+        if (text < 0) {
+            const int page = int(shownStrip.pages.indexOf(at.pageUid));
+            if (!Script::pagesToBind(shown, shownStrip, box).contains(page))
+                return Takes::Nothing;
+            if (at.drop)   // once the drag is over: the editor it came from is rebuilt by the edit
+                QTimer::singleShot(0, this, [this, projectUid, shownStrip, box, page] {
+                    editShownScript(projectUid, tr("Bind script page"), [&](Script::Document &script) {
+                        Script::follow(script, shownStrip);
+                        Script::bind(script, shownStrip, box, page);
+                    });
                 });
+            return kind;
+        }
+        if (Script::balloonPage(shown, shownStrip, box, text) != at.pageUid)
+            return Takes::Nothing;
+        if (at.drop)
+            QTimer::singleShot(0, this, [this, projectUid, shownStrip, box, text, at] {
+                const int idx = projectIndexForUid(projectUid);
+                if (at.bubble.object.isEmpty())
+                    balloonFromScript(idx, shownStrip, box, text, at.pageUid, at.at);
+                else
+                    wordsFromScript(idx, shownStrip, box, text, at.bubble);
             });
-        return true;
+        return kind;
     });
 
     // What both sides say, asked again at every scroll and paint: the script as shown against the strip as it is.
@@ -1282,7 +1300,7 @@ void MainWindow::stripArrow(const QString &projectUid, int page, int text, bool 
 }
 
 void MainWindow::balloonFromScript(int projectIndex, const Script::Strip &strip, int page, int text,
-                                   const QString &pageUid)
+                                   const QString &pageUid, std::optional<QPointF> centre)
 {
     Project    *project      = projectWidget(projectIndex);
     auto       *scriptEditor = editorOf(dockForScriptEditor(projectIndex));
@@ -1298,7 +1316,7 @@ void MainWindow::balloonFromScript(int projectIndex, const Script::Strip &strip,
     const auto   box     = scriptEditor->pageSpan(page);
     const double level   = box.second > 0 ? double(scriptEditor->textSpan(page, text).first - box.first) / box.second
                                           : 0.0;
-    const auto   balloon = stripEditor->balloonSaying(script.pages[page].texts[text].text, pageUid, level);
+    const auto   balloon = stripEditor->balloonSaying(script.pages[page].texts[text].text, pageUid, level, centre);
     if (!balloon)
         return;
 
@@ -1333,6 +1351,44 @@ void MainWindow::balloonFromScript(int projectIndex, const Script::Strip &strip,
     refreshScriptEditor(dockForScriptEditor(projectIndex));
     if (!made.isEmpty())
         stripEditor->selectWords(made, {}, false);
+}
+
+void MainWindow::wordsFromScript(int projectIndex, const Script::Strip &strip, int page, int text,
+                                 const StripEdit::ElementRef &bubble)
+{
+    Project     *project     = projectWidget(projectIndex);
+    QDockWidget *stripDock   = dockForStripEditor(projectIndex);
+    auto        *stripEditor = stripDock ? qobject_cast<StripEdit::Editor *>(stripDock->widget()) : nullptr;
+    if (!project || !stripEditor)
+        return;
+    const QString    uid    = projectUidAt(projectIndex);
+    Script::Document script = m_scripts.document(uid);
+    Script::follow(script, strip);   // as the editor shows it: the indexes are its
+    Composition::Map compositions = m_overlayCompositions.compositions(uid);
+    if (!compositions.contains(bubble.object))
+        return;
+    const ElementId words =
+        StripEdit::Edits::sayOn(compositions[bubble.object], bubble.element, script.pages[page].texts[text].text);
+    if (words.isNull())
+        return;
+
+    // The words and the text-box's id, one step: the id written only if the balloon took them.
+    const auto   &item     = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+    const QString undoText = tr("Say a script's text in a balloon");
+    bool          said     = false;
+    historyFor(projectIndex)->edit(undoText, {{History::k_script}}, [&] {
+        project->applyOverlays(item.getStripOverlays(), compositions, item.getOverlayGroups(), undoText);
+        const Composition c = m_overlayCompositions.compositions(uid).value(bubble.object);
+        said = std::any_of(c.words.cbegin(), c.words.cend(), [&](const Words &w) { return w.id == words; });
+        if (!said)
+            return;   // refused: the script stays as it was
+        Script::setId(script, page, text, words);
+        m_scripts.setDocument(uid, script);
+    });
+    setDirty(isWorkspaceModified());
+    refreshScriptEditor(dockForScriptEditor(projectIndex));
+    if (said)
+        stripEditor->selectWords(bubble.object, words, false);
 }
 
 void MainWindow::stripAbsent(const QString &projectUid, int absent, bool keepOut)

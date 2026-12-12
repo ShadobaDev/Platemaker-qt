@@ -182,6 +182,15 @@ ObjectController::ObjectController(QGraphicsScene* scene, QGraphicsView* view,
     m_joinHold->setSingleShot(true);
     m_joinHold->setInterval(k_joinHold);
     connect(m_joinHold, &QTimer::timeout, this, [this] { setJoinLit(true); });
+    m_dropHold = new QTimer(this);
+    m_dropHold->setSingleShot(true);
+    m_dropHold->setInterval(k_joinHold);   // armed as a tail's join is
+    connect(m_dropHold, &QTimer::timeout, this, [this] {
+        if (auto* lit = qobject_cast<BubbleObject*>(m_overlayItems.value(m_dropAt.object))) {
+            lit->setJoinLight(m_dropAt.element);
+            m_dropLit = true;
+        }
+    });
     // A mask selected, or no longer: the strip round it dimmed, or not.
     connect(this, &ObjectController::subjectChanged, this, &ObjectController::refreshDim);
     m_panel = new PanelBinder(m_selection,
@@ -1566,23 +1575,47 @@ ElementRef ObjectController::joinTargetAt(const QString& uid, int tail) const
     if (t.isBridge())
         return {};
 
-    // The topmost other balloon with a bubble under the tip.
-    const QPointF tip = from->mapToScene(t.tail.tip);
+    return bubbleAt(from->mapToScene(t.tail.tip), uid);   // another balloon's
+}
+
+ElementRef ObjectController::bubbleAt(const QPointF& scenePos, const QString& except) const
+{
+    // The topmost balloon with a bubble there.
     ElementRef    top;
     const Object* topItem = nullptr;
     for (auto it = m_overlayItems.cbegin(), end = m_overlayItems.cend(); it != end; ++it) {
         const Object* o = it.value();
-        if (it.key() == uid || !o->isVisible() || !(o->flags() & QGraphicsItem::ItemIsSelectable)
+        if (it.key() == except || !o->isVisible() || !(o->flags() & QGraphicsItem::ItemIsSelectable)
             || !o->composition().balloon || (topItem && o->zValue() <= topItem->zValue()))
             continue;
         const Composition& c    = o->composition();
-        const ElementId    body = Geometry::bodyAt(*c.balloon, c.seed, o->mapFromScene(tip));
+        const ElementId    body = Geometry::bodyAt(*c.balloon, c.seed, o->mapFromScene(scenePos));
         if (!body.isNull()) {
             top     = {it.key(), body};
             topItem = o;
         }
     }
     return top;
+}
+
+void ObjectController::aimDrop(const QPointF& scenePos)
+{
+    const ElementRef at = bubbleAt(scenePos);
+    if (at == m_dropAt)
+        return;   // still held there: the count runs on, or the light stays
+    endDrop();
+    m_dropAt = at;
+    if (!at.object.isEmpty())
+        m_dropHold->start();
+}
+
+void ObjectController::endDrop()
+{
+    m_dropHold->stop();
+    if (auto* lit = qobject_cast<BubbleObject*>(m_overlayItems.value(m_dropAt.object)); lit && m_dropLit)
+        lit->setJoinLight({});
+    m_dropLit = false;
+    m_dropAt  = {};
 }
 
 void ObjectController::aimJoin(const QString& uid, int tail)

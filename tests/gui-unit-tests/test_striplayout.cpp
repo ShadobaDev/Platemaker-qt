@@ -75,3 +75,28 @@ TEST(StripLayout, APicturesScaleAndPercentComeFromItsWidthFraction)
     EXPECT_NEAR(layout.percentOf(1.0, 50), 800.0, k_tolerance);   // the strip's width
     EXPECT_NEAR(layout.fraction(layout.pixels(0.3)), 0.3, k_tolerance);
 }
+
+/**
+ * \brief A balloon made from the script finds room: where wanted when free; under what is there; above it when
+ *        nothing below is free; else in the columns from the left; and where wanted, overlapping, when the page is
+ *        full.
+ */
+TEST(StripLayout, ANewBalloonGoesUnderTheOthersThenBesideThem)
+{
+    const QRectF  page(0, 0, 400, 500);
+    const QSizeF  size(100, 50);
+    const QPointF wanted(150, 100);
+    constexpr qreal gap = 10;
+    const auto at = [&](const QList<QRectF>& taken) { return StripLayout::freePlace(page, taken, size, wanted, gap); };
+    const auto expectAt = [](const QPointF& got, qreal x, qreal y) {
+        EXPECT_NEAR(got.x(), x, k_tolerance);
+        EXPECT_NEAR(got.y(), y, k_tolerance);
+    };
+
+    expectAt(at({}), 150, 100);
+    expectAt(at({QRectF(140, 90, 120, 60)}), 150, 160);                                   // under it, a gap apart
+    expectAt(at({QRectF(0, 90, 400, 410), QRectF(0, 0, 400, 20)}), 150, 30);             // above it, from the top
+    expectAt(at({QRectF(150, 155, 100, 50)}), 150, 215);                                  // nearer than the gap
+    expectAt(at({QRectF(140, 0, 120, 500), QRectF(0, 0, 20, 500)}), 30, 100);           // the leftmost column with room
+    expectAt(at({page}), 150, 100);                                                       // full: overlapping
+}

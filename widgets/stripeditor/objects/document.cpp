@@ -540,6 +540,20 @@ ElementId addWords(Composition& c, ElementId from, ElementId seat)
     return added.id;
 }
 
+ElementId sayOn(Composition& c, ElementId seat, const QString& text)
+{
+    const auto on    = [seat](const Words& w) { return w.seat == seat; };
+    const auto empty = std::find_if(c.words.begin(), c.words.end(),
+                                    [&](const Words& w) { return on(w) && w.text.body.isEmpty(); });
+    const auto model = std::find_if(c.words.cbegin(), c.words.cend(), on);
+    const ElementId id = empty != c.words.end() ? empty->id
+                                                : addWords(c, model != c.words.cend() ? model->id : ElementId(), seat);
+    for (Words& w : c.words)
+        if (w.id == id)
+            w.text.body = text;
+    return id;
+}
+
 bool removeWords(Composition& c, ElementId id)
 {
     if (c.words.size() <= 1)

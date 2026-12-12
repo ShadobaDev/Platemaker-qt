@@ -225,18 +225,30 @@ public:
     };
     /**
      * \brief A balloon as the Balloon tool makes it (whichever tool is armed), saying @p text, fitted to it, centred
-     *        on page @p pageUid, its top @p level of the page's height below the page's top, kept on the page. None
-     *        when the page is not on the strip.
+     *        on page @p pageUid, its top @p level of the page's height below the page's top and clear of the
+     *        page's lettered objects (StripLayout::freePlace()), or centred on @p centre (in the scene) when given;
+     *        kept on the page. None when the page is not on the strip.
      */
-    [[nodiscard]] std::optional<NewBalloon> balloonSaying(const QString& text, const QString& pageUid,
-                                                          double level) const;
+    [[nodiscard]] std::optional<NewBalloon> balloonSaying(const QString& text, const QString& pageUid, double level,
+                                                          std::optional<QPointF> centre = std::nullopt) const;
 
+    //! What a drag of another kind may do on the strip: nothing, land on a page, or on a bubble armed under it too.
+    enum class DropTakes { Nothing, Page, Bubble };
+    //! Where a drag of another kind is: the page under it (empty: asked only whether it is wanted), the point in the
+    //! scene, the bubble armed under it (held until it lit, ObjectController::aimDrop()), and whether it was dropped.
+    struct DropAt
+    {
+        QString    pageUid;
+        QPointF    at;
+        ElementRef bubble;
+        bool       drop = false;
+    };
     /**
-     * \brief Whether a drag of another kind over the strip is taken: asked with no page (@p pageUid empty) whether it
-     *        is wanted at all, then for the page under the pointer, which lights while it would take it; @p drop: it
-     *        was dropped there, and the owner does what it means.
+     * \brief Whether a drag of another kind over the strip is taken: asked with no page whether it is wanted at all,
+     *        then for the page under the pointer, which lights while it would take it; dropped there, the owner does
+     *        what it means. A bubble under it is armed only when the answer is DropTakes::Bubble.
      */
-    using PageDrop = std::function<bool(const QDropEvent& drag, const QString& pageUid, bool drop)>;
+    using PageDrop = std::function<DropTakes(const QDropEvent& drag, const DropAt& at)>;
     //! What a drag of another kind may do on the strip's pages (none: nothing taken).
     void setPageDrop(PageDrop pageDrop) { m_pageDrop = std::move(pageDrop); }
 

@@ -535,6 +535,31 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
     EXPECT_TRUE(take(d, leave, 1, 0));
     EXPECT_EQ(textsOf(d, 1), QStringList{"Leave."}) << "on its page's pair, the order allowing it";
 
+    const Document brought = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBrought.\n").document;
+    EXPECT_EQ(landsAt(stay, brought, 0, 1), (Address{0, 2})) << "past the script's own text alone there";
+    EXPECT_TRUE(landsAt(stay, brought, 0, 0).isNull()) << "Hello. has a pair";
+    d = stay;
+    EXPECT_TRUE(take(d, brought, 0, 1));
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello.", "Stay.", "Brought."}));
+    d = stay;
+    EXPECT_TRUE(takeOnto(d, brought, 0, 1, 0, 1));
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello.", "Brought.", "Stay."})) << "dropped where it was let go";
+    d = stay;
+    EXPECT_TRUE(takeOnto(d, brought, 0, 1, 0, 0));
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello.", "Brought.", "Stay."})) << "no higher than after Hello.'s pair";
+    d = stay;
+    EXPECT_TRUE(takeOnto(d, brought, 0, 1, 0, 9));
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello.", "Stay.", "Brought."})) << "no lower than the page-box's end";
+    const Document between = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nStay.\n\n"
+                                  "+---+\n+ id: 7\n\nLast.\n")
+                                 .document;
+    const Document around  = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBrought.\n\n"
+                                  "+---+\n+ id: 7\n\nLast.\n")
+                                .document;
+    d = between;
+    EXPECT_TRUE(takeOnto(d, around, 0, 1, 0, 3));
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello.", "Stay.", "Brought.", "Last."})) << "no lower than Last.'s pair";
+
     const Document pages = read("#####\n\n+---+\n\nOne.\n\n#####\n\n+---+\n\nTwo.\n").document;
     const Document plain = read("One!\n\n+---+\n\nTwo!\n").document;
     const ImportComparison across = compareImport(pages, plain);

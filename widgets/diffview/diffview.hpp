@@ -55,6 +55,7 @@ public:
             Differs,   //!< Its text differs.
             Moved,     //!< It stands on another page.
             Alone,     //!< One side only has it.
+            Offered,   //!< Only the side taken from has it: what it would bring (an import's file).
         };
         PagePair spans;
         State    state = State::Same;

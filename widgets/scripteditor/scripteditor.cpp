@@ -1121,16 +1121,10 @@ bool Editor::takeEvent(QWidget* target, QDropEvent* drop)
         return true;
     }
     const int page = from[0].toInt(), text = from[1].toInt();
-    const int y    = target->mapTo(m_content, drop->position().toPoint()).y();
-    // A text-box: onto the page-box under it, marked by a bar down its side (where in it, the order says: the
-    // owner's). A page-box: between two page-boxes, marked by a line across.
-    QRect     line;
-    const int onto = text < 0 ? dropAt(y, &line, true).page : pageAt(y);
-    if (text >= 0) {
-        const QWidget* box = m_pages[onto].box;
-        const QPoint   at  = box->mapTo(m_content, QPoint());
-        line               = QRect(at.x(), at.y(), k_dropLineWidth, box->height());
-    }
+    // Where it would land, marked by a line across: a text-box between two text-boxes (the owner moves it as little
+    // as the order needs), a page-box between two page-boxes.
+    QRect      line;
+    const Spot to = dropAt(target->mapTo(m_content, drop->position().toPoint()).y(), &line, text < 0);
     drop->acceptProposedAction();
     if (drop->type() != QEvent::Drop) {
         m_dropLine->setGeometry(line);
@@ -1140,7 +1134,7 @@ bool Editor::takeEvent(QWidget* target, QDropEvent* drop)
     }
     m_dropLine->hide();
     // Said once the drag is over: what it changes rebuilds the content it was dropped on.
-    QTimer::singleShot(0, this, [this, page, text, onto] { emit textDropped(page, text, onto); });
+    QTimer::singleShot(0, this, [this, page, text, to] { emit textDropped(page, text, to.page, to.text); });
     return true;
 }
 

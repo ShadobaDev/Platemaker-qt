@@ -158,9 +158,10 @@ signals:
     void absentClicked(int absent, bool keepOut);
     //! On a side that shows a file: *Copy to…* on text-box @p text of page-box @p page.
     void copyRequested(int page, int text);
-    //! Text-box @p text of page-box @p page of the other side was dropped onto this side's page-box @p onto; @p text
-    //! -1: that page-box itself, dropped before this side's page-box @p onto (the count for last).
-    void textDropped(int page, int text, int onto);
+    //! Text-box @p text of page-box @p page of the other side was dropped onto this side's page-box @p onto, before
+    //! its text-box @p before (the count for last); @p text -1: that page-box itself, dropped before this side's
+    //! page-box @p onto (the count for last).
+    void textDropped(int page, int text, int onto, int before);
     //! The text of text-box @p text of page-box @p page got the focus: the author is at it.
     void textFocused(int page, int text);
 
@@ -274,7 +275,7 @@ private:
     //! Handles @p event if it is a box of this editor, or of the other side, dragged over @p target (the content, or a
     //! text over it).
     [[nodiscard]] bool dragEvent(QWidget* target, QEvent* event);
-    //! dragEvent() for a text-box of the other side: onto the page-box under it, which textDropped() names.
+    //! dragEvent() for a box of the other side: where it would land, which textDropped() names.
     bool takeEvent(QWidget* target, QDropEvent* drop);
 
     Script::Document        m_script;

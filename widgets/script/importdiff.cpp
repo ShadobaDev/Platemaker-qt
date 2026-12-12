@@ -175,13 +175,34 @@ Range rangeOf(const ImportComparison& c, const Document& project, const Document
     return r;
 }
 
-//! @p what put on the project's page-box @p onto in the place rangeOf() gives the imported text-box, if it allows it.
-bool land(Document& project, const Document& imported, int page, int text, const Text& what, int onto)
+/**
+ * \brief Where in the project's page-box @p onto an imported text-box lands after the project's @p after: right after
+ *        it (first, when it stands on another page-box), then past the project's text-boxes alone there. The
+ *        script's own stay above what the file brings.
+ */
+int placeIn(const ImportComparison& c, int onto, const Address& after)
 {
-    const Range r = rangeOf(compareImport(project, imported), project, imported, page, text);
+    int at = onto == after.page ? after.text + 1 : 0;
+    while (at < c.project[onto].size() && c.project[onto][at].isNull())
+        ++at;
+    return at;
+}
+
+/**
+ * \brief @p what put on the project's page-box @p onto, if rangeOf() allows the imported text-box there: before the
+ *        project's text-box @p before, as near as the order allows (between the pairs of the ones before and after
+ *        it); with none asked (-1), where placeIn() says.
+ */
+bool land(Document& project, const Document& imported, int page, int text, const Text& what, int onto,
+          int before = -1)
+{
+    const ImportComparison c = compareImport(project, imported);
+    const Range            r = rangeOf(c, project, imported, page, text);
     if (r.first < 0 || onto < r.first || onto > r.last)
         return false;
-    project.pages[onto].texts.insert(onto == r.after.page ? r.after.text + 1 : 0, what);
+    const int first = onto == r.after.page ? r.after.text + 1 : 0;   // right after the pair of the one before it
+    const int last  = placeIn(c, onto, r.after);                       // before the next pair
+    project.pages[onto].texts.insert(before < 0 ? last : std::clamp(before, first, last), what);
     return true;
 }
 
@@ -271,6 +292,19 @@ std::pair<int, int> landing(const Document& project, const Document& imported, i
     return {r.first, r.last};
 }
 
+Address landsAt(const Document& project, const Document& imported, int page, int text)
+{
+    const ImportComparison c = compareImport(project, imported);
+    if (!noPages(imported) && c.pages.value(page, -1) < 0)
+        return {};   // its page-box is placed first (takePage())
+    const Range r = rangeOf(c, project, imported, page, text);
+    if (r.first < 0)
+        return {};
+    const int own  = c.pages[page];
+    const int onto = own >= r.first && own <= r.last ? own : r.first;
+    return {onto, placeIn(c, onto, r.after)};
+}
+
 bool take(Document& project, const Document& imported, int page, int text)
 {
     const ImportComparison c = compareImport(project, imported);
@@ -279,12 +313,11 @@ bool take(Document& project, const Document& imported, int page, int text)
     const ImportPair pair = c.texts[page][text];
     const Text&      mine = imported.pages[page].texts[text];
     if (pair.project.isNull()) {
-        const int own = c.pages[page];
-        if (own < 0 && !noPages(imported))
-            return false;   // its page-box is placed first (takePage())
-        const Range r    = rangeOf(c, project, imported, page, text);
-        const int   onto = own >= r.first && own <= r.last ? own : r.first;
-        return land(project, imported, page, text, mine, onto);
+        const Address at = landsAt(project, imported, page, text);
+        if (at.isNull())
+            return false;
+        project.pages[at.page].texts.insert(at.text, mine);
+        return true;
     }
 
     QList<Text>& theirs  = project.pages[pair.project.page].texts;
@@ -336,12 +369,12 @@ int takeAll(Document& project, const Document& imported)
     return changed + placed + int(taken.size());
 }
 
-bool takeOnto(Document& project, const Document& imported, int page, int text, int onto)
+bool takeOnto(Document& project, const Document& imported, int page, int text, int onto, int before)
 {
     if (page < 0 || page >= imported.pages.size() || text < 0 || text >= imported.pages[page].texts.size()
         || (!noPages(imported) && compareImport(project, imported).pages[page] < 0))
         return false;   // its page-box is placed first (takePage())
-    return land(project, imported, page, text, imported.pages[page].texts[text], onto);
+    return land(project, imported, page, text, imported.pages[page].texts[text], onto, before);
 }
 
 bool takePage(Document& project, const Document& imported, int page, int before)

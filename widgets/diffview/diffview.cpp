@@ -33,6 +33,7 @@ QColor colourOf(View::Link::State state)
     case View::Link::State::Differs: return QColor(70, 130, 220, k_fillAlpha);
     case View::Link::State::Moved: return QColor(230, 150, 40, k_fillAlpha);
     case View::Link::State::Alone: return QColor(80, 180, 80, k_fillAlpha);
+    case View::Link::State::Offered: return QColor(210, 70, 70, k_fillAlpha);
     }
     return {};
 }

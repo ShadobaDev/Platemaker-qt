@@ -19,7 +19,8 @@
  * pair across the whole script. A page-box only in the file is placed whole (takePage()) before its texts can land.
  *
  * A text-box the project takes keeps the import's order: it lands after the project's text-box paired with the last
- * one before it, and before the one paired with the next. Only a copy goes anywhere.
+ * one before it, past the project's text-boxes alone there (the script's own stay above what the file brings), and
+ * before the one paired with the next. Only a copy goes anywhere.
  *
  * Pure, like the file it reads.
  */
@@ -85,11 +86,16 @@ struct PageRow
 [[nodiscard]] std::pair<int, int> landing(const Document& project, const Document& imported, int page, int text);
 
 /**
+ * \brief Where ← puts the imported text-box @p text of page-box @p page, which has no pair: the project's page-box,
+ *        and the place in it. Null for one with a pair, or none allowed (landing()), or whose page-box is only in
+ *        the file.
+ */
+[[nodiscard]] Address landsAt(const Document& project, const Document& imported, int page, int text);
+
+/**
  * \brief ← on an imported text-box: the project's script takes it. One with a pair gives it its text, and, when the
  *        page differs, moves it to its page-box's pair if landing() allows. One without lands as a copy, its
- *        metadata with it, on its page-box's pair if landing() allows, otherwise on the first page landing() allows;
- *        none while its page-box is only in the file (takePage() first). @return Whether the project's script
- *        changed.
+ *        metadata with it, where landsAt() says. @return Whether the project's script changed.
  */
 bool take(Document& project, const Document& imported, int page, int text);
 
@@ -111,11 +117,13 @@ bool takePage(Document& project, const Document& imported, int page, int before 
 int takeAll(Document& project, const Document& imported);
 
 /**
- * \brief An imported text-box with no pair dragged onto the project's page-box @p onto: taken there, if landing()
- *        allows it. On the page of the one before it, it lands right after that one; elsewhere, first in the page.
- *        None while its page-box is only in the file (takePage() first).
+ * \brief An imported text-box with no pair dropped onto the project's page-box @p onto: taken there, if landing()
+ *        allows it, before the project's text-box @p before, moved as little as the order needs: no higher than
+ *        right after the pair of the one before it, no lower than the next pair. With no place asked (-1), as low
+ *        as that: past the project's text-boxes alone there. None while its page-box is only in the file
+ *        (takePage() first).
  */
-bool takeOnto(Document& project, const Document& imported, int page, int text, int onto);
+bool takeOnto(Document& project, const Document& imported, int page, int text, int onto, int before = -1);
 
 /**
  * \brief Copy: an imported text-box's text and metadata, without its `id`, at the end of the project's page-box

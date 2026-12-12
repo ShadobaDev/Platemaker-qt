@@ -85,14 +85,56 @@ QString orderRefusal(const Script::Document& working, const Script::Document& im
            + QLatin1Char(' ') + copy;
 }
 
+//! Whether the import's text-box paired as @p pair is hidden by *Differences only* (@p only): in step.
+bool hiddenBy(const Script::ImportPair& pair, bool only)
+{
+    return only && !pair.textDiffers && !pair.pageDiffers;
+}
+
+/**
+ * \brief How far down the script's side the imported text-box landing at @p at would stand: below the last text-box
+ *        shown above that place in its page-box, or at the page-box's top.
+ */
+int landingPoint(const ScriptEdit::Editor* script, const Script::ImportComparison& c, const Script::Address& at,
+                 bool only)
+{
+    for (int k = at.text - 1; k >= 0; --k) {
+        const Script::Address theirs = c.project[at.page][k];
+        if (theirs.isNull() || !hiddenBy(c.texts[theirs.page][theirs.text], only)) {
+            const auto [top, height] = script->textSpan(at.page, k);
+            return top + height;
+        }
+    }
+    return script->pageSpan(at.page).first;
+}
+
 /**
  * \brief An import's two sides laid level (Script::pageRows()): a pair of page-boxes each as tall as the taller, a
- *        page-box alone with room of its height on the other side, where it would land.
+ *        page-box alone with room of its height on the other side, where it would land. Within a pair the script
+ *        stays as it stands and the file's text-boxes make room: each level with its pair, or with where it would
+ *        land (Script::landsAt()), so no two joins cross. @p only: *Differences only*.
  */
 void levelImport(ScriptEdit::Editor* script, ScriptEdit::Editor* file, const Script::Document& working,
-                 const Script::Document& imported)
+                 const Script::Document& imported, bool only)
 {
     ScriptEdit::Editor::Levels left, right;
+    const Script::ImportComparison c = Script::compareImport(working, imported);
+    for (int p = 0; p < imported.pages.size(); ++p) {
+        QList<int> targets(imported.pages[p].texts.size(), -1);
+        const int  onto = c.pages.value(p, -1);
+        for (int t = 0; onto >= 0 && t < targets.size(); ++t) {
+            const Script::ImportPair& pair = c.texts[p][t];
+            const Script::Address     at =
+                pair.project.isNull() ? Script::landsAt(working, imported, p, t) : Script::Address{};
+            if (!pair.project.isNull() && pair.project.page == onto)
+                targets[t] = script->textSpan(onto, pair.project.text).first;
+            else if (!at.isNull() && at.page == onto)
+                targets[t] = landingPoint(script, c, at, only);
+            if (targets[t] >= 0)
+                targets[t] -= script->pageSpan(onto).first;
+        }
+        right.texts << targets;
+    }
     left.pages.resize(working.pages.size());
     right.pages.resize(imported.pages.size());
     left.rooms.resize(working.pages.size() + 1);
@@ -453,7 +495,9 @@ void MainWindow::openScriptEditorDock(int projectIndex)
             [this, projectUid](int page, int text) { pickOnStrip(projectUid, page, text); });
     // A text-box of the file dropped onto one of the script's page-boxes.
     connect(editor, &ScriptEdit::Editor::textDropped, this,
-            [this, projectUid](int page, int text, int onto) { takeFromImport(projectUid, page, text, onto); });
+            [this, projectUid](int page, int text, int onto, int before) {
+                takeFromImport(projectUid, page, text, onto, before);
+            });
     auto *view = new Diff::View(editor, dock);
     connect(view, &Diff::View::allRequested, this, [this, projectUid] {
         const auto open = m_scriptImports.value(projectUid);
@@ -699,7 +743,7 @@ void MainWindow::editShownScript(const QString &projectUid, const QString &undoT
         refreshScriptEditor(dockForScriptEditor(idx));
 }
 
-void MainWindow::takeFromImport(const QString &projectUid, int page, int text, int onto)
+void MainWindow::takeFromImport(const QString &projectUid, int page, int text, int onto, int before)
 {
     const auto open = m_scriptImports.value(projectUid);
     if (!open)
@@ -714,7 +758,7 @@ void MainWindow::takeFromImport(const QString &projectUid, int page, int text, i
     bool          done    = false;
     editShownScript(projectUid, tr("Take a text from the file"), [&](Script::Document &shown) {
         done = onto < 0 ? Script::take(shown, open->imported, page, text)
-                        : Script::takeOnto(shown, open->imported, page, text, onto);
+                        : Script::takeOnto(shown, open->imported, page, text, onto, before);
     });
     // An arrow may give a pair its text and still not move it: its page refused, as a drop is.
     const bool stillElsewhere =
@@ -731,18 +775,12 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
     const QString uid = dock->property("projectUid").toString();
 
     // The file's side: read only, its arrows take what it says into the script.
-    auto *file = view->isOpen() ? qobject_cast<ScriptEdit::Editor *>(view->right()) : nullptr;
+    auto      *file = view->isOpen() ? qobject_cast<ScriptEdit::Editor *>(view->right()) : nullptr;
+    const bool made = !file;
     if (!file) {
         file = new ScriptEdit::Editor;
         file->setReadOnly(true);
         file->setInDiff(true);   // its page-boxes meet the gutter
-        // Laid level again whenever either side changes height: a text typed, taken, hidden, or a width changed.
-        const auto level = [this, uid, editor, file] {
-            if (const auto open = m_scriptImports.value(uid))
-                levelImport(editor, file, open->working, open->imported);
-        };
-        for (const ScriptEdit::Editor* side : {editor, file})
-            connect(side->scrollArea()->verticalScrollBar(), &QScrollBar::rangeChanged, file, level);
         connect(file, &ScriptEdit::Editor::arrowClicked, this,
                 [this, uid](int page, int text) { takeFromImport(uid, page, text, -1); });
         // Copy to…: a copy of the text, outside the file's order, onto the page-box chosen.
@@ -797,8 +835,8 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                         out.append({true, editor->textSpan(p, t).first});
             return out;
         };
-        // Each text joined to its pair; one a side has alone points below the pair of the last text above it (on the
-        // paired page, if its page has one; else the page's top), as near as it can say where it would land.
+        // Each text joined to its pair. One only the script has points below the pair of the last text above it (on
+        // the paired page, if its page has one; else the page's top); one only the file has, where ← puts it.
         auto links = [this, uid, editor, file, view] {
             using Link = Diff::View::Link;
             QList<Link> out;
@@ -808,17 +846,16 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             const Script::ImportComparison c = Script::compareImport(open->working, open->imported);
             const auto bottom = [](std::pair<int, int> span) { return span.first + span.second; };
             // In step and hidden by Differences only: not drawn, and not a place to point at.
-            const auto hidden = [&](const Script::ImportPair &pair) {
-                return view->differencesOnly() && !pair.textDiffers && !pair.pageDiffers;
-            };
+            const auto hidden = [&](const Script::ImportPair &pair) { return hiddenBy(pair, view->differencesOnly()); };
             for (int p = 0; p < c.texts.size(); ++p) {
-                int leftPoint = c.pages[p] >= 0 ? editor->pageSpan(c.pages[p]).first : -1;
                 for (int t = 0; t < c.texts[p].size(); ++t) {
                     const Script::ImportPair &pair  = c.texts[p][t];
                     const auto [rightTop, rightHeight] = file->textSpan(p, t);
                     if (pair.project.isNull()) {
-                        if (leftPoint >= 0)
-                            out.append({{leftPoint, 0, rightTop, rightHeight}, Link::State::Alone});
+                        const Script::Address at = Script::landsAt(open->working, open->imported, p, t);
+                        if (!at.isNull())
+                            out.append({{landingPoint(editor, c, at, view->differencesOnly()), 0, rightTop, rightHeight},
+                                        Link::State::Offered});
                         continue;
                     }
                     if (hidden(pair))
@@ -828,8 +865,6 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                                 pair.pageDiffers   ? Link::State::Moved
                                 : pair.textDiffers ? Link::State::Differs
                                                    : Link::State::Same});
-                    if (c.pages[p] < 0 || pair.project.page == c.pages[p])
-                        leftPoint = bottom(left);
                 }
             }
             for (int p = 0; p < c.project.size(); ++p) {
@@ -916,6 +951,17 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
     editor->setMarks(scriptMarks);
     file->setMarks(fileMarks, fileHeaders);
     view->refresh();   // a pair's state may change with no side growing
+
+    // Laid level once laid out, after every change shown (texts hidden may leave the heights the levels hold, and
+    // the scroll range with them), and whenever either side changes height: a text typed, or a width changed.
+    const auto level = [this, uid, editor, file, view] {
+        if (const auto open = m_scriptImports.value(uid))
+            levelImport(editor, file, open->working, open->imported, view->differencesOnly());
+    };
+    if (made)
+        for (const ScriptEdit::Editor *side : {editor, file})
+            connect(side->scrollArea()->verticalScrollBar(), &QScrollBar::rangeChanged, file, level);
+    QTimer::singleShot(0, file, level);
 }
 
 Diff::View *MainWindow::stripDiffOf(int projectIndex) const

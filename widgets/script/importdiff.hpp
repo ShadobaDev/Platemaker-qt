@@ -12,9 +12,11 @@
  * The imported file is only read; every arrow changes the project's script. Its text-boxes pair with the project's
  * in one sequence, in order: by `id` where both carry the same one, otherwise by an equal text; what stands between
  * two pairs is then paired in order, but only a text rewritten (its text differs, sharing at least half its words
- * with the other's); a text replaced by another is two texts, each only on its side. Page-boxes pair the same way, by `page-id` and then in
- * order, and a text-box pairs in order only within its page's pair. A file with one page-box and no `page-id` (no
- * page separators) has no page: its text-boxes pair across the whole script.
+ * with the other's); a text replaced by another is two texts, each only on its side. Page-boxes pair by `page-id`,
+ * and one without a pair by its texts: with the project's page-box that holds the most of them (paired by `id` or
+ * an equal text), when no other holds as many; never by order, which would guess. A text-box pairs in order only
+ * within its page's pair. A file with one page-box and no `page-id` (no page separators) has no page: its text-boxes
+ * pair across the whole script. A page-box only in the file is placed whole (takePage()) before its texts can land.
  *
  * A text-box the project takes keeps the import's order: it lands after the project's text-box paired with the last
  * one before it, and before the one paired with the next. Only a copy goes anywhere.
@@ -57,6 +59,24 @@ struct ImportComparison
 
 [[nodiscard]] ImportComparison compareImport(const Document& project, const Document& imported);
 
+//! One row of the two sides laid level: a pair of page-boxes, or one side's page-box standing alone.
+struct PageRow
+{
+    int project  = -1;   //!< The project's page-box, or -1: only the file has this row.
+    int imported = -1;   //!< The file's page-box, or -1: only the project has this row.
+
+    [[nodiscard]] bool operator==(const PageRow& o) const { return project == o.project && imported == o.imported; }
+};
+
+/**
+ * \brief The page-boxes of @p project and @p imported in rows, top to bottom, each side in
+ *        its order. A file's page-box with no pair stands where takePage() would put it: right after the row of its
+ *        previous page-box once a pair stood above it, else after the project's page-boxes above the next pair (all
+ *        of them, when no pair follows). A pair out of order (its project page-box already passed) is two rows, each
+ *        alone. A file with no pages has no page-box to lay level: the project's alone.
+ */
+[[nodiscard]] QList<PageRow> pageRows(const Document& project, const Document& imported);
+
 /**
  * \brief The project's page-boxes the imported text-box @p text of page-box @p page may land on, first and last:
  *        from the page of the project's text-box paired with the last imported one before it, to the page of the one
@@ -67,22 +87,33 @@ struct ImportComparison
 /**
  * \brief ← on an imported text-box: the project's script takes it. One with a pair gives it its text, and, when the
  *        page differs, moves it to its page-box's pair if landing() allows. One without lands as a copy, its
- *        metadata with it, on its page-box's pair if landing() allows, otherwise on the first page landing() allows.
- *        @return Whether the project's script changed.
+ *        metadata with it, on its page-box's pair if landing() allows, otherwise on the first page landing() allows;
+ *        none while its page-box is only in the file (takePage() first). @return Whether the project's script
+ *        changed.
  */
 bool take(Document& project, const Document& imported, int page, int text);
 
 /**
+ * \brief ← on an imported page-box only in the file, or its drag: the project's script takes it whole, its texts
+ *        with it, free (without its `page-id`), before the project's page-box @p before; by default (-1) after the
+ *        pair of the nearest imported page-box before it that has one, else before the pair of the nearest after
+ *        it, else at the end (where pageRows() shows it). @return Whether it was taken.
+ */
+bool takePage(Document& project, const Document& imported, int page, int before = -1);
+
+/**
  * \brief *All ←*: the project's script made the file's, as far as the order allows. Every text-box only the project
- *        has goes, then every imported one is taken (take()), in order, again until nothing more changes: a pair
- *        moved to its page may let one before it move too. @return How many text-boxes changed: taken, given
- *        their text or page, or removed.
+ *        has goes, every page-box only in the file is placed (takePage()), then every imported text-box is taken
+ *        (take()), in order, again until nothing more changes: a pair moved to its page may let one before it move
+ *        too. @return How many text-boxes changed: taken, given
+ *        their text or page, removed, or come with a page-box.
  */
 int takeAll(Document& project, const Document& imported);
 
 /**
  * \brief An imported text-box with no pair dragged onto the project's page-box @p onto: taken there, if landing()
  *        allows it. On the page of the one before it, it lands right after that one; elsewhere, first in the page.
+ *        None while its page-box is only in the file (takePage() first).
  */
 bool takeOnto(Document& project, const Document& imported, int page, int text, int onto);
 

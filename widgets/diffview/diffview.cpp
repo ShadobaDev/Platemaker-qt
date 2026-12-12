@@ -8,6 +8,7 @@
 #include <QPushButton>
 #include <QAbstractScrollArea>
 #include <QStyle>
+#include <QTimer>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QSplitterHandle>
@@ -56,11 +57,36 @@ class View::Splitter : public QSplitter
 public:
     explicit Splitter(const View* view) : QSplitter(Qt::Horizontal), m_view(view) {}
 
+    /**
+     * Half and half, once the two sides stand in a splitter that has its width: at the next layout, when they open
+     * in a dock not laid out yet. Never after: a gutter the author dragged stays where it was put.
+     */
+    void halve()
+    {
+        m_halve = true;
+        halveNow();
+        QTimer::singleShot(0, this, [this] { halveNow(); });
+    }
+
 protected:
     QSplitterHandle* createHandle() override { return new Gutter(m_view, this); }
+    void             resizeEvent(QResizeEvent* event) override
+    {
+        QSplitter::resizeEvent(event);
+        halveNow();
+    }
 
 private:
+    void halveNow()
+    {
+        if (!m_halve || !isVisible() || width() <= 0 || count() != 2 || !widget(1)->isVisible())
+            return;
+        m_halve = false;
+        setSizes({width(), width()});   // in proportion: equal
+    }
+
     const View* m_view;
+    bool        m_halve = false;
 };
 
 View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
@@ -159,10 +185,10 @@ void View::open(const Sides& sides, const Titles& titles)
     m_leftTitle->show();
     m_rightColumn = column(new QLabel(titles.right), m_right);
     m_sides->addWidget(m_rightColumn);
-    // Half and half, now and as the view grows.
+    // Half and half, once laid out, and as the view grows.
     m_sides->setStretchFactor(0, 1);
     m_sides->setStretchFactor(1, 1);
-    m_sides->setSizes({1, 1});
+    static_cast<Splitter*>(m_sides)->halve();
     // The left side scrolls by a bar on its left, so the gutter meets both sides' content; its title stands clear of
     // the bar. What it shows still reads left to right: only the frame is turned.
     m_leftScroll->setLayoutDirection(Qt::RightToLeft);

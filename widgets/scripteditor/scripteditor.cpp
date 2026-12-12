@@ -185,6 +185,8 @@ public:
     [[nodiscard]] Qt::Orientations expandingDirections() const override { return {}; }
     [[nodiscard]] bool             hasHeightForWidth() const override { return true; }
     [[nodiscard]] int heightForWidth(int width) const override { return place(QRect(0, 0, width, 0), false); }
+    //! How tall the rows make the box at @p width, whatever setMinimumHeight() asked.
+    [[nodiscard]] int natural(int width) const { return place(QRect(0, 0, width, 0), false, false); }
     [[nodiscard]] QSize sizeHint() const override { return sized(&QLayoutItem::sizeHint); }
     [[nodiscard]] QSize minimumSize() const override { return sized(&QLayoutItem::minimumSize); }
     void setGeometry(const QRect& rect) override
@@ -206,8 +208,9 @@ private:
         return {width, heightForWidth(width)};
     }
 
-    //! Lays the rows out in @p rect (only measures, unless @p apply); says how tall the box is then.
-    int place(const QRect& rect, bool apply) const
+    //! Lays the rows out in @p rect (only measures, unless @p apply); says how tall the box is then, at least the
+    //! minimum when @p atLeast.
+    int place(const QRect& rect, bool apply, bool atLeast = true) const
     {
         const QMargins            margins = contentsMargins();
         const int                 width   = rect.width() - margins.left() - margins.right();
@@ -225,7 +228,7 @@ private:
                 shown[r]->setGeometry(
                     QRect(rect.left() + margins.left(), rect.top() + tops[r], width, rows[r].height));
         const int bottom = tops.isEmpty() ? margins.top() : tops.last() + rows.last().height;
-        return std::max(bottom + margins.bottom(), m_minimum);
+        return std::max(bottom + margins.bottom(), atLeast ? m_minimum : 0);
     }
 
     [[nodiscard]] int gap() const
@@ -288,7 +291,7 @@ void Editor::setScript(const Script::Document& script, const Script::Strip& stri
     refresh();
 }
 
-void Editor::setMarks(const QList<QList<Mark>>& marks, const QStringList& headers, const QList<Absent>& absent)
+void Editor::setMarks(const QList<QList<Mark>>& marks, const QList<Header>& headers, const QList<Absent>& absent)
 {
     m_marks   = marks;
     m_headers = headers;
@@ -310,6 +313,40 @@ void Editor::setLevels(const Levels& levels)
     m_levels = levels;
     for (int p = 0; p < m_pages.size(); ++p)
         level(m_pages[p], p);
+    placeRooms();
+}
+
+int Editor::naturalHeight(int page) const
+{
+    if (page < 0 || page >= m_pages.size())
+        return 0;
+    const QWidget* box = m_pages[page].box;
+    return static_cast<const LevelLayout*>(box->layout())->natural(box->contentsRect().width());
+}
+
+void Editor::placeRooms()
+{
+    for (QSpacerItem* room : std::as_const(m_rooms)) {
+        m_layout->removeItem(room);
+        delete room;
+    }
+    m_rooms.clear();
+    if (!m_paged)
+        return;
+    // A room stands where the other side's page-boxes do, each with the gap before the box after it.
+    const int gap = m_layout->spacing();
+    for (int p = 0; p <= m_pages.size(); ++p) {
+        int height = 0;
+        for (const int alone : m_levels.rooms.value(p))
+            height += alone + gap;
+        if (height == 0)
+            continue;
+        auto*     room = new QSpacerItem(0, height, QSizePolicy::Minimum, QSizePolicy::Fixed);
+        // Before its page-box; the last one before the stretch, which ends the layout.
+        const int at = p < m_pages.size() ? m_layout->indexOf(m_pages[p].box) : m_layout->count() - 1;
+        m_layout->insertItem(at, room);
+        m_rooms.append(room);
+    }
 }
 
 void Editor::setInDiff(bool inDiff)
@@ -423,6 +460,7 @@ void Editor::rebuild()
 {
     holdPlace();
     m_pages.clear();
+    m_rooms.clear();   // the old layout's, gone with it
     m_content = new QWidget;
     m_layout  = new QVBoxLayout(m_content);
     fitMargins();
@@ -536,6 +574,7 @@ bool Editor::reconcile()
         box->hide();
         box->deleteLater();   // this may run from a click on one of its buttons
     }
+    placeRooms();   // among the page-boxes as they are now
 
     if (m_focusAfter.page < 0 && typing.page >= 0 && typing.page < m_pages.size()
         && typing.text < m_pages[typing.page].texts.size())
@@ -646,7 +685,9 @@ Editor::PageLook Editor::pageLook(int page, const Script::PageState& state) cons
     PageLook   look;
     const bool bound  = state.binding == Script::PageState::Binding::Bound;
     const bool headed = m_headers.size() == m_script.pages.size();
-    look.title        = headed ? m_headers[page] : headerOf(state);
+    look.title        = headed ? m_headers[page].title : headerOf(state);
+    if (headed)
+        look.mark = m_headers[page].mark;
     look.dimmed       = !bound && !headed;
     look.grip         = !bound && !m_readOnly;   // a bound page-box stands where its strip page does
     for (const Script::Text& text : m_script.pages[page].texts)
@@ -770,6 +811,7 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
     header->setFont(bold);
     if (look.dimmed)
         header->setForegroundRole(QPalette::PlaceholderText);
+    addMark(top, look.mark, page, -1, box);
     top->addWidget(header);
     top->addStretch();
     if (!m_readOnly)
@@ -912,30 +954,8 @@ QWidget* Editor::badgeRow(int page, int text, QWidget* box, const TextLook& look
     auto* row    = new QWidget;
     auto* badges = new QHBoxLayout(row);
     badges->setContentsMargins(0, 0, 0, 0);
-    if (look.marked) {
-        const Mark& mark = look.mark;
-        if (mark.drag)
-            badges->addWidget(new Grip(tr("Drag onto a page-box of the script to take it there"),
-                                       [this, page, text, box] { startTake(page, text, box); }));
-        for (const bool right : {false, true}) {
-            const QString& tip = right ? mark.right : mark.left;
-            if (tip.isEmpty())
-                continue;
-            auto* arrow = new QToolButton;
-            arrow->setText(QString(QChar(right ? k_rightArrow : k_leftArrow)));
-            arrow->setToolTip(tip);
-            connect(arrow, &QToolButton::clicked, this, [this, page, text, right] {
-                commit();   // what was typed is said before the arrow changes the script
-                emit arrowClicked(page, text, right);
-            });
-            badges->addWidget(arrow);
-        }
-        if (!mark.badge.isEmpty()) {
-            QLabel* state = badge(mark.badge);
-            state->setForegroundRole(QPalette::Link);   // what the diff says stands out from what the text says
-            badges->addWidget(state);
-        }
-    }
+    if (look.marked)
+        addMark(badges, look.mark, page, text, box);
     if (!m_readOnly)
         badges->addWidget(
             new Grip(tr("Drag to move this text"), [this, page, text, box] { startDrag({page, text}, box); }));
@@ -954,6 +974,32 @@ QWidget* Editor::badgeRow(int page, int text, QWidget* box, const TextLook& look
     badges->addWidget(menuButton(tr("Text actions"),
                                  [this, page, text](QWidget* parent) { return textMenu(page, text, parent); }));
     return row;
+}
+
+void Editor::addMark(QHBoxLayout* row, const Mark& mark, int page, int text, QWidget* box)
+{
+    if (mark.drag)
+        row->addWidget(new Grip(text < 0 ? tr("Drag between the script's page-boxes to take it there")
+                                         : tr("Drag onto a page-box of the script to take it there"),
+                                [this, page, text, box] { startTake(page, text, box); }));
+    for (const bool right : {false, true}) {
+        const QString& tip = right ? mark.right : mark.left;
+        if (tip.isEmpty())
+            continue;
+        auto* arrow = new QToolButton;
+        arrow->setText(QString(QChar(right ? k_rightArrow : k_leftArrow)));
+        arrow->setToolTip(tip);
+        connect(arrow, &QToolButton::clicked, this, [this, page, text, right] {
+            commit();   // what was typed is said before the arrow changes the script
+            emit arrowClicked(page, text, right);
+        });
+        row->addWidget(arrow);
+    }
+    if (!mark.badge.isEmpty()) {
+        QLabel* state = badge(mark.badge);
+        state->setForegroundRole(QPalette::Link);   // what the diff says stands out from what the text says
+        row->addWidget(state);
+    }
 }
 
 void Editor::startDrag(const Spot& dragged, QWidget* box)
@@ -988,7 +1034,7 @@ int Editor::pageAt(int y) const
     return page;
 }
 
-Editor::Spot Editor::dropAt(int y, QRect* line) const
+Editor::Spot Editor::dropAt(int y, QRect* line, bool pageBox) const
 {
     const auto at     = [this](const QWidget* w) { return w->mapTo(m_content, QPoint()); };
     const auto lineAt = [&](const QWidget* across, int lineY) {
@@ -997,7 +1043,7 @@ Editor::Spot Editor::dropAt(int y, QRect* line) const
     const auto middle = [&](const QWidget* w) { return at(w).y() + w->height() / 2; };
     const int  pages  = int(m_pages.size());
 
-    if (m_dragged.text < 0) {   // a page-box: before the first page-box whose middle is below
+    if (pageBox) {   // before the first page-box whose middle is below
         int before = 0;
         while (before < pages && middle(m_pages[before].box) < y)
             ++before;
@@ -1043,7 +1089,7 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
     }
 
     QRect      line;
-    const Spot to = dropAt(target->mapTo(m_content, drop->position().toPoint()).y(), &line);
+    const Spot to = dropAt(target->mapTo(m_content, drop->position().toPoint()).y(), &line, m_dragged.text < 0);
     drop->acceptProposedAction();
     if (type != QEvent::Drop) {
         m_dropLine->setGeometry(line);
@@ -1069,22 +1115,30 @@ bool Editor::takeEvent(QWidget* target, QDropEvent* drop)
         drop->ignore();
         return true;
     }
-    // The page-box under it, marked by a bar down its side: where in it, the order says (the owner's).
-    const int      onto = pageAt(target->mapTo(m_content, drop->position().toPoint()).y());
-    const QWidget* box  = m_pages[onto].box;
-    const QPoint   at   = box->mapTo(m_content, QPoint());
+    const QStringList from = QString::fromUtf8(drop->mimeData()->data(QString(k_takeMime))).split(QLatin1Char(' '));
+    if (from.size() != 2) {
+        drop->ignore();
+        return true;
+    }
+    const int page = from[0].toInt(), text = from[1].toInt();
+    const int y    = target->mapTo(m_content, drop->position().toPoint()).y();
+    // A text-box: onto the page-box under it, marked by a bar down its side (where in it, the order says: the
+    // owner's). A page-box: between two page-boxes, marked by a line across.
+    QRect     line;
+    const int onto = text < 0 ? dropAt(y, &line, true).page : pageAt(y);
+    if (text >= 0) {
+        const QWidget* box = m_pages[onto].box;
+        const QPoint   at  = box->mapTo(m_content, QPoint());
+        line               = QRect(at.x(), at.y(), k_dropLineWidth, box->height());
+    }
     drop->acceptProposedAction();
     if (drop->type() != QEvent::Drop) {
-        m_dropLine->setGeometry(at.x(), at.y(), k_dropLineWidth, box->height());
+        m_dropLine->setGeometry(line);
         m_dropLine->raise();
         m_dropLine->show();
         return true;
     }
     m_dropLine->hide();
-    const QStringList from = QString::fromUtf8(drop->mimeData()->data(QString(k_takeMime))).split(QLatin1Char(' '));
-    if (from.size() != 2)
-        return true;
-    const int page = from[0].toInt(), text = from[1].toInt();
     // Said once the drag is over: what it changes rebuilds the content it was dropped on.
     QTimer::singleShot(0, this, [this, page, text, onto] { emit textDropped(page, text, onto); });
     return true;

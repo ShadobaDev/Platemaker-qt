@@ -363,6 +363,29 @@ std::optional<StripChange> toStrip(const Document& script, const Strip& strip, i
     return change;
 }
 
+std::optional<QString> balloonPage(const Document& script, const Strip& strip, int page, int text)
+{
+    const Comparison c = compare(script, strip);
+    if (page < 0 || page >= c.texts.size() || text < 0 || text >= c.texts[page].size())
+        return std::nullopt;
+    if (!(c.texts[page][text].flags & (ScriptOnly | Gone)) || excluded(script.pages[page].texts[text])
+        || c.pages[page].binding != PageState::Binding::Bound)
+        return std::nullopt;
+    return strip.pages[c.pages[page].page];
+}
+
+void setId(Document& script, int page, int text, ElementId id)
+{
+    Entries& meta = script.pages[page].texts[text].meta;
+    const auto at = std::find_if(meta.begin(), meta.end(), [](const Entry& e) {
+        return e.kind == Entry::Kind::Pair && e.key.compare(k_id, Qt::CaseInsensitive) == 0;
+    });
+    if (at != meta.end())
+        at->value = idValue(id);
+    else
+        meta.append({Entry::Kind::Pair, QString(k_id), idValue(id)});
+}
+
 int allToScript(Document& script, const Strip& strip)
 {
     // One at a time, compared again after each: a removal or a move shifts the text-boxes after it.

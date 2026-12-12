@@ -872,6 +872,8 @@ private:
     /**
      * \brief The open import's text-box @p text of page-box @p page taken into the script: by its arrow (@p onto -1),
      *        or dropped onto the script's page-box @p onto. Refused by the file's order, it says why at the pointer.
+     *        @p text -1: page-box @p page only in the file, whole, after its previous one's pair or at the end (@p onto
+     *        -1), or before the script's page-box @p onto.
      */
     void takeFromImport(const QString &projectUid, int page, int text, int onto);
     //! The workspace's projects, as their scripts' files need them.
@@ -928,8 +930,13 @@ private:
     void giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,
                      const QString &undoText);
     /**
-     * \brief Reads a file the author picks into the project's script, which holds no text yet, as one undo step. The
-     *        file is only read. Lines that may be separators inside a text, and how a file with no text separators
+     * \brief ← on text-box @p text of page-box @p page (as the script beside @p strip shows it), which has no words: a
+     *        balloon saying its text on page @p pageUid, level with it, its words' id written into it. One step.
+     */
+    void balloonFromScript(int projectIndex, const Script::Strip &strip, int page, int text, const QString &pageUid);
+    /**
+     * \brief Reads a file the author picks and opens its diff against the project's script, an empty one too:
+     *        nothing lands unasked. The file is only read. Lines that may be separators inside a text, and how a file with no text separators
      *        is divided, are asked; any other problem is told with its line.
      */
     void importScript(const QString &projectUid);

@@ -10,9 +10,11 @@
 #include <utility>
 
 class QDropEvent;
+class QHBoxLayout;
 class QMenu;
 class QPushButton;
 class QScrollArea;
+class QSpacerItem;
 class QTextEdit;
 class QTimer;
 class QVBoxLayout;
@@ -79,12 +81,21 @@ public:
         [[nodiscard]] bool operator==(const Absent&) const = default;
     };
 
+    //! A page-box's own line: its title, and what a diff says of the whole page-box (its arrows, its drag).
+    struct Header
+    {
+        QString title;
+        Mark    mark;
+
+        [[nodiscard]] bool operator==(const Header&) const = default;
+    };
+
     /**
      * \brief Marks each text-box (as the script's page-boxes and text-boxes; none where the lists fall short), shows
-     *        @p absent, and, when @p headers has one per page-box, heads each with its own line. Kept until the next
-     *        setMarks(): as many as the script given then has.
+     *        @p absent, and, when @p headers has one per page-box, heads each with its own line and mark. Kept until
+     *        the next setMarks(): as many as the script given then has.
      */
-    void setMarks(const QList<QList<Mark>>& marks, const QStringList& headers = {}, const QList<Absent>& absent = {});
+    void setMarks(const QList<QList<Mark>>& marks, const QList<Header>& headers = {}, const QList<Absent>& absent = {});
 
     //! A side that shows a file: its text is read, nothing is added, moved, deleted or typed.
     void setReadOnly(bool readOnly);
@@ -95,6 +106,9 @@ public:
         QList<int>        pages;    //!< Each page-box at least this tall: its strip page's height as shown.
         QList<QList<int>> texts;    //!< Each text-box's top below its page-box's top: its object's below its page's.
         QList<int>        absent;   //!< Each absent text's top likewise, by its index in setMarks()' list.
+        //! Above each page-box (one more: below the last), the heights of the other side's page-boxes that stand
+        //! there alone: empty room for each, with its gap, so the pairs around them stand level.
+        QList<QList<int>> rooms;
 
         [[nodiscard]] bool operator==(const Levels&) const = default;
     };
@@ -105,6 +119,8 @@ public:
      *        page-box as tall as its texts, stacked.
      */
     void setLevels(const Levels& levels);
+    //! Page-box @p page's height as its texts make it at its width now, whatever setLevels() asks of it.
+    [[nodiscard]] int naturalHeight(int page) const;
 
     //! Marks text-boxes @p texts (page-box, text-box) as selected: what is selected on the strip is theirs. Kept until
     //! the next call, as many as the script then has.
@@ -136,13 +152,14 @@ signals:
     void importRequested();
     //! The author asked for a copy of the script outside the workspace.
     void exportRequested();
-    //! An arrow of text-box @p text of page-box @p page was clicked: → (@p right) or ←.
+    //! An arrow of text-box @p text of page-box @p page was clicked: → (@p right) or ←; @p text -1: the page-box's own.
     void arrowClicked(int page, int text, bool right);
     //! The → of absent text @p absent (in setMarks()' list) was clicked, or (@p keepOut) its *Keep out of the script*.
     void absentClicked(int absent, bool keepOut);
     //! On a side that shows a file: *Copy to…* on text-box @p text of page-box @p page.
     void copyRequested(int page, int text);
-    //! Text-box @p text of page-box @p page of the other side was dropped onto this side's page-box @p onto.
+    //! Text-box @p text of page-box @p page of the other side was dropped onto this side's page-box @p onto; @p text
+    //! -1: that page-box itself, dropped before this side's page-box @p onto (the count for last).
     void textDropped(int page, int text, int onto);
     //! The text of text-box @p text of page-box @p page got the focus: the author is at it.
     void textFocused(int page, int text);
@@ -164,6 +181,7 @@ private:
     struct PageLook
     {
         QString                     title;
+        Mark                        mark;             //!< What a diff says of the whole page-box.
         bool                        dimmed = false;   //!< Its header greyed: it stands for no page for sure.
         bool                        grip   = false;   //!< It is dragged by a grip.
         QList<bool>                 excluded;         //!< Its text-boxes, each kept out of the script or not.
@@ -227,6 +245,8 @@ private:
     [[nodiscard]] PageView pageBox(int page, const PageLook& look);
     //! No room at the content's sides in a diff, so the page-boxes meet the gutter; the style's alone.
     void                   fitMargins();
+    //! Puts Levels::rooms among the page-boxes, the ones there before taken out.
+    void                   placeRooms();
     //! Frames the text-boxes setSelected() names in the highlight colour, the others plainly.
     void                   showSelected();
     //! Gives page-box @p page's boxes their levels (setLevels()).
@@ -241,14 +261,16 @@ private:
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
     void                   addText(int page, int before);
     void                   startDrag(const Spot& dragged, QWidget* box);
-    //! Drags text-box @p text of page-box @p page out to the other side.
+    //! Adds to @p row what @p mark says of text-box @p text of page-box @p page (-1: the page-box, @p box itself).
+    void                   addMark(QHBoxLayout* row, const Mark& mark, int page, int text, QWidget* box);
+    //! Drags text-box @p text of page-box @p page out to the other side; @p text -1: the page-box itself.
     void                   startTake(int page, int text, QWidget* box);
     //! The page-box under @p y (in the content's coordinates): the last one starting above it.
     [[nodiscard]] int      pageAt(int y) const;
     //! Where the dragged box would be dropped at @p y (in the content's coordinates), and the line that shows it.
     //! A page-box lands before a page-box (Spot::page; the count for last); a text-box, before a text-box of a
-    //! page-box (Spot::text; the page-box's text count for last).
-    [[nodiscard]] Spot dropAt(int y, QRect* line) const;
+    //! page-box (Spot::text; the page-box's text count for last). @p pageBox: the box dragged is a page-box.
+    [[nodiscard]] Spot dropAt(int y, QRect* line, bool pageBox) const;
     //! Handles @p event if it is a box of this editor, or of the other side, dragged over @p target (the content, or a
     //! text over it).
     [[nodiscard]] bool dragEvent(QWidget* target, QEvent* event);
@@ -263,7 +285,7 @@ private:
     bool                    m_inDiff   = false;
     bool                    m_differencesOnly = false;
     QList<QList<Mark>>      m_marks;
-    QStringList             m_headers;
+    QList<Header>           m_headers;
     QList<Absent>           m_absent;
     Levels                  m_levels;   //!< setLevels().
     QList<std::pair<int, int>> m_selected;   //!< setSelected().
@@ -275,6 +297,7 @@ private:
     QVBoxLayout*            m_layout  = nullptr;
     QTimer*                 m_idle    = nullptr;   //!< A pause in typing says it.
     QList<PageView>         m_pages;   //!< As the script's page-boxes, when shown.
+    QList<QSpacerItem*>     m_rooms;   //!< Levels::rooms, in m_layout.
     bool                    m_paged = false;   //!< The content shows page-boxes (not *Create script* or *Add page*).
     QWidget*                m_dropLine = nullptr;
     Spot                    m_dragged;

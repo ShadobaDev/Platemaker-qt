@@ -27,6 +27,9 @@
 #include "tooloptions/censortooloptions.hpp"
 #include "tooloptions/bubbletooloptions.hpp"
 #include "diffview.hpp"
+#include "geometry.hpp"
+#include "objects/document.hpp"
+#include "propertygroups.hpp"
 
 #include <platemaker/models/colour_correction.hpp>
 
@@ -1070,6 +1073,29 @@ QStringList Editor::pickedObjects() const
 ElementRef Editor::pickedWords() const
 {
     return m_objects->selectedWords();
+}
+
+std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, const QString& pageUid,
+                                                        double level) const
+{
+    const int page = m_layout.pageForAnchor(pageUid);
+    if (page < 0)
+        return std::nullopt;
+    Composition a = m_bubbleOptions->balloonPrototype();
+    wordsOf(a)->text.body = text;
+    Edits::fitToText(a);
+    if (a.balloon)   // re-aimed at the fitted box, as a placement does
+        for (BalloonTail& t : a.balloon->tails)
+            t.tail.tip = firstTailTip(sizeOf(a));
+
+    // The box centred across the page, its top at the level asked; the drawing (tails too) kept on the page.
+    const QRectF  pageRect = m_layout.pageRect(page);
+    const QRectF  bounds   = Geometry::bounds(a);
+    const QSizeF  box      = sizeOf(a);
+    const qreal   lowest   = std::max(pageRect.top(), pageRect.bottom() - bounds.bottom());
+    const QPointF boxAt(pageRect.center().x() - box.width() / 2,
+                        std::clamp(pageRect.top() + level * pageRect.height(), pageRect.top(), lowest));
+    return NewBalloon{a, m_layout.anchoredOn(pageUid, boxAt + bounds.topLeft(), bounds.width())};
 }
 
 void Editor::setAdvisories(Advisories* registry, const QString& projectUid)

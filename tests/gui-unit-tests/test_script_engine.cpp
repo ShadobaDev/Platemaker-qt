@@ -237,9 +237,10 @@ TEST(ScriptEngine, TheStripsWordsAreReadPageByPageFromTheTop)
 }
 
 /**
- * \brief ← makes a text-box what the strip says, or removes one with no words to say it; → asks the strip for the
- *        script's text and page; a strip-only words gets a text-box, or one keeping it out, in its page's page-box in
- *        reading order. An arrow with nothing to do changes nothing.
+ * \brief → makes a text-box what the strip says, or removes one with no words to say it; ← asks the strip for the
+ *        script's text and page, or for a balloon on its page-box's page when it has no words and that page-box is
+ *        bound; a strip-only words gets a text-box (→), or one keeping it out (←), in its page's page-box in reading
+ *        order. An arrow with nothing to do changes nothing.
  */
 TEST(ScriptEngine, AnArrowResolvesItsTextBoxInItsDirection)
 {
@@ -298,6 +299,43 @@ TEST(ScriptEngine, AnArrowResolvesItsTextBoxInItsDirection)
 
     for (const auto& [p, t] : {std::pair{0, 0}, {0, 1}, {1, 2}, {2, 0}, {3, 0}})
         EXPECT_FALSE(toStrip(script, k_strip, p, t)) << p << "/" << t << ": nothing for the strip to take";
+
+    // A text-box with no words: a balloon on its page-box's page, made by the window; its words' id then written in.
+    EXPECT_EQ(balloonPage(script, k_strip, 0, 1), QStringLiteral("file-1")) << "the script's own";
+    EXPECT_EQ(balloonPage(script, k_strip, 1, 1), QStringLiteral("file-2")) << "a copy of another's id";
+    EXPECT_EQ(balloonPage(script, k_strip, 1, 2), QStringLiteral("file-2")) << "gone";
+    for (const auto& [p, t] : {std::pair{0, 0}, {0, 2}, {2, 0}, {3, 0}, {4, 0}})
+        EXPECT_FALSE(balloonPage(script, k_strip, p, t)) << p << "/" << t << ": words, excluded, waiting, or none";
+    const Document free = read(R"(#####
+## page-id: file-1
+
++---+
+
+Bound.
+
++---+
++ id: c1
++ script: no
+
+#####
+
++---+
+
+Free.
+)").document;
+    ASSERT_EQ(compare(free, k_strip).pages[1].binding, PageState::Binding::Tentative);
+    EXPECT_EQ(balloonPage(free, k_strip, 0, 0), QStringLiteral("file-1"));
+    EXPECT_FALSE(balloonPage(free, k_strip, 1, 0)) << "a free page-box waits for its page";
+    EXPECT_FALSE(balloonPage(free, k_strip, 0, 1)) << "kept out, its words gone: nothing to say";
+
+    Strip made = k_strip;
+    made.words << words(0xb1, "Whispers.", "file-1") << words(0xb2, "A copy.", "file-2");
+    d = script;
+    setId(d, 0, 1, ElementId(0xb1));
+    setId(d, 1, 1, ElementId(0xb2));
+    EXPECT_EQ(compare(d, made).texts[0][1], (TextState{k_inStep, 7})) << "bound to its balloon's words at once";
+    EXPECT_EQ(compare(d, made).texts[1][1], (TextState{k_inStep, 8}));
+    EXPECT_EQ(d.pages[1].texts[1].meta.size(), script.pages[1].texts[1].meta.size()) << "an id replaced, not added";
 
     // All, each way: the arrows above, every one that has something to do.
     const QList<StripChange> given = allToStrip(script, k_strip);
@@ -503,6 +541,81 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
     EXPECT_EQ(across.pages, QList<int>{-1}) << "no page separators: no page";
     EXPECT_EQ(across.texts[0], (QList<ImportPair>{{{0, 0}, true, false}, {{1, 0}, true, false}}))
         << "paired in order across the pages";
+}
+
+/**
+ * \brief The author's chapter case: the next chapter's script, its pages without `page-id`, pairs with no page by
+ *        order. Its page-boxes are placed whole, at the end, in order, and then pair by their texts: with the
+ *        page-box holding most of them, unless another file page-box has as many there.
+ */
+TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
+{
+    const Document project  = read("#####\n## page-id: a\n\n+---+\n\nA1.\n\n#####\n## page-id: b\n\n+---+\n\nB1.\n")
+                                 .document;
+    const Document imported = read("#####\n\n+---+\n\nC1.\n\n+---+\n\nC2.\n\n+---+\n\nC3.\n\n"
+                                   "#####\n## page-id: elsewhere\n\n+---+\n\nD1.\n")
+                                  .document;
+    EXPECT_EQ(compareImport(project, imported).pages, (QList<int>{-1, -1})) << "never by order";
+    EXPECT_EQ(pageRows(project, imported), (QList<PageRow>{{0, -1}, {1, -1}, {-1, 0}, {-1, 1}}))
+        << "laid out where they land: at the end";
+
+    Document d = project;
+    EXPECT_FALSE(take(d, imported, 0, 0)) << "its page-box is placed first";
+    EXPECT_FALSE(takeOnto(d, imported, 0, 0, 0));
+    EXPECT_TRUE(takePage(d, imported, 0)) << "none before it has a pair: at the end";
+    EXPECT_TRUE(takePage(d, imported, 1)) << "after the pair of the one before it";
+    EXPECT_EQ(textsOf(d, 2), (QStringList{"C1.", "C2.", "C3."}));
+    EXPECT_EQ(textsOf(d, 3), QStringList{"D1."});
+    EXPECT_TRUE(valueOf(d.pages[3].meta, k_pageId).isEmpty()) << "taken free";
+    EXPECT_EQ(compareImport(d, imported).pages, (QList<int>{2, 3})) << "paired by their texts";
+    EXPECT_FALSE(takePage(d, imported, 0)) << "never twice";
+    EXPECT_EQ(pageRows(d, imported), (QList<PageRow>{{0, -1}, {1, -1}, {2, 0}, {3, 1}}));
+
+    Document moved = d;
+    moved.pages[3].texts.prepend(moved.pages[2].texts.takeLast());   // the file's order kept: it still pairs
+    const ImportComparison most = compareImport(moved, imported);
+    EXPECT_EQ(most.pages, (QList<int>{2, 3})) << "two of three texts still on page-box 3";
+    EXPECT_TRUE(most.texts[0][2].pageDiffers) << "the one moved: on another page";
+
+    Document front = project;
+    EXPECT_TRUE(takePage(front, imported, 0, 0));
+    EXPECT_EQ(textsOf(front, 0), (QStringList{"C1.", "C2.", "C3."})) << "dragged before the first page-box";
+    EXPECT_TRUE(takePage(front, imported, 1));
+    EXPECT_EQ(textsOf(front, 1), QStringList{"D1."}) << "right after its previous one's pair, not at the end";
+
+    // A file's page-box before its first pair lands before that pair, after the project's page-boxes alone there.
+    const Document later = read("#####\n\n+---+\n\nE1.\n\n#####\n## page-id: b\n\n+---+\n\nB1.\n").document;
+    EXPECT_EQ(pageRows(project, later), (QList<PageRow>{{0, -1}, {-1, 0}, {1, 1}}));
+    Document next = project;
+    EXPECT_TRUE(takePage(next, later, 0));
+    EXPECT_EQ(textsOf(next, 1), QStringList{"E1."}) << "before the pair of the one after it";
+    // Then, after a pair: right after it, before the project's page-boxes alone; a pair out of order is two rows.
+    const Document three = read("#####\n## page-id: a\n\n#####\n## page-id: b\n\n#####\n## page-id: c\n").document;
+    EXPECT_EQ(pageRows(three, read("#####\n## page-id: b\n\n#####\n\n+---+\n\nNew.\n").document),
+              (QList<PageRow>{{0, -1}, {1, 0}, {-1, 1}, {2, -1}}));
+    EXPECT_EQ(pageRows(project, read("#####\n## page-id: b\n\n#####\n## page-id: a\n").document),
+              (QList<PageRow>{{0, -1}, {1, 0}, {-1, 1}}));
+    EXPECT_EQ(pageRows(project, read("One.\n").document), (QList<PageRow>{{0, -1}, {1, -1}}))
+        << "a file with no pages: the project's alone";
+    EXPECT_EQ(pageRows(project, read("#####\n## page-id: zz\n").document), (QList<PageRow>{{0, -1}, {1, -1}, {-1, 0}}))
+        << "one page-box with a page-id is a page";
+
+    const Document shared = read("#####\n## page-id: a\n\n+---+\n\nC1.\n\n+---+\n\nD1.\n").document;
+    EXPECT_EQ(compareImport(shared, imported).pages, (QList<int>{-1, -1}))
+        << "two file page-boxes with as many texts on one page-box: neither pairs";
+    const Document split = read("#####\n## page-id: a\n\n+---+\n\nC1.\n\n#####\n## page-id: b\n\n+---+\n\nC2.\n").document;
+    const Document halves = read("#####\n\n+---+\n\nC1.\n\n+---+\n\nC2.\n\n#####\n## page-id: zz\n").document;
+    EXPECT_EQ(compareImport(split, halves).pages, (QList<int>{-1, -1})) << "as many texts on two page-boxes: no pair";
+    const Document holds = read("#####\n## page-id: a\n\n+---+\n\nX.\n\n+---+\n\nY.\n").document;
+    const Document byId  = read("#####\n## page-id: a\n\n+---+\n\nX.\n\n#####\n\n+---+\n\nY.\n").document;
+    EXPECT_EQ(compareImport(holds, byId).pages, (QList<int>{0, -1}))
+        << "a page-box paired by page-id pairs with no other file page-box";
+
+    d = project;
+    EXPECT_EQ(takeAll(d, imported), 6) << "A1. and B1. removed; four texts come with two page-boxes";
+    EXPECT_EQ(textsOf(d, 2), (QStringList{"C1.", "C2.", "C3."}));
+    EXPECT_EQ(textsOf(d, 3), QStringList{"D1."});
+    EXPECT_EQ(takeAll(d, imported), 0) << "nothing left to take";
 }
 
 /**

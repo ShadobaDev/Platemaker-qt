@@ -56,6 +56,8 @@ public:
 
     //! A fresh object carrying the panel's current styling — what a new placement starts from.
     [[nodiscard]] Composition prototype() const;
+    //! What the Balloon tool places, whichever tool is armed: a balloon from a text-box of the script.
+    [[nodiscard]] Composition balloonPrototype() const;
 
     /**
      * \brief The balloon the panel is set to — **the artist's own pick, never the active tool's**.
@@ -71,7 +73,9 @@ signals:
     void manageRequested(const QString& presetUid);
 
 private:
-    void onControlChanged();      //!< A group reported an edit → read it into the prototype's values.
+    //! prototype() as a tool placing @p toolShape would have it (none: the artist's pick).
+    [[nodiscard]] Composition prototypeOf(std::optional<ShapeProperties::Kind> toolShape) const;
+    void onControlChanged();     //!< A group reported an edit → read it into the prototype's values.
     void syncFromModel();         //!< Push the prototype's values into the controls.
     void refreshPresetCombo();
     void applyPreset(int entry);   //!< The picker's entry: 0 is *No preset*; each other carries its store index.

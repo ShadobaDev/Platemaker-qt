@@ -79,28 +79,66 @@ bool rewritten(const QString& a, const QString& b)
 const QString k_shared(QStringLiteral("=")), k_byText(QStringLiteral("t")), k_importOnly(QStringLiteral("i")),
     k_projectOnly(QStringLiteral("p"));
 
-QList<int> pairPages(const Document& project, const Document& imported)
+QString pageIdOf(const Page& p)
 {
-    const auto pageId = [](const Page& p) { return valueOf(p.meta, k_pageId).toLower(); };
-    if (imported.pages.size() == 1 && pageId(imported.pages[0]).isEmpty())
-        return {-1};   // no page separators: no page
+    return valueOf(p.meta, k_pageId).toLower();
+}
 
-    QSet<QString> ids, theirs;
-    for (const Page& p : project.pages)
-        ids.insert(pageId(p));
-    for (const Page& p : imported.pages)
-        theirs.insert(pageId(p));
-    QStringList from, to;
-    for (const Page& p : imported.pages)
-        from << (ids.contains(pageId(p)) && !pageId(p).isEmpty() ? k_shared + pageId(p) : k_importOnly);
-    for (const Page& p : project.pages)
-        to << (theirs.contains(pageId(p)) && !pageId(p).isEmpty() ? k_shared + pageId(p) : k_projectOnly);
+//! Whether @p imported has no page separators (one page-box, no `page-id`): its texts pair across the whole script.
+bool noPages(const Document& imported)
+{
+    return imported.pages.size() == 1 && pageIdOf(imported.pages[0]).isEmpty();
+}
 
-    QList<qsizetype> at = lcs(from, to);
-    fillGaps(at, to.size(), [](qsizetype, qsizetype) { return true; });
-    QList<int> out;
-    for (const qsizetype j : at)
-        out.append(int(j));
+/**
+ * \brief Each imported page-box's pair: by `page-id`; one with none, by its texts @p at already paired (@p from and
+ *        @p to: the two sides' text-boxes), with the project's page-box holding the most of them, when none other
+ *        holds as many, that page-box has no pair by `page-id`, and no other imported page-box has as many there.
+ */
+QList<int> pairPages(const Document& project, const Document& imported, const QList<Address>& from,
+                     const QList<Address>& to, const QList<qsizetype>& at)
+{
+    if (noPages(imported))
+        return {-1};
+
+    QList<int> out(imported.pages.size(), -1);
+    QSet<int>  byId;
+    for (int i = 0; i < imported.pages.size(); ++i) {
+        const QString id = pageIdOf(imported.pages[i]);
+        for (int j = 0; !id.isEmpty() && j < project.pages.size(); ++j)
+            if (pageIdOf(project.pages[j]) == id) {
+                out[i] = j;
+                byId.insert(j);
+                break;
+            }
+    }
+
+    QList<QList<int>> counts(imported.pages.size(), QList<int>(project.pages.size(), 0));
+    for (qsizetype k = 0; k < from.size(); ++k)
+        if (at[k] >= 0)
+            ++counts[from[k].page][to[at[k]].page];
+    // The page-box holding the most of an imported page-box's texts, and how many: none on a tie.
+    QList<std::pair<int, int>> most(imported.pages.size(), {-1, 0});
+    for (int i = 0; i < imported.pages.size(); ++i) {
+        if (out[i] >= 0)
+            continue;
+        for (int j = 0; j < project.pages.size(); ++j) {
+            if (counts[i][j] > most[i].second)
+                most[i] = {j, counts[i][j]};
+            else if (counts[i][j] == most[i].second)
+                most[i].first = -1;
+        }
+    }
+    for (int i = 0; i < imported.pages.size(); ++i) {
+        const auto [page, held] = most[i];
+        if (page < 0 || byId.contains(page))
+            continue;
+        bool rival = false;
+        for (int k = 0; k < most.size(); ++k)
+            rival = rival || (k != i && most[k].first == page && most[k].second >= held);
+        if (!rival)
+            out[i] = page;
+    }
     return out;
 }
 
@@ -151,9 +189,7 @@ bool land(Document& project, const Document& imported, int page, int text, const
 
 ImportComparison compareImport(const Document& project, const Document& imported)
 {
-    ImportComparison c;
-    c.pages = pairPages(project, imported);
-
+    ImportComparison     c;
     const QList<Address> from = flatten(imported), to = flatten(project);
     const auto           textOf = [](const Document& d, const Address& a) -> const Text& {
         return d.pages[a.page].texts[a.text];
@@ -174,9 +210,11 @@ ImportComparison compareImport(const Document& project, const Document& imported
         toKeys << key(textOf(project, a), theirs);
 
     QList<qsizetype> at = lcs(fromKeys, toKeys);
+    c.pages             = pairPages(project, imported, from, to, at);
+    const bool across   = noPages(imported);
     fillGaps(at, to.size(), [&](qsizetype i, qsizetype j) {
         const int pair = c.pages[from[i].page];
-        return (pair < 0 || to[j].page == pair) && rewritten(textOf(imported, from[i]).text, textOf(project, to[j]).text);
+        return (pair < 0 ? across : to[j].page == pair) && rewritten(textOf(imported, from[i]).text, textOf(project, to[j]).text);
     });
 
     for (const Page& p : imported.pages)
@@ -195,6 +233,38 @@ ImportComparison compareImport(const Document& project, const Document& imported
     return c;
 }
 
+QList<PageRow> pageRows(const Document& project, const Document& imported)
+{
+    const int        projectPages = int(project.pages.size());
+    const QList<int> pairs = noPages(imported) ? QList<int>{} : compareImport(project, imported).pages;
+    const int        theirs = int(pairs.size());
+    QList<PageRow>   out;
+    int              mine = 0, file = 0;
+    bool             paired = false;   // a pair stood above: a file's page-box alone follows its previous one
+    // Before any pair, a file's page-box alone waits for the project's page-boxes above the next pair (all of them,
+    // when none follows): where takePage() puts it.
+    const auto projectFirst = [&] {
+        if (paired || mine >= projectPages)
+            return false;
+        for (int k = file; k < theirs; ++k)
+            if (pairs[k] >= mine)
+                return pairs[k] != mine;
+        return true;
+    };
+    while (mine < projectPages || file < theirs) {
+        const bool alone = file < theirs && pairs[file] < mine;   // no pair, or one already passed
+        if (file < theirs && mine < projectPages && pairs[file] == mine) {
+            out.append({mine++, file++});
+            paired = true;
+        } else if (alone && !projectFirst()) {
+            out.append({-1, file++});
+        } else {   // the project's alone; a file's page-box still to come pairs below it
+            out.append({mine++, -1});
+        }
+    }
+    return out;
+}
+
 std::pair<int, int> landing(const Document& project, const Document& imported, int page, int text)
 {
     const Range r = rangeOf(compareImport(project, imported), project, imported, page, text);
@@ -209,8 +279,10 @@ bool take(Document& project, const Document& imported, int page, int text)
     const ImportPair pair = c.texts[page][text];
     const Text&      mine = imported.pages[page].texts[text];
     if (pair.project.isNull()) {
+        const int own = c.pages[page];
+        if (own < 0 && !noPages(imported))
+            return false;   // its page-box is placed first (takePage())
         const Range r    = rangeOf(c, project, imported, page, text);
-        const int   own  = c.pages[page];
         const int   onto = own >= r.first && own <= r.last ? own : r.first;
         return land(project, imported, page, text, mine, onto);
     }
@@ -242,6 +314,11 @@ int takeAll(Document& project, const Document& imported)
                 ++changed;
             }
 
+    int placed = 0;   // the texts that came with a page-box placed
+    for (int p = 0; p < imported.pages.size(); ++p)
+        if (takePage(project, imported, p))
+            placed += int(imported.pages[p].texts.size());
+
     // Each pass that changes something lets at least one more text-box in; as many passes as text-boxes bound it,
     // should equal texts ever pair otherwise after a take.
     QSet<std::pair<int, int>> taken;
@@ -256,14 +333,45 @@ int takeAll(Document& project, const Document& imported)
                     more = true;
                 }
     }
-    return changed + int(taken.size());
+    return changed + placed + int(taken.size());
 }
 
 bool takeOnto(Document& project, const Document& imported, int page, int text, int onto)
 {
-    if (page < 0 || page >= imported.pages.size() || text < 0 || text >= imported.pages[page].texts.size())
-        return false;
+    if (page < 0 || page >= imported.pages.size() || text < 0 || text >= imported.pages[page].texts.size()
+        || (!noPages(imported) && compareImport(project, imported).pages[page] < 0))
+        return false;   // its page-box is placed first (takePage())
     return land(project, imported, page, text, imported.pages[page].texts[text], onto);
+}
+
+bool takePage(Document& project, const Document& imported, int page, int before)
+{
+    const ImportComparison c = compareImport(project, imported);
+    if (page < 0 || page >= c.pages.size() || c.pages[page] >= 0)
+        return false;   // a file with no pages has c.pages {-1}, its one page-box no page-box to place
+    if (noPages(imported))
+        return false;
+    if (before < 0 || before > project.pages.size()) {
+        before = int(project.pages.size());
+        int q = page - 1;
+        while (q >= 0 && c.pages[q] < 0)
+            --q;
+        if (q >= 0) {
+            before = c.pages[q] + 1;
+        } else {
+            for (q = page + 1; q < c.pages.size(); ++q)
+                if (c.pages[q] >= 0) {
+                    before = c.pages[q];
+                    break;
+                }
+        }
+    }
+    Page taken = imported.pages[page];
+    taken.meta.removeIf([](const Entry& e) {
+        return e.kind == Entry::Kind::Pair && e.key.compare(k_pageId, Qt::CaseInsensitive) == 0;
+    });
+    project.pages.insert(before, taken);
+    return true;
 }
 
 bool copyOnto(Document& project, const Document& imported, int page, int text, int onto)

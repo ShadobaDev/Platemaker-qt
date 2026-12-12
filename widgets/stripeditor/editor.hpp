@@ -215,6 +215,20 @@ public:
     //! The words picked on their own; none otherwise.
     [[nodiscard]] ElementRef pickedWords() const;
 
+    //! A new balloon and where it goes.
+    struct NewBalloon
+    {
+        Composition            composition;
+        StripLayout::Anchored  at;
+    };
+    /**
+     * \brief A balloon as the Balloon tool makes it (whichever tool is armed), saying @p text, fitted to it, centred
+     *        on page @p pageUid, its top @p level of the page's height below the page's top, kept on the page. None
+     *        when the page is not on the strip.
+     */
+    [[nodiscard]] std::optional<NewBalloon> balloonSaying(const QString& text, const QString& pageUid,
+                                                          double level) const;
+
     /**
      * \brief Gives this editor its own advisory bar, along the bottom edge, for @p projectUid.
      *

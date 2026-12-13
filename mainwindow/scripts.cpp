@@ -1116,12 +1116,14 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
                     continue;
                 }
                 const auto left = strip->objectSpan(b.strip.words[state.words].object);
-                if (hidden(state.flags) || left.second == 0)
+                if (left.second == 0)
                     continue;
-                out.append({{left.first, left.second, rightTop, rightHeight},
-                            (state.flags & Script::PageDiffers)   ? Link::State::Moved
-                            : (state.flags & Script::TextDiffers) ? Link::State::Differs
-                                                                  : Link::State::Same});
+                // Hidden, it is not joined, but still stands on the strip: what comes after it lands below it.
+                if (!hidden(state.flags))
+                    out.append({{left.first, left.second, rightTop, rightHeight},
+                                (state.flags & Script::PageDiffers)   ? Link::State::Moved
+                                : (state.flags & Script::TextDiffers) ? Link::State::Differs
+                                                                      : Link::State::Same});
                 if (!(state.flags & Script::PageDiffers))
                     stripAt = bottom(left);
             }

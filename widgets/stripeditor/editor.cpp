@@ -811,8 +811,12 @@ std::pair<int, int> Editor::pageSpan(const QString& inputUid) const
     const int page = m_layout.pageForAnchor(inputUid);
     if (page < 0)
         return {0, 0};
-    const QRectF rect = m_layout.pageRect(page);
-    const int    top  = m_view->mapFromScene(rect.topLeft()).y();
+    return sceneSpan(m_layout.pageRect(page));
+}
+
+std::pair<int, int> Editor::sceneSpan(const QRectF& rect) const
+{
+    const int top = m_view->mapFromScene(rect.topLeft()).y();
     return {top + m_view->verticalScrollBar()->value(), m_view->mapFromScene(rect.bottomLeft()).y() - top};
 }
 
@@ -821,9 +825,7 @@ std::pair<int, int> Editor::objectSpan(const QString& uid) const
     const Object* object = m_objects ? m_objects->object(uid) : nullptr;
     if (!object)
         return {0, 0};
-    const QRectF rect = object->sceneBoundingRect();
-    const int    top  = m_view->mapFromScene(rect.topLeft()).y();
-    return {top + m_view->verticalScrollBar()->value(), m_view->mapFromScene(rect.bottomLeft()).y() - top};
+    return sceneSpan(object->sceneBoundingRect());
 }
 
 bool Editor::restoreSplitterState()

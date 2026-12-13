@@ -585,6 +585,9 @@ bool Editor::reconcile()
         } else {
             m_layout->insertWidget(m_layout->count() - 1, view.box);   // before the stretch
         }
+        // Shown now, not at the next turn of the event loop as a layout shows it: until then it takes no room, and
+        // a gutter drawn meanwhile would find all its text-boxes at the top.
+        view.box->show();
         pages.append(view);
         changed = true;
     }
@@ -602,6 +605,7 @@ bool Editor::reconcile()
         box->deleteLater();   // this may run from a click on one of its buttons
     }
     placeRooms();   // among the page-boxes as they are now
+    m_layout->activate();   // where the boxes stand is asked before the layout would run
 
     if (m_focusAfter.page < 0 && typing.page >= 0 && typing.page < m_pages.size()
         && typing.text < m_pages[typing.page].texts.size())
@@ -1062,6 +1066,15 @@ void Editor::addMark(QHBoxLayout* row, const Mark& mark, int page, int text, QWi
         state->setForegroundRole(QPalette::Link);   // what the diff says stands out from what the text says
         row->addWidget(state);
     }
+}
+
+void Editor::pressArrow(int page, int text, bool right)
+{
+    const Mark mark = m_marks.value(page).value(text);
+    if ((right ? mark.right : mark.left).isEmpty())
+        return;   // no such arrow: nothing to take
+    commit();     // what was typed is said before the arrow changes the script, as a click on it does
+    emit arrowClicked(page, text, right);
 }
 
 std::pair<int, int> Editor::draggedBox(const QMimeData* data)

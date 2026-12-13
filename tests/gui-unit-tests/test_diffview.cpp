@@ -38,6 +38,26 @@ TEST(DiffView, TwoSidesScrollTogetherPageByPage)
     EXPECT_EQ(nextStop(stops, 200, false), 50);
     EXPECT_EQ(nextStop(stops, 320, true), -1) << "nothing below";
     EXPECT_EQ(stopsOnLeft(anchors, {{true, 50}, {true, 50}}), (QList<int>{50})) << "once each";
+
+    // The difference gone to, shown as its owner says.
+    int              shown = -1;
+    const QList<Stop> said{{true, 300, [&shown] { shown = 0; }},
+                           {false, 345, [&shown] { shown = 1; }},
+                           {true, 320, [&shown] { shown = 2; }}};
+    const Stop* at = stopAt(anchors, said, 320);
+    ASSERT_NE(at, nullptr);
+    at->reached();
+    EXPECT_EQ(shown, 1) << "a right stop, at the left height level with it; of two level, the first";
+    EXPECT_EQ(stopAt(anchors, said, 300), &said[0]);
+    EXPECT_EQ(stopAt(anchors, said, 301), nullptr) << "no stop there";
+
+    // Only a difference out of view is scrolled to: a view 400 tall at 100, 8 inside its top, its bottom quarter out.
+    constexpr int    top = 100, height = 400, margin = 8;
+    constexpr double low = 0.25;
+    EXPECT_TRUE(inView(108, top, height, margin, low)) << "just inside the top";
+    EXPECT_FALSE(inView(107, top, height, margin, low)) << "at the very edge";
+    EXPECT_TRUE(inView(400, top, height, margin, low)) << "the last height above the bottom quarter";
+    EXPECT_FALSE(inView(401, top, height, margin, low)) << "in the bottom quarter: cut off";
 }
 
 /**

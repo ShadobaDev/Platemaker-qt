@@ -10,8 +10,9 @@ Requires libplatemaker **0.7.1**.
   the Workflow map opens the chapter's text, page by page, in a plain text file kept with the workspace and editable
   in any text editor; Platemaker reads it again when it changes there. *Import…* opens a file beside the script and
   *Export a copy…* writes one. *Sync strip* (or *Script* on the strip editor's toolbar) puts the script beside the
-  strip, and both diffs join each pair of pages and texts across a gutter, the words that differ highlighted; the
-  arrows move a text either way, one undo step each, and make a balloon for a text only in the script, placed clear
+  strip, and both diffs join each pair of pages and texts across a gutter, the words that differ highlighted; *Next* and
+  *Previous* (**Alt+↓**, **Alt+↑**) pick each difference in turn; the arrows (**Alt+←**, **Alt+→**) move a text
+  either way, one undo step each, and make a balloon for a text only in the script, placed clear
   of the others, or the dragged text goes onto the strip, into a balloon held under it.
 
 ### Changed

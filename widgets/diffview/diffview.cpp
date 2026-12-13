@@ -11,18 +11,24 @@
 #include <QStyle>
 #include <QTimer>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSplitter>
 #include <QSplitterHandle>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <limits>
+#include <utility>
 
 namespace Diff {
 
 namespace {
 
-//! How far below the top of a side a difference stands once *Next* or *Previous* has gone to it.
+//! How far inside the view a difference's top must stand to be in view: one at its very edge is scrolled to.
 constexpr int k_differenceMargin = 8;
+//! The view's bottom part, as a fraction of its height, where a difference's top counts as out of view: what it
+//! says would be below the edge.
+constexpr double k_lowFraction = 0.25;
 //! The width of the gutter of connectors between the columns.
 constexpr int k_gutterWidth = 48;
 //! How opaque a connector's fill is, out of 255: the columns' own colours show through.
@@ -110,10 +116,32 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     m_together->setChecked(true);
     m_together->setToolTip(tr("Scrolling one side scrolls the other. Off, each side scrolls alone; on again, the other "
                               "side comes level with the one scrolled last."));
+    // As Meld's: Alt+↑ and Alt+↓, wherever the focus is in the diff.
+    const QKeySequence above(Qt::ALT | Qt::Key_Up), below(Qt::ALT | Qt::Key_Down);
+    const QKeySequence back(Qt::ALT | Qt::Key_Left), across(Qt::ALT | Qt::Key_Right);
+    const auto         keys = [](const QKeySequence& k) { return k.toString(QKeySequence::NativeText); };
+    const QString      take = tr("%1 and %2 then press its ← and →.").arg(keys(back), keys(across));
     auto* previous = new QPushButton(tr("Previous"));
-    previous->setToolTip(tr("Goes to the difference above."));
+    previous->setToolTip(tr("Goes to the difference above (%1). %2").arg(keys(above), take));
     auto* next = new QPushButton(tr("Next"));
-    next->setToolTip(tr("Goes to the difference below."));
+    next->setToolTip(tr("Goes to the difference below (%1). %2").arg(keys(below), take));
+    // Wherever the focus is, as Meld's: on only while a diff is open. ponytail: two diffs open at once (the strip's and
+    // an import's) share the keys, and Qt runs neither; give the keys to the one last used if that gets in the way.
+    const auto shortcut = [this](const QKeySequence& k, auto does) {
+        auto* s = new QShortcut(k, this);
+        s->setContext(Qt::ApplicationShortcut);
+        s->setEnabled(false);
+        connect(s, &QShortcut::activated, this, does);
+        m_keys << s;
+    };
+    shortcut(above, [this] { goToDifference(false); });
+    shortcut(below, [this] { goToDifference(true); });
+    for (const bool right : {false, true})
+        shortcut(right ? across : back, [this, right] {
+            const Stop current = std::exchange(m_current, {});
+            if (current.take)
+                current.take(right);
+        });
     auto* all = new QPushButton(tr("All ←"));
     all->setToolTip(tr("Everything the right side says, into the left, as far as it can go, as one step."));
     m_allRight = new QPushButton(tr("All →"));
@@ -208,6 +236,8 @@ void View::open(const Sides& sides, const Titles& titles)
     m_ends->setVisible(sides.ends);
     m_allRight->setVisible(sides.bothWays);
     m_bar->show();
+    for (QShortcut* key : std::as_const(m_keys))
+        key->setEnabled(true);
     connect(m_leftScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(true); });
     connect(m_rightScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(false); });
     // A side that scrolls or grows moves what the gutter joins.
@@ -273,6 +303,10 @@ QWidget* View::close()
     m_differences = {};
     m_links       = {};
     m_leftEnd     = {};
+    m_current     = {};
+    m_currentAt   = -1;
+    for (QShortcut* key : std::as_const(m_keys))
+        key->setEnabled(false);
     delete m_reach;
     m_reach = nullptr;
     if (m_leftScroll)
@@ -344,13 +378,28 @@ void View::goToDifference(bool forward)
 {
     if (!m_right || !m_leftScroll || !m_pairs || !m_differences)
         return;
-    QScrollBar* const bar  = m_leftScroll->verticalScrollBar();
-    const int         stop = nextStop(stopsOnLeft(anchorsOf(m_pairs()), m_differences()),
-                                      bar->value() + k_differenceMargin, forward);
-    if (stop >= 0) {
-        bar->setValue(stop - k_differenceMargin);
+    QScrollBar* const   bar         = m_leftScroll->verticalScrollBar();
+    const QList<Stop>   differences = m_differences();
+    const QList<Anchor> anchors     = anchorsOf(m_pairs());
+    const int           height      = m_leftScroll->viewport()->height();
+    const int           top         = bar->value();
+    const auto          seen        = [&](int y) { return inView(y, top, height, k_differenceMargin, k_lowFraction); };
+    // From the difference gone to, as Meld goes from its cursor; none yet: the first, or (going up) the last.
+    const int from = m_currentAt >= 0 ? m_currentAt
+                     : forward        ? std::numeric_limits<int>::min()
+                                      : std::numeric_limits<int>::max();
+    const int stop = nextStop(stopsOnLeft(anchors, differences), from, forward);
+    if (stop < 0)
+        return;
+    m_currentAt = stop;
+    if (!seen(stop)) {   // one in view is only picked: the sides stay still
+        bar->setValue(stop - height / 2);
         follow(true, true);   // the right side comes to it too, scrolled together or not
     }
+    const Stop* reached = stopAt(anchors, differences, stop);
+    m_current           = reached ? *reached : Stop{};
+    if (m_current.reached)
+        m_current.reached();
 }
 
 QColor View::Link::colourOf(State state)

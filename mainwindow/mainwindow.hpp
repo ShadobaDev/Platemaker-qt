@@ -51,6 +51,7 @@ class RenderWorker;
 class VerticalLabel;
 namespace StripEdit {
 struct ElementRef;
+class Editor;
 }
 class WorkspaceLock;
 namespace StripEdit { class PresetStore; }
@@ -930,6 +931,8 @@ private:
     //! Beside the strip: the author at text-box @p text of page-box @p page selects its words on the strip, or nothing
     //! for a text-box with none. Nothing scrolls.
     void pickOnStrip(const QString &projectUid, int page, int text);
+    //! Words @p words of @p strip selected on @p stripEditor: alone when their object has several, else the object.
+    static void selectOnStrip(StripEdit::Editor &stripEditor, const Script::Strip &strip, int words);
     //! Beside the strip: the text-boxes of what is picked on the strip are marked.
     void markStripPicked(const QString &projectUid);
     /**

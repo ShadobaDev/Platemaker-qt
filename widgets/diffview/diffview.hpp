@@ -11,6 +11,7 @@ class QCheckBox;
 class QLabel;
 class QAbstractScrollArea;
 class QVBoxLayout;
+class QShortcut;
 class QSplitter;
 
 /**
@@ -141,6 +142,11 @@ private:
     std::function<QList<Stop>()>     m_differences;
     std::function<QList<Link>()>     m_links;
     std::function<int()>             m_leftEnd;
+    //! The difference *Next* or *Previous* last went to: what Alt+← and Alt+→ take across. Once only: taken, it is
+    //! gone, and the next is gone to first.
+    Stop                            m_current;
+    int                             m_currentAt = -1;   //!< Where it stands on the left; -1: none gone to yet.
+    QList<QShortcut*>               m_keys;   //!< The Alt+arrow keys: on while a diff is open.
     bool                            m_following = false;   //!< One side is being moved to follow the other.
     bool                            m_lastFromLeft = true;   //!< The side scrolled last is the left one.
 };

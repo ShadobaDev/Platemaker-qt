@@ -3,6 +3,7 @@
 #include <QList>
 
 #include <algorithm>
+#include <functional>
 
 /**
  * \brief Two sides of a diff scrolled together page by page: where one side stands when the other is at a height.
@@ -82,6 +83,10 @@ struct Stop
 {
     bool left = true;
     int  y    = 0;
+    //! Gone to: the owner shows which it is, framed and selected as the author's own pick is.
+    std::function<void()> reached;
+    //! Its ← (or →, @p right), as Alt+← and Alt+→ press them once gone to; unset where it has neither.
+    std::function<void(bool right)> take;
 };
 
 /**
@@ -110,6 +115,28 @@ struct Stop
     }
     const auto it = std::lower_bound(sorted.begin(), sorted.end(), at);
     return it == sorted.begin() ? -1 : *(it - 1);
+}
+
+/**
+ * \brief Whether a difference whose top is at @p y is in a view of @p height scrolled to @p top: at least @p margin
+ *        inside its top, and above its bottom @p low part (a fraction of its height), where what it says would be cut
+ *        off. *Next* scrolls only to one that is not.
+ */
+[[nodiscard]] inline bool inView(int y, int top, int height, int margin, double low)
+{
+    return y >= top + margin && y <= top + height - int(height * low);
+}
+
+/**
+ * \brief The first of @p stops that stands at the left height @p at (one of stopsOnLeft()), or none: the one *Next* or
+ *        *Previous* came to. Two level with each other are one stop, so the second is never shown.
+ */
+[[nodiscard]] inline const Stop* stopAt(const QList<Anchor>& anchors, const QList<Stop>& stops, int at)
+{
+    for (const Stop& s : stops)
+        if ((s.left ? s.y : levelWith(anchors, s.y, false)) == at)
+            return &s;
+    return nullptr;
 }
 
 //! A box stacked down a page by levelled(): its height, and the top it would stand at (-1: none, it follows the one

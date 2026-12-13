@@ -129,6 +129,9 @@ public:
     //! the next call, as many as the script then has.
     void setSelected(const QList<std::pair<int, int>>& texts);
 
+    //! The ← (or → when @p right) of text-box @p text of page-box @p page, if it has that arrow: as a click on it.
+    void pressArrow(int page, int text, bool right);
+
     //! While a diff is open, *Import…* and *Export a copy…* are hidden: they wait for it to end.
     void setInDiff(bool inDiff);
 

@@ -43,6 +43,14 @@ namespace {
 //! How long notifications are gathered before the files are looked at: Drive reports a save late, or twice.
 constexpr int k_scriptSettleMs = 500;
 
+//! How far down its page a balloon made by ← for text-box @p text of page-box @p page stands: as far as the text-box
+//! is down its page-box.
+double levelOf(const ScriptEdit::Editor &editor, int page, int text)
+{
+    const auto box = editor.pageSpan(page);
+    return box.second > 0 ? double(editor.textSpan(page, text).first - box.first) / box.second : 0.0;
+}
+
 //! The text of text-box @p at of @p script.
 const QString &textAt(const Script::Document &script, const Script::Address &at)
 {
@@ -825,8 +833,15 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             }
             return out;
         };
+        // A difference gone to is framed on its side, nothing on the other.
+        const auto picks = [](ScriptEdit::Editor *side, ScriptEdit::Editor *other, int p, int t) {
+            return [side, other, p, t] {
+                other->setSelected({});
+                side->setSelected({{p, t}});
+            };
+        };
         // What differs, where it stands: the file's texts with an arrow, and the texts only the script has.
-        auto differences = [this, uid, editor, file] {
+        auto differences = [this, uid, editor, file, picks] {
             QList<Diff::Stop> out;
             const auto        open = m_scriptImports.value(uid);
             if (!open)
@@ -836,12 +851,14 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                 for (int t = 0; t < c.texts[p].size(); ++t) {
                     const Script::ImportPair &pair = c.texts[p][t];
                     if (pair.project.isNull() || pair.textDiffers || pair.pageDiffers)
-                        out.append({false, file->textSpan(p, t).first});
+                        out.append({false, file->textSpan(p, t).first, picks(file, editor, p, t),
+                                    [file, p, t](bool right) { file->pressArrow(p, t, right); }});
                 }
             for (int p = 0; p < c.project.size(); ++p)
                 for (int t = 0; t < c.project[p].size(); ++t)
                     if (c.project[p][t].isNull())
-                        out.append({true, editor->textSpan(p, t).first});
+                        out.append({true, editor->textSpan(p, t).first, picks(editor, file, p, t),
+                                    [editor, p, t](bool right) { editor->pressArrow(p, t, right); }});
             return out;
         };
         // Each text joined to its pair. One only the script has points below the pair of the last text above it (on
@@ -1057,14 +1074,14 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
     struct Both
     {
         Script::Strip      strip;
+        Script::Document   script;   //!< As the editor shows it: the indexes are its.
         Script::Comparison c;
     };
     const auto both = [this, projectUid] {
-        const int        idx    = projectIndexForUid(projectUid);
-        Both             out{scriptStripOf(idx, nullptr, true), {}};
-        Script::Document script = m_scripts.document(projectUid);
-        Script::follow(script, out.strip);
-        out.c = Script::compare(script, out.strip);
+        const int idx = projectIndexForUid(projectUid);
+        Both      out{scriptStripOf(idx, nullptr, true), m_scripts.document(projectUid), {}};
+        Script::follow(out.script, out.strip);
+        out.c = Script::compare(out.script, out.strip);
         return out;
     };
     const auto bottom = [](std::pair<int, int> span) { return span.first + span.second; };
@@ -1085,16 +1102,37 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
         return out;
     };
     // What differs: the text-boxes that are not in step, and the words no text-box has.
-    auto differences = [both, strip, editor] {
+    // Each picked as the author's click picks it: its words selected on the strip (none for a text only in the
+    // script), its text-box framed after, so the strip's selection does not unframe it.
+    auto differences = [this, projectUid, both, strip, editor] {
         QList<Diff::Stop> out;
         const Both b = both();
         for (int p = 0; p < b.c.texts.size(); ++p)
             for (int t = 0; t < b.c.texts[p].size(); ++t)
                 if (const unsigned flags = b.c.texts[p][t].flags; flags != 0 && flags != Script::Excluded)
-                    out.append({false, editor->textSpan(p, t).first});
-        for (const int w : b.c.stripOnly)
-            if (const auto span = strip->objectSpan(b.strip.words[w].object); span.second > 0)
-                out.append({true, span.first});
+                    out.append({false, editor->textSpan(p, t).first,
+                                [strip, editor, s = b.strip, w = b.c.texts[p][t].words, p, t] {
+                                    if (w >= 0)
+                                        selectOnStrip(*strip, s, w);
+                                    else
+                                        strip->selectWords({}, {}, false);
+                                    editor->setSelected({{p, t}});
+                                },
+                                [editor, p, t](bool right) { editor->pressArrow(p, t, right); }});
+        const auto absent = absentOf(b.c, b.strip);
+        for (const int w : b.c.stripOnly) {
+            const auto span = strip->objectSpan(b.strip.words[w].object);
+            if (span.second == 0)
+                continue;
+            // Its → where the script shows it absent; none on a page with no page-box, and never a ←.
+            const auto shown = std::find_if(absent.cbegin(), absent.cend(), [w](const auto &a) { return a.first == w; });
+            const int  a     = shown == absent.cend() ? -1 : int(shown - absent.cbegin());
+            out.append({true, span.first, [strip, s = b.strip, w] { selectOnStrip(*strip, s, w); },
+                        [this, projectUid, a](bool right) {
+                            if (right && a >= 0)
+                                stripAbsent(projectUid, a, false);
+                        }});
+        }
         return out;
     };
     // Each text-box joined to its words' object; one the other side has alone points below the last one joined
@@ -1111,8 +1149,15 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
                 const Script::TextState &state         = b.c.texts[p][t];
                 const auto [rightTop, rightHeight]     = editor->textSpan(p, t);
                 if (state.words < 0) {
-                    if (stripAt >= 0)
-                        out.append({{stripAt, 0, rightTop, rightHeight}, Link::State::Alone});
+                    // Where ← would put its balloon, made alone; else below the last joined above it.
+                    // ponytail: the balloon is fitted to its text at each paint; cache it if a long script drags.
+                    const auto onPage  = Script::balloonPage(b.script, b.strip, p, t);
+                    const auto balloon = onPage ? strip->balloonSaying(b.script.pages[p].texts[t].text, *onPage,
+                                                                       levelOf(*editor, p, t))
+                                                : std::nullopt;
+                    const int  at      = balloon ? strip->sceneSpan(balloon->drawn).first : stripAt;
+                    if (at >= 0)
+                        out.append({{at, 0, rightTop, rightHeight}, Link::State::Alone});
                     continue;
                 }
                 const auto left = strip->objectSpan(b.strip.words[state.words].object);
@@ -1252,6 +1297,15 @@ void MainWindow::showStripDiff(QDockWidget *dock, Diff::View *view)
     view->refresh();
 }
 
+void MainWindow::selectOnStrip(StripEdit::Editor &stripEditor, const Script::Strip &strip, int words)
+{
+    const Script::StripWords &w = strip.words[words];
+    // Words alone only when the object has several: one words is its object.
+    const auto onIt = std::count_if(strip.words.cbegin(), strip.words.cend(),
+                                    [&w](const Script::StripWords &o) { return o.object == w.object; });
+    stripEditor.selectWords(w.object, w.id, onIt > 1);
+}
+
 void MainWindow::pickOnStrip(const QString &projectUid, int page, int text)
 {
     const int idx = projectIndexForUid(projectUid);
@@ -1267,11 +1321,7 @@ void MainWindow::pickOnStrip(const QString &projectUid, int page, int text)
         stripEditor->selectWords({}, {}, false);
         return;
     }
-    const Script::StripWords &w = strip.words[words];
-    // Words alone only when the object has several: one words is its object.
-    const auto onIt = std::count_if(strip.words.cbegin(), strip.words.cend(),
-                                    [&w](const Script::StripWords &o) { return o.object == w.object; });
-    stripEditor->selectWords(w.object, w.id, onIt > 1);
+    selectOnStrip(*stripEditor, strip, words);
 }
 
 void MainWindow::markStripPicked(const QString &projectUid)
@@ -1444,13 +1494,8 @@ void MainWindow::giveToStrip(int projectIndex, const Script::Strip &strip, const
         const auto onPage = Script::balloonPage(script, strip, page, text);
         if (!onPage || !scriptEditor || !stripEditor)
             continue;
-        // Level with its text-box: as far down its page as the text-box is down its page-box.
-        const auto   box     = scriptEditor->pageSpan(page);
-        const double level   = box.second > 0
-                                   ? double(scriptEditor->textSpan(page, text).first - box.first) / box.second
-                                   : 0.0;
-        const auto   balloon = stripEditor->balloonSaying(script.pages[page].texts[text].text, *onPage, level,
-                                                          centre, placed);
+        const auto balloon = stripEditor->balloonSaying(script.pages[page].texts[text].text, *onPage,
+                                                        levelOf(*scriptEditor, page, text), centre, placed);
         if (!balloon || balloon->composition.words.isEmpty())
             continue;
         Platemaker::Models::StripOverlay added;   // no uid: a new one, made from the composition given with it

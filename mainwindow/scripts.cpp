@@ -128,23 +128,25 @@ int landingPoint(const ScriptEdit::Editor* script, const Script::ImportCompariso
  * \brief An import's two sides laid level (Script::pageRows()): a pair of page-boxes each as tall as the taller, a
  *        page-box alone with room of its height on the other side, where it would land. Within a pair the script
  *        stays as it stands and the file's text-boxes make room: each level with its pair, or with where it would
- *        land (Script::landsAt()), so no two joins cross. @p only: *Differences only*.
+ *        land (Script::landsAt()), so no two joins cross. A file with no pages (Script::noPages()) pairs across the
+ *        whole script: its one page-box stands as tall as the script, beside all of it. @p only: *Differences only*.
  */
 void levelImport(ScriptEdit::Editor* script, ScriptEdit::Editor* file, const Script::Document& working,
                  const Script::Document& imported, bool only)
 {
     ScriptEdit::Editor::Levels left, right;
-    const Script::ImportComparison c = Script::compareImport(working, imported);
+    const Script::ImportComparison c     = Script::compareImport(working, imported);
+    const bool                     whole = Script::noPages(imported) && !working.pages.isEmpty();
     for (int p = 0; p < imported.pages.size(); ++p) {
         QList<int> targets(imported.pages[p].texts.size(), -1);
-        const int  onto = c.pages.value(p, -1);
+        const int  onto = whole ? 0 : c.pages.value(p, -1);   // whole: what the targets are measured from
         for (int t = 0; onto >= 0 && t < targets.size(); ++t) {
             const Script::ImportPair& pair = c.texts[p][t];
             const Script::Address     at =
                 pair.project.isNull() ? Script::landsAt(working, imported, p, t) : Script::Address{};
-            if (!pair.project.isNull() && pair.project.page == onto)
-                targets[t] = script->textSpan(onto, pair.project.text).first;
-            else if (!at.isNull() && at.page == onto)
+            if (!pair.project.isNull() && (whole || pair.project.page == onto))
+                targets[t] = script->textSpan(pair.project.page, pair.project.text).first;
+            else if (!at.isNull() && (whole || at.page == onto))
                 targets[t] = landingPoint(script, c, at, only);
             if (targets[t] >= 0)
                 targets[t] -= script->pageSpan(onto).first;
@@ -155,6 +157,13 @@ void levelImport(ScriptEdit::Editor* script, ScriptEdit::Editor* file, const Scr
     right.pages.resize(imported.pages.size());
     left.rooms.resize(working.pages.size() + 1);
     right.rooms.resize(imported.pages.size() + 1);
+    if (whole) {   // no rows: nothing stands alone on either side
+        const auto [last, height] = script->pageSpan(int(working.pages.size()) - 1);
+        right.pages[0]            = last + height - script->pageSpan(0).first;
+        script->setLevels(left);
+        file->setLevels(right);
+        return;
+    }
     QList<int> leftRoom, rightRoom;   // the other side's page-boxes alone, above the next page-box of this side
     for (const Script::PageRow& row : Script::pageRows(working, imported)) {
         if (row.project >= 0 && row.imported >= 0)
@@ -918,7 +927,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
         };
         const Diff::View::Titles titles{
             tr("The script"), tr("The file — %1").arg(QFileInfo(open.path).fileName()),
-            tr("Take what you want from the file with ←, or drag it by ≡ onto a page-box, then Apply. Cancel "
+            tr("Take what you want from the file with ←, or drag it onto a page-box, then Apply. Cancel "
                "leaves the script as it was.")};
         view->open({file, editor->scrollArea(), file->scrollArea(), pairs, differences, links}, titles);
     }
@@ -947,8 +956,9 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
         Script::Document probe  = open.working;
         const bool       placed = Script::takePage(probe, open.imported, p);
         ScriptEdit::Editor::Header header{
-            c.pages[p] >= 0 ? tr("File page %1, beside the script's page-box %2").arg(p + 1).arg(c.pages[p] + 1)
-                            : tr("File page %1, with no page-box of the script beside it").arg(p + 1)};
+            Script::noPages(open.imported) ? tr("The file has no pages: its texts pair across the script")
+            : c.pages[p] >= 0 ? tr("File page %1, beside the script's page-box %2").arg(p + 1).arg(c.pages[p] + 1)
+                              : tr("File page %1, with no page-box of the script beside it").arg(p + 1)};
         if (placed)
             header.mark = {tr("only in the file"),
                            tr("Take the whole page into the script, after the page the file's previous page is "

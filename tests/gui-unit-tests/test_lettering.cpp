@@ -5,8 +5,11 @@
 
 #include "objectparts.hpp"
 #include "geometry.hpp"
+#include "typedtext.hpp"
 
 #include <QFontMetricsF>
+#include <QTextCursor>
+#include <QTextDocument>
 
 namespace {
 
@@ -445,4 +448,17 @@ TEST(Lettering, MarkedWordsOfferAStraightCurveThatBendsThemOnlyWhenChanged)
     ASSERT_TRUE(node->reset);
     EXPECT_TRUE(node->reset(bent, *node));
     EXPECT_TRUE(textOf(bent).warp.isEmpty());
+}
+
+TEST(Lettering, TypedTextKeepsANoBreakSpaceAndMakesBreaksLineFeeds)
+{
+    const QChar     noBreak(0x00A0);
+    const QString   kept = QStringLiteral("a") + noBreak + QStringLiteral("b");
+    QTextDocument   document;
+    QTextCursor     cursor(&document);
+    cursor.insertText(kept);
+    cursor.insertBlock();                        // a paragraph separator, as Enter types
+    cursor.insertText(QString(QChar::LineSeparator));   // as Shift+Enter types
+    cursor.insertText(QStringLiteral("c"));
+    EXPECT_EQ(typedText(document), kept + QStringLiteral("\n\nc"));
 }

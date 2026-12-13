@@ -84,12 +84,6 @@ QString pageIdOf(const Page& p)
     return valueOf(p.meta, k_pageId).toLower();
 }
 
-//! Whether @p imported has no page separators (one page-box, no `page-id`): its texts pair across the whole script.
-bool noPages(const Document& imported)
-{
-    return imported.pages.size() == 1 && pageIdOf(imported.pages[0]).isEmpty();
-}
-
 /**
  * \brief Each imported page-box's pair: by `page-id`; one with none, by its texts @p at already paired (@p from and
  *        @p to: the two sides' text-boxes), with the project's page-box holding the most of them, when none other
@@ -207,6 +201,11 @@ bool land(Document& project, const Document& imported, int page, int text, const
 }
 
 }  // namespace
+
+bool noPages(const Document& imported)
+{
+    return imported.pages.size() == 1 && pageIdOf(imported.pages[0]).isEmpty();
+}
 
 ImportComparison compareImport(const Document& project, const Document& imported)
 {

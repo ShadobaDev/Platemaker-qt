@@ -714,8 +714,10 @@ TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
               (QList<PageRow>{{0, -1}, {1, 0}, {-1, 1}}));
     EXPECT_EQ(pageRows(project, read("One.\n").document), (QList<PageRow>{{0, -1}, {1, -1}}))
         << "a file with no pages: the project's alone";
+    EXPECT_TRUE(noPages(read("One.\n").document));
     EXPECT_EQ(pageRows(project, read("#####\n## page-id: zz\n").document), (QList<PageRow>{{0, -1}, {1, -1}, {-1, 0}}))
         << "one page-box with a page-id is a page";
+    EXPECT_FALSE(noPages(read("#####\n## page-id: zz\n").document));
 
     const Document shared = read("#####\n## page-id: a\n\n+---+\n\nC1.\n\n+---+\n\nD1.\n").document;
     EXPECT_EQ(compareImport(shared, imported).pages, (QList<int>{-1, -1}))

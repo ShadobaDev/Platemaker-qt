@@ -2,6 +2,7 @@
 
 #include "diffview.hpp"
 #include "scrollsync.hpp"
+#include "typedtext.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
@@ -28,6 +29,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <utility>
 
 namespace ScriptEdit {
@@ -78,9 +80,6 @@ constexpr int k_dragScrollTickMs = 16;
 //! A page-box dropped on another binds to it within its middle part: the middle 1 - 2/this of its height.
 constexpr int k_bindMiddleOf = 4;
 
-//! The grip a box is dragged by (≡).
-constexpr char16_t k_gripGlyph = 0x2261;
-
 //! The arrows of a diff, each pointing at the side it changes (← →).
 constexpr char16_t k_leftArrow  = 0x2190;
 constexpr char16_t k_rightArrow = 0x2192;
@@ -106,30 +105,67 @@ bool keptOut(const Script::Text& text)
     return Script::valueOf(text.meta, Script::k_script).compare(Script::k_no, Qt::CaseInsensitive) == 0;
 }
 
-//! A handle that starts a drag once the mouse pressed on it has moved far enough.
-class Grip : public QLabel
+/**
+ * \brief Drags a box from anywhere on it: a press that moves far enough starts the drag.
+ *
+ * On its text (watchText()), while not typed in, the press is the box's too: released without moving, it puts the
+ * caret where it was, and the text is typed in from there. Once typed in, the text's mouse selects, as any text's.
+ */
+class DragStart : public QObject
 {
 public:
-    Grip(const QString& tooltip, std::function<void()> start)
-        : QLabel(QString(QChar(k_gripGlyph))), m_start(std::move(start))
+    DragStart(QWidget* box, std::function<void()> start) : QObject(box), m_start(std::move(start))
     {
-        setToolTip(tooltip);
-        setCursor(Qt::OpenHandCursor);
-        setForegroundRole(QPalette::PlaceholderText);
+        box->installEventFilter(this);   // a press on its badges, which take none, reaches it
+    }
+
+    void watchText(QTextEdit* edit)
+    {
+        m_edit = edit;
+        // A press would give it the focus before any filter sees the press, and the press would then select: the
+        // focus comes from the click instead (eventFilter()), or from Tab.
+        edit->setFocusPolicy(Qt::TabFocus);
+        edit->viewport()->installEventFilter(this);
     }
 
 protected:
-    void mousePressEvent(QMouseEvent* event) override { m_pressed = event->position().toPoint(); }
-    void mouseMoveEvent(QMouseEvent* event) override
+    bool eventFilter(QObject* watched, QEvent* event) override
     {
-        if ((event->buttons() & Qt::LeftButton)
-            && (event->position().toPoint() - m_pressed).manhattanLength() >= QApplication::startDragDistance())
-            m_start();
+        const bool onText = m_edit && watched == m_edit->viewport();
+        if (onText && m_edit->hasFocus())
+            return false;
+        const auto type = event->type();
+        if (type != QEvent::MouseButtonPress && type != QEvent::MouseMove && type != QEvent::MouseButtonRelease)
+            return false;
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        const QPoint at    = mouse->globalPosition().toPoint();
+        if (type == QEvent::MouseButtonPress) {
+            if (mouse->button() != Qt::LeftButton)
+                return false;
+            m_pressed = at;
+            return true;
+        }
+        if (!m_pressed)
+            return false;
+        if (type == QEvent::MouseMove) {
+            if ((at - *m_pressed).manhattanLength() >= QApplication::startDragDistance()) {
+                m_pressed.reset();
+                m_start();
+            }
+            return true;
+        }
+        m_pressed.reset();   // released without a drag: a click
+        if (onText) {
+            m_edit->setFocus(Qt::MouseFocusReason);
+            m_edit->setTextCursor(m_edit->cursorForPosition(mouse->position().toPoint()));
+        }
+        return true;
     }
 
 private:
     std::function<void()> m_start;
-    QPoint                m_pressed;
+    QTextEdit*            m_edit = nullptr;
+    std::optional<QPoint> m_pressed;
 };
 
 using MenuMaker = std::function<QMenu*(QWidget*)>;
@@ -445,7 +481,7 @@ void Editor::commit()
             if (!edit)
                 continue;
             QString&      text = m_script.pages[p].texts[t].text;
-            const QString now  = edit->toPlainText();
+            const QString now  = typedText(*edit->document());
             if (now != text) {
                 text  = now;
                 typed = true;
@@ -624,7 +660,7 @@ bool Editor::reconcile()
         if (QTextEdit* edit = m_pages[typing.page].texts[typing.text].edit; edit && !edit->hasFocus()) {
             edit->setFocus();
             QTextCursor at = edit->textCursor();
-            at.setPosition(std::min(cursor, int(edit->toPlainText().size())));
+            at.setPosition(std::min(cursor, int(typedText(*edit->document()).size())));
             edit->setTextCursor(at);
         }
     if (m_focusAfter.page >= 0 && m_focusAfter.page < m_pages.size()
@@ -655,7 +691,8 @@ bool Editor::updateTexts(int page)
             text.box->setHidden(hiddenBy(look));
             changed = true;
         }
-        if (text.edit && text.edit->toPlainText() != script.texts[t].text) {   // changed elsewhere: undone, taken
+        // Changed elsewhere: undone, taken.
+        if (text.edit && typedText(*text.edit->document()) != script.texts[t].text) {
             const QSignalBlocker quiet(text.edit);   // not typed
             const int            cursor = text.edit->textCursor().position();
             text.edit->setPlainText(script.texts[t].text);
@@ -879,16 +916,19 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
     if (!m_readOnly)
         openOnRightClick(box, menu);
 
-    auto* top = new QHBoxLayout;
     if (look.grip)
-        top->addWidget(new Grip(tr("Drag to move this page"), [this, page, box] { startDrag({page, -1}, box); }));
+        new DragStart(box, [this, page, box] { startDrag({page, -1}, box); });
+    else if (look.mark.drag)
+        new DragStart(box, [this, page, box] { startTake(page, -1, box); });
+
+    auto* top    = new QHBoxLayout;
     auto* header = new QLabel(look.title);
     QFont bold   = header->font();
     bold.setBold(true);
     header->setFont(bold);
     if (look.dimmed)
         header->setForegroundRole(QPalette::PlaceholderText);
-    addMark(top, look.mark, page, -1, box);
+    addMark(top, look.mark, page, -1);
     top->addWidget(header);
     top->addStretch();
     if (!m_readOnly)
@@ -989,6 +1029,12 @@ Editor::TextView Editor::textBox(int page, int text)
     box->setFrameShadow(QFrame::Plain);
     auto* layout = new QVBoxLayout(box);
     openOnRightClick(box, [this, page, text](QWidget* parent) { return textMenu(page, text, parent); });
+    // On the file's side of a diff, a text it may take is dragged onto the script; on the script, it is moved.
+    DragStart* drag = nullptr;
+    if (view.look.marked && view.look.mark.drag)
+        drag = new DragStart(box, [this, page, text, box] { startTake(page, text, box); });
+    else if (!m_readOnly)
+        drag = new DragStart(box, [this, page, text, box] { startDrag({page, text}, box); });
     view.box    = box;
     view.badges = badgeRow(page, text, box, view.look);
     layout->addWidget(view.badges);
@@ -1014,6 +1060,8 @@ Editor::TextView Editor::textBox(int page, int text)
     fit();
     layout->addWidget(edit);
     view.edit = edit;
+    if (drag)
+        drag->watchText(edit);
     highlightChanged(edit, view.look.mark.changed);
     if (m_readOnly) {
         edit->setReadOnly(true);
@@ -1033,10 +1081,7 @@ QWidget* Editor::badgeRow(int page, int text, QWidget* box, const TextLook& look
     auto* badges = new QHBoxLayout(row);
     badges->setContentsMargins(0, 0, 0, 0);
     if (look.marked)
-        addMark(badges, look.mark, page, text, box);
-    if (!m_readOnly)
-        badges->addWidget(
-            new Grip(tr("Drag to move this text"), [this, page, text, box] { startDrag({page, text}, box); }));
+        addMark(badges, look.mark, page, text);
     if (!look.speaker.isEmpty())
         badges->addWidget(badge(look.speaker));
     if (!look.comments.isEmpty()) {
@@ -1054,12 +1099,8 @@ QWidget* Editor::badgeRow(int page, int text, QWidget* box, const TextLook& look
     return row;
 }
 
-void Editor::addMark(QHBoxLayout* row, const Mark& mark, int page, int text, QWidget* box)
+void Editor::addMark(QHBoxLayout* row, const Mark& mark, int page, int text)
 {
-    if (mark.drag)
-        row->addWidget(new Grip(text < 0 ? tr("Drag between the script's page-boxes to take it there")
-                                         : tr("Drag onto a page-box of the script to take it there"),
-                                [this, page, text, box] { startTake(page, text, box); }));
     for (const bool right : {false, true}) {
         const QString& tip = right ? mark.right : mark.left;
         if (tip.isEmpty())

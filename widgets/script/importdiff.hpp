@@ -60,6 +60,9 @@ struct ImportComparison
 
 [[nodiscard]] ImportComparison compareImport(const Document& project, const Document& imported);
 
+//! Whether @p imported has no page separators (one page-box, no `page-id`): its texts pair across the whole script.
+[[nodiscard]] bool noPages(const Document& imported);
+
 //! One row of the two sides laid level: a pair of page-boxes, or one side's page-box standing alone.
 struct PageRow
 {

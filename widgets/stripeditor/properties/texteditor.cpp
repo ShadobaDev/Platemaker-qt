@@ -1,5 +1,6 @@
 #include "properties/texteditor.hpp"
 #include "geometry.hpp"
+#include "typedtext.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -530,7 +531,7 @@ void TextEditor::syncFromValues(bool box)
 
         // Guarded: setPlainText resets the caret, and the selection the rows may be showing.
         const TextProperties& lettering = values();
-        if (box && m_body->toPlainText() != lettering.body) {
+        if (box && typedText(*m_body->document()) != lettering.body) {
             m_body->setPlainText(lettering.body);
             m_caretActive = false;   // other text: the caret has not been put in it yet
         }
@@ -728,7 +729,7 @@ void TextEditor::clearFromRuns(int fields)
 
 TextProperties TextEditor::fromBox(TextProperties base) const
 {
-    base.body = m_body->toPlainText();
+    base.body = typedText(*m_body->document());
     base.runs.clear();
     const QTextDocument* doc = m_body->document();
     eachFragment(*doc, 0, doc->characterCount(), [&](const QTextCharFormat& f, int from, int to) {

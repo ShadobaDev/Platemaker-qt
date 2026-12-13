@@ -196,7 +196,7 @@ private:
         QString                     title;
         Mark                        mark;             //!< What a diff says of the whole page-box.
         bool                        dimmed = false;   //!< Its header greyed: it stands for no page for sure.
-        bool                        grip   = false;   //!< It is dragged by a grip.
+        bool                        grip   = false;   //!< It may be dragged to another place.
         QList<bool>                 excluded;         //!< Its text-boxes, each kept out of the script or not.
         QList<std::pair<int, Absent>> absent;         //!< What the other side has alone in it, by its index.
 
@@ -274,8 +274,8 @@ private:
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
     void                   addText(int page, int before);
     void                   startDrag(const Spot& dragged, QWidget* box);
-    //! Adds to @p row what @p mark says of text-box @p text of page-box @p page (-1: the page-box, @p box itself).
-    void                   addMark(QHBoxLayout* row, const Mark& mark, int page, int text, QWidget* box);
+    //! Adds to @p row what @p mark says of text-box @p text of page-box @p page (-1: the page-box).
+    void                   addMark(QHBoxLayout* row, const Mark& mark, int page, int text);
     //! Drags text-box @p text of page-box @p page out to the other side; @p text -1: the page-box itself.
     void                   startTake(int page, int text, QWidget* box);
     //! The page-box under @p y (in the content's coordinates): the last one starting above it.

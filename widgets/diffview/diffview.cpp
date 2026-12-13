@@ -4,6 +4,7 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
@@ -33,6 +34,14 @@ constexpr double k_lowFraction = 0.25;
 constexpr int k_gutterWidth = 48;
 //! How opaque a connector's fill is, out of 255: the columns' own colours show through.
 constexpr int k_fillAlpha = 90;
+//! The difference map's lanes, one per side: their width, and the room around and between them.
+constexpr int k_mapLane = 16;
+constexpr int k_mapGap  = 4;
+//! A difference's least height on the map, so a short one in a long script still shows.
+constexpr int k_mapMark = 2;
+//! The part of a side in view on the map: a warm grey under the differences, and its frame a lighter one.
+constexpr QColor k_mapInView(96, 82, 68);
+constexpr QColor k_mapFrame(176, 150, 120);
 
 
 }  // namespace
@@ -65,6 +74,117 @@ protected:
 
 private:
     const View* m_view;
+};
+
+/**
+ * \brief The difference map, as Meld's and WinMerge's: both sides whole, a lane each, at one scale, with where they
+ *        differ in the gutter's colours and the part of each in view framed. A press or a drag on a lane brings that
+ *        side there; scrolled together, the other follows.
+ */
+class View::Map : public QWidget
+{
+public:
+    explicit Map(View* view) : QWidget(view), m_view(view)
+    {
+        setFixedWidth(2 * k_mapLane + 3 * k_mapGap);
+        setToolTip(View::tr("Where the sides differ, each side whole in a lane of its own, the part in view framed. "
+                            "Click or drag on a lane to bring that side there."));
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        const View& v = *m_view;
+        if (!v.m_right || !v.m_leftScroll || !v.m_rightScroll)
+            return;
+        QPainter   painter(this);
+        const int  length  = height();
+        const int  tallest = std::max(contentOf(v.m_leftScroll), contentOf(v.m_rightScroll));
+        const auto lane    = [&](bool left, int top, int h) {
+            const int y0 = toMap(top, tallest, length);
+            return QRect(laneX(left), y0, k_mapLane, std::max(k_mapMark, toMap(top + h, tallest, length) - y0));
+        };
+        const auto inView = [&](bool left) {
+            const QAbstractScrollArea* scroll = scrollOf(left);
+            return lane(left, scroll->verticalScrollBar()->value(), scroll->viewport()->height());
+        };
+        // Scrolled together, one part in view across both lanes; else one in each.
+        const QList<QRect> views = v.scrollsTogether() ? QList{inView(true).united(inView(false))}
+                                                       : QList{inView(true), inView(false)};
+        for (const bool left : {true, false})
+            painter.fillRect(lane(left, 0, contentOf(scrollOf(left))), palette().base());
+        for (const QRect& view : views)
+            painter.fillRect(view, k_mapInView);
+        if (v.m_links)
+            for (const Link& link : v.m_links()) {
+                if (link.state == Link::State::Same)
+                    continue;
+                QColor colour = Link::colourOf(link.state);
+                colour.setAlpha(255);   // nothing under it to show through
+                // A point on one side is where the text would go, not a difference there.
+                if (link.spans.leftHeight > 0)
+                    painter.fillRect(lane(true, link.spans.leftTop, link.spans.leftHeight), colour);
+                if (link.spans.rightHeight > 0)
+                    painter.fillRect(lane(false, link.spans.rightTop, link.spans.rightHeight), colour);
+            }
+        // Cosmetic: one device pixel, however the screen is scaled, drawn half a device pixel inside the fill's edge
+        // so it lies on the fill's outermost pixels, not a pixel above and to the left of them.
+        painter.setPen(QPen(k_mapFrame, 0));
+        painter.setRenderHint(QPainter::Antialiasing);
+        const qreal half = 0.5 / devicePixelRatioF();
+        for (const QRect& view : views)
+            painter.drawRect(QRectF(view).adjusted(half, half, -half, -half));
+    }
+    // As a scroll bar's: the part in view, pressed, is held where it was pressed and follows the pointer; pressed
+    // elsewhere, it is centred there first.
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        m_left                            = event->position().x() < width() / 2;
+        const QAbstractScrollArea* scroll = scrollOf(m_left);
+        if (!m_view->m_right || !scroll)
+            return;
+        const int at  = heightAt(event->position().y());
+        const int top = scroll->verticalScrollBar()->value();
+        const int seen = scroll->viewport()->height();
+        m_held         = at >= top && at < top + seen ? at - top : seen / 2;
+        go(event->position().y());
+    }
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        if (event->buttons() & Qt::LeftButton)
+            go(event->position().y());
+    }
+
+private:
+    [[nodiscard]] QAbstractScrollArea* scrollOf(bool left) const
+    {
+        return left ? m_view->m_leftScroll : m_view->m_rightScroll;
+    }
+    [[nodiscard]] static int contentOf(const QAbstractScrollArea* scroll)
+    {
+        return scroll->verticalScrollBar()->maximum() + scroll->viewport()->height();
+    }
+    [[nodiscard]] static int laneX(bool left) { return left ? k_mapGap : 2 * k_mapGap + k_mapLane; }
+
+    //! The height on the sides at the map's @p y.
+    [[nodiscard]] int heightAt(qreal y) const
+    {
+        const int tallest = std::max(contentOf(m_view->m_leftScroll), contentOf(m_view->m_rightScroll));
+        return fromMap(int(y), tallest, height());
+    }
+
+    //! The pressed lane's side scrolled so the height held stands at the map's @p y.
+    void go(qreal y)
+    {
+        QAbstractScrollArea* const scroll = scrollOf(m_left);
+        if (!m_view->m_right || !scroll)
+            return;
+        scroll->verticalScrollBar()->setValue(heightAt(y) - m_held);
+    }
+
+    View* m_view;
+    bool  m_left = true;   //!< The lane pressed: the left side's.
+    int   m_held = 0;      //!< Where in the part in view it was pressed, as a height below its top.
 };
 
 class View::Splitter : public QSplitter
@@ -188,10 +308,16 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     m_leftColumn        = qobject_cast<QVBoxLayout*>(leftColumn->layout());
     m_sides->addWidget(leftColumn);
 
+    m_map = new Map(this);
+    m_map->hide();
+    auto* body = new QHBoxLayout;
+    body->addWidget(m_sides, 1);
+    body->addWidget(m_map);
+
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_bar);
-    layout->addWidget(m_sides, 1);   // the sides take the height; the bar, one line
+    layout->addLayout(body, 1);   // the sides take the height; the bar, one line
 }
 
 bool View::differencesOnly() const
@@ -245,6 +371,7 @@ void View::open(const Sides& sides, const Titles& titles)
     m_ends->setVisible(sides.ends);
     m_allRight->setVisible(sides.bothWays);
     m_bar->show();
+    m_map->show();
     for (QShortcut* key : std::as_const(m_keys))
         key->setEnabled(true);
     connect(m_leftScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(true); });
@@ -270,6 +397,7 @@ void View::refresh()
     if (!m_right)
         return;
     m_sides->handle(1)->update();
+    m_map->update();
     if (!m_reach || !m_leftScroll)
         return;
     const QRect viewport = m_leftScroll->viewport()->geometry();
@@ -331,6 +459,7 @@ QWidget* View::close()
         m_leftScroll->viewport()->unsetLayoutDirection();
     }
     m_bar->hide();
+    m_map->hide();
     const QSignalBlocker quiet(m_only);   // the next diff starts with everything shown; nobody to tell now
     m_only->setChecked(false);
     const QSignalBlocker still(m_together);   // and scrolled together

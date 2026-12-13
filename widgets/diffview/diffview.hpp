@@ -112,6 +112,7 @@ signals:
 
 private:
     class Gutter;
+    class Map;
     class Reach;
     class Splitter;
 
@@ -141,6 +142,7 @@ private:
     QWidget*              m_allRight    = nullptr;   //!< *All →*: a diff that goes both ways.
     QSplitter*            m_sides       = nullptr;
     QWidget*              m_reach       = nullptr;   //!< The gutter drawn on, over the left side's empty room.
+    QWidget*              m_map         = nullptr;   //!< The difference map, at the right edge: while a diff is open.
     QPointer<QAbstractScrollArea> m_leftScroll;
     QPointer<QAbstractScrollArea> m_rightScroll;
     std::function<QList<PagePair>()> m_pairs;

@@ -376,28 +376,27 @@ bool takeOnto(Document& project, const Document& imported, int page, int text, i
     return land(project, imported, page, text, imported.pages[page].texts[text], onto, before);
 }
 
-bool takePage(Document& project, const Document& imported, int page, int before)
+int pageLandsAt(const Document& project, const Document& imported, int page)
 {
     const ImportComparison c = compareImport(project, imported);
-    if (page < 0 || page >= c.pages.size() || c.pages[page] >= 0)
-        return false;   // a file with no pages has c.pages {-1}, its one page-box no page-box to place
-    if (noPages(imported))
+    if (page < 0 || page >= c.pages.size() || c.pages[page] >= 0 || noPages(imported))
+        return -1;   // a file with no pages has c.pages {-1}, its one page-box no page-box to place
+    for (int q = page - 1; q >= 0; --q)
+        if (c.pages[q] >= 0)
+            return c.pages[q] + 1;
+    for (int q = page + 1; q < c.pages.size(); ++q)
+        if (c.pages[q] >= 0)
+            return c.pages[q];
+    return int(project.pages.size());
+}
+
+bool takePage(Document& project, const Document& imported, int page, int before)
+{
+    const int lands = pageLandsAt(project, imported, page);
+    if (lands < 0)
         return false;
-    if (before < 0 || before > project.pages.size()) {
-        before = int(project.pages.size());
-        int q = page - 1;
-        while (q >= 0 && c.pages[q] < 0)
-            --q;
-        if (q >= 0) {
-            before = c.pages[q] + 1;
-        } else {
-            for (q = page + 1; q < c.pages.size(); ++q)
-                if (c.pages[q] >= 0) {
-                    before = c.pages[q];
-                    break;
-                }
-        }
-    }
+    if (before < 0 || before > project.pages.size())
+        before = lands;
     Page taken = imported.pages[page];
     taken.meta.removeIf([](const Entry& e) {
         return e.kind == Entry::Kind::Pair && e.key.compare(k_pageId, Qt::CaseInsensitive) == 0;

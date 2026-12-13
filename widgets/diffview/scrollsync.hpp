@@ -139,6 +139,19 @@ struct Stop
     return nullptr;
 }
 
+//! A height @p y of a side, on a map @p length tall that shows the taller side, @p tallest tall, whole: both sides at
+//! one scale, so the shorter one ends before the map does.
+[[nodiscard]] inline int toMap(int y, int tallest, int length)
+{
+    return tallest > 0 ? int(qint64(y) * length / tallest) : 0;
+}
+
+//! The side's height at @p y on the map: toMap()'s inverse.
+[[nodiscard]] inline int fromMap(int y, int tallest, int length)
+{
+    return length > 0 ? int(qint64(y) * tallest / length) : 0;
+}
+
 //! A box stacked down a page by levelled(): its height, and the top it would stand at (-1: none, it follows the one
 //! before it).
 struct Level

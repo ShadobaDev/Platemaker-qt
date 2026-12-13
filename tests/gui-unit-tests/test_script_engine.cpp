@@ -674,6 +674,10 @@ TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
     EXPECT_TRUE(take(merged, imported, 0, 2)) << "the rest then has its ←";
     EXPECT_EQ(textsOf(merged, 1), (QStringList{"B1.", "C2.", "C3."}));
 
+    EXPECT_EQ(pageLandsAt(project, imported, 0), 2) << "none has a pair: at the end";
+    EXPECT_EQ(pageLandsAt(merged, imported, 1), 2) << "after the pair of the one before it";
+    EXPECT_EQ(pageLandsAt(merged, imported, 0), -1) << "paired: nothing to place";
+
     Document d = project;
     EXPECT_TRUE(takePage(d, imported, 0)) << "none before it has a pair: at the end";
     EXPECT_TRUE(takePage(d, imported, 1)) << "after the pair of the one before it";

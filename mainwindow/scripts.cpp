@@ -874,6 +874,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             // In step and hidden by Differences only: not drawn, and not a place to point at.
             const auto hidden = [&](const Script::ImportPair &pair) { return hiddenBy(pair, view->differencesOnly()); };
             for (int p = 0; p < c.texts.size(); ++p) {
+                const int before = Script::pageLandsAt(open->working, open->imported, p);
                 for (int t = 0; t < c.texts[p].size(); ++t) {
                     const Script::ImportPair &pair  = c.texts[p][t];
                     const auto [rightTop, rightHeight] = file->textSpan(p, t);
@@ -881,6 +882,11 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                         const Script::Address at = Script::landsAt(open->working, open->imported, p, t);
                         if (!at.isNull())
                             out.append({{landingPoint(editor, c, at, view->differencesOnly()), 0, rightTop, rightHeight},
+                                        Link::State::Offered});
+                        // Its page-box only in the file: where ← on its header puts the page, after the page-box
+                        // before it (or at the top).
+                        else if (before >= 0)
+                            out.append({{before > 0 ? bottom(editor->pageSpan(before - 1)) : 0, 0, rightTop, rightHeight},
                                         Link::State::Offered});
                         continue;
                     }

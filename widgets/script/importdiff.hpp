@@ -100,10 +100,17 @@ struct PageRow
 bool take(Document& project, const Document& imported, int page, int text);
 
 /**
+ * \brief Where ← puts the imported page-box @p page, only in the file: before which of the project's page-boxes (its
+ *        count: at the end). After the pair of the nearest imported page-box before it that has one, else before
+ *        the pair of the nearest after it, else at the end (where pageRows() shows it). -1 for one with a pair, or
+ *        a file with no pages.
+ */
+[[nodiscard]] int pageLandsAt(const Document& project, const Document& imported, int page);
+
+/**
  * \brief ← on an imported page-box only in the file, or its drag: the project's script takes it whole, its texts
- *        with it, free (without its `page-id`), before the project's page-box @p before; by default (-1) after the
- *        pair of the nearest imported page-box before it that has one, else before the pair of the nearest after
- *        it, else at the end (where pageRows() shows it). @return Whether it was taken.
+ *        with it, free (without its `page-id`), before the project's page-box @p before; by default (-1) where
+ *        pageLandsAt() says. @return Whether it was taken.
  */
 bool takePage(Document& project, const Document& imported, int page, int before = -1);
 

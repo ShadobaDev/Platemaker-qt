@@ -75,3 +75,18 @@ TEST(DiffView, BoxesStandLevelWithWhatTheyStandFor)
     EXPECT_EQ(levelled({{10, 500}, {10, 100}}, 0, gap), (QList<int>{500, 516})) << "the order kept, never resorted";
     EXPECT_TRUE(levelled({}, start, gap).isEmpty());
 }
+
+/**
+ * \brief The difference map shows the taller side whole and the other at the same scale; a press on it goes back to
+ *        the height it shows.
+ */
+TEST(DiffView, TheMapShowsBothSidesAtOneScale)
+{
+    constexpr int tallest = 4000, length = 400;   // a side ten times the map
+    EXPECT_EQ(toMap(0, tallest, length), 0);
+    EXPECT_EQ(toMap(tallest, tallest, length), length) << "the taller side whole";
+    EXPECT_EQ(toMap(2000, tallest, length), 200) << "the shorter side, half as tall, ends halfway";
+    EXPECT_EQ(fromMap(toMap(1230, tallest, length), tallest, length), 1230) << "back where it was";
+    EXPECT_EQ(toMap(100, 0, length), 0) << "nothing laid out yet";
+    EXPECT_EQ(fromMap(100, tallest, 0), 0) << "a map not laid out yet";
+}

@@ -125,6 +125,42 @@ what they did.
 Then go.
 )";
 
+// A file in many scripts: Chinese, Japanese, Arabic and Hebrew; a letter with a combining accent; emoji made of
+// several code points; full-width look-alikes of the separators, which are text; a no-break space, a tab and a
+// zero-width space inside a line.
+const QByteArray k_world = "# chapter: 第十二章 — Most / جسر\n"
+                           "# [[🙂 ąęłńóśźż ĄĘŁ]]\n"
+                           "\n"
+                           "#####\n"
+                           "## page: 1\n"
+                           "## file: strona_ą.png\n"
+                           "\n"
+                           "+---+\n"
+                           "+ speaker: 李雷\n"
+                           "\n"
+                           "你好！我们走吧。\n"
+                           "ここは危ない…\n"
+                           "\n"
+                           "+---+\n"
+                           "+ speaker: Zoë\n"
+                           "\n"
+                           "cafe\u0301 👨\u200D👩\u200D👧 🇵🇱\n"
+                           "\n"
+                           "+---+\n"
+                           "\n"
+                           "＃＃＃＃＃\n"
+                           "＋---＋\n"
+                           "مرحبا بالعالم\n"
+                           "שלום\n"
+                           "a\u00A0b\tc\u200Bd\n";
+
+//! The format's own example and description, given to whoever writes a script by hand or by a language model.
+QByteArray formatExample()
+{
+    QFile file(QStringLiteral(PLATEMAKER_DOCS_DIR "/script-format.pmscript.txt"));
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
 } // namespace
 
 TEST(Script, TheAuthorsExampleIsReadAsWritten)
@@ -144,6 +180,25 @@ TEST(Script, TheAuthorsExampleIsReadAsWritten)
     EXPECT_EQ(valueOf(d.pages[1].meta, k_pageId), QStringLiteral("file-1b07"));
     ASSERT_EQ(d.pages[1].texts.size(), 1) << "the closing separator holds nothing, and is no text-box";
     EXPECT_EQ(d.pages[1].texts[0].text, QStringLiteral("Then go."));
+
+    // The format's own example says what it shows: read without a problem, it holds what its comments say it does.
+    const Reading format = read(formatExample());
+    ASSERT_FALSE(format.document.pages.isEmpty()) << "docs/script-format.pmscript.txt is there";
+    EXPECT_TRUE(format.problems.isEmpty());
+    EXPECT_EQ(valueOf(format.document.chapter, k_chapter), QStringLiteral("The Bridge — chapter 12"));
+    ASSERT_EQ(format.document.pages.size(), 2);
+    const QList<Text>& shown = format.document.pages[0].texts;
+    EXPECT_TRUE(valueOf(format.document.pages[0].meta, k_pageId).isEmpty()) << "a page written ahead of the art";
+    ASSERT_EQ(shown.size(), 5);
+    EXPECT_EQ(valueOf(shown[0].meta, k_speaker), QStringLiteral("Mara"));
+    EXPECT_EQ(shown[1].text, QStringLiteral("We can't\nstay here."));
+    EXPECT_EQ(valueOf(shown[2].meta, QLatin1StringView("todo")), QStringLiteral("check the name"));
+    EXPECT_EQ(valueOf(shown[3].meta, k_script), k_no);
+    EXPECT_EQ(shown[4].text, QStringLiteral("##########\n+5 HP, a sound effect."));
+    for (const Text& t : shown)
+        EXPECT_TRUE(idOf(t).isNull()) << "no id written by hand";
+    ASSERT_EQ(format.document.pages[1].texts.size(), 2);
+    EXPECT_TRUE(format.document.pages[1].texts[1].text.startsWith(u"[["));
 }
 
 TEST(Script, TheAuthorsImportsAreReadWithoutAQuestionWhereTheyCanBe)
@@ -202,7 +257,8 @@ TEST(Script, TheAuthorsImportsAreReadWithoutAQuestionWhereTheyCanBe)
  *        block ends at its first blank line, after which a line starting with `#` or `+` is text; a comment of
  *        several lines holds blank and metadata lines as written; the escape makes any line text, once; keys are
  *        case-insensitive, an unknown one kept as written; a text-box with metadata and no text stays, one with
- *        neither does not; a BOM and CRLF read as nothing.
+ *        neither does not; a BOM and CRLF read as nothing. Any line ending reads alike (LF, CRLF, a lone CR, mixed,
+ *        none at the end), and so does UTF-16 with its BOM; a file in any script is read as written.
  */
 TEST(Script, EachLineIsWhatItsPlaceMakesIt)
 {
@@ -250,6 +306,41 @@ TEST(Script, EachLineIsWhatItsPlaceMakesIt)
     const Reading again = read(windows);
     EXPECT_EQ(again.document, r.document);
     EXPECT_TRUE(again.problems.isEmpty());
+
+    // Every line ending an editor writes, and UTF-16 as Notepad's "Unicode" writes it.
+    const auto utf16 = [](const QByteArray& utf8) {
+        const QString text = QString::fromUtf8(utf8);
+        return QByteArray("\xFF\xFE") + QByteArray(reinterpret_cast<const char*>(text.utf16()), text.size() * 2);
+    };
+    for (const QByteArray& source : {file, k_world}) {
+        const Document expected = read(source).document;
+        QByteArray mac = source;
+        mac.replace('\n', '\r');
+        QByteArray mixed;
+        for (const QByteArray& line : source.split('\n'))
+            mixed += line + (mixed.size() % 3 == 0 ? "\r\n" : mixed.size() % 3 == 1 ? "\r" : "\n");
+        for (const auto& [name, bytes] : {std::pair{"a lone CR", mac}, std::pair{"mixed", mixed},
+                                          std::pair{"no newline at the end", source.chopped(1)},
+                                          std::pair{"UTF-16 with its BOM", utf16(source)}}) {
+            const Reading other = read(bytes);
+            EXPECT_EQ(other.document, expected) << name;
+            EXPECT_TRUE(other.problems.isEmpty()) << name;
+        }
+    }
+
+    // Any script is text as written; a full-width ＃ or ＋ is no separator, an invisible space no blank.
+    const Reading world = read(k_world);
+    EXPECT_TRUE(world.problems.isEmpty());
+    EXPECT_EQ(world.document.chapter,
+              (Entries{pair("chapter", "第十二章 — Most / جسر"), comment("🙂 ąęłńóśźż ĄĘŁ")}));
+    ASSERT_EQ(world.document.pages.size(), 1);
+    EXPECT_EQ(valueOf(world.document.pages[0].meta, k_file), QStringLiteral("strona_ą.png"));
+    ASSERT_EQ(world.document.pages[0].texts.size(), 3);
+    const QList<Text>& said = world.document.pages[0].texts;
+    EXPECT_EQ(valueOf(said[0].meta, k_speaker), QStringLiteral("李雷"));
+    EXPECT_EQ(said[0].text, QStringLiteral("你好！我们走吧。\nここは危ない…"));
+    EXPECT_EQ(said[1].text, QStringLiteral("cafe\u0301 👨\u200D👩\u200D👧 🇵🇱"));
+    EXPECT_EQ(said[2].text, QStringLiteral("＃＃＃＃＃\n＋---＋\nمرحبا بالعالم\nשלום\na\u00A0b\tc\u200Bd"));
 }
 
 //! What the author should look at is told with its line, and the file is read all the same.
@@ -304,6 +395,9 @@ TEST(Script, ProblemsAreToldWithTheirLines)
         << "the author said it is text";
     EXPECT_FALSE(asked.problems.contains(Problem{22, K::SeparatorInText}));
     EXPECT_EQ(asked.problems.size(), r.problems.size() - 1) << "the other lines as they were";
+    QByteArray mac = file;
+    mac.replace('\n', '\r');
+    EXPECT_EQ(read(asText(mac, {22})).document, asked.document) << "a line counted as read() counts it, any ending";
     EXPECT_EQ(r.document.pages[1].texts[2].meta, Entries{comment("lost?")}) << "ended by the separator";
     EXPECT_EQ(r.document.pages[1].texts[3].meta, Entries{comment("kept")}) << "ended by the file";
     EXPECT_EQ(valueOf(r.document.pages[0].meta, k_page), QStringLiteral("1")) << "the first is the one read";
@@ -324,7 +418,7 @@ TEST(Script, ProblemsAreToldWithTheirLines)
 //! A file Platemaker writes reads back as the document it was written from, and is written again unchanged.
 TEST(Script, WhatIsWrittenReadsBackAsItself)
 {
-    for (const QByteArray& file : {k_example, k_plain, k_texts, k_pages}) {
+    for (const QByteArray& file : {k_example, k_plain, k_texts, k_pages, k_world, formatExample()}) {
         const Document   first   = read(file).document;
         const QByteArray written = write(first);
         const Reading    back    = read(written);

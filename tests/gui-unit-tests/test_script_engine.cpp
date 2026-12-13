@@ -151,6 +151,21 @@ TEST(ScriptEngine, ATextGivenToWordsKeepsItsLetteringWhereItsCharactersAre)
     ASSERT_EQ(two.runs.size(), 2);
     EXPECT_TRUE(two.runs[1].italic.value_or(false)) << "each run keeps its own lettering";
 
+    // An emoji is two UTF-16 units: a run over it keeps it whole when it changes, and one beside it stays put.
+    const QString smile = QStringLiteral("Go 😀 now.");
+    TextProperties over = boldOver(smile, 3, 2);
+    Script::retext(over, QStringLiteral("Go 😃 now."));
+    EXPECT_EQ(covered(over), QStringList{"😃"}) << "the emoji changed, whole";
+    TextProperties second = boldOver(smile, 3, 2);
+    Script::retext(second, QStringLiteral("Go 🈀 now."));   // its second unit shared with 😀, not its first
+    EXPECT_EQ(covered(second), QStringList{"🈀"});
+    TextProperties beside = boldOver(smile, 6, 3);
+    Script::retext(beside, QStringLiteral("Go 😃 now."));
+    EXPECT_EQ(covered(beside), QStringList{"now"});
+    TextProperties han = boldOver(QStringLiteral("你好世界"), 2, 2);
+    Script::retext(han, QStringLiteral("你们好世界"));
+    EXPECT_EQ(covered(han), QStringList{"世界"}) << "moved by a character typed before it";
+
     TextProperties whole = boldOver(QStringLiteral("Go now."), 0, 2);
     Script::retext(whole, QStringLiteral("Go"));
     EXPECT_TRUE(whole.runs.isEmpty());
@@ -173,6 +188,8 @@ TEST(ScriptEngine, WhatATextSaysOtherwiseIsMarkedWordByWord)
         << "two words together: one span, the space between them with them";
     EXPECT_EQ(Script::changedWords(QString(), line), Spans{});
     EXPECT_EQ(Script::changedWords(line, QString()), (Spans{{0, 19}}));
+    EXPECT_EQ(Script::changedWords(QStringLiteral("We 😃 here."), QStringLiteral("We 😀 here.")), (Spans{{3, 2}}))
+        << "an emoji is a word of two UTF-16 units, marked whole";
 }
 
 /**

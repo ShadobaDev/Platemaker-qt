@@ -22,6 +22,12 @@ void retext(TextProperties& t, const QString& body)
         }
         if (first < 0)
             continue;
+        // Never half a character: an emoji kept by its first UTF-16 unit only is changed, and the run takes it whole.
+        // ponytail: a cluster of several characters (a family emoji, a flag) may still be lettered in part.
+        if (first > 0 && body[first].isLowSurrogate() && body[first - 1].isHighSurrogate())
+            --first;
+        if (last + 1 < body.size() && body[last].isHighSurrogate() && body[last + 1].isLowSurrogate())
+            ++last;
         r.from   = int(first);
         r.length = int(last - first + 1);
         runs.append(r);

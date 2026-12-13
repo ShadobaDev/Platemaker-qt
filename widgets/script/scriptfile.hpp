@@ -121,7 +121,7 @@ struct Reading
     QList<Problem> problems;   //!< In the order of their lines.
 };
 
-//! @p bytes as a manuscript: UTF-8 with or without a BOM, LF or CRLF.
+//! @p bytes as a manuscript: UTF-8, or UTF-16 or UTF-32 with their BOM; any line ending (LF, CRLF, a lone CR).
 [[nodiscard]] Reading read(const QByteArray& bytes);
 
 /**
@@ -163,7 +163,8 @@ enum class Division {
 //! Divides each text-box of @p document as @p how says; a part that is blank is no text-box.
 void divide(Document& document, Division how);
 
-//! @p bytes with each of their @p lines (counted from 1) read as text: written after k_textEscape.
+//! @p bytes with each of their @p lines (counted from 1, as read() counts them) read as text: written after
+//! k_textEscape. In UTF-8, with LF.
 [[nodiscard]] QByteArray asText(const QByteArray& bytes, const QList<int>& lines);
 
 }  // namespace Script

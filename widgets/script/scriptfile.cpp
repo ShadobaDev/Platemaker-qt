@@ -2,11 +2,23 @@
 
 #include <QRegularExpression>
 #include <QSet>
+#include <QStringDecoder>
 #include <QStringList>
 
 namespace Script {
 
 namespace {
+
+//! @p bytes as the lines of a text: in the encoding its BOM says (UTF-8, UTF-16 or UTF-32), UTF-8 without one; split
+//! at every line ending an editor writes (LF, CRLF, a lone CR).
+QStringList linesOf(const QByteArray& bytes)
+{
+    QStringDecoder decode(QStringConverter::encodingForData(bytes).value_or(QStringConverter::Utf8));
+    QString        text = decode(bytes);   // the BOM is not text
+    text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    text.replace(u'\r', u'\n');
+    return text.split(u'\n');
+}
 
 constexpr int k_pageHashes = 5;   //!< The fewest `#` that make a page separator.
 constexpr int k_textDashes = 3;   //!< The fewest `-` between the `+` of a text separator.
@@ -125,8 +137,7 @@ QString idValue(ElementId id)
 
 Reading read(const QByteArray& bytes)
 {
-    static const QByteArray k_bom("\xEF\xBB\xBF");
-    const QStringList lines = QString::fromUtf8(bytes.startsWith(k_bom) ? bytes.mid(k_bom.size()) : bytes).split(u'\n');
+    const QStringList lines = linesOf(bytes);
 
     Reading   out;
     Document& doc     = out.document;
@@ -178,10 +189,8 @@ Reading read(const QByteArray& bytes)
 
     for (qsizetype i = 0; i < lines.size(); ++i) {
         const int line = int(i) + 1;
-        QString   text = lines[i];
-        if (text.endsWith(u'\r'))
-            text.chop(1);
-        const Line kind = kindOf(text);
+        const QString& text = lines[i];
+        const Line     kind = kindOf(text);
 
         if (commentLine != 0) {
             if (kind == metaOf(where) && text.mid(prefixOf(kind)).trimmed() == k_closeComment) {
@@ -350,11 +359,11 @@ void divide(Document& document, Division how)
 
 QByteArray asText(const QByteArray& bytes, const QList<int>& lines)
 {
-    QList<QByteArray> out = bytes.split('\n');
+    QStringList out = linesOf(bytes);   // numbered as read() numbers them
     for (const int line : lines)
         if (line >= 1 && line <= out.size())
-            out[line - 1].prepend(QByteArray(k_textEscape.data(), k_textEscape.size()));
-    return out.join('\n');
+            out[line - 1].prepend(k_textEscape);
+    return out.join(u'\n').toUtf8();
 }
 
 QByteArray write(const Document& document)

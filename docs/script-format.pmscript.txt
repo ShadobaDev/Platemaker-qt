@@ -1,0 +1,65 @@
+# chapter: The Bridge — chapter 12
+# [[
+This file is an example of Platemaker's script format and its own description: each comment in it (the text
+between two opening and two closing square brackets) says what the lines around it are. It reads without a single
+problem, so it can be copied and filled in, by hand or by a language model.
+
+The file is plain text: UTF-8, or UTF-16 or UTF-32 with their byte order mark; any line ending.
+
+A line of five or more # and nothing else starts a page. A line of +, three or more - and + starts a text.
+The lines right after such a separator, up to the first blank line, are its details: lines starting with # for
+the chapter (the file's first lines, as here), ## for a page, + for a text. A detail is "key: value", a comment,
+or any other line, kept as written. After the blank line comes the text itself, its line breaks kept.
+
+A comment of several lines, like this one, opens with the block's prefix and two opening brackets alone on a
+line, and closes with the prefix and two closing brackets alone on a line.
+# ]]
+
+####################################
+## [[
+A page. A script written ahead of the art gives its pages no details: Platemaker lines them up with the strip's
+pages in order, and binds each one when the author says so. A bound page carries "page" (its number), "file" (its
+image) and "page-id" (the binding), written by Platemaker: never write or change them by hand.
+## ]]
+
++----------------------------------+
++ speaker: Mara
++ [[speaker: who says it. Shown beside the text, never lettered on the strip.]]
+
+Three days later.
+
++----------------------------------+
++ [[A text with no key of its own. Its line breaks are kept: they are where the lettering breaks its lines.]]
+
+We can't
+stay here.
+
++----------------------------------+
++ todo: check the name
++ [[Any key Platemaker does not know is kept where it is, so the file can carry the author's own notes.]]
+
+Not after what Varga did.
+
++----------------------------------+
++ script: no
++ [[script: no keeps words out of the script on purpose: a sign in the art, a sound effect.]]
+
+BLAM
+
++----------------------------------+
++ [[
+A text line that would read as a separator is written after %t: and read without it: the first line below is
+the text "##########". A line starting with # or + below the blank line is text anyway.
+Platemaker writes "id" on a text to bind it to its balloon on the strip: never write one yourself.
++ ]]
+
+%t:##########
++5 HP, a sound effect.
+
+####################################
+
+Then go.
+
++----------------------------------+
+
+[[A page's first text needs no separator, as above; this text, between brackets, is a text too.]]

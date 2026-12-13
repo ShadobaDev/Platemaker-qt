@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+Requires libplatemaker **0.7.1**.
+
 ### Added
 
 - **The chapter's script, beside the strip.** **View → Script editor** (**Ctrl+Shift+E**) or the *Script* card on
@@ -16,6 +18,12 @@
 
 - **A workspace from 1.5.0 is marked modified when it is opened.** Every text, bubble and tail now has an id of its
   own in its chapter, so the files of the objects that shared ids are rewritten once; they draw the same.
+
+### Fixed
+
+- **Two projects can no longer share a name.** *New Project*, *Rename* and *New Project From This* say when a
+  name is taken and ask for another. A workspace that already has two projects of one name renames the later
+  one when it is opened, and says so.
 
 ## [1.5.0] — 05.12.2026
 

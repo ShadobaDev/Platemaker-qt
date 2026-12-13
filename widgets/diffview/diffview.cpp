@@ -1,6 +1,7 @@
 #include "diffview.hpp"
 
 #include <QCheckBox>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
@@ -13,6 +14,8 @@
 #include <QSplitter>
 #include <QSplitterHandle>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace Diff {
 
@@ -35,7 +38,24 @@ public:
     Gutter(const View* view, QSplitter* parent) : QSplitterHandle(Qt::Horizontal, parent), m_view(view) {}
 
 protected:
-    void paintEvent(QPaintEvent*) override { m_view->paintGutter(*this); }
+    void paintEvent(QPaintEvent*) override { m_view->paintGutter(*this, -m_view->reachWidth(), width()); }
+
+private:
+    const View* m_view;
+};
+
+//! The gutter over the left side's empty room, beside content narrower than its viewport: the bands start where the
+//! content ends. Clicks, wheels and drops go through it to the side.
+class View::Reach : public QWidget
+{
+public:
+    Reach(const View* view, QWidget* parent) : QWidget(parent), m_view(view)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override { m_view->paintGutter(*this, 0, width() + k_gutterWidth); }
 
 private:
     const View* m_view;
@@ -169,6 +189,8 @@ void View::open(const Sides& sides, const Titles& titles)
     m_pairs       = sides.pairs;
     m_differences = sides.differences;
     m_links       = sides.links;
+    m_leftEnd     = sides.leftEnd;
+    m_reach       = new Reach(this, m_leftScroll);   // the scroll area's, not the viewport's: a scroll moves no child
     m_hint->setText(titles.hint);
     m_leftTitle->setText(titles.left);
     m_leftTitle->show();
@@ -193,12 +215,40 @@ void View::open(const Sides& sides, const Titles& titles)
         connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { refresh(); });
         connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, m_rightColumn, [this] { refresh(); });
     }
+    // Scrolled across, the left side's content ends elsewhere.
+    connect(m_leftScroll->horizontalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { refresh(); });
+    // Only now: a resize while the diff was being laid out would have drawn a gutter not there yet.
+    m_leftScroll->viewport()->installEventFilter(this);
+    refresh();
 }
 
 void View::refresh()
 {
-    if (m_right)
-        m_sides->handle(1)->update();
+    if (!m_right)
+        return;
+    m_sides->handle(1)->update();
+    if (!m_reach || !m_leftScroll)
+        return;
+    const QRect viewport = m_leftScroll->viewport()->geometry();
+    const int   reach    = reachWidth();
+    m_reach->setGeometry(viewport.right() + 1 - reach, viewport.top(), reach, viewport.height());
+    m_reach->setVisible(reach > 0);
+    m_reach->raise();
+    m_reach->update();
+}
+
+int View::reachWidth() const
+{
+    if (!m_right || !m_leftScroll || !m_leftEnd)
+        return 0;
+    return std::clamp(m_leftScroll->viewport()->width() - m_leftEnd(), 0, m_leftScroll->viewport()->width());
+}
+
+bool View::eventFilter(QObject* watched, QEvent* event)
+{
+    if (m_leftScroll && watched == m_leftScroll->viewport() && event->type() == QEvent::Resize)
+        refresh();
+    return QWidget::eventFilter(watched, event);
 }
 
 void View::takeBackLeft()
@@ -222,6 +272,11 @@ QWidget* View::close()
     m_pairs       = {};
     m_differences = {};
     m_links       = {};
+    m_leftEnd     = {};
+    delete m_reach;
+    m_reach = nullptr;
+    if (m_leftScroll)
+        m_leftScroll->viewport()->removeEventFilter(this);
     m_leftTitle->hide();
     m_leftTitle->setIndent(-1);
     if (m_leftScroll) {
@@ -250,30 +305,29 @@ void View::follow(bool fromLeft, bool always)
     m_following = false;
 }
 
-void View::paintGutter(QWidget& gutter) const
+void View::paintGutter(QWidget& target, qreal from, qreal to) const
 {
     if (!m_right || !m_leftScroll || !m_rightScroll || !m_pairs)
         return;
-    QPainter painter(&gutter);
+    QPainter painter(&target);
     painter.setRenderHint(QPainter::Antialiasing);
     // Each side's heights are of its content, which scrolls; drawn only where both sides are seen.
-    const auto topOf = [&gutter](const QWidget* w) { return gutter.mapFromGlobal(w->mapToGlobal(QPoint())).y(); };
+    const auto topOf = [&target](const QWidget* w) { return target.mapFromGlobal(w->mapToGlobal(QPoint())).y(); };
     const int  leftAt  = topOf(m_leftScroll->viewport()) - m_leftScroll->verticalScrollBar()->value();
     const int  rightAt = topOf(m_rightScroll->viewport()) - m_rightScroll->verticalScrollBar()->value();
     const int  top     = std::max(topOf(m_leftScroll->viewport()), topOf(m_rightScroll->viewport()));
     const int  bottom  = std::min(topOf(m_leftScroll->viewport()) + m_leftScroll->viewport()->height(),
                                   topOf(m_rightScroll->viewport()) + m_rightScroll->viewport()->height());
-    painter.setClipRect(0, top, gutter.width(), bottom - top);
+    painter.setClipRect(0, top, target.width(), bottom - top);
 
-    const qreal width = gutter.width();
-    const auto  join  = [&](const PagePair& p, const QColor& fill) {
+    const auto join = [&](const PagePair& p, const QColor& fill) {
         const qreal l0 = leftAt + p.leftTop, l1 = l0 + p.leftHeight;
         const qreal r0 = rightAt + p.rightTop, r1 = r0 + p.rightHeight;
-        const qreal mid = width / 2;   // where each curve turns, as Meld's
-        QPainterPath path(QPointF(0, l0));
-        path.cubicTo(mid, l0, mid, r0, width, r0);
-        path.lineTo(width, r1);
-        path.cubicTo(mid, r1, mid, l1, 0, l1);
+        const qreal mid = (from + to) / 2;   // where each curve turns, as Meld's
+        QPainterPath path(QPointF(from, l0));
+        path.cubicTo(mid, l0, mid, r0, to, r0);
+        path.lineTo(to, r1);
+        path.cubicTo(mid, r1, mid, l1, from, l1);
         path.closeSubpath();
         painter.setPen(fill.darker());
         painter.setBrush(fill);

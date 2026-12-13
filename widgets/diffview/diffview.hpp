@@ -78,6 +78,9 @@ public:
         bool ends = true;
         //! Whether everything can go both ways (*All →* beside *All ←*), or only into the left side.
         bool bothWays = false;
+        //! Where the left side's content ends, across its viewport: the gutter reaches from there over the empty
+        //! room beside it. Unset, or past the viewport: from the viewport's edge.
+        std::function<int()> leftEnd;
     };
 
     //! Opens a diff, none being open: @p sides' right side beside the left one, scrolled together through their pages
@@ -90,6 +93,10 @@ public:
     //! What the sides say has changed: the gutter is drawn again.
     void refresh();
 
+protected:
+    //! The left side's viewport resized: the gutter's reach over it follows.
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
     void applyRequested();
     void cancelRequested();
@@ -99,13 +106,17 @@ signals:
 
 private:
     class Gutter;
+    class Reach;
     class Splitter;
 
     //! The other side level with the one scrolled (@p fromLeft: the left), if they scroll together or @p always.
     void follow(bool fromLeft, bool always = false);
-    //! Draws the gutter between the columns: a band from each page pair's and text's span on the left to its span
-    //! on the right, as Meld's middle strip.
-    void paintGutter(QWidget& gutter) const;
+    //! Draws the gutter on @p target: a band from each page pair's and text's span on the left to its span on the
+    //! right, as Meld's middle strip, its ends at @p from and @p to in @p target's x. The gutter and its reach each
+    //! draw their part of the same bands.
+    void paintGutter(QWidget& target, qreal from, qreal to) const;
+    //! How wide the empty room is between the left side's content and the gutter.
+    [[nodiscard]] int reachWidth() const;
     //! Scrolls to the next difference below (@p forward) or above where the left side stands.
     void goToDifference(bool forward);
     //! @p side under @p title, in one column of the splitter.
@@ -123,11 +134,13 @@ private:
     QWidget*              m_ends        = nullptr;   //!< *Apply*, *Cancel*: a session's.
     QWidget*              m_allRight    = nullptr;   //!< *All →*: a diff that goes both ways.
     QSplitter*            m_sides       = nullptr;
+    QWidget*              m_reach       = nullptr;   //!< The gutter drawn on, over the left side's empty room.
     QPointer<QAbstractScrollArea> m_leftScroll;
     QPointer<QAbstractScrollArea> m_rightScroll;
     std::function<QList<PagePair>()> m_pairs;
     std::function<QList<Stop>()>     m_differences;
     std::function<QList<Link>()>     m_links;
+    std::function<int()>             m_leftEnd;
     bool                            m_following = false;   //!< One side is being moved to follow the other.
     bool                            m_lastFromLeft = true;   //!< The side scrolled last is the left one.
 };

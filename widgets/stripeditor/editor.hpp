@@ -299,6 +299,8 @@ public:
     //! Where page @p inputUid stands in the canvas's content, and how tall, at the zoom shown; {0, 0} for a page not
     //! on the strip.
     [[nodiscard]] std::pair<int, int> pageSpan(const QString& inputUid) const;
+    //! Where the strip's right edge stands across the canvas's viewport: zoomed out, the gutter of a diff reaches it.
+    [[nodiscard]] int stripRight() const;
     //! Where object @p uid stands in the canvas's content, and how tall; {0, 0} for none.
     [[nodiscard]] std::pair<int, int> objectSpan(const QString& uid) const;
 

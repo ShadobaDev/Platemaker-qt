@@ -1140,7 +1140,8 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
                                     tr("Each text of the script beside its words on the strip. → takes what the strip "
                                        "says into the script, ← gives the strip what the script says.")};
     strip->setComparing(true);   // laid out first, so the diff opens at the width it has
-    strip->diff()->open({editor, strip->canvas(), editor->scrollArea(), pairs, differences, links, false, true},
+    strip->diff()->open({editor, strip->canvas(), editor->scrollArea(), pairs, differences, links, false, true,
+                         [strip] { return strip->stripRight(); }},
                         titles);
     // A zoom changes the strip's page heights, which the page-boxes stand as tall as. Said by the zoom itself: a
     // strip that fits in view at both zooms has no scroll range to change.

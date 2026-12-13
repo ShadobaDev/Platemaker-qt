@@ -398,6 +398,17 @@ private:
     [[nodiscard]] QString askWorkspaceFile(const QString &title, QString startAt);
 
     /**
+     * \brief Asks for a project's name until it is one no other project has (the library's rule:
+     *        the CLI picks a project by its name), telling the user when it is taken.
+     * \param title     The dialog's caption.
+     * \param proposed  What the field starts with; made free first.
+     * \param exceptUid The project being renamed, whose own name is not taken from it; empty for a new one.
+     * \return The name, trimmed, or empty when the user gave up.
+     */
+    [[nodiscard]] QString askProjectName(const QString &title, const QString &proposed,
+                                         const std::string &exceptUid = {});
+
+    /**
      * \brief Opening a folder that holds several workspaces: which one stays.
      *
      * Such a folder is not opened as it is — the workspaces in it share every file beside them, and nothing

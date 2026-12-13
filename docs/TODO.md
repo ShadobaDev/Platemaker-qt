@@ -20,7 +20,7 @@ is in the CHANGELOG.
 
 ---
 
-## PATCH — next: 1.5.1
+## PATCH — after 1.6.0
 
 Bug fixes, cosmetics and internal cleanups — no new capability, no change to an existing workflow.
 

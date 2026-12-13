@@ -62,6 +62,28 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
 
 - [ ] **ImageTile** rework to be more eye-appealing
 
+- [ ] **The mouse wheel does nothing during a drag (Windows).** Holding a script box, a Project input
+  tile or an object-stack row and turning the wheel does not scroll the view, unless the mouse also
+  moves. Only the script editor has a way around it: held near its top or bottom edge, a drag scrolls
+  the view.
+  - **Cause (measured).** `QDrag::exec` ends in Win32 `DoDragDrop`, which runs its own message loop.
+    `WM_MOUSEWHEEL` goes to the focused main window. OLE's loop removes it and never dispatches it: in
+    one drag, 95 wheel messages were sent, 0 reached the window procedure and 0 became Qt events. A
+    wheel gets through only when a mouse move makes OLE call `QueryContinueDrag`, where Qt's
+    `processEvents()` sometimes takes it first. No Microsoft document states this behaviour (not
+    verified beyond the measurement). Wine's `DoDragDrop` does dispatch the wheel.
+  - **Rejected: a thread message hook** (`SetWindowsHookEx`) that forwards the wheel. No shipped Qt DLL
+    imports it, so it would be a new import, which antivirus scanners weigh.
+  - **Proposed: an in-app drag controller** for drags that start and end in Platemaker. The press-move
+    keeps Qt's mouse grab, and a frameless window shows the dragged item at the cursor. The widget under
+    the cursor receives the same `QDragEnterEvent` / `QDragMoveEvent` / `QDragLeaveEvent` / `QDropEvent`
+    with the same `QMimeData`, so drop targets keep their code. The wheel scrolls normally and is followed
+    by a fresh `DragMove` at the same point. Esc cancels.
+  - **Risks.** Item views in `InternalMove` mode check `QDropEvent::source()`, which a hand-made event
+    may lack (not verified), so their row moves may need writing by hand. Cursor feedback becomes ours. A
+    drag can no longer leave the app (none does today). Files dragged in from Explorer stay on the
+    system loop. Linux and macOS: not verified.
+
 ---
 
 ## MINOR — next: 1.6.0

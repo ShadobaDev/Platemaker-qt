@@ -291,6 +291,9 @@ private:
     [[nodiscard]] bool dragEvent(QWidget* target, QEvent* event);
     //! dragEvent() for a box of the other side: where it would land, which textDropped() names.
     bool takeEvent(QWidget* target, QDropEvent* drop);
+    //! A drag held at @p drop over @p target near the view's top or bottom scrolls it; elsewhere, or with no @p drop
+    //! (the drag left or ended), it stops.
+    void scrollWhileDragging(const QWidget* target, const QDropEvent* drop);
 
     Script::Document        m_script;
     Script::Strip           m_strip;
@@ -311,6 +314,8 @@ private:
     QWidget*                m_content = nullptr;
     QVBoxLayout*            m_layout  = nullptr;
     QTimer*                 m_idle    = nullptr;   //!< A pause in typing says it.
+    QTimer*                 m_dragScroll = nullptr;   //!< Scrolls the view while a drag is held near its edge.
+    int                     m_dragStep   = 0;         //!< How far it scrolls per tick (Diff::edgeScroll()).
     QList<PageView>         m_pages;   //!< As the script's page-boxes, when shown.
     QList<QSpacerItem*>     m_rooms;   //!< Levels::rooms, in m_layout.
     bool                    m_laidOutDue = false;   //!< laidOut() is on its way.

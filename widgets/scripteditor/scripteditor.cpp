@@ -69,6 +69,12 @@ constexpr int k_dropLineWidth = 2;
 constexpr int k_selectedFrameWidth = 2;
 constexpr int k_frameRadius        = 4;
 
+//! A drag held within this of the view's top or bottom scrolls it, at most this far per tick, a tick this often: a
+//! page out of view is reached without the wheel, which the system's drag loop passes on slowly.
+constexpr int k_dragScrollEdge   = 48;
+constexpr int k_dragScrollFastest = 24;
+constexpr int k_dragScrollTickMs = 16;
+
 //! A page-box dropped on another binds to it within its middle part: the middle 1 - 2/this of its height.
 constexpr int k_bindMiddleOf = 4;
 
@@ -297,6 +303,12 @@ Editor::Editor(QWidget* parent) : QWidget(parent)
     m_idle->setSingleShot(true);
     m_idle->setInterval(k_typingPauseMs);
     connect(m_idle, &QTimer::timeout, this, &Editor::commit);
+    m_dragScroll = new QTimer(this);
+    m_dragScroll->setInterval(k_dragScrollTickMs);
+    connect(m_dragScroll, &QTimer::timeout, this, [this] {
+        QScrollBar* bar = m_scroll->verticalScrollBar();
+        bar->setValue(bar->value() + m_dragStep);
+    });
     rebuild();
 }
 
@@ -1177,11 +1189,14 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
     const bool         content = target == m_content;
     if (type == QEvent::DragLeave) {
         m_dropLine->hide();
+        scrollWhileDragging(target, nullptr);
         return content;   // a text's own drag of its words is the text's
     }
     if (type != QEvent::DragEnter && type != QEvent::DragMove && type != QEvent::Drop)
         return false;
     auto* drop = static_cast<QDropEvent*>(event);
+    if (drop->mimeData()->hasFormat(QString(k_takeMime)) || drop->mimeData()->hasFormat(QString(k_boxMime)))
+        scrollWhileDragging(target, type == QEvent::Drop ? nullptr : drop);
     if (drop->mimeData()->hasFormat(QString(k_takeMime)))
         return takeEvent(target, drop);
     if (!drop->mimeData()->hasFormat(QString(k_boxMime)))
@@ -1230,6 +1245,18 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
             changed(from.text < 0 ? tr("Move script page") : tr("Move script text"));
     });
     return true;
+}
+
+void Editor::scrollWhileDragging(const QWidget* target, const QDropEvent* drop)
+{
+    const QWidget* view = m_scroll->viewport();
+    m_dragStep          = drop ? Diff::edgeScroll(target->mapTo(view, drop->position().toPoint()).y(), view->height(),
+                                                  k_dragScrollEdge, k_dragScrollFastest)
+                               : 0;
+    if (m_dragStep == 0)
+        m_dragScroll->stop();
+    else if (!m_dragScroll->isActive())
+        m_dragScroll->start();
 }
 
 bool Editor::takeEvent(QWidget* target, QDropEvent* drop)

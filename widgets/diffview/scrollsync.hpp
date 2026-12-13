@@ -152,6 +152,19 @@ struct Stop
     return length > 0 ? int(qint64(y) * tallest / length) : 0;
 }
 
+/**
+ * \brief How far a view scrolls per tick while a drag is held at @p y in it (@p height tall): within @p edge of its
+ *        top or bottom, up (negative) or down, faster the nearer the edge, @p fastest at the edge and past it; 0
+ *        elsewhere.
+ */
+[[nodiscard]] inline int edgeScroll(int y, int height, int edge, int fastest)
+{
+    if (edge <= 0)
+        return 0;
+    const int into = y < edge ? y - edge : y > height - edge ? y - (height - edge) : 0;
+    return std::clamp(into, -edge, edge) * fastest / edge;
+}
+
 //! A box stacked down a page by levelled(): its height, and the top it would stand at (-1: none, it follows the one
 //! before it).
 struct Level

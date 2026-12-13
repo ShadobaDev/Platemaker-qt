@@ -90,3 +90,16 @@ TEST(DiffView, TheMapShowsBothSidesAtOneScale)
     EXPECT_EQ(toMap(100, 0, length), 0) << "nothing laid out yet";
     EXPECT_EQ(fromMap(100, tallest, 0), 0) << "a map not laid out yet";
 }
+
+TEST(DiffView, ADragNearAnEdgeScrollsFasterTheNearer)
+{
+    constexpr int height = 500, edge = 50, fastest = 20;
+    EXPECT_EQ(edgeScroll(250, height, edge, fastest), 0) << "in the middle, still";
+    EXPECT_EQ(edgeScroll(edge, height, edge, fastest), 0) << "the zone's own border, still";
+    EXPECT_EQ(edgeScroll(25, height, edge, fastest), -10) << "halfway into the top zone, half speed up";
+    EXPECT_EQ(edgeScroll(0, height, edge, fastest), -fastest);
+    EXPECT_EQ(edgeScroll(-30, height, edge, fastest), -fastest) << "past the edge, no faster";
+    EXPECT_EQ(edgeScroll(475, height, edge, fastest), 10) << "halfway into the bottom zone, half speed down";
+    EXPECT_EQ(edgeScroll(height + 30, height, edge, fastest), fastest);
+    EXPECT_EQ(edgeScroll(10, height, 0, fastest), 0) << "no zone";
+}

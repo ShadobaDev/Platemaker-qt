@@ -665,9 +665,16 @@ TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
     EXPECT_EQ(pageRows(project, imported), (QList<PageRow>{{0, -1}, {1, -1}, {-1, 0}, {-1, 1}}))
         << "laid out where they land: at the end";
 
+    Document merged = project;
+    EXPECT_FALSE(take(merged, imported, 0, 0)) << "no ← of its own: its page-box is placed whole";
+    EXPECT_TRUE(takeOnto(merged, imported, 0, 1, 1)) << "dragged onto a page-box: the two merge";
+    EXPECT_EQ(textsOf(merged, 1), (QStringList{"B1.", "C2."}));
+    const ImportComparison joined = compareImport(merged, imported);
+    EXPECT_EQ(joined.pages, (QList<int>{1, -1})) << "paired by the text they share";
+    EXPECT_TRUE(take(merged, imported, 0, 2)) << "the rest then has its ←";
+    EXPECT_EQ(textsOf(merged, 1), (QStringList{"B1.", "C2.", "C3."}));
+
     Document d = project;
-    EXPECT_FALSE(take(d, imported, 0, 0)) << "its page-box is placed first";
-    EXPECT_FALSE(takeOnto(d, imported, 0, 0, 0));
     EXPECT_TRUE(takePage(d, imported, 0)) << "none before it has a pair: at the end";
     EXPECT_TRUE(takePage(d, imported, 1)) << "after the pair of the one before it";
     EXPECT_EQ(textsOf(d, 2), (QStringList{"C1.", "C2.", "C3."}));

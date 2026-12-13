@@ -120,8 +120,8 @@ int takeAll(Document& project, const Document& imported);
  * \brief An imported text-box with no pair dropped onto the project's page-box @p onto: taken there, if landing()
  *        allows it, before the project's text-box @p before, moved as little as the order needs: no higher than
  *        right after the pair of the one before it, no lower than the next pair. With no place asked (-1), as low
- *        as that: past the project's text-boxes alone there. None while its page-box is only in the file
- *        (takePage() first).
+ *        as that: past the project's text-boxes alone there. One whose page-box is only in the file merges its
+ *        page-box into @p onto: the two pair by the texts they share (compareImport()).
  */
 bool takeOnto(Document& project, const Document& imported, int page, int text, int onto, int before = -1);
 

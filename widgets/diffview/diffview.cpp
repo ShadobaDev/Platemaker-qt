@@ -114,8 +114,9 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     m_only->setToolTip(tr("Hides what both sides already say alike."));
     m_together = new QCheckBox(tr("Scroll together"));
     m_together->setChecked(true);
-    m_together->setToolTip(tr("Scrolling one side scrolls the other. Off, each side scrolls alone; on again, the other "
-                              "side comes level with the one scrolled last."));
+    m_together->setToolTip(tr("The sides stand level, page by page, and scrolling one scrolls the other. Off, each side "
+                              "stands as its texts make it and scrolls alone, so any page can be brought beside any "
+                              "other; on again, the other side comes level with the one scrolled last."));
     // As Meld's: Alt+↑ and Alt+↓, wherever the focus is in the diff.
     const QKeySequence above(Qt::ALT | Qt::Key_Up), below(Qt::ALT | Qt::Key_Down);
     const QKeySequence back(Qt::ALT | Qt::Key_Left), across(Qt::ALT | Qt::Key_Right);
@@ -162,9 +163,12 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     ends->addWidget(apply);
     ends->addWidget(cancel);
     bar->addWidget(m_ends);
-    connect(m_only, &QCheckBox::toggled, this, &View::differencesOnlyChanged);
+    connect(m_only, &QCheckBox::toggled, this, &View::sidesChanged);
+    // Laid out again by the owner: level, or each as it is. Level again, the other side comes to the one scrolled
+    // last once the new heights are laid out (the scroll ranges' change, in open()).
     connect(m_together, &QCheckBox::toggled, this, [this](bool on) {
-        if (on)
+        emit sidesChanged();
+        if (on)   // the heights may stay as they were: no range changes
             follow(m_lastFromLeft);
     });
     connect(previous, &QPushButton::clicked, this, [this] { goToDifference(false); });
@@ -193,6 +197,11 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
 bool View::differencesOnly() const
 {
     return isOpen() && m_only->isChecked();
+}
+
+bool View::scrollsTogether() const
+{
+    return m_together->isChecked();
 }
 
 QWidget* View::column(QLabel* title, QWidget* side)
@@ -241,9 +250,13 @@ void View::open(const Sides& sides, const Titles& titles)
     connect(m_leftScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(true); });
     connect(m_rightScroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { follow(false); });
     // A side that scrolls or grows moves what the gutter joins.
+    // Grown (levelled again, a text typed), the sides stay level from the one scrolled last.
     for (QAbstractScrollArea* scroll : {m_leftScroll.data(), m_rightScroll.data()}) {
         connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { refresh(); });
-        connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, m_rightColumn, [this] { refresh(); });
+        connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, m_rightColumn, [this] {
+            follow(m_lastFromLeft);
+            refresh();
+        });
     }
     // Scrolled across, the left side's content ends elsewhere.
     connect(m_leftScroll->horizontalScrollBar(), &QScrollBar::valueChanged, m_rightColumn, [this] { refresh(); });

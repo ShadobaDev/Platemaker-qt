@@ -37,6 +37,9 @@ public:
     [[nodiscard]] bool     isOpen() const { return m_right != nullptr; }
     //! Whether *Differences only* is checked: the sides should hide what is in step.
     [[nodiscard]] bool differencesOnly() const;
+    //! Whether *Scroll together* is checked: the sides should stand level, page by page. Unchecked, each is laid out
+    //! as its own content makes it, and scrolls alone.
+    [[nodiscard]] bool scrollsTogether() const;
 
     //! What a diff says: what each side is, and on the bar, what to do.
     struct Titles
@@ -103,7 +106,9 @@ signals:
     void cancelRequested();
     //! *All ←*: everything the right side says, into the left; or, *All →* (@p right), the left's into the right.
     void allRequested(bool right);
-    void differencesOnlyChanged(bool only);
+    //! *Differences only* or *Scroll together* turned: the owner shows its sides again (differencesOnly(),
+    //! scrollsTogether()).
+    void sidesChanged();
 
 private:
     class Gutter;

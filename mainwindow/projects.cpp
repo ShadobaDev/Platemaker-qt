@@ -655,13 +655,13 @@ void MainWindow::openStripEditorDock(int projectIndex)
     // project; onRenderFinished refreshes this editor when it completes. If the project is already up to
     // date, startRender is a no-op and the already-loaded committed slices stay shown.
     connect(editor, &StripEdit::Editor::presetsDialogRequested, this, &MainWindow::openPresetsDialog);
-    // Comparing with the script: its editor beside the strip, its states shown again when *Differences only* turns.
+    // Comparing with the script: its editor beside the strip, shown again when *Differences only* or *Scroll together* turns.
     connect(editor, &StripEdit::Editor::comparingRequested, this,
             [this, projectUid](bool on) { compareWithScript(projectUid, on); });
     connect(editor, &StripEdit::Editor::selectionChanged, this, [this, projectUid] { markStripPicked(projectUid); });
     connect(editor->diff(), &Diff::View::allRequested, this,
             [this, projectUid](bool right) { allWithStrip(projectUid, right); });
-    connect(editor->diff(), &Diff::View::differencesOnlyChanged, this, [this, projectUid] {
+    connect(editor->diff(), &Diff::View::sidesChanged, this, [this, projectUid] {
         refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
     });
     connect(editor, &StripEdit::Editor::renderAndViewRequested, this, [this, projectUid] {

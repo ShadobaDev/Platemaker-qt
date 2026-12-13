@@ -371,9 +371,8 @@ int takeAll(Document& project, const Document& imported)
 
 bool takeOnto(Document& project, const Document& imported, int page, int text, int onto, int before)
 {
-    if (page < 0 || page >= imported.pages.size() || text < 0 || text >= imported.pages[page].texts.size()
-        || (!noPages(imported) && compareImport(project, imported).pages[page] < 0))
-        return false;   // its page-box is placed first (takePage())
+    if (page < 0 || page >= imported.pages.size() || text < 0 || text >= imported.pages[page].texts.size())
+        return false;
     return land(project, imported, page, text, imported.pages[page].texts[text], onto, before);
 }
 

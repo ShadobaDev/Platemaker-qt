@@ -531,7 +531,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
         editShownScript(projectUid, tr("Take all from the file (%n texts)", nullptr, changed),
                         [&](Script::Document &shown) { shown = after; });
     });
-    connect(view, &Diff::View::differencesOnlyChanged, this,
+    connect(view, &Diff::View::sidesChanged, this,
             [this, dock] { refreshScriptEditor(dock); });
     connect(view, &Diff::View::applyRequested, this, [this, projectUid] { closeScriptImport(projectUid, true); });
     connect(view, &Diff::View::cancelRequested, this, [this, projectUid] { closeScriptImport(projectUid, false); });
@@ -936,7 +936,8 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
     QList<QList<ScriptEdit::Editor::Mark>> fileMarks;
     QList<ScriptEdit::Editor::Header>      fileHeaders;
     for (int p = 0; p < c.texts.size(); ++p) {
-        // Only in the file: the page-box goes first, whole, by ← or a drag; its texts cannot land before it.
+        // Only in the file: ← takes the page-box whole; its texts have no ← of their own, but a text dragged onto one
+        // of the script's page-boxes merges the two, which then pair by it.
         Script::Document probe  = open.working;
         const bool       placed = Script::takePage(probe, open.imported, p);
         ScriptEdit::Editor::Header header{
@@ -951,7 +952,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
         QList<ScriptEdit::Editor::Mark> row;
         for (const Script::ImportPair &pair : c.texts[p]) {
             if (pair.project.isNull() && placed)
-                row.append({tr("only in the file, with its page")});
+                row.append({tr("only in the file, with its page"), {}, {}, true});
             else if (pair.project.isNull())
                 row.append({tr("only in the file"), tr("Take it into the script"), {}, true});
             else if (pair.textDiffers || pair.pageDiffers)
@@ -979,10 +980,16 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
     view->refresh();   // a pair's state may change with no side growing
 
     // Laid level once laid out, after every change shown (texts hidden may leave the heights the levels hold, and
-    // the scroll range with them), and whenever either side changes height: a text typed, or a width changed.
+    // the scroll range with them), and whenever either side changes height: a text typed, or a width changed. Not
+    // scrolled together, each side stands as its texts make it, so any page can be scrolled beside any other.
     const auto level = [this, uid, editor, file, view] {
-        if (const auto open = m_scriptImports.value(uid))
+        const auto open = m_scriptImports.value(uid);
+        if (open && view->scrollsTogether())
             levelImport(editor, file, open->working, open->imported, view->differencesOnly());
+        else if (open) {
+            editor->setLevels({});
+            file->setLevels({});
+        }
     };
     if (made)
         for (const ScriptEdit::Editor *side : {editor, file}) {
@@ -1292,7 +1299,8 @@ void MainWindow::showStripDiff(QDockWidget *dock, Diff::View *view)
     }
     for (const auto &[words, shown] : absentWords)
         levels.absent << below(shown.page, words);
-    editor->setLevels(levels);
+    // Not scrolled together: each page-box as tall as its texts, so any of them can be scrolled beside any page.
+    editor->setLevels(view->scrollsTogether() ? levels : ScriptEdit::Editor::Levels{});
     editor->setSelected(Script::pickedTexts(c, strip, stripEditor->pickedObjects(), stripEditor->pickedWords().element));
     view->refresh();
 }

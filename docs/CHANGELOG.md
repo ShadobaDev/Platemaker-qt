@@ -13,7 +13,10 @@ Requires libplatemaker **0.7.1**.
   strip, and both diffs join each pair of pages and texts across a gutter, the words that differ highlighted; *Next* and
   *Previous* (**Alt+↓**, **Alt+↑**) pick each difference in turn; the arrows (**Alt+←**, **Alt+→**) move a text
   either way, one undo step each, and make a balloon for a text only in the script, placed clear
-  of the others, or the dragged text goes onto the strip, into a balloon held under it.
+  of the others, or the dragged text goes onto the strip, into a balloon held under it. In the editor a box is
+  dragged from anywhere on it and moved, added or deleted from the buttons beside it; who speaks shows as a coloured
+  chip and comments as notes, both edited in place; **Ctrl+Enter** adds a text, **Tab** goes to the next and **F2**
+  sets the speaker.
 
 ### Changed
 

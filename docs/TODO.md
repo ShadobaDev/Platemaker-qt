@@ -239,6 +239,11 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   import's diff; a page placed by its pixels (*auto-place page*); balloon presets named in the chapter's
   metadata.
 
+- [ ] **The script: comments in an import's diff.** An imported file's comments (the chapter's, a page's, a
+  text's) are shown on its side but not compared: no arrow takes them, *All ←* leaves them in the file, and a
+  text that differs only by its comments reads as in step. Taking them needs a rule for a comment the script
+  already has in another wording. Not needed now: comments are an extra.
+
 - [ ] **Lettering: readings over a word (ruby / furigana).** A small text set above (or beside, in vertical
   text) a word, as a reading. Today several words in one balloon can set a small text over a word by hand.
 

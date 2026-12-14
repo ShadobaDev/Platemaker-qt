@@ -54,9 +54,9 @@ constexpr int k_typingPauseMs = 800;
 //! How much of a page-box's first line a menu shows.
 constexpr int k_commentPreview = 40;
 
-//! Keys while writing in a text: a new text-box after it, a new page-box after its page-box, its speaker.
-const QKeySequence k_addTextKey(Qt::CTRL | Qt::Key_Return), k_addPageKey(Qt::CTRL | Qt::SHIFT | Qt::Key_Return),
-    k_speakerKey(Qt::Key_F2);
+//! Keys while writing in a text, as the menus show them: a new text-box after it, its speaker. Shown as Enter, the
+//! key's name on the keyboard, which Qt gives Key_Enter (Key_Return it calls Return); keyPressed() takes both.
+const QKeySequence k_addTextKey(Qt::CTRL | Qt::Key_Enter), k_speakerKey(Qt::Key_F2);
 
 //! @p tip with @p key after it, as a tooltip says a shortcut.
 QString withKey(const QString& tip, const QKeySequence& key)
@@ -1307,8 +1307,6 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
     menu->addAction(tr("Add text before"), this, [this, page, text] { addText(page, text); });
     menu->addAction(tr("Add text after"), this, [this, page, text] { addText(page, text + 1); })
         ->setShortcut(k_addTextKey);
-    menu->addAction(tr("Add page after, with a text"), this, [this, page] { addWritingPage(page + 1); })
-        ->setShortcut(k_addPageKey);
     menu->addSeparator();
     menu->addAction(tr("Delete text"), this, [this, page, text] { deleteText(page, text); });
     return menu;

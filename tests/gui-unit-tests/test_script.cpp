@@ -433,7 +433,8 @@ TEST(Script, WhatIsWrittenReadsBackAsItself)
     EXPECT_EQ(read(write(added)).document, added) << "a page-box added empty and free is kept";
 }
 
-//! A page-box or a text-box dragged stands where it was dropped: before the one under the drop, or last.
+//! A page-box or a text-box dragged stands where it was dropped: before the one under the drop, or last. A text-box
+//! stepped one place goes past its page-box's end into the next.
 TEST(Script, ADraggedBoxStandsWhereItWasDropped)
 {
     const auto textsOf = [](const Page& page) {
@@ -479,6 +480,20 @@ TEST(Script, ADraggedBoxStandsWhereItWasDropped)
     EXPECT_EQ(textsOf(d.pages[1]), QStringList({"b1", "b2", "a2"})) << "last of another page-box";
     EXPECT_FALSE(moveText(d, 0, 0, 1, 4)) << "out of range";
     EXPECT_FALSE(moveText(d, 0, 0, 3, 0)) << "no such page-box";
+
+    d = doc;
+    using At = std::pair<int, int>;
+    EXPECT_EQ(stepText(d, 0, 0, true), At(0, 1));
+    EXPECT_EQ(textsOf(d.pages[0]), QStringList({"a2", "a1"})) << "down within its page-box";
+    EXPECT_EQ(stepText(d, 0, 1, true), At(1, 0));
+    EXPECT_EQ(textsOf(d.pages[1]), QStringList({"a1", "b1", "b2"})) << "past its page-box's end: the next one's first";
+    EXPECT_EQ(stepText(d, 1, 0, false), At(0, 1));
+    EXPECT_EQ(textsOf(d.pages[0]), QStringList({"a2", "a1"})) << "up past its start: the previous one's last";
+    EXPECT_EQ(stepText(d, 0, 1, false), At(0, 0));
+    EXPECT_EQ(textsOf(d.pages[0]), QStringList({"a1", "a2"})) << "up within its page-box";
+    EXPECT_EQ(stepText(d, 0, 0, false), At(-1, -1)) << "the script's first text";
+    const int last = int(d.pages[2].texts.size()) - 1;
+    EXPECT_EQ(stepText(d, 2, last, true), At(-1, -1)) << "the script's last text";
 }
 
 /**

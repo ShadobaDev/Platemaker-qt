@@ -312,6 +312,21 @@ bool moveText(Document& document, int page, int text, int toPage, int before)
     return true;
 }
 
+std::pair<int, int> stepText(Document& document, int page, int text, bool down)
+{
+    if (page < 0 || page >= document.pages.size() || text < 0 || text >= document.pages[page].texts.size())
+        return {-1, -1};
+    const bool out = down ? text + 1 == document.pages[page].texts.size() : text == 0;
+    const int  to  = out ? (down ? page + 1 : page - 1) : page;
+    if (to < 0 || to >= document.pages.size())
+        return {-1, -1};
+    const int at = !out ? (down ? text + 1 : text - 1) : down ? 0 : int(document.pages[to].texts.size());
+    // moveText() counts where it lands among the texts as they are, this one still in its place.
+    if (!moveText(document, page, text, to, !out && down ? text + 2 : at))
+        return {-1, -1};
+    return {to, at};
+}
+
 bool divisible(const Document& document)
 {
     bool broken = false;

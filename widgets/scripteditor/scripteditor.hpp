@@ -274,6 +274,13 @@ private:
     [[nodiscard]] QMenu*   pageMenu(int page, QWidget* parent);
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
     void                   addText(int page, int before);
+    void                   deleteText(int page, int text);
+    //! Script::stepText(), the text then typed in.
+    void                   stepText(int page, int text, bool down);
+    void                   addPage(int before);
+    void                   deletePage(int page);
+    //! Moves page-box @p page one place @p down or up.
+    void                   stepPage(int page, bool down);
     void                   startDrag(const Spot& dragged, QWidget* box);
     //! Adds to @p row what @p mark says of text-box @p text of page-box @p page (-1: the page-box).
     void                   addMark(QHBoxLayout* row, const Mark& mark, int page, int text);

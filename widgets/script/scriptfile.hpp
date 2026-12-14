@@ -7,6 +7,8 @@
 #include <QList>
 #include <QString>
 
+#include <utility>
+
 /**
  * \brief The chapter's manuscript as a file: its text page by page and text-box by text-box, each with the metadata
  *        that binds it to the strip.
@@ -146,6 +148,13 @@ bool movePage(Document& document, int from, int before);
 //! Moves text-box @p text of page-box @p page into page-box @p toPage, before its text-box now at @p before, as
 //! movePage() does.
 bool moveText(Document& document, int page, int text, int toPage, int before);
+
+/**
+ * \brief Moves text-box @p text of page-box @p page one place @p down or up: past its page-box's end, to the nearer end
+ *        of the next page-box that way.
+ * @return Where it now stands (page-box, text-box); {-1, -1} when it did not move: the script's first or last text.
+ */
+std::pair<int, int> stepText(Document& document, int page, int text, bool down);
 
 //! How an imported file with no text separators is divided into text-boxes.
 enum class Division {

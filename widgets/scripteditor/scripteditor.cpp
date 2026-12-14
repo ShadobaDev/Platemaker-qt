@@ -6,6 +6,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
+#include <QCursor>
 #include <QDrag>
 #include <QDropEvent>
 #include <QEvent>
@@ -73,6 +74,23 @@ constexpr int k_frameRadius        = 4;
 
 //! The text-box being typed in: its left edge this thick, in the highlight colour.
 constexpr int k_typingEdgeWidth = 4;
+
+//! The room before a box's delete button: set apart from the buttons that add and move.
+constexpr int k_deleteApart = 8;
+
+//! A box's buttons: square, this wide, and this far apart.
+constexpr int k_buttonSize    = 28;
+constexpr int k_buttonSpacing = 2;
+constexpr int k_buttonIcon    = 20;   //!< Its icon's side.
+
+//! Under the mouse, a button that adds is tinted green, delete red: what a click will do, seen before it. At rest
+//! they are as plain as the rest, so many boxes stay quiet.
+constexpr QLatin1StringView k_addTint{"#2e7d32"}, k_deleteTint{"#b71c1c"};
+constexpr int k_buttonRadius = 4;   //!< Rounded as the style rounds a button (by eye).
+
+//! The moves' glyphs, as the input tiles' (▲ ▼).
+constexpr char16_t k_upGlyph   = 0x25B2;
+constexpr char16_t k_downGlyph = 0x25BC;
 
 //! The room between a text-box's frame and what it holds, and between its rows: a one-line text, one line tall.
 constexpr int k_textBoxPadding = 4;
@@ -190,6 +208,102 @@ QToolButton* menuButton(const QString& tooltip, const MenuMaker& make)
     });
     return button;
 }
+
+//! One of a box's buttons: its icon (in :/icons/script/) or else its glyph, what it says and does, and whether it may.
+struct Button
+{
+    QString               icon;
+    QChar                 glyph;
+    QString               tooltip;
+    std::function<void()> act;
+    bool                  enabled = true;
+};
+
+/**
+ * \brief A box's buttons, beside its ⋮: always shown, or (@p hovering) while the mouse is over the box or its text is
+ *        typed in, and on while a menu opened from it is open. Their room is kept while hidden, so the text beside
+ *        them never moves. The last, delete, stands apart.
+ */
+class Buttons : public QWidget
+{
+public:
+    Buttons(QWidget* box, const QList<Button>& buttons, bool hovering)
+    {
+        auto* row = new QHBoxLayout(this);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(k_buttonSpacing);
+        for (qsizetype b = 0; b < buttons.size(); ++b) {
+            if (b + 1 == buttons.size())
+                row->addSpacing(k_deleteApart);
+            // Framed, as the input tiles' ▲ ▼: a push button, lighter under the mouse.
+            auto* button = new QPushButton;
+            if (buttons[b].icon.isEmpty())
+                button->setText(buttons[b].glyph);
+            else
+                button->setIcon(QIcon(QStringLiteral(":/icons/script/") + buttons[b].icon));
+            button->setFixedSize(k_buttonSize, k_buttonSize);
+            button->setIconSize(QSize(k_buttonIcon, k_buttonIcon));
+            button->setToolTip(buttons[b].tooltip);
+            button->setEnabled(buttons[b].enabled);
+            const QString& icon = buttons[b].icon;
+            if (icon.startsWith(QStringLiteral("add-")) || icon == QStringLiteral("delete.svg"))
+                // Only :hover is styled: at rest the button is drawn by the style, as the others.
+                button->setStyleSheet(
+                    QStringLiteral("QPushButton:hover:enabled { background-color: %1; border: 1px solid %1; "
+                                   "border-radius: %2px; }")
+                        .arg(icon == QStringLiteral("delete.svg") ? k_deleteTint : k_addTint)
+                        .arg(k_buttonRadius));
+            connect(button, &QPushButton::clicked, this, buttons[b].act);
+            row->addWidget(button);
+        }
+        if (!hovering)
+            return;
+        QSizePolicy keep = sizePolicy();
+        keep.setRetainSizeWhenHidden(true);
+        setSizePolicy(keep);
+        hide();
+        box->installEventFilter(this);
+        m_box = box;
+    }
+
+    void watchText(QTextEdit* edit)
+    {
+        m_edit = edit;
+        edit->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        const auto type = event->type();
+        if (type != QEvent::Enter && type != QEvent::Leave && type != QEvent::FocusIn && type != QEvent::FocusOut)
+            return QWidget::eventFilter(watched, event);
+        // A menu opened from the box takes the mouse and the focus: the buttons stay until it closes, then follow
+        // where the mouse is.
+        if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget()); menu && isVisible()) {
+            connect(
+                menu, &QMenu::aboutToHide, this, [this] { QTimer::singleShot(0, this, [this] { follow(); }); },
+                Qt::SingleShotConnection);
+            return QWidget::eventFilter(watched, event);
+        }
+        // Only the box's own: the mouse leaving its text for these buttons is still over the box.
+        if (watched == m_box && (type == QEvent::Enter || type == QEvent::Leave))
+            m_hovered = type == QEvent::Enter;
+        setVisible(m_hovered || (m_edit && m_edit->hasFocus()));
+        return QWidget::eventFilter(watched, event);
+    }
+
+private:
+    void follow()
+    {
+        m_hovered = m_box->rect().contains(m_box->mapFromGlobal(QCursor::pos()));
+        setVisible(m_hovered || (m_edit && m_edit->hasFocus()));
+    }
+
+    QWidget*   m_box     = nullptr;
+    QTextEdit* m_edit    = nullptr;
+    bool       m_hovered = false;
+};
 
 //! @p box opens the menu @p make makes on a right click.
 void openOnRightClick(QWidget* box, const MenuMaker& make)
@@ -845,22 +959,10 @@ QMenu* Editor::pageMenu(int page, QWidget* parent)
     menu->setToolTipsVisible(true);
     menu->addAction(tr("Add text"), this, [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
     menu->addSeparator();
-    menu->addAction(tr("Add page before"), this, [this, page] {
-        commit();
-        m_script.pages.insert(page, Script::Page{});
-        changed(tr("Add script page"));
-    });
-    menu->addAction(tr("Add page after"), this, [this, page] {
-        commit();
-        m_script.pages.insert(page + 1, Script::Page{});
-        changed(tr("Add script page"));
-    });
+    menu->addAction(tr("Add page before"), this, [this, page] { addPage(page); });
+    menu->addAction(tr("Add page after"), this, [this, page] { addPage(page + 1); });
     menu->addSeparator();
-    QAction* remove = menu->addAction(tr("Delete page"), this, [this, page] {
-        commit();
-        m_script.pages.removeAt(page);
-        changed(tr("Delete script page"));
-    });
+    QAction* remove = menu->addAction(tr("Delete page"), this, [this, page] { deletePage(page); });
     const Script::PageState state = Script::compare(m_script, m_strip).pages[page];
     if (state.binding == Script::PageState::Binding::Bound) {
         remove->setEnabled(false);
@@ -909,12 +1011,46 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
     menu->addAction(tr("Add text before"), this, [this, page, text] { addText(page, text); });
     menu->addAction(tr("Add text after"), this, [this, page, text] { addText(page, text + 1); });
     menu->addSeparator();
-    menu->addAction(tr("Delete text"), this, [this, page, text] {
-        commit();
-        m_script.pages[page].texts.removeAt(text);
-        changed(tr("Delete script text"));
-    });
+    menu->addAction(tr("Delete text"), this, [this, page, text] { deleteText(page, text); });
     return menu;
+}
+
+void Editor::deleteText(int page, int text)
+{
+    commit();
+    m_script.pages[page].texts.removeAt(text);
+    changed(tr("Delete script text"));
+}
+
+void Editor::stepText(int page, int text, bool down)
+{
+    commit();
+    const auto [toPage, toText] = Script::stepText(m_script, page, text, down);
+    if (toPage < 0)
+        return;
+    m_focusAfter = {toPage, toText};
+    changed(tr("Move script text"));
+}
+
+void Editor::addPage(int before)
+{
+    commit();
+    m_script.pages.insert(before, Script::Page{});
+    changed(tr("Add script page"));
+}
+
+void Editor::deletePage(int page)
+{
+    commit();
+    m_script.pages.removeAt(page);
+    changed(tr("Delete script page"));
+}
+
+void Editor::stepPage(int page, bool down)
+{
+    commit();
+    if (Script::movePage(m_script, page, down ? page + 2 : page - 1))
+        changed(tr("Move script page"));
 }
 
 void Editor::addText(int page, int before)
@@ -951,8 +1087,22 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
     addMark(top, look.mark, page, -1);
     top->addWidget(header);
     top->addStretch();
-    if (!m_readOnly)
+    if (!m_readOnly) {
+        QList<Button> buttons;
+        if (look.grip)   // free: a bound one stands where its strip page does
+            buttons << Button{{}, QChar(k_upGlyph), tr("Move this page up"), [this, page] { stepPage(page, false); }}
+                    << Button{{}, QChar(k_downGlyph), tr("Move this page down"),
+                              [this, page] { stepPage(page, true); }};
+        buttons << Button{QStringLiteral("add-text.svg"), {}, tr("Add text"),
+                          [this, page] { addText(page, int(m_script.pages[page].texts.size())); }}
+                << Button{QStringLiteral("add-page.svg"), {}, tr("Add page after"), [this, page] { addPage(page + 1); }}
+                << Button{QStringLiteral("delete.svg"), {},
+                          look.grip ? tr("Delete page")
+                                    : tr("It stands for a page of the strip: it goes when that page is removed."),
+                          [this, page] { deletePage(page); }, look.grip};
+        top->addWidget(new Buttons(box, buttons, false));   // a page's few buttons: always there
         top->addWidget(menuButton(tr("Page actions"), menu));
+    }
     layout->addRow(top);
 
     const qsizetype texts = look.excluded.size();
@@ -1054,7 +1204,20 @@ Editor::TextView Editor::textBox(int page, int text)
     auto* layout = new QVBoxLayout;
     layout->setSpacing(k_textBoxPadding);
     outer->addLayout(layout, 1);
-    const MenuMaker menu = [this, page, text](QWidget* parent) { return textMenu(page, text, parent); };
+    const MenuMaker menu    = [this, page, text](QWidget* parent) { return textMenu(page, text, parent); };
+    Buttons*        buttons = nullptr;
+    if (!m_readOnly) {
+        buttons = new Buttons(
+            box, {{{}, QChar(k_upGlyph), tr("Move this text up"), [this, page, text] { stepText(page, text, false); }},
+                  {{}, QChar(k_downGlyph), tr("Move this text down"),
+                   [this, page, text] { stepText(page, text, true); }},
+                  {QStringLiteral("add-text.svg"), {}, tr("Add text after"),
+                   [this, page, text] { addText(page, text + 1); }},
+                  {QStringLiteral("delete.svg"), {}, tr("Delete text"),
+                   [this, page, text] { deleteText(page, text); }}},
+            true);
+        outer->addWidget(buttons, 0, Qt::AlignTop);
+    }
     outer->addWidget(menuButton(tr("Text actions"), menu), 0, Qt::AlignTop);
     openOnRightClick(box, menu);
     // On the file's side of a diff, a text it may take is dragged onto the script; on the script, it is moved.
@@ -1090,6 +1253,8 @@ Editor::TextView Editor::textBox(int page, int text)
     view.edit = edit;
     if (drag)
         drag->watchText(edit);
+    if (buttons)
+        buttons->watchText(edit);
     highlightChanged(edit, view.look.mark.changed);
     if (m_readOnly) {
         edit->setReadOnly(true);

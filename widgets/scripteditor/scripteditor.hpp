@@ -13,6 +13,7 @@
 
 class QDropEvent;
 class QHBoxLayout;
+class QKeyEvent;
 class QMenu;
 class QMimeData;
 class QPushButton;
@@ -242,6 +243,16 @@ private:
     };
 
     bool eventFilter(QObject* watched, QEvent* event) override;
+    /**
+     * \brief The keys of a text being typed in (@p watched): Ctrl+Enter a text-box after it, Ctrl+Shift+Enter a
+     *        page-box after its page-box, Tab / Shift+Tab the next / previous text, Esc disarms it, F2 its speaker.
+     *        True when @p key is one of them; done only when @p act.
+     */
+    bool keyPressed(const QObject* watched, const QKeyEvent* key, bool act);
+    //! Types in the text after (@p forward) or before text-box @p text of page-box @p page, the hidden ones skipped.
+    void typeNext(int page, int text, bool forward);
+    //! A page-box at @p before with one empty text-box, typed in: one undo step.
+    void addWritingPage(int before);
     //! Lays what it is given against what it shows: rebuilds all only when what kind of content it shows changes.
     void refresh();
     //! Makes the content anew.

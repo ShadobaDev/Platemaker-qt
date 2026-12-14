@@ -17,6 +17,8 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
@@ -39,6 +41,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <utility>
 
 namespace ScriptEdit {
@@ -50,6 +53,16 @@ constexpr int k_typingPauseMs = 800;
 
 //! How much of a page-box's first line a menu shows.
 constexpr int k_commentPreview = 40;
+
+//! Keys while writing in a text: a new text-box after it, a new page-box after its page-box, its speaker.
+const QKeySequence k_addTextKey(Qt::CTRL | Qt::Key_Return), k_addPageKey(Qt::CTRL | Qt::SHIFT | Qt::Key_Return),
+    k_speakerKey(Qt::Key_F2);
+
+//! @p tip with @p key after it, as a tooltip says a shortcut.
+QString withKey(const QString& tip, const QKeySequence& key)
+{
+    return QStringLiteral("%1 (%2)").arg(tip, key.toString(QKeySequence::NativeText));
+}
 
 //! The drag's own data: a box of this editor, which nothing else accepts.
 constexpr QLatin1StringView k_boxMime{"application/x-platemaker-script-box"};
@@ -749,7 +762,71 @@ bool Editor::eventFilter(QObject* watched, QEvent* event)
                 if (m_pages[p].texts[t].edit == watched)
                     emit textFocused(p, t);
     }
+    // Asked first whether a shortcut of the window may take the key (Esc stops a run): a text's own keys are its.
+    if (event->type() == QEvent::ShortcutOverride && keyPressed(watched, static_cast<QKeyEvent*>(event), false)) {
+        event->accept();
+        return true;
+    }
+    if (event->type() == QEvent::KeyPress && keyPressed(watched, static_cast<QKeyEvent*>(event), true))
+        return true;
     return QWidget::eventFilter(watched, event);
+}
+
+bool Editor::keyPressed(const QObject* watched, const QKeyEvent* key, bool act)
+{
+    int page = -1, text = -1;
+    for (int p = 0; p < m_pages.size(); ++p)
+        for (int t = 0; t < m_pages[p].texts.size(); ++t)
+            if (m_pages[p].texts[t].edit == watched)
+                std::tie(page, text) = std::pair{p, t};
+    if (page < 0)
+        return false;
+    const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+    const auto held  = key->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier);
+    const auto ours = [act](const auto& run) {
+        if (act)
+            run();
+        return true;
+    };
+    if (enter && held == Qt::ControlModifier)
+        return ours([&] { addText(page, text + 1); });
+    if (enter && held == (Qt::ControlModifier | Qt::ShiftModifier))
+        return ours([&] { addWritingPage(page + 1); });
+    if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab)   // a tab is never script text
+        return ours([&] { typeNext(page, text, key->key() == Qt::Key_Tab); });
+    if (key->key() == Qt::Key_Escape && held == Qt::NoModifier)   // disarmed: a press drags it again
+        return ours([&] { m_pages[page].texts[text].edit->clearFocus(); });
+    if (key->key() == Qt::Key_F2 && held == Qt::NoModifier)
+        return ours([&] { editSpeaker(page, text); });
+    return false;
+}
+
+void Editor::typeNext(int page, int text, bool forward)
+{
+    QList<QTextEdit*> edits;   // the texts that can be typed in, in order
+    int               from = -1;
+    for (int p = 0; p < m_pages.size(); ++p)
+        for (int t = 0; t < m_pages[p].texts.size(); ++t)
+            if (QTextEdit* edit = m_pages[p].texts[t].edit; edit && !m_pages[p].texts[t].box->isHidden()) {
+                if (p == page && t == text)
+                    from = int(edits.size());
+                edits << edit;
+            }
+    const int to = from + (forward ? 1 : -1);
+    if (from < 0 || to < 0 || to >= edits.size())
+        return;   // the first or the last: it stays
+    edits[to]->setFocus(forward ? Qt::TabFocusReason : Qt::BacktabFocusReason);
+    m_scroll->ensureWidgetVisible(edits[to]);
+}
+
+void Editor::addWritingPage(int before)
+{
+    commit();
+    Script::Page page;
+    page.texts << Script::Text{};
+    m_script.pages.insert(before, page);
+    m_focusAfter = {before, 0};
+    changed(tr("Add script page"));
 }
 
 void Editor::refresh()
@@ -1214,8 +1291,8 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
     }
     // Once the menu is gone: it would take the focus back from the speaker's field.
     menu->addAction(tr("Set speaker…"), this, [this, page, text] {
-        QTimer::singleShot(0, this, [this, page, text] { editSpeaker(page, text); });
-    });
+            QTimer::singleShot(0, this, [this, page, text] { editSpeaker(page, text); });
+        })->setShortcut(k_speakerKey);   // shown; the key itself is the text's (keyPressed())
     menu->addAction(tr("Add comment"), this, [this, page, text] {
         QTimer::singleShot(0, this, [this, page, text] {
             addNote(m_pages[page].texts[text].notes, m_pages[page].texts[text].look.comments.size(),
@@ -1224,7 +1301,10 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
     });
     menu->addSeparator();
     menu->addAction(tr("Add text before"), this, [this, page, text] { addText(page, text); });
-    menu->addAction(tr("Add text after"), this, [this, page, text] { addText(page, text + 1); });
+    menu->addAction(tr("Add text after"), this, [this, page, text] { addText(page, text + 1); })
+        ->setShortcut(k_addTextKey);
+    menu->addAction(tr("Add page after, with a text"), this, [this, page] { addWritingPage(page + 1); })
+        ->setShortcut(k_addPageKey);
     menu->addSeparator();
     menu->addAction(tr("Delete text"), this, [this, page, text] { deleteText(page, text); });
     return menu;
@@ -1485,7 +1565,7 @@ Editor::TextView Editor::textBox(int page, int text)
             box, {{{}, QChar(k_upGlyph), tr("Move this text up"), [this, page, text] { stepText(page, text, false); }},
                   {{}, QChar(k_downGlyph), tr("Move this text down"),
                    [this, page, text] { stepText(page, text, true); }},
-                  {QStringLiteral("add-text.svg"), {}, tr("Add text after"),
+                  {QStringLiteral("add-text.svg"), {}, withKey(tr("Add text after"), k_addTextKey),
                    [this, page, text] { addText(page, text + 1); }},
                   {QStringLiteral("delete.svg"), {}, tr("Delete text"),
                    [this, page, text] { deleteText(page, text); }}},

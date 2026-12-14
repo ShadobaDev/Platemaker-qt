@@ -3,6 +3,7 @@
 #include "scriptfile.hpp"
 #include "stripdiff.hpp"
 
+#include <QColor>
 #include <QList>
 #include <QStringList>
 #include <QWidget>
@@ -184,6 +185,7 @@ private:
         Mark        mark;
         bool        marked   = false;   //!< The marks reach it.
         QString     speaker;
+        QColor      colour;   //!< The speaker's: by their place among the chapter's, so it moves when they do.
         QStringList comments;
         bool        excluded = false;   //!< Kept out of the script: no text to edit.
 
@@ -274,6 +276,12 @@ private:
     [[nodiscard]] QMenu*   pageMenu(int page, QWidget* parent);
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
     void                   addText(int page, int before);
+    //! Makes text-box @p text's badge row anew for @p look.
+    void                   renewBadges(int page, int text, const TextLook& look);
+    //! Puts a field in place of text-box @p text's speaker chip: the chapter's names offered, any typed.
+    void                   editSpeaker(int page, int text);
+    //! Text-box @p text's speaker is @p name (trimmed; empty, none): one undo step, or nothing when it already was.
+    void                   setSpeaker(int page, int text, const QString& name);
     void                   deleteText(int page, int text);
     //! Script::stepText(), the text then typed in.
     void                   stepText(int page, int text, bool down);
@@ -311,6 +319,7 @@ private:
     bool                    m_inDiff   = false;
     bool                    m_differencesOnly = false;
     QList<QList<Mark>>      m_marks;
+    QStringList             m_speakers;   //!< The script's speakers, alphabetical: their places give their colours.
     QList<Header>           m_headers;
     QList<Absent>           m_absent;
     Levels                  m_levels;   //!< setLevels().

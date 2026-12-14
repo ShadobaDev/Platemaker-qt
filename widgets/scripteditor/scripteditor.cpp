@@ -6,6 +6,9 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
+#include <QColor>
+#include <QComboBox>
+#include <QCompleter>
 #include <QCursor>
 #include <QDrag>
 #include <QDropEvent>
@@ -15,12 +18,14 @@
 #include <QIcon>
 #include <QLabel>
 #include <QLayout>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QStyle>
 #include <QTextCursor>
 #include <QTextEdit>
@@ -29,7 +34,9 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -88,6 +95,15 @@ constexpr int k_buttonIcon    = 20;   //!< Its icon's side.
 constexpr QLatin1StringView k_addTint{"#2e7d32"}, k_deleteTint{"#b71c1c"};
 constexpr int k_buttonRadius = 4;   //!< Rounded as the style rounds a button (by eye).
 
+//! A speaker's chip: a hue by the name's place among the chapter's speakers, dark enough under light letters.
+constexpr int    k_hueCircle         = 360;
+constexpr double k_goldenAngle       = 137.508;   //!< Each next hue this far round: far from all the ones before it.
+constexpr int    k_speakerSaturation = 140;
+constexpr int    k_speakerValue      = 125;
+constexpr int k_chipRadius        = 4;
+constexpr QLatin1StringView k_chipText{"#f2f2f2"};   //!< Its letters: near white, read on any of the hues.
+constexpr int k_chipPadding       = 8;
+
 //! The moves' glyphs, as the input tiles' (▲ ▼).
 constexpr char16_t k_upGlyph   = 0x25B2;
 constexpr char16_t k_downGlyph = 0x25BC;
@@ -121,6 +137,47 @@ QLabel* badge(const QString& text, const QString& tooltip = {})
     label->setFont(font);
     label->setForegroundRole(QPalette::PlaceholderText);
     return label;
+}
+
+//! The speakers @p script names, each once (case aside), in alphabetical order.
+QStringList speakersOf(const Script::Document& script)
+{
+    QStringList names;
+    for (const Script::Page& p : script.pages)
+        for (const Script::Text& t : p.texts)
+            if (const QString name = Script::valueOf(t.meta, Script::k_speaker);
+                !name.isEmpty() && !names.contains(name, Qt::CaseInsensitive))
+                names << name;
+    names.sort(Qt::CaseInsensitive);
+    return names;
+}
+
+//! The colour of the speaker in @p place of the chapter's: neighbours in the list are far apart on the wheel.
+QColor speakerColour(qsizetype place)
+{
+    const int hue = int(std::fmod(double(place) * k_goldenAngle, k_hueCircle));
+    return QColor::fromHsv(hue, k_speakerSaturation, k_speakerValue);
+}
+
+//! A speaker chip's look: @p name's colour behind light bold letters; a button lighter under the mouse.
+//! A speaker chip's height: the field that edits it, so the text-box keeps its height when one takes the other's place.
+int chipHeight()
+{
+    static const int height = [] {
+        QComboBox field;
+        field.setEditable(true);
+        return field.sizeHint().height();
+    }();
+    return height;
+}
+
+QString chipStyle(const QColor& colour)
+{
+    return QStringLiteral("QLabel, QPushButton { background-color: %1; color: %3; font-weight: bold; border: none; "
+                          "border-radius: %4px; padding: 1px %5px; } QPushButton:hover { background-color: %2; }")
+        .arg(colour.name(), colour.lighter().name(), k_chipText)
+        .arg(k_chipRadius)
+        .arg(k_chipPadding);
 }
 
 //! A text kept out of the script: its words are not the script's.
@@ -646,6 +703,7 @@ bool Editor::eventFilter(QObject* watched, QEvent* event)
 
 void Editor::refresh()
 {
+    m_speakers = speakersOf(m_script);
     if (!m_paged || !m_exists || m_script.pages.isEmpty()) {
         rebuild();   // to or from page-boxes, or *Create script* / *Add page*: no text in it to keep
         return;
@@ -657,6 +715,7 @@ void Editor::refresh()
 
 void Editor::rebuild()
 {
+    m_speakers = speakersOf(m_script);
     holdPlace();
     m_pages.clear();
     m_rooms.clear();   // the old layout's, gone with it
@@ -804,6 +863,81 @@ bool Editor::reconcile()
     return changed;
 }
 
+void Editor::renewBadges(int page, int text, const TextLook& look)
+{
+    TextView& view = m_pages[page].texts[text];
+    QWidget*  row  = badgeRow(page, text, look);
+    delete view.box->layout()->replaceWidget(view.badges, row);
+    view.badges->hide();
+    view.badges->deleteLater();   // this may run from a click on one of its arrows
+    view.badges = row;
+    view.look   = look;
+}
+
+void Editor::editSpeaker(int page, int text)
+{
+    if (m_readOnly || page >= m_pages.size() || text >= m_pages[page].texts.size())
+        return;
+    const TextView& view = m_pages[page].texts[text];
+    if (QWidget* chip = view.badges->findChild<QWidget*>(QLatin1String(Script::k_speaker)))
+        chip->hide();
+
+    // The names the chapter already gives, so a name is typed once.
+    auto* field = new QComboBox;
+    field->setEditable(true);
+    field->setInsertPolicy(QComboBox::NoInsert);
+    field->addItems(m_speakers);
+    field->setCurrentText(view.look.speaker);
+    field->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+    field->setToolTip(tr("Who says it; emptied, no one"));
+    field->setFixedHeight(chipHeight());
+    static_cast<QHBoxLayout*>(view.badges->layout())->insertWidget(0, field);
+    view.badges->show();
+    field->setFocus();
+    field->lineEdit()->selectAll();
+
+    // Said once: Enter, a name picked, or the focus gone elsewhere; Esc leaves it as it was. Not editingFinished: its
+    // line emits it as the list opens. The list is a window of its own, which isAncestorOf() does not reach into. The
+    // list may open with the current name under the mouse, and the click's release picks it: that pick changes nothing,
+    // so it does not close the field.
+    auto       connections = std::make_shared<QList<QMetaObject::Connection>>();
+    const auto done        = [this, page, text, field, connections](bool keep) {
+        for (const QMetaObject::Connection& c : std::as_const(*connections))
+            disconnect(c);
+        connections->clear();
+        const QString was = m_pages[page].texts[text].look.speaker;
+        setSpeaker(page, text, keep ? field->currentText() : was);
+    };
+    *connections << connect(field->lineEdit(), &QLineEdit::returnPressed, this, [done] { done(true); })
+                 << connect(field, &QComboBox::activated, this,
+                            [done, field, was = view.look.speaker] {
+                                if (field->currentText() != was)
+                                    done(true);
+                            })
+                 << connect(qApp, &QApplication::focusChanged, this, [field, done](QWidget*, QWidget* now) {
+                        for (QWidget* w = now; w; w = w->parentWidget())
+                            if (w == field)
+                                return;
+                        if (!QApplication::activePopupWidget())
+                            done(true);
+                    });
+    auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), field, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
+    connect(escape, &QShortcut::activated, this, [done] { done(false); });
+}
+
+void Editor::setSpeaker(int page, int text, const QString& name)
+{
+    Script::Text& t   = m_script.pages[page].texts[text];
+    const QString now = name.trimmed();
+    if (now == Script::valueOf(t.meta, Script::k_speaker)) {
+        renewBadges(page, text, textLook(page, text));   // the field goes, the chip comes back
+        return;
+    }
+    commit();
+    Script::setValue(t.meta, Script::k_speaker, now, t.meta.size());
+    changed(now.isEmpty() ? tr("Remove speaker") : tr("Set speaker"));
+}
+
 bool Editor::updateTexts(int page)
 {
     PageView&           view    = m_pages[page];
@@ -813,13 +947,8 @@ bool Editor::updateTexts(int page)
         TextView&      text = view.texts[t];
         const TextLook look = textLook(page, t);
         if (look != text.look) {
-            QWidget* row = badgeRow(page, t, look);
-            delete text.box->layout()->replaceWidget(text.badges, row);
-            text.badges->hide();
-            text.badges->deleteLater();   // this may run from a click on one of its arrows
-            text.badges = row;
-            text.look   = look;
-            changed     = true;
+            renewBadges(page, t, look);
+            changed = true;
         }
         if (text.box->isHidden() != hiddenBy(look)) {
             text.box->setHidden(hiddenBy(look));
@@ -923,6 +1052,8 @@ Editor::TextLook Editor::textLook(int page, int text) const
         look.marked = true;
     }
     look.speaker = Script::valueOf(t.meta, Script::k_speaker);
+    if (!look.speaker.isEmpty())
+        look.colour = speakerColour(m_speakers.indexOf(look.speaker, 0, Qt::CaseInsensitive));
     for (const Script::Entry& e : t.meta)
         if (e.kind == Script::Entry::Kind::Comment)
             look.comments << e.value;
@@ -1008,6 +1139,11 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
         menu->addAction(tr("Copy to…"), this, [this, page, text] { emit copyRequested(page, text); });
         return menu;
     }
+    // Once the menu is gone: it would take the focus back from the speaker's field.
+    menu->addAction(tr("Set speaker…"), this, [this, page, text] {
+        QTimer::singleShot(0, this, [this, page, text] { editSpeaker(page, text); });
+    });
+    menu->addSeparator();
     menu->addAction(tr("Add text before"), this, [this, page, text] { addText(page, text); });
     menu->addAction(tr("Add text after"), this, [this, page, text] { addText(page, text + 1); });
     menu->addSeparator();
@@ -1273,10 +1409,24 @@ QWidget* Editor::badgeRow(int page, int text, const TextLook& look)
     auto* row    = new QWidget;
     auto* badges = new QHBoxLayout(row);
     badges->setContentsMargins(0, 0, 0, 0);
+    if (!look.speaker.isEmpty()) {
+        QWidget* chip = nullptr;
+        if (m_readOnly) {
+            chip = new QLabel(look.speaker);
+        } else {
+            auto* button = new QPushButton(look.speaker);
+            button->setToolTip(tr("Who says it: click to change"));
+            button->setCursor(Qt::PointingHandCursor);
+            connect(button, &QPushButton::clicked, this, [this, page, text] { editSpeaker(page, text); });
+            chip = button;
+        }
+        chip->setObjectName(QLatin1String(Script::k_speaker));   // what editSpeaker() puts its field in place of
+        chip->setStyleSheet(chipStyle(look.colour));
+        chip->setFixedHeight(chipHeight());
+        badges->addWidget(chip);
+    }
     if (look.marked)
         addMark(badges, look.mark, page, text);
-    if (!look.speaker.isEmpty())
-        badges->addWidget(badge(look.speaker));
     if (!look.comments.isEmpty()) {
         const QString all   = look.comments.join(QLatin1Char('\n'));
         QString       shown = all.section(QLatin1Char('\n'), 0, 0);

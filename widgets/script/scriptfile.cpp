@@ -5,6 +5,8 @@
 #include <QStringDecoder>
 #include <QStringList>
 
+#include <algorithm>
+
 namespace Script {
 
 namespace {
@@ -123,6 +125,22 @@ QString valueOf(const Entries& entries, QLatin1StringView key)
         if (e.kind == Entry::Kind::Pair && e.key.compare(key, Qt::CaseInsensitive) == 0)
             return e.value;
     return {};
+}
+
+void setValue(Entries& entries, QLatin1StringView key, const QString& value, qsizetype first)
+{
+    const auto same = [key](const Entry& e) {
+        return e.kind == Entry::Kind::Pair && e.key.compare(key, Qt::CaseInsensitive) == 0;
+    };
+    const auto at = std::find_if(entries.begin(), entries.end(), same);
+    if (value.isEmpty()) {
+        entries.removeIf(same);
+    } else if (at != entries.end()) {
+        at->value = value;
+        entries.erase(std::remove_if(at + 1, entries.end(), same), entries.end());
+    } else {
+        entries.insert(std::min(first, entries.size()), {Entry::Kind::Pair, QString(key), value});
+    }
 }
 
 ElementId idOf(const Text& text)

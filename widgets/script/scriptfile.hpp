@@ -64,6 +64,12 @@ using Entries = QList<Entry>;
 //! The value of @p entries' Pair @p key (case-insensitive), the first if there are two; empty when there is none.
 [[nodiscard]] QString valueOf(const Entries& entries, QLatin1StringView key);
 
+/**
+ * \brief Sets @p entries' Pair @p key to @p value: in the place of the one there (the others of that key gone), else
+ *        inserted at @p first (at most the end); @p value empty, every Pair @p key goes.
+ */
+void setValue(Entries& entries, QLatin1StringView key, const QString& value, qsizetype first);
+
 //! A text-box: one words' text and its metadata.
 struct Text
 {

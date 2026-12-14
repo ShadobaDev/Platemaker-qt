@@ -1,18 +1,19 @@
 #include "diffview.hpp"
 
-#include <QCheckBox>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QIcon>
 #include <QPushButton>
 #include <QAbstractScrollArea>
 #include <QStyle>
 #include <QTimer>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QToolButton>
 #include <QSplitter>
 #include <QSplitterHandle>
 #include <QVBoxLayout>
@@ -230,9 +231,20 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     auto* bar = new QHBoxLayout(m_bar);
     m_hint    = new QLabel;
     m_hint->setWordWrap(true);
-    m_only = new QCheckBox(tr("Differences only"));
+    // A toolbar's buttons: flat until the mouse is on one, an icon from :/icons/diff/, its text beside it or none.
+    const auto tool = [](const QString& icon, const QString& text, Qt::ToolButtonStyle style) {
+        auto* button = new QToolButton;
+        button->setIcon(QIcon(QStringLiteral(":/icons/diff/%1.svg").arg(icon)));
+        button->setText(text);
+        button->setToolButtonStyle(style);
+        button->setAutoRaise(true);
+        return button;
+    };
+    m_only = tool(QStringLiteral("only"), tr("Differences only"), Qt::ToolButtonTextBesideIcon);
+    m_only->setCheckable(true);
     m_only->setToolTip(tr("Hides what both sides already say alike."));
-    m_together = new QCheckBox(tr("Scroll together"));
+    m_together = tool(QStringLiteral("together"), tr("Scroll together"), Qt::ToolButtonTextBesideIcon);
+    m_together->setCheckable(true);
     m_together->setChecked(true);
     m_together->setToolTip(tr("The sides stand level, page by page, and scrolling one scrolls the other. Off, each side "
                               "stands as its texts make it and scrolls alone, so any page can be brought beside any "
@@ -242,9 +254,9 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     const QKeySequence back(Qt::ALT | Qt::Key_Left), across(Qt::ALT | Qt::Key_Right);
     const auto         keys = [](const QKeySequence& k) { return k.toString(QKeySequence::NativeText); };
     const QString      take = tr("%1 and %2 then press its ← and →.").arg(keys(back), keys(across));
-    auto* previous = new QPushButton(tr("Previous"));
+    QToolButton* previous = tool(QStringLiteral("previous"), tr("Previous"), Qt::ToolButtonIconOnly);
     previous->setToolTip(tr("Goes to the difference above (%1). %2").arg(keys(above), take));
-    auto* next = new QPushButton(tr("Next"));
+    QToolButton* next = tool(QStringLiteral("next"), tr("Next"), Qt::ToolButtonIconOnly);
     next->setToolTip(tr("Goes to the difference below (%1). %2").arg(keys(below), take));
     // Wherever the focus is, as Meld's: on only while a diff is open. ponytail: two diffs open at once (the strip's and
     // an import's) share the keys, and Qt runs neither; give the keys to the one last used if that gets in the way.
@@ -263,10 +275,11 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
             if (current.take)
                 current.take(right);
         });
-    auto* all = new QPushButton(tr("All ←"));
+    QToolButton* all = tool(QStringLiteral("all-left"), tr("All"), Qt::ToolButtonTextBesideIcon);
     all->setToolTip(tr("Everything the right side says, into the left, as far as it can go, as one step."));
-    m_allRight = new QPushButton(tr("All →"));
-    m_allRight->setToolTip(tr("Everything the left side says, into the right, as far as it can go, as one step."));
+    QToolButton* allRight = tool(QStringLiteral("all-right"), tr("All"), Qt::ToolButtonTextBesideIcon);
+    m_allRight            = allRight;
+    allRight->setToolTip(tr("Everything the left side says, into the right, as far as it can go, as one step."));
     auto* apply = new QPushButton(tr("Apply"));
     apply->setToolTip(tr("Keeps what was taken, as one step that Undo takes back whole."));
     auto* cancel = new QPushButton(tr("Cancel"));
@@ -283,18 +296,18 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     ends->addWidget(apply);
     ends->addWidget(cancel);
     bar->addWidget(m_ends);
-    connect(m_only, &QCheckBox::toggled, this, &View::sidesChanged);
+    connect(m_only, &QToolButton::toggled, this, &View::sidesChanged);
     // Laid out again by the owner: level, or each as it is. Level again, the other side comes to the one scrolled
     // last once the new heights are laid out (the scroll ranges' change, in open()).
-    connect(m_together, &QCheckBox::toggled, this, [this](bool on) {
+    connect(m_together, &QToolButton::toggled, this, [this](bool on) {
         emit sidesChanged();
         if (on)   // the heights may stay as they were: no range changes
             follow(m_lastFromLeft);
     });
-    connect(previous, &QPushButton::clicked, this, [this] { goToDifference(false); });
-    connect(next, &QPushButton::clicked, this, [this] { goToDifference(true); });
-    connect(all, &QPushButton::clicked, this, [this] { emit allRequested(false); });
-    connect(static_cast<QPushButton*>(m_allRight), &QPushButton::clicked, this, [this] { emit allRequested(true); });
+    connect(previous, &QToolButton::clicked, this, [this] { goToDifference(false); });
+    connect(next, &QToolButton::clicked, this, [this] { goToDifference(true); });
+    connect(all, &QToolButton::clicked, this, [this] { emit allRequested(false); });
+    connect(allRight, &QToolButton::clicked, this, [this] { emit allRequested(true); });
     connect(apply, &QPushButton::clicked, this, &View::applyRequested);
     connect(cancel, &QPushButton::clicked, this, &View::cancelRequested);
     m_bar->hide();

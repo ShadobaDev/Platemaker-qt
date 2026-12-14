@@ -7,7 +7,7 @@
 
 #include <functional>
 
-class QCheckBox;
+class QToolButton;
 class QLabel;
 class QAbstractScrollArea;
 class QVBoxLayout;
@@ -134,8 +134,8 @@ private:
     QWidget*              m_rightColumn = nullptr;   //!< The right side under its title.
     QWidget*              m_bar         = nullptr;
     QLabel*               m_hint        = nullptr;
-    QCheckBox*            m_only        = nullptr;
-    QCheckBox*            m_together    = nullptr;   //!< *Scroll together*.
+    QToolButton*          m_only        = nullptr;
+    QToolButton*          m_together    = nullptr;   //!< *Scroll together*.
     QLabel*               m_leftTitle   = nullptr;
     QVBoxLayout*          m_leftColumn  = nullptr;   //!< The left side under its title.
     QWidget*              m_ends        = nullptr;   //!< *Apply*, *Cancel*: a session's.

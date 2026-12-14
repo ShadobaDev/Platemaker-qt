@@ -398,6 +398,10 @@ void makeFlat(QTextEdit* edit, const QString& text)
     fitHeight(edit);
 }
 
+//! Comments stand as a quote does in Markdown: a grey bar down their left, their text this far from it.
+constexpr int k_quoteBarWidth = 3;
+constexpr int k_quoteGap      = 8;
+
 //! A comment's note: muted and slanted, apart from the text; what it says is said when the focus leaves it.
 class NoteEdit : public QTextEdit
 {
@@ -1333,9 +1337,11 @@ Editor::CommentSetter Editor::textComments(int page, int text)
 
 QWidget* Editor::notes(const QStringList& comments, const CommentSetter& set)
 {
-    auto* box    = new QWidget;
+    auto* box = new QFrame;
+    box->setObjectName(QStringLiteral("notes"));   // the bar its own, not its notes'
+    box->setStyleSheet(QStringLiteral("#notes { border-left: %1px solid palette(mid); }").arg(k_quoteBarWidth));
     auto* layout = new QVBoxLayout(box);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(k_quoteGap, 0, 0, 0);
     for (qsizetype n = 0; n < comments.size(); ++n)
         layout->addWidget(note(n, comments[n], set));
     box->setHidden(comments.isEmpty());

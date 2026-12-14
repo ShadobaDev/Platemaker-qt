@@ -431,6 +431,22 @@ TEST(Script, WhatIsWrittenReadsBackAsItself)
     Document added = read(k_pages).document;
     added.pages.insert(1, Page{});
     EXPECT_EQ(read(write(added)).document, added) << "a page-box added empty and free is kept";
+
+    // Comments as the editor sets them: added, one of several lines, changed, emptied.
+    Document noted = read(k_pages).document;
+    EXPECT_TRUE(setComment(noted.chapter, 0, QStringLiteral(" On the chapter ")));
+    EXPECT_FALSE(setComment(noted.chapter, 0, QStringLiteral("On the chapter"))) << "the same said again: no change";
+    EXPECT_FALSE(setComment(noted.chapter, 2, QStringLiteral("Too far"))) << "past the next one: nothing";
+    EXPECT_TRUE(setComment(noted.pages[0].meta, 0, QStringLiteral("First line\nsecond line")));
+    Entries& text = noted.pages[0].texts[0].meta;
+    EXPECT_TRUE(setComment(text, 0, QStringLiteral("One")));
+    EXPECT_TRUE(setComment(text, 1, QStringLiteral("Two")));
+    EXPECT_TRUE(setComment(text, 0, QStringLiteral("Un")));
+    EXPECT_EQ(commentsOf(text), (QStringList{QStringLiteral("Un"), QStringLiteral("Two")}));
+    EXPECT_EQ(read(write(noted)).document, noted) << write(noted).toStdString();
+    EXPECT_TRUE(setComment(text, 0, QStringLiteral("  ")));
+    EXPECT_EQ(commentsOf(text), QStringList{QStringLiteral("Two")}) << "emptied, it goes";
+    EXPECT_FALSE(setComment(text, 1, {})) << "a new one left empty: nothing";
 }
 
 //! A page-box or a text-box dragged stands where it was dropped: before the one under the drop, or last. A text-box

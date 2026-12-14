@@ -13,6 +13,7 @@
 #include <QDrag>
 #include <QDropEvent>
 #include <QEvent>
+#include <QFocusEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -47,7 +48,7 @@ namespace {
 //! A pause this long in typing says what was typed, so an undo step is a train of thought, not a keystroke.
 constexpr int k_typingPauseMs = 800;
 
-//! How much of a comment a text-box's badge shows; the whole is in its tooltip.
+//! How much of a page-box's first line a menu shows.
 constexpr int k_commentPreview = 40;
 
 //! The drag's own data: a box of this editor, which nothing else accepts.
@@ -360,6 +361,56 @@ private:
     QWidget*   m_box     = nullptr;
     QTextEdit* m_edit    = nullptr;
     bool       m_hovered = false;
+};
+
+//! @p edit as tall as its text: the page-box, not each text, scrolls.
+void fitHeight(QTextEdit* edit)
+{
+    edit->setFixedHeight(int(edit->document()->size().height()) + 2 * edit->frameWidth());
+}
+
+//! A text edit with no frame or scroll bars, as tall as its text.
+void makeFlat(QTextEdit* edit, const QString& text)
+{
+    edit->setAcceptRichText(false);
+    edit->setPlainText(text);
+    edit->setFrameShape(QFrame::NoFrame);
+    edit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    edit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // A fixed height alone still lets the edit's Expanding policy make its text-box and page-box take a share of a
+    // short side's spare height; Fixed keeps them as tall as their content.
+    edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    QObject::connect(edit->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, edit,
+                     [edit] { fitHeight(edit); });
+    fitHeight(edit);
+}
+
+//! A comment's note: muted and slanted, apart from the text; what it says is said when the focus leaves it.
+class NoteEdit : public QTextEdit
+{
+public:
+    NoteEdit(const QString& comment, std::function<void(NoteEdit*)> done) : m_done(std::move(done))
+    {
+        makeFlat(this, comment);
+        QFont slanted = font();
+        slanted.setItalic(true);
+        setFont(slanted);
+        QPalette muted = palette();
+        muted.setColor(QPalette::Text, muted.color(QPalette::PlaceholderText));
+        setPalette(muted);
+        fitHeight(this);
+    }
+
+protected:
+    void focusOutEvent(QFocusEvent* event) override
+    {
+        QTextEdit::focusOutEvent(event);
+        if (m_done && event->reason() != Qt::PopupFocusReason)   // its own context menu: still at it
+            m_done(this);
+    }
+
+private:
+    std::function<void(NoteEdit*)> m_done;
 };
 
 //! @p box opens the menu @p make makes on a right click.
@@ -704,8 +755,9 @@ bool Editor::eventFilter(QObject* watched, QEvent* event)
 void Editor::refresh()
 {
     m_speakers = speakersOf(m_script);
-    if (!m_paged || !m_exists || m_script.pages.isEmpty()) {
-        rebuild();   // to or from page-boxes, or *Create script* / *Add page*: no text in it to keep
+    if (!m_paged || !m_exists || m_script.pages.isEmpty()
+        || Script::commentsOf(m_script.chapter) != m_chapterComments) {
+        rebuild();   // to or from page-boxes, *Create script* / *Add page*, or the chapter's comments: rare enough
         return;
     }
     holdPlace();
@@ -743,6 +795,19 @@ void Editor::rebuild()
             changed(tr("Add script page"));
         });
         m_layout->addWidget(add, 0, Qt::AlignLeft);
+    }
+    m_chapterComments = Script::commentsOf(m_script.chapter);
+    if (m_paged) {   // the chapter's comments above its page-boxes
+        const CommentSetter set = commentSetter([this]() -> Script::Entries& { return m_script.chapter; });
+        m_chapterNotes          = notes(m_chapterComments, set);
+        m_layout->addWidget(m_chapterNotes);
+        if (!m_readOnly) {
+            auto* add = new QPushButton(tr("Add chapter comment"));
+            add->setFlat(true);
+            connect(add, &QPushButton::clicked, this,
+                    [this, set] { addNote(m_chapterNotes, m_chapterComments.size(), set); });
+            m_layout->addWidget(add, 0, Qt::AlignLeft);
+        }
     }
     m_layout->addStretch();
     if (m_paged)
@@ -867,10 +932,14 @@ void Editor::renewBadges(int page, int text, const TextLook& look)
 {
     TextView& view = m_pages[page].texts[text];
     QWidget*  row  = badgeRow(page, text, look);
-    delete view.box->layout()->replaceWidget(view.badges, row);
-    view.badges->hide();
-    view.badges->deleteLater();   // this may run from a click on one of its arrows
+    QWidget*  said = notes(look.comments, textComments(page, text));
+    for (auto [old, now] : {std::pair{view.badges, row}, std::pair{view.notes, said}}) {
+        delete view.box->layout()->replaceWidget(old, now);
+        old->hide();
+        old->deleteLater();   // this may run from a click on one of its arrows, or a note's focus leaving it
+    }
     view.badges = row;
+    view.notes  = said;
     view.look   = look;
 }
 
@@ -1035,6 +1104,7 @@ Editor::PageLook Editor::pageLook(int page, const Script::PageState& state) cons
         look.mark = m_headers[page].mark;
     look.dimmed       = !bound && !headed;
     look.grip         = !bound && !m_readOnly;   // a bound page-box stands where its strip page does
+    look.comments = Script::commentsOf(m_script.pages[page].meta);
     for (const Script::Text& text : m_script.pages[page].texts)
         look.excluded.append(keptOut(text));
     for (int a = 0; a < m_absent.size(); ++a)
@@ -1054,9 +1124,7 @@ Editor::TextLook Editor::textLook(int page, int text) const
     look.speaker = Script::valueOf(t.meta, Script::k_speaker);
     if (!look.speaker.isEmpty())
         look.colour = speakerColour(m_speakers.indexOf(look.speaker, 0, Qt::CaseInsensitive));
-    for (const Script::Entry& e : t.meta)
-        if (e.kind == Script::Entry::Kind::Comment)
-            look.comments << e.value;
+    look.comments = Script::commentsOf(t.meta);
     look.excluded = keptOut(t);
     return look;
 }
@@ -1089,6 +1157,11 @@ QMenu* Editor::pageMenu(int page, QWidget* parent)
     auto* menu = new QMenu(parent);
     menu->setToolTipsVisible(true);
     menu->addAction(tr("Add text"), this, [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
+    menu->addAction(tr("Add comment"), this, [this, page] {   // once the menu is gone, which takes the focus back
+        QTimer::singleShot(0, this, [this, page] {
+            addNote(m_pages[page].notes, Script::commentsOf(m_script.pages[page].meta).size(), pageComments(page));
+        });
+    });
     menu->addSeparator();
     menu->addAction(tr("Add page before"), this, [this, page] { addPage(page); });
     menu->addAction(tr("Add page after"), this, [this, page] { addPage(page + 1); });
@@ -1143,12 +1216,75 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
     menu->addAction(tr("Set speaker…"), this, [this, page, text] {
         QTimer::singleShot(0, this, [this, page, text] { editSpeaker(page, text); });
     });
+    menu->addAction(tr("Add comment"), this, [this, page, text] {
+        QTimer::singleShot(0, this, [this, page, text] {
+            addNote(m_pages[page].texts[text].notes, m_pages[page].texts[text].look.comments.size(),
+                    textComments(page, text));
+        });
+    });
     menu->addSeparator();
     menu->addAction(tr("Add text before"), this, [this, page, text] { addText(page, text); });
     menu->addAction(tr("Add text after"), this, [this, page, text] { addText(page, text + 1); });
     menu->addSeparator();
     menu->addAction(tr("Delete text"), this, [this, page, text] { deleteText(page, text); });
     return menu;
+}
+
+Editor::CommentSetter Editor::commentSetter(std::function<Script::Entries&()> entries)
+{
+    return [this, entries = std::move(entries)](qsizetype nth, const QString& value) {
+        commit();
+        if (!Script::setComment(entries(), nth, value))
+            return false;
+        changed(value.trimmed().isEmpty() ? tr("Delete comment") : tr("Edit comment"));
+        return true;
+    };
+}
+
+Editor::CommentSetter Editor::pageComments(int page)
+{
+    return commentSetter([this, page]() -> Script::Entries& { return m_script.pages[page].meta; });
+}
+
+Editor::CommentSetter Editor::textComments(int page, int text)
+{
+    return commentSetter([this, page, text]() -> Script::Entries& { return m_script.pages[page].texts[text].meta; });
+}
+
+QWidget* Editor::notes(const QStringList& comments, const CommentSetter& set)
+{
+    auto* box    = new QWidget;
+    auto* layout = new QVBoxLayout(box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    for (qsizetype n = 0; n < comments.size(); ++n)
+        layout->addWidget(note(n, comments[n], set));
+    box->setHidden(comments.isEmpty());
+    return box;
+}
+
+QWidget* Editor::note(qsizetype nth, const QString& comment, const CommentSetter& set)
+{
+    std::function<void(NoteEdit*)> done;
+    if (!m_readOnly)
+        done = [set, nth](NoteEdit* edit) {
+            const QString said = typedText(*edit->document());
+            if (!set(nth, said) && said.trimmed().isEmpty()) {   // a new one left empty
+                edit->hide();
+                edit->deleteLater();
+            }
+        };
+    auto* edit = new NoteEdit(comment, done);
+    edit->setReadOnly(m_readOnly);
+    edit->setPlaceholderText(tr("A comment, for the script only; emptied, it goes"));
+    return edit;
+}
+
+void Editor::addNote(QWidget* notes, qsizetype nth, const CommentSetter& set)
+{
+    QWidget* edit = note(nth, {}, set);
+    notes->layout()->addWidget(edit);
+    notes->show();
+    edit->setFocus();
 }
 
 void Editor::deleteText(int page, int text)
@@ -1240,6 +1376,8 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
         top->addWidget(menuButton(tr("Page actions"), menu));
     }
     layout->addRow(top);
+    view.notes = notes(look.comments, pageComments(page));
+    layout->addWidget(view.notes);
 
     const qsizetype texts = look.excluded.size();
     // What the other side has alone stands where it would come: before the text-box it names, or last.
@@ -1365,27 +1503,18 @@ Editor::TextView Editor::textBox(int page, int text)
     view.box    = box;
     view.badges = badgeRow(page, text, view.look);
     layout->addWidget(view.badges);
+    view.notes  = notes(view.look.comments, textComments(page, text));
     if (hiddenBy(view.look))
         box->hide();   // never shown here: with no parent yet, it would be a window of its own
-    if (view.look.excluded)
+    if (view.look.excluded) {
+        layout->addWidget(view.notes);
         return view;   // its words are not in the script: no text to edit
+    }
 
     auto* edit = new QTextEdit;
-    edit->setAcceptRichText(false);
-    edit->setPlainText(m_script.pages[page].texts[text].text);
-    edit->setFrameShape(QFrame::NoFrame);
-    edit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    edit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    // As tall as its text: the page-box, not each text, scrolls. A fixed height alone still lets the edit's Expanding
-    // policy make its text-box and page-box take a share of a short side's spare height; Fixed keeps them as tall as
-    // their content.
-    edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    const auto fit = [edit] {
-        edit->setFixedHeight(int(edit->document()->size().height()) + 2 * edit->frameWidth());
-    };
-    connect(edit->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, edit, fit);
-    fit();
+    makeFlat(edit, m_script.pages[page].texts[text].text);
     layout->addWidget(edit);
+    layout->addWidget(view.notes);   // under the text
     view.edit = edit;
     if (drag)
         drag->watchText(edit);
@@ -1404,7 +1533,7 @@ Editor::TextView Editor::textBox(int page, int text)
 
 QWidget* Editor::badgeRow(int page, int text, const TextLook& look)
 {
-    // Badges: what a diff says of it, who speaks and whether there is a comment. The id binds the text to its
+    // Badges: what a diff says of it and who speaks; its comments are under its text. The id binds the text to its
     // words, and means nothing to the author.
     auto* row    = new QWidget;
     auto* badges = new QHBoxLayout(row);
@@ -1427,13 +1556,6 @@ QWidget* Editor::badgeRow(int page, int text, const TextLook& look)
     }
     if (look.marked)
         addMark(badges, look.mark, page, text);
-    if (!look.comments.isEmpty()) {
-        const QString all   = look.comments.join(QLatin1Char('\n'));
-        QString       shown = all.section(QLatin1Char('\n'), 0, 0);
-        if (shown.size() > k_commentPreview || all.contains(QLatin1Char('\n')))
-            shown = shown.left(k_commentPreview) + QChar(k_ellipsis);
-        badges->addWidget(badge(QStringLiteral("[[") + shown + QStringLiteral("]]"), all));
-    }
     if (look.excluded)
         badges->addWidget(badge(tr("kept out of the script")));
     if (badges->isEmpty())

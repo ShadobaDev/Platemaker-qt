@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <functional>
 #include <utility>
 
 class QDropEvent;
@@ -199,6 +200,7 @@ private:
         Mark                        mark;             //!< What a diff says of the whole page-box.
         bool                        dimmed = false;   //!< Its header greyed: it stands for no page for sure.
         bool                        grip   = false;   //!< It may be dragged to another place.
+        QStringList                 comments;
         QList<bool>                 excluded;         //!< Its text-boxes, each kept out of the script or not.
         QList<std::pair<int, Absent>> absent;         //!< What the other side has alone in it, by its index.
 
@@ -209,6 +211,7 @@ private:
     {
         QWidget*   box    = nullptr;
         QWidget*   badges = nullptr;   //!< Its badge row.
+        QWidget*   notes  = nullptr;   //!< Its comments, under its text.
         QTextEdit* edit   = nullptr;   //!< None when kept out of the script.
         TextLook   look;
     };
@@ -217,6 +220,7 @@ private:
     {
         QWidget*                        box = nullptr;
         QWidget*                        end = nullptr;   //!< Its last row: a text-box dropped last stands above it.
+        QWidget*                        notes = nullptr;   //!< Its comments, under its header.
         PageLook                        look;
         QList<TextView>                 texts;
         QList<std::pair<int, QWidget*>> absent;   //!< Each absent text's row, by its index in m_absent.
@@ -276,12 +280,22 @@ private:
     [[nodiscard]] QMenu*   pageMenu(int page, QWidget* parent);
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
     void                   addText(int page, int before);
-    //! Makes text-box @p text's badge row anew for @p look.
+    //! Makes text-box @p text's badge row and comments anew for @p look.
     void                   renewBadges(int page, int text, const TextLook& look);
     //! Puts a field in place of text-box @p text's speaker chip: the chapter's names offered, any typed.
     void                   editSpeaker(int page, int text);
     //! Text-box @p text's speaker is @p name (trimmed; empty, none): one undo step, or nothing when it already was.
     void                   setSpeaker(int page, int text, const QString& name);
+    //! Says a comment of the entries it names: Script::setComment(), one undo step when they changed.
+    using CommentSetter = std::function<bool(qsizetype nth, const QString& value)>;
+    [[nodiscard]] CommentSetter commentSetter(std::function<Script::Entries&()> entries);
+    [[nodiscard]] CommentSetter pageComments(int page);
+    [[nodiscard]] CommentSetter textComments(int page, int text);
+    //! @p comments, each a note edited in place; hidden when there are none.
+    [[nodiscard]] QWidget* notes(const QStringList& comments, const CommentSetter& set);
+    [[nodiscard]] QWidget* note(qsizetype nth, const QString& comment, const CommentSetter& set);
+    //! Adds an empty note to @p notes, the comment @p nth to come, and types in it: said once the focus leaves it.
+    void                   addNote(QWidget* notes, qsizetype nth, const CommentSetter& set);
     void                   deleteText(int page, int text);
     //! Script::stepText(), the text then typed in.
     void                   stepText(int page, int text, bool down);
@@ -319,6 +333,8 @@ private:
     bool                    m_inDiff   = false;
     bool                    m_differencesOnly = false;
     QList<QList<Mark>>      m_marks;
+    QStringList             m_chapterComments;   //!< The ones shown above the page-boxes.
+    QWidget*                m_chapterNotes = nullptr;
     QStringList             m_speakers;   //!< The script's speakers, alphabetical: their places give their colours.
     QList<Header>           m_headers;
     QList<Absent>           m_absent;

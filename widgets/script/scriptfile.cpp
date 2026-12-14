@@ -143,6 +143,36 @@ void setValue(Entries& entries, QLatin1StringView key, const QString& value, qsi
     }
 }
 
+bool setComment(Entries& entries, qsizetype nth, const QString& value)
+{
+    const QString said = value.trimmed();
+    qsizetype     seen = 0;
+    for (qsizetype i = 0; i < entries.size(); ++i) {
+        if (entries[i].kind != Entry::Kind::Comment || seen++ != nth)
+            continue;
+        if (entries[i].value == said)
+            return false;
+        if (said.isEmpty())
+            entries.removeAt(i);
+        else
+            entries[i].value = said;
+        return true;
+    }
+    if (said.isEmpty() || nth != seen)
+        return false;
+    entries.append({Entry::Kind::Comment, {}, said});
+    return true;
+}
+
+QStringList commentsOf(const Entries& entries)
+{
+    QStringList comments;
+    for (const Entry& e : entries)
+        if (e.kind == Entry::Kind::Comment)
+            comments << e.value;
+    return comments;
+}
+
 ElementId idOf(const Text& text)
 {
     return idFrom(valueOf(text.meta, k_id));

@@ -70,6 +70,15 @@ using Entries = QList<Entry>;
  */
 void setValue(Entries& entries, QLatin1StringView key, const QString& value, qsizetype first);
 
+/**
+ * \brief Sets @p entries' Comment @p nth (counted among the comments) to @p value, trimmed: a new one after them all
+ *        when @p nth is their count; @p value empty, that one goes. True when @p entries changed.
+ */
+bool setComment(Entries& entries, qsizetype nth, const QString& value);
+
+//! The texts of @p entries' comments, in order.
+[[nodiscard]] QStringList commentsOf(const Entries& entries);
+
 //! A text-box: one words' text and its metadata.
 struct Text
 {

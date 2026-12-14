@@ -337,15 +337,6 @@ bool take(Document& project, const Document& imported, int page, int text)
 
 int takeAll(Document& project, const Document& imported)
 {
-    int                          changed = 0;
-    const QList<QList<Address>>  pairs   = compareImport(project, imported).project;
-    for (int p = int(pairs.size()) - 1; p >= 0; --p)
-        for (int t = int(pairs[p].size()) - 1; t >= 0; --t)
-            if (pairs[p][t].isNull()) {
-                project.pages[p].texts.removeAt(t);
-                ++changed;
-            }
-
     int placed = 0;   // the texts that came with a page-box placed
     for (int p = 0; p < imported.pages.size(); ++p)
         if (takePage(project, imported, p))
@@ -365,7 +356,7 @@ int takeAll(Document& project, const Document& imported)
                     more = true;
                 }
     }
-    return changed + placed + int(taken.size());
+    return placed + int(taken.size());
 }
 
 bool takeOnto(Document& project, const Document& imported, int page, int text, int onto, int before)

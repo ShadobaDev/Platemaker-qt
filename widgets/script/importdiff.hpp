@@ -118,11 +118,10 @@ bool take(Document& project, const Document& imported, int page, int text);
 bool takePage(Document& project, const Document& imported, int page, int before = -1);
 
 /**
- * \brief *All ←*: the project's script made the file's, as far as the order allows. Every text-box only the project
- *        has goes, every page-box only in the file is placed (takePage()), then every imported text-box is taken
+ * \brief *All ←*: all the file says, into the project's script, as far as the order allows; what only the project has
+ *        stays. Every page-box only in the file is placed (takePage()), then every imported text-box is taken
  *        (take()), in order, again until nothing more changes: a pair moved to its page may let one before it move
- *        too. @return How many text-boxes changed: taken, given
- *        their text or page, removed, or come with a page-box.
+ *        too. @return How many text-boxes changed: taken, given their text or page, or come with a page-box.
  */
 int takeAll(Document& project, const Document& imported);
 

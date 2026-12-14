@@ -579,9 +579,9 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
     EXPECT_EQ(compareImport(d, imported).texts[0][2], (ImportPair{{0, 2}, false, false}));
 
     d = project;
-    EXPECT_EQ(takeAll(d, imported), 4) << "Only here. removed; Hello!, Bye! (text and page) and New line. taken";
+    EXPECT_EQ(takeAll(d, imported), 3) << "Hello!, Bye! (text and page) and New line. taken";
     EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello!", "Whispers.", "New line."}));
-    EXPECT_EQ(textsOf(d, 1), (QStringList{"Bye!", "Go."}));
+    EXPECT_EQ(textsOf(d, 1), (QStringList{"Bye!", "Go.", "Only here."})) << "only the project has it: it stays";
     EXPECT_EQ(idOf(d.pages[1].texts[0]), ElementId(2)) << "the project's text-box kept, its id with it";
     EXPECT_EQ(takeAll(d, imported), 0) << "nothing left to take";
 
@@ -731,7 +731,7 @@ TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
         << "a page-box paired by page-id pairs with no other file page-box";
 
     d = project;
-    EXPECT_EQ(takeAll(d, imported), 6) << "A1. and B1. removed; four texts come with two page-boxes";
+    EXPECT_EQ(takeAll(d, imported), 4) << "four texts come with two page-boxes; A1. and B1. stay";
     EXPECT_EQ(textsOf(d, 2), (QStringList{"C1.", "C2.", "C3."}));
     EXPECT_EQ(textsOf(d, 3), QStringList{"D1."});
     EXPECT_EQ(takeAll(d, imported), 0) << "nothing left to take";

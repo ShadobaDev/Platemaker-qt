@@ -260,12 +260,13 @@ private:
     void                   fitMargins();
     //! Puts Levels::rooms among the page-boxes, the ones there before taken out.
     void                   placeRooms();
-    //! Frames the text-boxes setSelected() names in the highlight colour, the others plainly.
+    //! Frames the text-boxes setSelected() names in the highlight colour, the others plainly; the one being typed in
+    //! with a highlighted left edge.
     void                   showSelected();
     //! Gives page-box @p page's boxes their levels (setLevels()).
     void                   level(const PageView& view, int page) const;
     [[nodiscard]] TextView textBox(int page, int text);
-    [[nodiscard]] QWidget* badgeRow(int page, int text, QWidget* box, const TextLook& look);
+    [[nodiscard]] QWidget* badgeRow(int page, int text, const TextLook& look);
     [[nodiscard]] QWidget* absentBox(int absent);
     //! The text-box hidden by *Differences only*.
     [[nodiscard]] bool     hiddenBy(const TextLook& look) const;

@@ -71,6 +71,12 @@ constexpr int k_dropLineWidth = 2;
 constexpr int k_selectedFrameWidth = 2;
 constexpr int k_frameRadius        = 4;
 
+//! The text-box being typed in: its left edge this thick, in the highlight colour.
+constexpr int k_typingEdgeWidth = 4;
+
+//! The room between a text-box's frame and what it holds, and between its rows: a one-line text, one line tall.
+constexpr int k_textBoxPadding = 4;
+
 //! A drag held within this of the view's top or bottom scrolls it, at most this far per tick, a tick this often: a
 //! page out of view is reached without the wheel, which the system's drag loop passes on slowly.
 constexpr int k_dragScrollEdge   = 48;
@@ -510,13 +516,17 @@ bool Editor::eventFilter(QObject* watched, QEvent* event)
         });
     if (auto* target = qobject_cast<QWidget*>(watched); target && dragEvent(target, event))
         return true;
-    if (event->type() == QEvent::FocusOut)
+    if (event->type() == QEvent::FocusOut) {
         commit();
-    if (event->type() == QEvent::FocusIn)
+        showSelected();   // no longer typed in
+    }
+    if (event->type() == QEvent::FocusIn) {
+        showSelected();
         for (int p = 0; p < m_pages.size(); ++p)
             for (int t = 0; t < m_pages[p].texts.size(); ++t)
                 if (m_pages[p].texts[t].edit == watched)
                     emit textFocused(p, t);
+    }
     return QWidget::eventFilter(watched, event);
 }
 
@@ -592,16 +602,26 @@ void Editor::setSelected(const QList<std::pair<int, int>>& texts)
 void Editor::showSelected()
 {
     for (int p = 0; p < m_pages.size(); ++p)
-        for (int t = 0; t < m_pages[p].texts.size(); ++t)
-            if (QWidget* box = m_pages[p].texts[t].box)
-                // A plain frame is drawn in the palette's WindowText, which its children would inherit: the colour is
-                // set on the frame alone, by a style sheet, rounded as the style's frame is.
-                box->setStyleSheet(m_selected.contains(std::pair{p, t})
-                                       ? QStringLiteral("#%1 { border: %2px solid palette(highlight); border-radius: %3px; }")
-                                             .arg(box->objectName())
-                                             .arg(k_selectedFrameWidth)
-                                             .arg(k_frameRadius)
-                                       : QString());
+        for (int t = 0; t < m_pages[p].texts.size(); ++t) {
+            const TextView& view = m_pages[p].texts[t];
+            if (!view.box)
+                continue;
+            const bool selected = m_selected.contains(std::pair{p, t});
+            const bool typing   = !m_readOnly && view.edit && view.edit->hasFocus();
+            // A plain frame is drawn in the palette's WindowText, which its children would inherit: the colour is set
+            // on the frame alone, by a style sheet, rounded as the style's frame is.
+            QString style;
+            if (selected || typing)
+                style = QStringLiteral("#%1 { border: %2; border-radius: %3px; %4}")
+                            .arg(view.box->objectName(),
+                                 selected ? QStringLiteral("%1px solid palette(highlight)").arg(k_selectedFrameWidth)
+                                          : QStringLiteral("1px solid palette(window-text)"))
+                            .arg(k_frameRadius)
+                            .arg(typing ? QStringLiteral("border-left: %1px solid palette(highlight); ")
+                                              .arg(k_typingEdgeWidth)
+                                        : QString());
+            view.box->setStyleSheet(style);
+        }
 }
 
 bool Editor::reconcile()
@@ -679,7 +699,7 @@ bool Editor::updateTexts(int page)
         TextView&      text = view.texts[t];
         const TextLook look = textLook(page, t);
         if (look != text.look) {
-            QWidget* row = badgeRow(page, t, text.box, look);
+            QWidget* row = badgeRow(page, t, look);
             delete text.box->layout()->replaceWidget(text.badges, row);
             text.badges->hide();
             text.badges->deleteLater();   // this may run from a click on one of its arrows
@@ -1027,8 +1047,16 @@ Editor::TextView Editor::textBox(int page, int text)
     box->setObjectName(QStringLiteral("textBox"));   // what showSelected() frames, and none of its children
     box->setFrameShape(QFrame::Box);
     box->setFrameShadow(QFrame::Plain);
-    auto* layout = new QVBoxLayout(box);
-    openOnRightClick(box, [this, page, text](QWidget* parent) { return textMenu(page, text, parent); });
+    // Its badges above its text, ⋮ at the right of the first of them shown.
+    auto* outer = new QHBoxLayout(box);
+    outer->setContentsMargins(k_textBoxPadding, k_textBoxPadding, k_textBoxPadding, k_textBoxPadding);
+    outer->setSpacing(k_textBoxPadding);
+    auto* layout = new QVBoxLayout;
+    layout->setSpacing(k_textBoxPadding);
+    outer->addLayout(layout, 1);
+    const MenuMaker menu = [this, page, text](QWidget* parent) { return textMenu(page, text, parent); };
+    outer->addWidget(menuButton(tr("Text actions"), menu), 0, Qt::AlignTop);
+    openOnRightClick(box, menu);
     // On the file's side of a diff, a text it may take is dragged onto the script; on the script, it is moved.
     DragStart* drag = nullptr;
     if (view.look.marked && view.look.mark.drag)
@@ -1036,7 +1064,7 @@ Editor::TextView Editor::textBox(int page, int text)
     else if (!m_readOnly)
         drag = new DragStart(box, [this, page, text, box] { startDrag({page, text}, box); });
     view.box    = box;
-    view.badges = badgeRow(page, text, box, view.look);
+    view.badges = badgeRow(page, text, view.look);
     layout->addWidget(view.badges);
     if (hiddenBy(view.look))
         box->hide();   // never shown here: with no parent yet, it would be a window of its own
@@ -1073,7 +1101,7 @@ Editor::TextView Editor::textBox(int page, int text)
     return view;
 }
 
-QWidget* Editor::badgeRow(int page, int text, QWidget* box, const TextLook& look)
+QWidget* Editor::badgeRow(int page, int text, const TextLook& look)
 {
     // Badges: what a diff says of it, who speaks and whether there is a comment. The id binds the text to its
     // words, and means nothing to the author.
@@ -1093,9 +1121,9 @@ QWidget* Editor::badgeRow(int page, int text, QWidget* box, const TextLook& look
     }
     if (look.excluded)
         badges->addWidget(badge(tr("kept out of the script")));
+    if (badges->isEmpty())
+        row->hide();   // nothing to say: the text stands at the top
     badges->addStretch();
-    badges->addWidget(menuButton(tr("Text actions"),
-                                 [this, page, text](QWidget* parent) { return textMenu(page, text, parent); }));
     return row;
 }
 

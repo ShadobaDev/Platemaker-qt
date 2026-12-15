@@ -85,6 +85,17 @@ bool CanvasInput::eventFilter(QObject *watched, QEvent *event)
             return true;
         }
     }
+    // Any other drag is the editor's owner's to take or not (a script's page-box, onto a page).
+    if (watched == m_view->viewport()
+        && (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove
+            || event->type() == QEvent::Drop)) {
+        auto* drag = static_cast<QDropEvent*>(event);
+        drag->ignore();
+        emit otherDrag(drag, m_view->mapToScene(drag->position().toPoint()));
+        return true;
+    }
+    if (watched == m_view->viewport() && event->type() == QEvent::DragLeave)
+        emit dragLeft();
 
     // The middle button scrolls the strip under **every** tool, so no tool has to give up its left
     // button for something as ordinary as looking somewhere else. Qt's own hand-drag is the left

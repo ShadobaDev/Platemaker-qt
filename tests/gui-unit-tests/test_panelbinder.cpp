@@ -50,10 +50,10 @@ struct Strip
 
     void select(const QStringList& uids, const QList<ElementRef>& tails = {})
     {
-        selection.select(uids, tails, [this](const QString& uid, int element) {
+        selection.select(uids, tails, [this](const QString& uid, ElementId element) {
             if (!objects.contains(uid))
                 return false;
-            if (element == 0)
+            if (element.isNull())
                 return true;
             for (const BalloonTail& t : objects.value(uid).balloon->tails)
                 if (t.id == element)
@@ -129,25 +129,25 @@ TEST(PanelBinder, EachKindOfSelectionIsBoundAsItsOwn)
     EXPECT_TRUE(s.binder.subjects().isEmpty());
 
     // A body picked alone: bound to its balloon, the body named.
-    int body = 0;
-    QObject::connect(&s.binder, &PanelBinder::boundToBody, [&](const Composition&, int id) { body = id; });
-    const int first = s.objects.value("a").balloon->bodies.first().id;
-    s.selection.selectBody({"a", first}, [](const QString&, int) { return true; });
+    ElementId body;
+    QObject::connect(&s.binder, &PanelBinder::boundToBody, [&](const Composition&, ElementId id) { body = id; });
+    const ElementId first = s.objects.value("a").balloon->bodies.first().id;
+    s.selection.selectBody({"a", first}, [](const QString&, ElementId) { return true; });
     s.binder.bind();
     EXPECT_EQ(body, first);
     EXPECT_EQ(s.binder.subjects(), QStringList{"a"});
 
     // A mask picked: bound to its object, the region named, and not taken for a body.
-    int  mask   = 0;
-    bool blends = true;
-    body        = 0;
-    QObject::connect(&s.binder, &PanelBinder::boundToMask, [&](const Composition&, int id) { mask = id; });
+    ElementId mask;
+    bool      blends = true;
+    body             = {};
+    QObject::connect(&s.binder, &PanelBinder::boundToMask, [&](const Composition&, ElementId id) { mask = id; });
     QObject::connect(&s.binder, &PanelBinder::blendBound,
                      [&](std::optional<Platemaker::Models::BlendMode>, bool applies) { blends = applies; });
-    s.selection.selectMask({"a", first}, [](const QString&, int) { return true; });
+    s.selection.selectMask({"a", first}, [](const QString&, ElementId) { return true; });
     s.binder.bind();
     EXPECT_EQ(mask, first);
-    EXPECT_EQ(body, 0);
+    EXPECT_TRUE(body.isNull());
     EXPECT_FALSE(blends) << "a mask has no blend of its own: the object's is its object's";
     EXPECT_EQ(s.binder.subjects(), QStringList{"a"});
 

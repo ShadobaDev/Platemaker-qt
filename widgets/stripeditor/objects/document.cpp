@@ -460,7 +460,7 @@ bool reroll(Composition& c, const std::function<quint32()>& random)
     return true;
 }
 
-bool paint(Composition& c, Geometry::Part part, const QColor& colour, int words)
+bool paint(Composition& c, Geometry::Part part, const QColor& colour, ElementId words)
 {
     switch (part) {
     case Geometry::Part::Text: {
@@ -497,12 +497,12 @@ bool convert(Composition& c, bool toBalloon, const BalloonLook& look)
     return true;
 }
 
-bool fitToText(Composition& c, int body)
+bool fitToText(Composition& c, ElementId body)
 {
     if (c.picture)
         return false;
     const Composition was = c;
-    c = body != 0 ? Geometry::fitBodyToBlocks(c, body, Geometry::textBlocks(c))
+    c = !body.isNull() ? Geometry::fitBodyToBlocks(c, body, Geometry::textBlocks(c))
                   : Geometry::fitToBlocks(c, Geometry::textBlocks(c));
     return c != was;
 }
@@ -522,25 +522,131 @@ bool removeTails(Composition& c, QList<int> indexes)
     return removed;
 }
 
-int addWords(Composition& c, int from, int seat)
+namespace {
+
+constexpr int   k_maxGrownSide = 1 << 16;   //!< The largest side a body grows to for its words.
+constexpr int   k_growPasses   = 3;         //!< A thought balloon's lobes follow its shorter side: one side settled
+                                            //!< can take room from the other.
+constexpr qreal k_bandRounding = 1.0;       //!< What a band may lose to its edges rounded to a pixel.
+
+//! Body @p seat of @p c given the smallest side across (@p horizontal) or up and down, no smaller than it has, whose
+//! text area for @p whole spans @p need; its top left corner kept. As it was when no side up to k_maxGrownSide does.
+void growSide(Composition& c, ElementId seat, const Words& whole, qreal need, bool horizontal)
+{
+    Body* const body = bodyOf(c, seat);
+    const QSize was  = body->size;
+    const auto  room = [&](int side) {
+        (horizontal ? body->size.rwidth() : body->size.rheight()) = side;
+        const QRectF area = Geometry::textArea(c, whole);
+        return (horizontal ? area.width() : area.height()) >= need;
+    };
+    int lo = horizontal ? was.width() : was.height();
+    if (room(lo))
+        return;
+    int hi = qMax(lo, 1) * 2;
+    while (!room(hi) && hi < k_maxGrownSide)
+        hi *= 2;
+    if (!room(hi)) {
+        body->size = was;
+        return;
+    }
+    while (hi - lo > 1) {
+        const int mid = (lo + hi) / 2;
+        (room(mid) ? hi : lo) = mid;
+    }
+    room(hi);
+}
+
+/**
+ * \brief The words of @p c on @p seat share its text area in equal bands, top to bottom in their order in
+ *        Composition::words; a body too small for a band to hold the tallest text, or for the widest, grows first.
+ */
+void shareSeat(Composition& c, ElementId seat)
+{
+    QList<Words*> on;
+    for (Words& w : c.words)
+        if (w.seat == seat)
+            on << &w;
+    if (on.isEmpty())
+        return;
+    Words whole = *on.first();
+    whole.frame = {};
+    const qsizetype count = on.size();
+    QSizeF          most;   // the largest text on each axis
+    for (const Words* w : std::as_const(on))
+        most = most.expandedTo(Geometry::textBlockSize(*w));
+    if (bodyOf(c, seat) && !most.isEmpty())
+        for (int pass = 0; pass < k_growPasses; ++pass) {
+            growSide(c, seat, whole, most.width(), true);
+            growSide(c, seat, whole, qreal(count) * (most.height() + k_bandRounding), false);
+        }
+    const qreal height = Geometry::textArea(c, whole).height();
+    // Each band's edges rounded once, so two bands meet on the same pixel; the outer edges stay the seat's own.
+    const auto edge = [&](qsizetype k) { return qreal(qRound(height * qreal(k) / qreal(count))); };
+    for (qsizetype k = 0; k < count; ++k) {
+        Frame band;
+        if (k > 0)
+            band.top = edge(k);
+        if (k < count - 1)
+            band.bottom = height - edge(k + 1);
+        on[k]->frame = band;
+    }
+}
+
+} // namespace
+
+ElementId addWords(Composition& c, ElementId from, ElementId seat)
 {
     const auto model = std::find_if(c.words.cbegin(), c.words.cend(), [from](const Words& w) { return w.id == from; });
     if (c.words.isEmpty())
-        return 0;
+        return {};
     Words added = model != c.words.cend() ? *model : c.words.first();
-    if (seat != 0)
+    if (!seat.isNull())
         added.seat = seat;
     if (!seated(c, added))
-        return 0;
-    added.id = c.nextId++;
+        return {};
+    added.id = ElementId::mint();
     added.text.body.clear();
-    added.frame     = {};
-    added.frame.top = qreal(qRound(Geometry::textArea(c, added).height() / 2.0));
     c.words.append(added);
+    shareSeat(c, added.seat);
     return added.id;
 }
 
-bool removeWords(Composition& c, int id)
+void orderSeat(Composition& c, ElementId seat, const QList<ElementId>& order)
+{
+    QList<qsizetype> places;
+    QList<Words>     on;
+    for (qsizetype i = 0; i < c.words.size(); ++i)
+        if (c.words[i].seat == seat) {
+            places << i;
+            on << c.words[i];
+        }
+    // Those @p order does not name after those it does, each kind in the order it had.
+    const auto rank = [&](const Words& w) {
+        const qsizetype at = order.indexOf(w.id);
+        return at < 0 ? order.size() : at;
+    };
+    std::stable_sort(on.begin(), on.end(), [&](const Words& a, const Words& b) { return rank(a) < rank(b); });
+    for (qsizetype k = 0; k < places.size(); ++k)
+        c.words[places[k]] = on[k];
+    shareSeat(c, seat);
+}
+
+ElementId sayOn(Composition& c, ElementId seat, const QString& text)
+{
+    const auto on    = [seat](const Words& w) { return w.seat == seat; };
+    const auto empty = std::find_if(c.words.begin(), c.words.end(),
+                                    [&](const Words& w) { return on(w) && w.text.body.isEmpty(); });
+    const auto model = std::find_if(c.words.cbegin(), c.words.cend(), on);
+    const ElementId id = empty != c.words.end() ? empty->id
+                                                : addWords(c, model != c.words.cend() ? model->id : ElementId(), seat);
+    for (Words& w : c.words)
+        if (w.id == id)
+            w.text.body = text;
+    return id;
+}
+
+bool removeWords(Composition& c, ElementId id)
 {
     if (c.words.size() <= 1)
         return false;
@@ -560,17 +666,17 @@ constexpr qreal k_newMaskOverhang = 0.25;
 
 } // namespace
 
-int addMask(Composition& c)
+ElementId addMask(Composition& c)
 {
     const QRectF frame = frameOf(c);
     if (c.mask || frame.isEmpty())
-        return 0;
+        return {};
     const qreal  inside = qRound(frame.width() * k_newMaskWidth);
     const qreal  past   = qRound(qMin(frame.width(), frame.height()) * k_newMaskOverhang);
     const QRectF region(frame.right() - inside, frame.top() - past, inside + past, frame.height() + 2 * past);
     Mask m;
-    m.id = c.nextId++;
-    m.regions.append(rectRegion(c.nextId++, region));
+    m.id = ElementId::mint();
+    m.regions.append(rectRegion(ElementId::mint(), region));
     // A soft edge following the outline, as deep as its default (Mask::edgeWidth): wherever it is painted to.
     m.shape = Mask::Fade::Edge;
     c.mask = m;
@@ -597,7 +703,7 @@ int depthOf(const QList<QPolygonF>& contours, qsizetype i)
 }
 
 //! A region, or a hole, round @p outline: a box of whole pixels round it, its nodes a Curve fitted within @p tolerance.
-std::optional<Body> regionRound(const QPolygonF& outline, qreal tolerance, int id)
+std::optional<Body> regionRound(const QPolygonF& outline, qreal tolerance, ElementId id)
 {
     const QRectF bounds = outline.boundingRect();
     const QPoint corner(qFloor(bounds.left()), qFloor(bounds.top()));
@@ -657,14 +763,11 @@ bool paintMask(Composition& c, const QPainterPath& area, bool hide, qreal tolera
 
     const QPainterPath result = (grow ? met.united(area) : met.subtracted(area)).simplified();
     if (!c.mask)
-        m.id = c.nextId++;
+        m.id = ElementId::mint();
     const QList<QPolygonF> pieces = result.toSubpathPolygons();
-    for (qsizetype i = 0; i < pieces.size(); ++i) {
-        if (const std::optional<Body> r = regionRound(pieces[i], tolerance, c.nextId)) {
+    for (qsizetype i = 0; i < pieces.size(); ++i)
+        if (const std::optional<Body> r = regionRound(pieces[i], tolerance, ElementId::mint()))
             (depthOf(pieces, i) % 2 == 0 ? regions : holes).append(*r);
-            ++c.nextId;
-        }
-    }
     if (regions.isEmpty()) {
         c.mask.reset();
         return true;

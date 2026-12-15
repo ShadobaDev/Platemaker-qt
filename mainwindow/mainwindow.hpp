@@ -15,6 +15,8 @@
 
 #include "names.hpp"
 #include "compositionstore.hpp"
+#include "scriptstore.hpp"
+#include "stripdiff.hpp"
 
 #include <platemaker/infrastructure/control/cancellation_token.hpp>
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
@@ -25,6 +27,8 @@ QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
 QT_END_NAMESPACE
 
+namespace Diff { class View; }
+
 class QDockWidget;
 class QListWidgetItem;
 class QMenu;
@@ -34,6 +38,8 @@ class QTreeWidgetItem;
 class QThread;
 class QToolButton;
 class QUndoGroup;
+class QFileSystemWatcher;
+class QTimer;
 class History;
 class QUndoStack;
 class Advisories;
@@ -43,6 +49,10 @@ class AdvisoryBar;
 class Project;
 class RenderWorker;
 class VerticalLabel;
+namespace StripEdit {
+struct ElementRef;
+class Editor;
+}
 class WorkspaceLock;
 namespace StripEdit { class PresetStore; }
 
@@ -485,6 +495,13 @@ private:
      * the old one is then unused; and only with the folder held (the caller checks), since it writes there.
      */
     void healFontFallbacks();
+    /**
+     * \brief Rewrites the files of overlays @p uids, given ids of their own when the workspace was read (reissueIds()):
+     *        each from its composition, its hash updated, the workspace marked modified — as healFontFallbacks() does.
+     *        A file another overlay shares, or one outside the workspace's folder, is left to it: the overlay gets a
+     *        file of its own. Only with the folder held (the caller checks), since it writes there.
+     */
+    void rewriteReissuedOverlays(const QStringList& uids);
     void applyWorkspaceToUi();                  //!< Updates the UI to reflect the current workspace model
     void closeWorkspace();                      //!< Closes the current workspace, clearing the model and UI
     void setDirty(bool dirty);                  //!< Sets the dirty flag and updates the title bar. True = workspace has unsaved changes and the title bar will show '*'
@@ -830,6 +847,128 @@ private:
     History* m_workspaceHistory = nullptr;   //!< Workspace-scope history (profiles, project rename, templates).
     class WorkspaceScope;
     std::unique_ptr<WorkspaceScope> m_workspaceScope;   //!< The workspace's metadata, on m_workspaceHistory.
+
+    // ---- The chapters' manuscripts (scripts.cpp) ----
+
+    /**
+     * \brief Every project's script, kept here for the reason the compositions are: a project has one whether or
+     *        not its dock is open. Saved with the workspace, beside it in `scripts/`.
+     */
+    Script::Store m_scripts;
+    class ScriptScope;
+    //! A project's script on its own history (History::k_script), so an edit of strip and script is one step.
+    QHash<QString, std::shared_ptr<ScriptScope>> m_scriptScopes;
+    QFileSystemWatcher* m_scriptWatcher = nullptr;   //!< The scripts and their folders, for edits made outside.
+    QTimer*             m_scriptSettle  = nullptr;   //!< Gathers a burst of notifications into one look.
+
+    //! Puts the project @p projectUid's script on its new @p history.
+    void attachScript(History* history, const QString& projectUid);
+
+    /**
+     * \brief An import being merged into a script that has text: the file, read once, and the script as the arrows
+     *        leave it, on a history of its own until *Apply* makes it one step of the project's.
+     */
+    struct ScriptImport;
+    QHash<QString, std::shared_ptr<ScriptImport>> m_scriptImports;   //!< By project uid, while its diff is open.
+    //! Opens the diff of the project's script against @p imported, read from @p path.
+    void openScriptImport(const QString &projectUid, const QString &path, const Script::Document &imported);
+    //! Ends the project's import: @p apply keeps the script the arrows made, as one step; otherwise it is dropped.
+    void closeScriptImport(const QString &projectUid, bool apply);
+    //! Shows the import @p open in @p dock: the script on the left, the file on the right, each marked.
+    void showScriptImport(QDockWidget *dock, const ScriptImport &open, const Script::Strip &strip,
+                          const QStringList &files);
+    //! Cancels every open import, its docks left as they are: for a workspace that is closing.
+    void dropScriptImports();
+    //! The undo stack Ctrl+Z reaches in the project's script dock: its import's while one is open.
+    [[nodiscard]] QUndoStack *scriptUndoStack(int projectIndex);
+    //! Changes the script the project's dock shows (its import's while one is open) by @p change, as one step.
+    void editShownScript(const QString &projectUid, const QString &undoText,
+                         const std::function<void(Script::Document &)> &change);
+    /**
+     * \brief The open import's text-box @p text of page-box @p page taken into the script: by its arrow (@p onto -1),
+     *        or dropped onto the script's page-box @p onto, before its text-box @p before as near as the order
+     *        allows. Refused by the file's order, it says why at the pointer.
+     *        @p text -1: page-box @p page only in the file, whole, after its previous one's pair or at the end (@p onto
+     *        -1), or before the script's page-box @p onto.
+     */
+    void takeFromImport(const QString &projectUid, int page, int text, int onto, int before = -1);
+    //! The workspace's projects, as their scripts' files need them.
+    [[nodiscard]] QList<Script::Store::Project> scriptProjects() const;
+    //! Reads every project's script, after the workspace was opened; a file that cannot be read is logged.
+    void loadScripts();
+    //! Writes the scripts that changed, after the workspace was saved. @return Whether every one was written.
+    [[nodiscard]] bool saveScripts();
+    //! Watches the scripts folder, its workspace's folder and every script file (a save by replacing drops a watch).
+    void watchScripts();
+    //! Looks at every script's file once notifications have settled: reloads, ignores our own save, or asks.
+    void checkScriptsOnDisk();
+
+    QList<QDockWidget *> m_openScriptDocks;   //!< Every script-editor dock created (one per project), keyed as strip docks are.
+    QAction *m_actionScriptEditor = nullptr;  //!< View → Script editor: the current project's.
+    //! Opens the project's script editor as a tab beside the Workspace, or raises it; a comparison of the strip with
+    //! the script, which has the editor, ends first.
+    void openScriptEditorDock(int projectIndex);
+    [[nodiscard]] QDockWidget *dockForScriptEditor(int modelIndex) const;
+    //! Shows the project's script in @p dock, made to follow the strip's pages.
+    void refreshScriptEditor(QDockWidget *dock);
+    //! The project's pages as the script sees them, and with @p words its words; @p fileNames gets each page's file.
+    [[nodiscard]] Script::Strip scriptStripOf(int projectIndex, QStringList *fileNames = nullptr,
+                                              bool words = false) const;
+    /**
+     * \brief The *Script* toggle of the project's strip editor: the strip compared with the script (@p on), the
+     *        script's editor lent by its dock to the strip editor's diff, or given back. Refused while an import of the
+     *        script is open.
+     */
+    void compareWithScript(const QString &projectUid, bool on);
+    //! Each strip diff's link from its strip's zoom to the page-boxes' heights, by project uid.
+    QHash<QString, QMetaObject::Connection> m_stripZoomLinks;
+    //! Ends the project's comparison of the strip with the script, if it is open: the script's editor back in its dock.
+    void endStripDiff(const QString &projectUid);
+    //! The diff of the project's strip editor while it compares the strip with the script; nullptr otherwise.
+    [[nodiscard]] Diff::View *stripDiffOf(int projectIndex) const;
+    //! Shows the project's script in its editor, lent to the strip's diff (@p view), each text-box marked by its state.
+    void showStripDiff(QDockWidget *dock, Diff::View *view);
+    //! Beside the strip: the author at text-box @p text of page-box @p page selects its words on the strip, or nothing
+    //! for a text-box with none. Nothing scrolls.
+    void pickOnStrip(const QString &projectUid, int page, int text);
+    //! Words @p words of @p strip selected on @p stripEditor: alone when their object has several, else the object.
+    static void selectOnStrip(StripEdit::Editor &stripEditor, const Script::Strip &strip, int words);
+    //! Beside the strip: the text-boxes of what is picked on the strip are marked.
+    void markStripPicked(const QString &projectUid);
+    /**
+     * \brief An arrow of the script's text-box @p text of page-box @p page, beside the strip: → (@p right) takes what
+     *        the strip says into the script, ← gives the strip what the script says. One step of the project's history.
+     */
+    void stripArrow(const QString &projectUid, int page, int text, bool right);
+    //! The strip's words shown absent from the script, @p absent in their list: added to the script, or kept out of it.
+    void stripAbsent(const QString &projectUid, int absent, bool keepOut);
+    //! *All →* (@p right): the script takes everything the strip says; *All ←*: the strip takes the script's texts.
+    void allWithStrip(const QString &projectUid, bool right);
+    /**
+     * \brief The project's strip given @p changes (texts through their lettering, pages) and a balloon for each text-box
+     *        of @p balloons (page-box, text-box, as the script beside @p strip shows them) that has no words: saying
+     *        its text on its page, level with it and clear of what is there and of those made before it (or centred
+     *        on @p centre, a drop's point in the strip's scene), its words' id written into it. One step named
+     *        @p undoText.
+     */
+    void giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,
+                     const QString &undoText, const QList<std::pair<int, int>> &balloons = {},
+                     std::optional<QPointF> centre = std::nullopt);
+    //! Text-box @p text of page-box @p page dropped on bubble @p bubble: said there (StripEdit::Edits::sayOn()), its
+    //! words' id written into the text-box. One step.
+    void wordsFromScript(int projectIndex, const Script::Strip &strip, int page, int text, const StripEdit::ElementRef &bubble);
+    /**
+     * \brief Reads a file the author picks and opens its diff against the project's script, an empty one too:
+     *        nothing lands unasked. The file is only read. Lines that may be separators inside a text, and how a file with no text separators
+     *        is divided, are asked; any other problem is told with its line.
+     */
+    void importScript(const QString &projectUid);
+    //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.
+    void replaceScript(const QString &projectUid, Script::Document script, const QString &undoText);
+    //! Writes the project's script, with its page numbers and files, to a file the author picks.
+    void exportScript(const QString &projectUid);
+    //! A dock's title for the project @p name.
+    [[nodiscard]] QString scriptDockTitle(const QString &name) const { return tr("Script — %1").arg(name); }
 
     /**
      * \brief Every standing advisory in the application — conditions, not events.

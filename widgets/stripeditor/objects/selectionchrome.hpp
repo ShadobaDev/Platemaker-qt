@@ -85,7 +85,7 @@ private:
      * \brief The frames of @p o's words with a seat, by their words' id, in scene units; with @p overflowing, only
      *        those their lettering spills out of.
      */
-    [[nodiscard]] static QList<QPair<int, QRectF>> textAreaRects(const Object* o, bool overflowing);
+    [[nodiscard]] static QList<QPair<ElementId, QRectF>> textAreaRects(const Object* o, bool overflowing);
     //! The radius handle's arrow in @p fill, edged in @p edge, made once per pair.
     QSvgRenderer& radiusArrow(const QColor& fill, const QColor& edge);
 

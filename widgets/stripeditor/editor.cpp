@@ -1,6 +1,7 @@
 #include "editor.hpp"
 #include "ui_editor.h"
 #include "advisorybar.hpp"
+#include "barbutton.hpp"
 #include "properties/colouradjustment.hpp"
 #include "toolrail/colourpair.hpp"
 #include "toolrail/cursors.hpp"
@@ -26,6 +27,10 @@
 #include "tooloptions/masktooloptions.hpp"
 #include "tooloptions/censortooloptions.hpp"
 #include "tooloptions/bubbletooloptions.hpp"
+#include "diffview.hpp"
+#include "geometry.hpp"
+#include "objects/document.hpp"
+#include "propertygroups.hpp"
 
 #include <platemaker/models/colour_correction.hpp>
 
@@ -36,6 +41,8 @@
 #include <QMessageBox>
 #include <QGraphicsItem>
 #include <QGraphicsLineItem>
+#include <QDropEvent>
+#include <QGraphicsRectItem>
 #include <QGraphicsScene>
 #include <QGraphicsSimpleTextItem>
 #include <QGraphicsView>
@@ -114,6 +121,12 @@ constexpr int k_rightColumnPx = 340;
  * \brief Pages built beyond the viewport on each side. One page is several slices tall, so ±1 already covers a comfortable scroll ahead; a larger margin would multiply a much heavier unit of work.
  */
 constexpr int k_prefetchPages = 1;
+
+//! A page a drag would land on is lit: the highlight colour, this opaque (of 255), over the page and its objects.
+constexpr int   k_pageLightAlpha = 70;
+constexpr qreal k_pageLightZ     = 1000;
+//! The room a balloon made from the script keeps around it from the others, in fractions of the page's width.
+constexpr qreal k_balloonRoom = 0.02;
 
 /**
  * \brief Qt's pixmap cache, in KiB, while the editor is open: room for the objects' pictures over two 4K screens
@@ -209,6 +222,18 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
             seam->setVisible(on);
     });
     connect(ui->buttonRenderView, &QToolButton::clicked, this, [this] { emit renderAndViewRequested(); });
+    // Comparing with the script: the canvas becomes the left side of a diff, the owner gives the right.
+    m_compare = new QToolButton;
+    m_compare->setText(tr("Script"));
+    m_compare->setCheckable(true);
+    m_compare->setToolTip(tr("Compares the strip with the chapter's script, side by side."));
+    ui->toolLayout->insertWidget(ui->toolLayout->indexOf(ui->buttonRenderView) + 1, m_compare);
+    for (QToolButton* button : {ui->buttonZoomOut, ui->buttonZoomIn, ui->buttonFitWidth, ui->buttonZoomReset,
+                                ui->buttonSeams, ui->buttonRenderView, m_compare})
+        fitBarButton(button);   // the size of the diff's bar beside it
+    connect(m_compare, &QToolButton::toggled, this, &Editor::comparingRequested);
+    m_diff = new Diff::View(m_view);
+    ui->editorBody->insertWidget(1, m_diff);   // where the canvas was: the view takes it in
 
     // --- Editor shell: the splitters, canvas, tool-options stack and object stack come from the .ui
     // (editorBody = toolbox | canvas | rightPanel). Here we only fill the toolbox with a flowing grid of
@@ -471,6 +496,7 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         connect(m_objects, &ObjectController::compositionCreated,          this, &Editor::compositionCreated);
         connect(m_objects, &ObjectController::overlaysCommitted,      this, &Editor::overlaysCommitted);
         connect(m_objects, &ObjectController::pictureImportRequested, this, &Editor::pictureImportRequested);
+        connect(m_objects, &ObjectController::selectionChanged,       this, &Editor::selectionChanged);
         // The mask tools are on SPECIALIZED TOOLS while one mask is selected; one armed when it stops being
         // selected falls back to Select.
         connect(m_objects, &ObjectController::subjectChanged,         this, [this] {
@@ -490,6 +516,37 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         m_input = new CanvasInput(m_view, m_objects, m_placement, m_maskGesture, this);
         connect(m_input, &CanvasInput::pictureDropped, this, [this](const QString& file, QPointF at) {
             m_objects->placePictureAt(file, at);
+        });
+        // Another kind of drag: kept while the owner wants it, so it may reach a page that takes it, which lights,
+        // and a bubble there held under it until it lights too.
+        connect(m_input, &CanvasInput::otherDrag, this, [this](QDropEvent* drag, QPointF at) {
+            const bool    drop = drag->type() == QEvent::Drop;
+            const int     page = m_layout.pageAtSceneY(at.y());
+            const QString uid  = m_layout.anchorUidForPage(page);
+            const auto    ask  = [&](const QString& onPage, bool dropped) {
+                return m_pageDrop(*drag, DropAt{onPage, at, m_objects->dropArmed(), dropped});
+            };
+            const DropTakes wanted = m_pageDrop ? ask({}, false) : DropTakes::Nothing;
+            if (wanted == DropTakes::Nothing)
+                return;
+            drag->acceptProposedAction();
+            const bool takes = !uid.isEmpty() && ask(uid, false) != DropTakes::Nothing;
+            if (!drop) {
+                if (takes && wanted == DropTakes::Bubble)
+                    m_objects->aimDrop(at);
+                else
+                    m_objects->endDrop();
+                lightPage(takes ? page : -1);
+                return;
+            }
+            lightPage(-1);
+            if (takes)
+                ask(uid, true);
+            m_objects->endDrop();
+        });
+        connect(m_input, &CanvasInput::dragLeft, this, [this] {
+            lightPage(-1);
+            m_objects->endDrop();
         });
         connect(m_input, &CanvasInput::sampleRequested, this, [this](QPointF at, bool secondary) {
             if (!m_colours || !m_pages)
@@ -721,6 +778,60 @@ namespace {
 QString splitterKey(const QString& name) { return QStringLiteral("stripEditor/splitter/") + name; }
 }
 
+QAbstractScrollArea* Editor::canvas() const
+{
+    return m_view;
+}
+
+void Editor::setComparing(bool on)
+{
+    const QSignalBlocker quiet(m_compare);
+    m_compare->setChecked(on);
+    if (on == ui->toolColumn->isHidden())   // already laid out so
+        return;
+    if (on) {
+        m_bodyState = ui->editorBody->saveState();
+        setTool(QStringLiteral("select"));   // the rail is hidden: nothing else can be armed
+        ui->toolColumn->hide();
+        ui->editorBody->insertWidget(0, ui->rightPanel);   // the panels on the left, the script on the right
+        // The strip has half the room it had: all of its width in view, once the diff beside it is laid out.
+        QTimer::singleShot(0, this, &Editor::fitWidth);
+    } else {
+        ui->editorBody->insertWidget(2, ui->rightPanel);
+        ui->toolColumn->show();
+        ui->editorBody->restoreState(m_bodyState);
+    }
+}
+
+int Editor::stripRight() const
+{
+    if (m_layout.isEmpty())
+        return m_view->viewport()->width();
+    return m_view->mapFromScene(QPointF(m_layout.stripWidth(), 0)).x();
+}
+
+std::pair<int, int> Editor::pageSpan(const QString& inputUid) const
+{
+    const int page = m_layout.pageForAnchor(inputUid);
+    if (page < 0)
+        return {0, 0};
+    return sceneSpan(m_layout.pageRect(page));
+}
+
+std::pair<int, int> Editor::sceneSpan(const QRectF& rect) const
+{
+    const int top = m_view->mapFromScene(rect.topLeft()).y();
+    return {top + m_view->verticalScrollBar()->value(), m_view->mapFromScene(rect.bottomLeft()).y() - top};
+}
+
+std::pair<int, int> Editor::objectSpan(const QString& uid) const
+{
+    const Object* object = m_objects ? m_objects->object(uid) : nullptr;
+    if (!object)
+        return {0, 0};
+    return sceneSpan(object->sceneBoundingRect());
+}
+
 bool Editor::restoreSplitterState()
 {
     bool    toolsRestored = false;
@@ -742,7 +853,8 @@ void Editor::storeSplitterState() const
     if (!m_shown)
         return;
     QSettings st;
-    st.setValue(splitterKey(QStringLiteral("editorBody")), ui->editorBody->saveState());
+    st.setValue(splitterKey(QStringLiteral("editorBody")),
+                m_compare->isChecked() ? m_bodyState : ui->editorBody->saveState());
     if (!m_pendingToolSplit)
         st.setValue(splitterKey(QStringLiteral("toolRails")), ui->toolColumn->saveState());
     st.setValue(splitterKey(QStringLiteral("rightPanel")), ui->rightPanel->saveState());
@@ -771,7 +883,8 @@ void Editor::rebuildScene()
     m_objects->setSyncing(true);  // scene->clear() drops the selection; that is not a user action
     m_scene->clear();           // deletes every item (incl. the StripItem)
     m_objects->setSyncing(false);
-    m_item = nullptr;
+    m_item      = nullptr;
+    m_pageLight = nullptr;
     m_seamItems.clear();
     m_layout.clear();
     m_pages->reset();
@@ -838,7 +951,8 @@ void Editor::showEmptyState()
     m_objects->setSyncing(true);
     m_scene->clear();
     m_objects->setSyncing(false);
-    m_item = nullptr;
+    m_item      = nullptr;
+    m_pageLight = nullptr;
     m_seamItems.clear();
     m_layout.clear();
 
@@ -900,6 +1014,7 @@ void Editor::applyZoom(double z)
     updateVisiblePages();       // zoom changes how many pages are on screen
     if (m_input)
         m_input->updateCursor();   // ...and what sits under a pointer that never moved
+    emit zoomChanged();
 }
 
 void Editor::userZoom(double z)
@@ -992,6 +1107,82 @@ void Editor::setOverlaySource(const std::vector<Platemaker::Models::StripOverlay
 void Editor::selectAfterFeed(const QStringList& uids)
 {
     m_objects->selectAfterFeed(uids);
+}
+
+void Editor::selectWords(const QString& uid, ElementId words, bool alone)
+{
+    if (alone)
+        m_objects->selectWords(uid, words);
+    else
+        m_objects->selectOverlay(uid);
+}
+
+QStringList Editor::pickedObjects() const
+{
+    return m_objects->pickedSubjects();
+}
+
+ElementRef Editor::pickedWords() const
+{
+    return m_objects->selectedWords();
+}
+
+void Editor::lightPage(int page)
+{
+    if (page < 0) {
+        if (m_pageLight)
+            m_pageLight->hide();
+        return;
+    }
+    if (!m_pageLight) {
+        m_pageLight = m_scene->addRect(QRectF(), Qt::NoPen);
+        QColor light = palette().color(QPalette::Highlight);
+        light.setAlpha(k_pageLightAlpha);
+        m_pageLight->setBrush(light);
+        m_pageLight->setZValue(k_pageLightZ);
+    }
+    m_pageLight->setRect(m_layout.pageRect(page));
+    m_pageLight->show();
+}
+
+std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, const QString& pageUid, double level,
+                                                        std::optional<QPointF> centre,
+                                                        const QList<QRectF>& placed) const
+{
+    const int page = m_layout.pageForAnchor(pageUid);
+    if (page < 0)
+        return std::nullopt;
+    Composition a = m_bubbleOptions->balloonPrototype();
+    wordsOf(a)->text.body = text;
+    Edits::fitToText(a);
+    if (a.balloon)   // re-aimed at the fitted box, as a placement does
+        for (BalloonTail& t : a.balloon->tails)
+            t.tail.tip = firstTailTip(sizeOf(a));
+
+    // The box centred across the page, its top at the level asked, or centred on the point given; the drawing (tails
+    // too) kept on the page.
+    const QRectF  pageRect = m_layout.pageRect(page);
+    const QRectF  bounds   = Geometry::bounds(a);
+    const QSizeF  box      = sizeOf(a);
+    const qreal   lowest   = std::max(pageRect.top(), pageRect.bottom() - bounds.bottom());
+    const qreal   leftmost = pageRect.left() - bounds.left();
+    const qreal   left     = centre ? centre->x() - box.width() / 2 : pageRect.center().x() - box.width() / 2;
+    const qreal   top      = centre ? centre->y() - box.height() / 2 : pageRect.top() + level * pageRect.height();
+    const QPointF boxAt(std::clamp(left, leftmost, std::max(leftmost, pageRect.right() - bounds.right())),
+                        std::clamp(top, pageRect.top(), lowest));
+    if (centre)   // dropped: where the author let it go
+        return NewBalloon{a, m_layout.anchoredOn(pageUid, boxAt + bounds.topLeft(), bounds.width()),
+                          QRectF(boxAt + bounds.topLeft(), bounds.size())};
+
+    // Made by ←: clear of the lettered objects on the page and of those just placed, under them, else beside them (a
+    // picture is the art).
+    QList<QRectF> taken = placed;
+    for (QGraphicsItem* item : m_scene->items(pageRect))
+        if (const auto* o = dynamic_cast<const Object*>(item); o && o->isVisible() && !o->composition().picture)
+            taken.append(o->mapRectToScene(o->contentBounds()));
+    const QPointF drawn = StripLayout::freePlace(pageRect, taken, bounds.size(), boxAt + bounds.topLeft(),
+                                                 k_balloonRoom * pageRect.width());
+    return NewBalloon{a, m_layout.anchoredOn(pageUid, drawn, bounds.width()), QRectF(drawn, bounds.size())};
 }
 
 void Editor::setAdvisories(Advisories* registry, const QString& projectUid)

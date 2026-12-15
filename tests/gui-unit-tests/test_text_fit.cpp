@@ -292,7 +292,7 @@ TEST(TextFit, APicturesWordsSitOnItInAFrame)
     EXPECT_NEAR(area.right(), 800.0, k_px) << "an automatic edge follows the picture";
 
     const QJsonObject words = toJson(c).value(QStringLiteral("words")).toArray().first().toObject();
-    EXPECT_EQ(words.value(QStringLiteral("seat")).toInt(), c.picture->id);
+    EXPECT_EQ(words.value(QStringLiteral("seat")).toInteger(), c.picture->id.value());
     EXPECT_TRUE(words.contains(QStringLiteral("frame")));
     EXPECT_FALSE(words.contains(QStringLiteral("box")));
     EXPECT_TRUE(compositionFromJson(toJson(c)) == c);
@@ -307,7 +307,7 @@ TEST(TextFit, EveryWordsIsFittedInItsFrameAndDrawnUnderIdsOfItsOwn)
 {
     Composition c      = withShape(ShapeProperties::Kind::Box);
     Words       second = *wordsOf(c);
-    second.id          = c.nextId++;
+    second.id          = ElementId::mint();
     second.frame.top   = 30;   // under the first
     c.words.append(second);
 
@@ -372,12 +372,12 @@ TEST(TextFit, EveryWordsIsFittedInItsFrameAndDrawnUnderIdsOfItsOwn)
     // Every frame has its handles, the picked words' first, and a drag moves only its own words' frame.
     Geometry::HandleContext picked;
     picked.words = second.id;
-    QList<int> owners;
+    QList<ElementId> owners;
     for (const Geometry::Handle& h : Geometry::handlesOf(c, picked))
         if (h.element == c.words[0].id || h.element == second.id)
             owners << h.element;
-    const QList<int> fiveEach{second.id, second.id, second.id, second.id, second.id,
-                              c.words[0].id, c.words[0].id, c.words[0].id, c.words[0].id, c.words[0].id};
+    const QList<ElementId> fiveEach{second.id, second.id, second.id, second.id, second.id,
+                                    c.words[0].id, c.words[0].id, c.words[0].id, c.words[0].id, c.words[0].id};
     EXPECT_EQ(owners, fiveEach);
     const QList<Geometry::Handle> all  = Geometry::handlesOf(c, picked);
     const auto                    left = std::find_if(all.cbegin(), all.cend(), [&](const Geometry::Handle& h) {
@@ -485,7 +485,7 @@ TEST(TextFit, ConvertingFitsTheLetteringInEveryShape)
 TEST(TextFit, AChainFitsEachBubbleToItsOwnWordsWhereTheyLie)
 {
     Composition c = withShape(Geometry::shapeTemplate("speech").shape);
-    int second = 0;
+    ElementId second;
     ASSERT_EQ(Chain::addBody(c, bodyOf(c)->id, QPointF(600, 0), &second), Chain::ChainError::None);
     const Geometry::Blocks blocks{QSizeF(120, 40), QSizeF(60, 30)};   // the first bubble's words, the second's
     const QRectF before = Geometry::blockRect(c, c.words.at(1), blocks.at(1));

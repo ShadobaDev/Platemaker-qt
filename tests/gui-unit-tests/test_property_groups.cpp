@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <optional>
 #include <type_traits>
 
@@ -275,20 +276,19 @@ struct BalloonStyleMirror { StyleProperties line; SkinProperties fill; TexturePr
                             TailLook nextLook; };
 static_assert(sizeof(BalloonStyle) == sizeof(BalloonStyleMirror),
               "BalloonStyle grew a field: place it (see above), then mirror it");
-struct BodyMirror { int id; Place place; QSize size; ShapeProperties shape; };
+struct BodyMirror { ElementId id; Place place; QSize size; ShapeProperties shape; };
 static_assert(sizeof(Body) == sizeof(BodyMirror), "Body grew a field: place it (see above), then mirror it");
-struct BalloonMirror { int id; BalloonStyle style; QList<Body> bodies; QList<BalloonTail> tails; };
+struct BalloonMirror { ElementId id; BalloonStyle style; QList<Body> bodies; QList<BalloonTail> tails; };
 static_assert(sizeof(Balloon) == sizeof(BalloonMirror), "Balloon grew a field: place it (see above), then mirror it");
-struct WordsMirror { int id; int seat; Place place; QSize box; TextProperties text; Frame frame; };
+struct WordsMirror { ElementId id; ElementId seat; Place place; QSize box; TextProperties text; Frame frame; };
 static_assert(sizeof(Words) == sizeof(WordsMirror), "Words grew a field: place it (see above), then mirror it");
-struct MaskMirror { int id; QList<Body> regions; QList<Body> holes; qreal edgeWidth; Mask::Fade shape; std::optional<QLineF> fade;
+struct MaskMirror { ElementId id; QList<Body> regions; QList<Body> holes; qreal edgeWidth; Mask::Fade shape; std::optional<QLineF> fade;
                     Paint tone; bool keepInside; bool hued; Mask::Transition transition; };
 static_assert(sizeof(Mask) == sizeof(MaskMirror), "Mask grew a field: place it (see above), then mirror it");
 struct CensorMirror { Censor::Effect effect; qreal size; };
 static_assert(sizeof(Censor) == sizeof(CensorMirror), "Censor grew a field: place it (see above), then mirror it");
 struct CompositionMirror { std::optional<Balloon> balloon; std::optional<Picture> picture; QList<Words> words;
-                           std::optional<Mask> mask; std::optional<Censor> censor; quint32 seed; PresetOrigin preset;
-                           int nextId; };
+                           std::optional<Mask> mask; std::optional<Censor> censor; quint32 seed; PresetOrigin preset; };
 static_assert(sizeof(Composition) == sizeof(CompositionMirror),
               "Composition grew a field: place it (see above), then mirror it");
 
@@ -423,8 +423,7 @@ void expectUntouched(Group applied, const Composition& before, const Composition
     if (applied != Group::Tails) {
         ASSERT_EQ(tailsOf(after).size(), tailsOf(before).size());
         for (int i = 0; i < tailsOf(after).size(); ++i)
-            EXPECT_EQ(tailsOf(after).at(i), tailsOf(before).at(i));   // its id and its root too
-        EXPECT_EQ(after.nextId, before.nextId);   // only a tail added takes one
+            EXPECT_EQ(tailsOf(after).at(i), tailsOf(before).at(i));   // its id, its root and its stream too
     }
 
     // Owned by no group, so never written by an editor and never skipped here. The size belongs to the
@@ -590,7 +589,7 @@ TEST(PropertyGroupOwnership, Tails)
     EXPECT_EQ(TailsProperties::from(after), s);
     EXPECT_EQ(tailsOf(after).first().id, tailsOf(before).first().id) << "a tail kept by its place keeps its id";
     EXPECT_EQ(tailsOf(after).last().root, bodyOf(after)->id) << "a new one leaves the body";
-    EXPECT_GT(after.nextId, tailsOf(after).last().id);
+    EXPECT_FALSE(idsOf(before).contains(tailsOf(after).last().id)) << "under an id of its own";
     expectUntouched(Group::Tails, before, after);
 }
 
@@ -747,7 +746,8 @@ TEST(PropertyGroupPersistence, TheContentIsAGroupAnObject)
                   .value(QStringLiteral("circles")).toInt(), nextTailOf(a).circles.count);
 
     // At its defaults, a section is left out whole; a kind, a colour, a width are written all the same.
-    const QJsonObject plain = toJson(balloonObject());
+    const Composition model = balloonObject();
+    const QJsonObject plain = toJson(model);
     const QJsonObject line  = plain.value(QStringLiteral("balloon")).toObject().value(QStringLiteral("style")).toObject()
                                   .value(QStringLiteral("line")).toObject();
     for (const char* section : {"flash", "brush", "drybrush", "dash", "multi", "sketch", "dryInk"})
@@ -756,7 +756,7 @@ TEST(PropertyGroupPersistence, TheContentIsAGroupAnObject)
                      .toObject().value(QStringLiteral("shape")).toObject().contains(QStringLiteral("corner")));
     EXPECT_EQ(line.value(QStringLiteral("line")).toString(), QStringLiteral("clean"));
     EXPECT_EQ(line.value(QStringLiteral("strokeWidth")).toInt(), StyleProperties().strokeWidth);
-    EXPECT_TRUE(compositionFromJson(plain) == balloonObject()) << "a number left out reads as its default";
+    EXPECT_TRUE(compositionFromJson(plain) == model) << "a number left out reads as its default";
 
     // A text object's words have their own box and place; it has no balloon.
     const Composition caption = withoutBalloon(a);
@@ -769,18 +769,15 @@ TEST(PropertyGroupPersistence, TheContentIsAGroupAnObject)
 
 /**
  * \brief A file's content is read with care: a balloon with no body is no balloon, a picture beside a balloon is
- *        not read, and the next id is never one in use.
+ *        not read.
  */
 TEST(PropertyGroupPersistence, AContentThatBreaksTheRulesIsReadWithin)
 {
     QJsonObject j = toJson(loadedBalloon());
     j.insert(QStringLiteral("picture"), QJsonObject{{QStringLiteral("id"), 9}, {QStringLiteral("file"), QStringLiteral("x.png")}});
-    j.insert(QStringLiteral("nextId"), 1);
     const Composition c = compositionFromJson(j);
     EXPECT_TRUE(c.balloon);
     EXPECT_FALSE(c.picture);
-    EXPECT_GT(c.nextId, c.words.first().id);
-    EXPECT_GT(c.nextId, c.balloon->tails.first().id);
 
     QJsonObject balloon = j.value(QStringLiteral("balloon")).toObject();
     balloon.insert(QStringLiteral("bodies"), QJsonArray{});
@@ -811,14 +808,14 @@ TEST(PropertyGroupPersistence, RoundTrips)
     textOf(a).runs = {other, upright};
     // A mask with every field away from its default.
     Mask mask;
-    mask.id = a.nextId++;
+    mask.id = ElementId::mint();
     Body region;
-    region.id    = a.nextId++;
+    region.id    = ElementId::mint();
     region.place = Place{QPointF(120.5, 40.0)};
     region.size  = QSize(90, 70);
     region.shape = Geometry::shapeTemplate("ellipse").shape;
     Body apart   = region;   // a second region, apart from the first
-    apart.id          = a.nextId++;
+    apart.id          = ElementId::mint();
     apart.place       = Place{QPointF(20.0, 10.0)};
     apart.shape       = Geometry::shapeTemplate("diamond").shape;
     mask.regions      = {region, apart};
@@ -958,7 +955,7 @@ TEST(Conversion, ToTextTheBalloonGoesAndBackItIsANewOne)
     const Composition text = withoutBalloon(a);
     EXPECT_FALSE(text.balloon);
     ASSERT_EQ(text.words.size(), 1);
-    EXPECT_EQ(text.words.first().seat, 0);
+    EXPECT_TRUE(text.words.first().seat.isNull());
     EXPECT_EQ(text.words.first().box, boxOf(a));
     EXPECT_EQ(text.words.first().place, bodyOf(a)->place);
     EXPECT_EQ(textOf(text), textOf(a));
@@ -975,7 +972,6 @@ TEST(Conversion, ToTextTheBalloonGoesAndBackItIsANewOne)
     EXPECT_EQ(boxOf(back), boxOf(a));
     EXPECT_EQ(wordsOf(back)->seat, bodyOf(back)->id);
     EXPECT_EQ(textOf(back), textOf(a));
-    EXPECT_GT(back.nextId, bodyOf(back)->id);
     EXPECT_TRUE(withBalloon(back, {}) == back);   // a background already: nothing to do
 }
 
@@ -2114,13 +2110,40 @@ TEST(Shapes, AnEdgeGoesInAndTheLetteringGivesUpItsDepth)
         t.tip = QPointF(60, 230);
         setTails(smooth, {t});
         seedOf(smooth)  = 7;
-        const int  tail = smooth.balloon->tails.first().id;
+        const ElementId tail = smooth.balloon->tails.first().id;
         Composition edged            = smooth;
         shapeOf(edged).edge          = edge;
         shapeOf(edged).teeth.depth   = 4.0;
         const QPainterPath plain     = Geometry::tailOutline(*edged.balloon, tail, edged.seed);
         shapeOf(edged).teeth.tails = true;
         EXPECT_FALSE(Geometry::tailOutline(*edged.balloon, tail, edged.seed) == plain) << edgeName(edge);
+        // Its edge is dealt from its stream, never from its id: a new id leaves it as it was, another stream not.
+        // Irregular, so a regular edge is dealt too.
+        constexpr int k_irregularity = 50;
+        Composition   irregular      = edged;
+        shapeOf(irregular).teeth.irregularity = k_irregularity;
+        const QPainterPath worn    = Geometry::tailOutline(*irregular.balloon, tail, irregular.seed);
+        Composition        renamed = irregular;
+        tailsOf(renamed).first().id = ElementId::mint();
+        EXPECT_TRUE(Geometry::tailOutline(*renamed.balloon, tailsOf(renamed).first().id, renamed.seed) == worn)
+            << edgeName(edge);
+        Composition dealt = irregular;
+        ++tailsOf(dealt).first().stream;
+        EXPECT_FALSE(Geometry::tailOutline(*dealt.balloon, tail, dealt.seed) == worn) << edgeName(edge);
+        // A file from before streams: the tail's edge was dealt from its id, so the id it had is its stream.
+        {
+            constexpr qint64 k_oldId  = 3;
+            QJsonObject      file     = toJson(edged);
+            QJsonObject      balloon  = file.value(QStringLiteral("balloon")).toObject();
+            QJsonArray       tails    = balloon.value(QStringLiteral("tails")).toArray();
+            QJsonObject      old      = tails.first().toObject();
+            old.remove(QStringLiteral("stream"));
+            old.insert(QStringLiteral("id"), k_oldId);
+            tails[0] = old;
+            balloon.insert(QStringLiteral("tails"), tails);
+            file.insert(QStringLiteral("balloon"), balloon);
+            EXPECT_EQ(tailsOf(compositionFromJson(file)).first().stream, quint32(k_oldId)) << edgeName(edge);
+        }
         // Read back by its own value: a group's == compares only the fields it lists, so a key dropped from the
         // list would pass a round trip by ==.
         EXPECT_TRUE(shapeOf(compositionFromJson(toJson(edged))).teeth.tails) << edgeName(edge);
@@ -2502,7 +2525,7 @@ TEST(Handles, EachBelongsToItsElementAndItsOwnerTakesTheDrag)
     constexpr qsizetype k_arrows = 5;   // the anchor and four edges
     ASSERT_GT(all.size(), k_cross + k_arrows);
     for (qsizetype i = 0; i < all.size(); ++i) {
-        const int owner = i >= all.size() - k_arrows           ? wordsOf(c)->id
+        const ElementId owner = i >= all.size() - k_arrows           ? wordsOf(c)->id
                         : i >= all.size() - k_arrows - k_cross ? c.balloon->id
                                                                : bodyOf(c)->id;
         EXPECT_EQ(all.at(i).element, owner) << "handle " << i;
@@ -3410,7 +3433,7 @@ QList<GoldenCase> goldenCases()
         tail.look.breaks.jog   = 15;
         Composition other      = a;
         other.balloon->tails.clear();
-        QList<int> merged;
+        QList<ElementId> merged;
         EXPECT_EQ(Chain::merge(a, other, by, &merged), Chain::ChainError::None);
         EXPECT_EQ(Chain::makeBridge(a, a.balloon->tails.first().id, merged.first()), Chain::ChainError::None);
         for (Words& w : a.words)
@@ -3450,6 +3473,10 @@ QList<GoldenCase> goldenCases()
 
 QString goldenCompositions()
 {
+    // Ids are random and the file holds them (in the content it embeds), so they come from a fixed seed: the same
+    // file on every run, whatever ran before.
+    constexpr quint32 k_goldenIdSeed = 1;
+    seedElementIds(k_goldenIdSeed);
     QString out;
     for (const GoldenCase& c : goldenCases()) {
         const QRectF area = Geometry::textArea(c.object, *wordsOf(c.object));
@@ -3515,6 +3542,94 @@ TEST(Composition, EveryGoldenCaseComesBackFromWhatIsSaved)
     }
 }
 
+/**
+ * \brief Ids stay unique where compositions come in: an element whose id is free keeps it, one held already or
+ *        none gets a fresh one, and what refers to it follows; a tail keeps its stream, so a duplicate draws as
+ *        its original. An id is a 63-bit number, and the largest survives the file.
+ */
+TEST(Composition, IdsAreReissuedOnlyWhereTheyAreTaken)
+{
+    Composition original = balloonObject();
+    Tail        t;
+    t.tip = QPointF(60, 230);
+    setTails(original, {t});
+    ElementId second;
+    ASSERT_EQ(Chain::addBody(original, bodyOf(original)->id, QPointF(600, 0), &second), Chain::ChainError::None);
+    ASSERT_TRUE(std::any_of(tailsOf(original).cbegin(), tailsOf(original).cend(),
+                            [](const BalloonTail& b) { return b.isBridge(); }));
+
+    // Where a body sits in its balloon: what a reference names, whatever the id.
+    const auto bodyIndex = [](const Composition& c, ElementId id) {
+        const QList<Body>& bodies = c.balloon->bodies;
+        for (qsizetype i = 0; i < bodies.size(); ++i)
+            if (bodies[i].id == id)
+                return i;
+        return qsizetype(-1);
+    };
+    const auto expectSameReferences = [&](const Composition& c) {
+        ASSERT_EQ(c.words.size(), original.words.size());
+        for (qsizetype i = 0; i < c.words.size(); ++i)
+            EXPECT_EQ(bodyIndex(c, c.words[i].seat), bodyIndex(original, original.words[i].seat)) << "words " << i;
+        ASSERT_EQ(tailsOf(c).size(), tailsOf(original).size());
+        for (qsizetype i = 0; i < tailsOf(c).size(); ++i) {
+            const BalloonTail& now = tailsOf(c)[i];
+            const BalloonTail& was = tailsOf(original)[i];
+            EXPECT_EQ(bodyIndex(c, now.root), bodyIndex(original, was.root)) << "tail " << i;
+            EXPECT_EQ(bodyIndex(c, now.to), bodyIndex(original, was.to)) << "tail " << i;
+            EXPECT_EQ(now.stream, was.stream) << "tail " << i;
+        }
+    };
+
+    // Alone in a project: every id free, nothing changes.
+    QSet<ElementId> taken;
+    Composition     alone = original;
+    EXPECT_FALSE(reissueIds(alone, taken));
+    EXPECT_EQ(alone, original);
+    EXPECT_EQ(taken, idsOf(original));
+
+    // Its duplicate: every id fresh, the references following.
+    Composition copy = original;
+    EXPECT_TRUE(reissueIds(copy, taken));
+    EXPECT_FALSE(idsOf(copy).intersects(idsOf(original)));
+    EXPECT_EQ(idsOf(copy).size(), idsOf(original).size());
+    EXPECT_TRUE(taken.contains(idsOf(copy)));
+    expectSameReferences(copy);
+
+    // One id taken: that element alone gets another, and what refers to it follows.
+    Composition     partly = original;
+    QSet<ElementId> first{bodyOf(original)->id};
+    EXPECT_TRUE(reissueIds(partly, first));
+    EXPECT_NE(bodyOf(partly)->id, bodyOf(original)->id);
+    EXPECT_EQ(partly.balloon->bodies[1].id, second) << "a free id is kept";
+    EXPECT_EQ(partly.words.first().id, original.words.first().id);
+    expectSameReferences(partly);
+
+    // An id held twice in one composition, or none: the first holder keeps it, and a reference stays with it.
+    Composition twice = original;
+    twice.words.append(twice.words.first());
+    twice.balloon->id = {};
+    QSet<ElementId> none;
+    EXPECT_TRUE(reissueIds(twice, none));
+    EXPECT_EQ(twice.words.first().id, original.words.first().id);
+    EXPECT_NE(twice.words.last().id, twice.words.first().id);
+    EXPECT_EQ(twice.words.last().seat, original.words.first().seat);
+    EXPECT_FALSE(twice.balloon->id.isNull());
+
+    // A workspace read: the first on the strip keeps its ids, and only what changed is reported.
+    Composition::Map  read{{QStringLiteral("a"), original}, {QStringLiteral("b"), original}, {QStringLiteral("c"), copy}};
+    const QStringList changed = reissueIds(read, {QStringLiteral("b"), QStringLiteral("a"), QStringLiteral("c")});
+    EXPECT_EQ(changed, QStringList{QStringLiteral("a")});
+    EXPECT_EQ(read.value(QStringLiteral("b")), original);
+    EXPECT_EQ(read.value(QStringLiteral("c")), copy);
+    EXPECT_FALSE(idsOf(read.value(QStringLiteral("a"))).intersects(idsOf(original)));
+    EXPECT_EQ(idsOf(read).size(), 3 * idsOf(original).size());
+
+    Composition big = original;
+    big.words.first().id = ElementId(std::numeric_limits<qint64>::max());
+    const QJsonObject file = QJsonDocument::fromJson(QJsonDocument(toJson(big)).toJson()).object();
+    EXPECT_EQ(compositionFromJson(file).words.first().id, big.words.first().id);
+}
+
 // ---------------------------------------------------------------------------
 // An object's own mask: what it hides, how it moves, how it is written.
 // ---------------------------------------------------------------------------
@@ -3527,9 +3642,9 @@ Composition maskedBalloon()
     Composition a = balloonObject();
     tailsOf(a).clear();
     Mask m;
-    m.id = a.nextId++;
+    m.id = ElementId::mint();
     Body r;
-    r.id                  = a.nextId++;
+    r.id                  = ElementId::mint();
     r.place               = Place{QPointF(160.0, 40.0)};
     r.size                = QSize(80, 80);
     r.shape.corner.radius = 0.0;   // a plain rectangle, so a point's coverage is the fade's alone
@@ -3578,7 +3693,7 @@ TEST(Mask, HidesWhatItCoversAndFadesAlongItsLine)
     {
         Composition two   = maskedBalloon();
         Body        apart = two.mask->regions[0];
-        apart.id          = two.nextId++;
+        apart.id          = ElementId::mint();
         apart.place.pos   = QPointF(60.0, 60.0);
         apart.size        = QSize(40, 40);
         two.mask->regions.append(apart);
@@ -3839,7 +3954,7 @@ TEST(Mask, ScalesWithTheObjectsBox)
 
     // And the mask's grips scale its regions together, so the box round them is what was dragged.
     Body apart = a.mask->regions[0];
-    apart.id   = a.nextId++;
+    apart.id   = ElementId::mint();
     apart.place.pos += QPointF(0.0, 100.0);
     a.mask->regions.append(apart);
     const QRectF to(10.0, 20.0, 80.0, 70.0);
@@ -3857,7 +3972,7 @@ TEST(Mask, IsEditedByItsOwnHandlesAndTheShapeSection)
     Composition a  = maskedBalloon();
     a.mask->shape  = Mask::Fade::Linear;
     a.mask->fade   = QLineF(0.0, 0.5, 1.0, 0.5);
-    const int   id = a.mask->id;
+    const ElementId id = a.mask->id;
     Geometry::HandleContext context;
     context.body = id;
     const auto isFade = [](const Geometry::Handle& h) {
@@ -3917,11 +4032,11 @@ TEST(Mask, IsEditedByItsOwnHandlesAndTheShapeSection)
     // Two regions: each offers its own outline's handles, a drag moves that one's alone; the fade is laid on the
     // box round both; the Shape section has no one region to edit.
     Body apart = a.mask->regions[0];
-    apart.id   = a.nextId++;
+    apart.id   = ElementId::mint();
     apart.place.pos += QPointF(0.0, 200.0);
     a.mask->regions.append(apart);
     const QList<Geometry::Handle> both = Geometry::handlesOf(a, context);
-    const auto of = [&](int region) {
+    const auto of = [&](ElementId region) {
         return std::find_if(both.cbegin(), both.cend(), [&](const Geometry::Handle& h) {
             return h.element == region && h.part == int(Geometry::ShapePart::Vertex);
         });
@@ -4018,7 +4133,6 @@ TEST(Mask, AMaskAloneIsAMaskObjectWrittenAsWhatItCoversHidden)
     EXPECT_FALSE(isMaskObject(balloon));
     Composition m;
     m.mask   = balloon.mask;
-    m.nextId = balloon.nextId;
     ASSERT_TRUE(isMaskObject(m));
 
     const QRectF box = Geometry::maskBox(*m.mask);
@@ -4106,7 +4220,7 @@ TEST(Censor, ACensorIsItsBodyDrawnInItsColourOrHiddenForTheLibrary)
     EXPECT_TRUE(Svg::read(bar, &ok) == c);
 
     Composition lettered = c;
-    lettered.words.append(Words{lettered.nextId++, bodyOf(c)->id});
+    lettered.words.append(Words{ElementId::mint(), bodyOf(c)->id});
     EXPECT_FALSE(isCensor(lettered));
     QJsonObject bare = toJson(c);
     bare.remove(QStringLiteral("balloon"));

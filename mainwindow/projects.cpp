@@ -7,6 +7,7 @@
 #include "outputprofiledialog.hpp"
 #include "templatesdialog.hpp"
 #include "renderworker.hpp"
+#include "diffview.hpp"
 #include "editor.hpp"
 #include "docktitlebar.hpp"
 #include "dockattention.hpp"
@@ -143,6 +144,8 @@ void MainWindow::renameProject(int modelIndex)
             dock->setWindowTitle(name);
         if (QDockWidget *strip = dockForStripEditor(modelIndex))
             strip->setWindowTitle(tr("Strip — %1").arg(name));
+        if (QDockWidget *script = dockForScriptEditor(modelIndex))
+            script->setWindowTitle(scriptDockTitle(name));
 
         setDirty(true);
         applyWorkspaceToUi();
@@ -204,10 +207,17 @@ void MainWindow::removeProject(int modelIndex)
         m_openProjectDocks.removeOne(dock);
         dock->deleteLater();
     }
-    // ...and its strip editor dock, if open.
+    // ...and its strip editor dock, if open, the script's editor first given back if it stands beside the strip.
+    endStripDiff(goingUid);
     if (QDockWidget *strip = dockForStripEditor(modelIndex)) {
         m_openStripDocks.removeOne(strip);
         strip->deleteLater();
+    }
+    // ...and its script editor dock. (Its script file stays on disk: removing a project deletes no manuscript.)
+    closeScriptImport(projectUidAt(modelIndex), false);   // its import goes with it, unapplied
+    if (QDockWidget *script = dockForScriptEditor(modelIndex)) {
+        m_openScriptDocks.removeOne(script);
+        script->deleteLater();
     }
 
     // Erase from the model.
@@ -271,6 +281,7 @@ History* MainWindow::historyFor(int projectIndex)
     auto* history = new History(this);
     m_undoGroup->addStack(history->stack());
     m_projectHistories.insert(uid, history);
+    attachScript(history, uid);
     return history;
 }
 
@@ -282,6 +293,7 @@ void MainWindow::dropHistoryFor(const QString& projectUid)
     m_undoGroup->removeStack(it.value()->stack());
     delete it.value();
     m_projectHistories.erase(it);
+    m_scriptScopes.remove(projectUid);   // after the history that held it
 }
 
 void MainWindow::openProjectDock(int projectIndex)
@@ -321,6 +333,20 @@ void MainWindow::openProjectDock(int projectIndex)
     projectWidget->setWorkspacePath(m_workspacePath);
     projectWidget->setWriteGuard([this] { return canWriteWorkspace(); });
     projectWidget->setCompositions(m_overlayCompositions.compositions(projectUid));
+    // The Workflow tab's script: the scripts are kept here, and every change of one is a step of the project's
+    // history, done or undone.
+    const auto showScript = [this, projectWidget, projectUid] {
+        projectWidget->setScriptPages(m_scripts.has(projectUid)
+                                          ? static_cast<int>(m_scripts.document(projectUid).pages.size())
+                                          : -1);
+    };
+    showScript();
+    connect(historyFor(projectIndex)->stack(), &QUndoStack::indexChanged, projectWidget, showScript);
+    connect(projectWidget, &Project::scriptRequested, this, &MainWindow::openScriptEditorDock);
+    connect(projectWidget, &Project::syncRequested, this, [this, projectUid](int idx) {
+        openStripEditorDock(idx);
+        compareWithScript(projectUid, true);
+    });
     connect(projectWidget, &Project::compositionsChanged, this,
             [this, projectUid](const Composition::Map& compositions) {
         // Only the cache: the strip is told by projectModified(), which follows every composition change and
@@ -339,6 +365,9 @@ void MainWindow::openProjectDock(int projectIndex)
         // The index is looked up by the dock's project uid, so it follows the model when it shifts.
         if (QDockWidget *strip = dockForStripEditor(projectIndexOf(newDock)))
             refreshStripEditor(strip);
+        // So does the script's page list: a page added, removed or moved is there at once.
+        if (QDockWidget *script = dockForScriptEditor(projectIndexOf(newDock)))
+            refreshScriptEditor(script);
     });
     // An undone or redone step can land in the window the artist is not looking at — one history
     // covers both docks. Take them to it, and to the objects it touched, so Ctrl+Z is never mistaken
@@ -447,6 +476,8 @@ QDockWidget *MainWindow::dockForTabBarTab(const QTabBar *bar, int index) const
         if (dock->windowTitle() == title) return dock;
     for (QDockWidget *dock : m_openStripDocks)
         if (dock->windowTitle() == title) return dock;
+    for (QDockWidget *dock : m_openScriptDocks)
+        if (dock->windowTitle() == title) return dock;
     return nullptr;
 }
 
@@ -496,9 +527,10 @@ void MainWindow::installDockTitleBar(QDockWidget *dock)
 void MainWindow::closeDock(QDockWidget *dock)
 {
     if (!dock) return;
-    // The Workspace, Action and strip docks hide (reopened via their menu action / View strip); a
+    // The Workspace, Action, strip and script docks hide (reopened via their menu action / View strip); a
     // project dock is destroyed (reopened from the project list).
-    if (dock == ui->dockWidgetWorkspace || dock == ui->dockWidgetAction || m_openStripDocks.contains(dock)) {
+    if (dock == ui->dockWidgetWorkspace || dock == ui->dockWidgetAction || m_openStripDocks.contains(dock)
+        || m_openScriptDocks.contains(dock)) {
         dock->close();
         return;
     }
@@ -560,6 +592,9 @@ void MainWindow::refreshStripEditor(QDockWidget *dock)
     editor->setOverlaySource(project.getStripOverlays(),
                              m_overlayCompositions.compositions(QString::fromStdString(project.uid)),
                              project.getOverlayGroups());
+    // Compared with the script: what the strip now says changes the script's states.
+    if (editor->diff()->isOpen())
+        refreshScriptEditor(dockForScriptEditor(idx));
 }
 
 void MainWindow::reserveRoomForDocks()
@@ -620,6 +655,15 @@ void MainWindow::openStripEditorDock(int projectIndex)
     // project; onRenderFinished refreshes this editor when it completes. If the project is already up to
     // date, startRender is a no-op and the already-loaded committed slices stay shown.
     connect(editor, &StripEdit::Editor::presetsDialogRequested, this, &MainWindow::openPresetsDialog);
+    // Comparing with the script: its editor beside the strip, shown again when *Differences only* or *Scroll together* turns.
+    connect(editor, &StripEdit::Editor::comparingRequested, this,
+            [this, projectUid](bool on) { compareWithScript(projectUid, on); });
+    connect(editor, &StripEdit::Editor::selectionChanged, this, [this, projectUid] { markStripPicked(projectUid); });
+    connect(editor->diff(), &Diff::View::allRequested, this,
+            [this, projectUid](bool right) { allWithStrip(projectUid, right); });
+    connect(editor->diff(), &Diff::View::sidesChanged, this, [this, projectUid] {
+        refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
+    });
     connect(editor, &StripEdit::Editor::renderAndViewRequested, this, [this, projectUid] {
         if (const int idx = projectIndexForUid(projectUid); idx >= 0)
             (void)startRender(idx);

@@ -215,6 +215,11 @@ MainWindow::MainWindow(QWidget *parent)
     m_stripEditorsMenu = new QMenu(this);
     ui->actionStrip_editors->setMenu(m_stripEditorsMenu);
     connect(m_stripEditorsMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildStripEditorsMenu);
+    // The chapter's manuscript, beside its strip.
+    m_actionScriptEditor = new QAction(this);
+    m_actionScriptEditor->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
+    ui->menuView->addAction(m_actionScriptEditor);   // after the strip editors
+    connect(m_actionScriptEditor, &QAction::triggered, this, [this]{ openScriptEditorDock(currentProjectIndex()); });
     connect(ui->menuView, &QMenu::aboutToShow, this, &MainWindow::refreshProjectActions);
     connect(ui->menu_Process, &QMenu::aboutToShow, this, &MainWindow::refreshProjectActions);
 
@@ -519,10 +524,20 @@ void MainWindow::loadWorkspace(const QString &requested)
     // compositions are read back from the assets themselves — there is no sidecar to fall out of step with
     // them. An asset that is missing, or was drawn elsewhere, simply yields no composition: the overlay
     // still renders, it just cannot be re-typed.
+    // Element ids are unique in a project (ElementId); a workspace from before they were, or a file copied in by hand,
+    // has some in several objects. The first on the strip keeps them, the rest are given others, and their files are
+    // rewritten below once the folder is held.
     m_overlayCompositions.clear();
-    for (const auto& project : m_workspace.projectItems)
-        m_overlayCompositions.setCompositions(QString::fromStdString(project.uid),
-                                        Svg::readOverlays(project.getStripOverlays()));
+    QStringList reissued;
+    for (const auto& project : m_workspace.projectItems) {
+        Composition::Map compositions = Svg::readOverlays(project.getStripOverlays());
+        QStringList      order;
+        for (const auto& overlay : project.getStripOverlays())
+            order << QString::fromStdString(overlay.uid);
+        reissued += reissueIds(compositions, order);
+        m_overlayCompositions.setCompositions(QString::fromStdString(project.uid), compositions);
+    }
+    loadScripts();
     m_activeCanvasProfileName = m_workspace.canvasProfiles().empty()
         ? QString{}
         : QString::fromStdString(m_workspace.canvasProfiles().front().name);
@@ -547,7 +562,7 @@ void MainWindow::loadWorkspace(const QString &requested)
     // The repair notice goes first: it is the cause, the amber tiles are the effect, so
     // showing them the other way round would have the user reading about a symptom before
     // being told what produced it.
-    QTimer::singleShot(0, this, [this, repair] {
+    QTimer::singleShot(0, this, [this, repair, reissued] {
         reportWorkspaceRepair(repair);
         warnIfCanvasConfigStale();
         // Last: they write into the folder and may ask a question, and they are housekeeping — the least of
@@ -555,11 +570,16 @@ void MainWindow::loadWorkspace(const QString &requested)
         // cannot see the use of. The heal first: re-setting a lettered picture renames its wrapper, and the
         // sweep has to see the final set of files.
         if (m_lock && m_lock->isHeld() && m_lock->stillOurs()) {
+            rewriteReissuedOverlays(reissued);
             healFontFallbacks();
             sweepWorkspaceFolder();
         } else {
             logAction(LogLevel::Warning,
                 tr("Unused files were not tidied: the workspace folder could not be locked."));
+            if (!reissued.isEmpty())
+                logAction(LogLevel::Warning,
+                    tr("%n object(s) given element ids of their own for this session only: the workspace folder "
+                       "could not be locked to rewrite their files.", "", int(reissued.size())));
         }
     });
 }
@@ -580,6 +600,8 @@ void MainWindow::refreshProjectActions()
                                                      : tr("Render current project (no project open)"));
     ui->actionRender_current_project_F5->setEnabled(has);
     ui->actionStrip_editors->setEnabled(!m_workspace.projectItems.empty());
+    m_actionScriptEditor->setText(has ? tr("Script editor — %1").arg(name) : tr("Script editor (no project open)"));
+    m_actionScriptEditor->setEnabled(has);
 }
 
 void MainWindow::rebuildStripEditorsMenu()
@@ -644,10 +666,13 @@ void MainWindow::closeWorkspace()
     // one behind it, whose visibility handler would hand the undo group that project's history — deleted
     // just below. So they are cut off from the window first: nothing a closing workspace's dock says is
     // news to it any more.
-    for (QDockWidget *dock : m_openProjectDocks + m_openStripDocks) {
+    for (QDockWidget *dock : m_openProjectDocks + m_openStripDocks + m_openScriptDocks) {
         disconnect(dock, nullptr, this, nullptr);
-        if (dock->widget())
+        if (dock->widget()) {
             disconnect(dock->widget(), nullptr, this, nullptr);
+            for (QObject *inside : dock->widget()->findChildren<QObject *>())   // a script dock's editors
+                disconnect(inside, nullptr, this, nullptr);
+        }
     }
 
     // Every project is going, so every project history has nothing left to restore — and the widgets
@@ -659,16 +684,24 @@ void MainWindow::closeWorkspace()
         delete history;
     }
     m_projectHistories.clear();
+    m_scriptScopes.clear();   // after the histories that held them
+    dropScriptImports();
 
     // Close any open project docks and clear the list.
     for (QDockWidget *dock : std::as_const(m_openProjectDocks))
         dock->deleteLater();
     m_openProjectDocks.clear();
 
-    // Strip editor docks belong to the workspace's projects too — close them with it.
-    for (QDockWidget *dock : std::as_const(m_openStripDocks))
+    // Strip editor docks belong to the workspace's projects too — close them with it, each script's editor first
+    // given back to its own dock if it stands beside the strip.
+    for (QDockWidget *dock : std::as_const(m_openStripDocks)) {
+        endStripDiff(dock->property("projectUid").toString());
         dock->deleteLater();
+    }
     m_openStripDocks.clear();
+    for (QDockWidget *dock : std::as_const(m_openScriptDocks))
+        dock->deleteLater();
+    m_openScriptDocks.clear();
 
     // An index into a workspace that is going: kept, it would name a project of the next one.
     m_activeProjectIndex = -1;
@@ -686,7 +719,9 @@ void MainWindow::closeWorkspace()
     // Clear the workspace model and reset state.
     m_workspace     = Platemaker::Models::Workspace{};
     m_overlayCompositions.clear();
+    m_scripts.clear();
     m_workspacePath.clear();
+    watchScripts();   // nothing left to watch
     m_savedSnapshot.clear();
     m_activeCanvasProfileName.clear();
     m_activeOutputProfileId.clear();
@@ -724,7 +759,8 @@ bool MainWindow::isWorkspaceModified() const
     if (m_workspacePath.isEmpty())
         return false; // no workspace loaded — nothing to save
     return QString::fromStdString(m_serializer.serialize(m_workspace))
-           != m_savedSnapshot;
+           != m_savedSnapshot
+        || m_scripts.modified();
 }
 
 // ---------------------------------------------------------------------------
@@ -823,6 +859,12 @@ void MainWindow::applyWorkspaceSnapshot(const QString& snapshot)
         const int idx = projectIndexOf(dock);
         if (idx >= 0 && idx < static_cast<int>(m_workspace.projectItems.size()))
             dock->setWindowTitle(tr("Strip — %1").arg(QString::fromStdString(
+                m_workspace.projectItems[static_cast<std::size_t>(idx)].name)));
+    }
+    for (QDockWidget* dock : std::as_const(m_openScriptDocks)) {
+        const int idx = projectIndexOf(dock);
+        if (idx >= 0 && idx < static_cast<int>(m_workspace.projectItems.size()))
+            dock->setWindowTitle(scriptDockTitle(QString::fromStdString(
                 m_workspace.projectItems[static_cast<std::size_t>(idx)].name)));
     }
     setDirty(true);

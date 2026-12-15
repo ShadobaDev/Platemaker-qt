@@ -320,7 +320,7 @@ bool resetAnchor(Composition& c, const Handle& h)
 }
 
 //! @p list with each handle's element and drag.
-QList<Handle> owned(QList<Handle> list, int element, Handle::Drag drag)
+QList<Handle> owned(QList<Handle> list, ElementId element, Handle::Drag drag)
 {
     for (Handle& h : list) {
         h.element = element;
@@ -373,7 +373,7 @@ QList<Handle> maskHandles(const Composition& c, const HandleContext& context)
 QList<Handle> handlesOf(const Composition& c, const HandleContext& context)
 {
     // The mask picked: its handles alone, the object's own lie under it and are not what is edited.
-    if (c.mask && context.body != 0 && context.body == c.mask->id)
+    if (c.mask && !context.body.isNull() && context.body == c.mask->id)
         return maskHandles(c, context);
     QList<Handle> out;
     if (const Body* own = bodyOf(c, context.body)) {
@@ -410,7 +410,7 @@ QList<Handle> handlesOf(const Composition& c, const HandleContext& context)
     return out;
 }
 
-QList<Handle> tailHandles(const Composition& c, int tail)
+QList<Handle> tailHandles(const Composition& c, ElementId tail)
 {
     QList<Handle> out;
     if (!c.balloon)

@@ -120,12 +120,12 @@ bool BubbleObject::handleDrawn(int index) const
     return isTip(index) && m_tailDrawn.value(index, false);
 }
 
-int BubbleObject::bodyAt(const QPointF& local) const
+ElementId BubbleObject::bodyAt(const QPointF& local) const
 {
-    return isChain() ? Geometry::bodyAt(*m_composition.balloon, m_composition.seed, local) : 0;
+    return isChain() ? Geometry::bodyAt(*m_composition.balloon, m_composition.seed, local) : ElementId();
 }
 
-void BubbleObject::setJoinLight(int body, bool refused)
+void BubbleObject::setJoinLight(ElementId body, bool refused)
 {
     if (body == m_joinLight && refused == m_joinRefused)
         return;
@@ -134,7 +134,7 @@ void BubbleObject::setJoinLight(int body, bool refused)
     update();
 }
 
-QRectF BubbleObject::bodyBox(int id) const
+QRectF BubbleObject::bodyBox(ElementId id) const
 {
     if (m_composition.balloon)
         for (const Body& b : m_composition.balloon->bodies)
@@ -253,7 +253,7 @@ void BubbleObject::paintContent(QPainter& painter)
     }
 
     // The bubble a held tail would join, or cannot, outlined over the drawing.
-    const Body* lit = m_joinLight != 0 ? bodyOf(m_composition, m_joinLight) : nullptr;
+    const Body* lit = !m_joinLight.isNull() ? bodyOf(m_composition, m_joinLight) : nullptr;
     if (!lit)
         return;
     QPen pen(m_joinRefused ? k_joinRefusedColour : k_joinLightColour, k_joinLightWidth,

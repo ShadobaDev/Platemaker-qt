@@ -272,11 +272,13 @@ case.
   puts one back: an arrow's edge automatic, the frame centred on the seat by its middle. So shape editing is
   offered to any balloon or picture with words.
 - **Several words.** A balloon or a picture holds several words, each in its own frame with its own lettering;
-  *Add words* (the context menu, OBJECT STATE) puts new ones in the lower half of the seat, lettered as the words
-  picked, with no text, and picks them with the caret in the text box. A text object is its one words. With
-  several, a press on one's text in the selected object (between its letters too; inside the frame of empty
-  ones) picks those words (`Subject::Words`): OBJECT STATE shows their Text section alone and *Delete words*,
-  and the last words of an object are never deleted. With the object selected, its Text section sets the lettering
+  *Add words* (the context menu, OBJECT STATE) puts new ones last on the seat, its words then sharing it in equal
+  bands top to bottom (a script's texts said on a balloon, in the script's order; a body too small for each band
+  to hold its text grows down and right first, its top left corner kept), lettered as the words picked,
+  with no text, and picks them with the caret in the text box. A text object is its one words. With several, a
+  press on one's text in the selected object (between its letters too; inside the frame of empty ones) picks
+  those words (`Subject::Words`): OBJECT STATE shows their Text section alone and *Delete words*, and the last words
+  of an object are never deleted. With the object selected, its Text section sets the lettering
   of every words at once, as a set's, without the text box. In shape editing every frame shows its
   handles, the picked words' first and drawn thicker and lighter; a press on another frame's handle picks it.
 - **Runs.** Stretches of a words' text can be set in another family, size, weight, slant (italic) or fill

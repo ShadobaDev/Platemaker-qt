@@ -105,13 +105,13 @@ void PictureObject::describePicture(Composition& c) const
     c.balloon.reset();   // the picture is the background: one at most
     if (!c.picture) {
         Picture p;
-        p.id      = c.nextId++;
+        p.id      = ElementId::mint();
         c.picture = p;
     }
     c.picture->file = QFileInfo(m_picture).fileName();
     if (c.words.isEmpty()) {   // the words that can go over it, so the lettering has somewhere to be written
         Words w;
-        w.id = c.nextId++;
+        w.id = ElementId::mint();
         c.words.append(w);
     }
     for (Words& w : c.words)   // a picture's words sit on it, in a frame its handles move

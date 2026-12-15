@@ -4,6 +4,28 @@
 
 Requires libplatemaker **0.7.1**.
 
+### Added
+
+- **The chapter's script, beside the strip.** **View → Script editor** (**Ctrl+Shift+E**) or the *Script* card on
+  the Workflow map opens the chapter's text, page by page, in a plain text file kept with the workspace and editable
+  in any text editor; Platemaker reads it again when it changes there. *Import…* opens a file beside the script and
+  *Export a copy…* writes one. *Sync strip* (or *Script* on the strip editor's toolbar) puts the script beside the
+  strip, and both diffs join each pair of pages and texts across a gutter, the words that differ highlighted; *Next* and
+  *Previous* (**Alt+↓**, **Alt+↑**) pick each difference in turn; the arrows (**Alt+←**, **Alt+→**) move a text
+  either way, one undo step each, and make a balloon for a text only in the script, placed clear
+  of the others, or the dragged text goes onto the strip, into a balloon held under it. In the editor a box is
+  dragged from anywhere on it and moved, added or deleted from the buttons beside it; who speaks shows as a coloured
+  chip and comments as notes, both edited in place; **Ctrl+Enter** adds a text, **Tab** goes to the next and **F2**
+  sets the speaker.
+
+### Changed
+
+- **Added words share their balloon.** Each new text (*Add words*, or a script's text dropped on a balloon) splits
+  the balloon's text area into equal bands, top to bottom, instead of taking its lower half over the others; a
+  balloon too small for its texts grows down to hold them.
+- **A workspace from 1.5.0 is marked modified when it is opened.** Every text, bubble and tail now has an id of its
+  own in its chapter, so the files of the objects that shared ids are rewritten once; they draw the same.
+
 ### Fixed
 
 - **Two projects can no longer share a name.** *New Project*, *Rename* and *New Project From This* say when a

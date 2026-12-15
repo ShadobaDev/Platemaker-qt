@@ -2,6 +2,7 @@
 #define STRIPEDIT_EDITOR_HPP
 
 #include <QWidget>
+#include <functional>
 #include <QHash>
 #include <QList>
 #include <QPixmap>
@@ -9,6 +10,7 @@
 #include <QSize>
 #include <QString>
 
+#include "objects/selection.hpp"
 #include "objects/striplayout.hpp"
 #include "canvas/pagesource.hpp"
 #include "composition.hpp"
@@ -24,7 +26,9 @@
 #include <string>
 #include <vector>
 
+class QAbstractScrollArea;
 class QGraphicsView;
+class QToolButton;
 class QGraphicsScene;
 class QGraphicsItem;
 class QGraphicsLineItem;
@@ -34,11 +38,13 @@ class QResizeEvent;
 class QAction;
 class QButtonGroup;
 class QGraphicsRectItem;
+class QDropEvent;
 class QListWidgetItem;
 class AdvisoryBar;
 class Advisories;
 
 namespace Ui { class Editor; }
+namespace Diff { class View; }
 
 class QMimeData;
 
@@ -203,6 +209,51 @@ public:
      */
     void selectAfterFeed(const QStringList& uids);
 
+    //! Selects words @p words of object @p uid: alone (@p alone, one of its several), or as the object. None for an
+    //! empty @p uid. Nothing scrolls.
+    void selectWords(const QString& uid, ElementId words, bool alone);
+    //! The objects picked on the strip, in pick order: not those only carrying a picked element.
+    [[nodiscard]] QStringList pickedObjects() const;
+    //! The words picked on their own; none otherwise.
+    [[nodiscard]] ElementRef pickedWords() const;
+
+    //! A new balloon and where it goes.
+    struct NewBalloon
+    {
+        Composition            composition;
+        StripLayout::Anchored  at;
+        QRectF                 drawn;   //!< Where it is drawn, in the scene.
+    };
+    /**
+     * \brief A balloon as the Balloon tool makes it (whichever tool is armed), saying @p text, fitted to it, centred
+     *        on page @p pageUid, its top @p level of the page's height below the page's top and clear of the
+     *        page's lettered objects and of @p placed (StripLayout::freePlace()), or centred on @p centre (in the
+     *        scene) when given; kept on the page. None when the page is not on the strip.
+     */
+    [[nodiscard]] std::optional<NewBalloon> balloonSaying(const QString& text, const QString& pageUid, double level,
+                                                          std::optional<QPointF> centre = std::nullopt,
+                                                          const QList<QRectF>& placed = {}) const;
+
+    //! What a drag of another kind may do on the strip: nothing, land on a page, or on a bubble armed under it too.
+    enum class DropTakes { Nothing, Page, Bubble };
+    //! Where a drag of another kind is: the page under it (empty: asked only whether it is wanted), the point in the
+    //! scene, the bubble armed under it (held until it lit, ObjectController::aimDrop()), and whether it was dropped.
+    struct DropAt
+    {
+        QString    pageUid;
+        QPointF    at;
+        ElementRef bubble;
+        bool       drop = false;
+    };
+    /**
+     * \brief Whether a drag of another kind over the strip is taken: asked with no page whether it is wanted at all,
+     *        then for the page under the pointer, which lights while it would take it; dropped there, the owner does
+     *        what it means. A bubble under it is armed only when the answer is DropTakes::Bubble.
+     */
+    using PageDrop = std::function<DropTakes(const QDropEvent& drag, const DropAt& at)>;
+    //! What a drag of another kind may do on the strip's pages (none: nothing taken).
+    void setPageDrop(PageDrop pageDrop) { m_pageDrop = std::move(pageDrop); }
+
     /**
      * \brief Gives this editor its own advisory bar, along the bottom edge, for @p projectUid.
      *
@@ -235,7 +286,32 @@ public:
     //! The whole strip's size, in strip pixels.
     [[nodiscard]] QSize stripSize() const { return m_layout.stripSize(); }
 
+    //! The view around the canvas: the strip alone, or the strip as the left side of a diff with the script.
+    [[nodiscard]] Diff::View* diff() const { return m_diff; }
+    //! The canvas, as a side of a diff.
+    [[nodiscard]] QAbstractScrollArea* canvas() const;
+    /**
+     * \brief Lays the editor out for comparing the strip with the script, or back: OBJECT STATE and OBJECT STACK on the
+     *        left, the tool rail and TOOL OPTIONS hidden, only selecting and moving. The owner calls it once the diff is
+     *        opened or closed (or refused), so the toggle says what is shown.
+     */
+    void setComparing(bool on);
+    //! Where page @p inputUid stands in the canvas's content, and how tall, at the zoom shown; {0, 0} for a page not
+    //! on the strip.
+    [[nodiscard]] std::pair<int, int> pageSpan(const QString& inputUid) const;
+    //! Where @p rect (in the scene) stands in the canvas's content, and how tall, at the zoom shown.
+    [[nodiscard]] std::pair<int, int> sceneSpan(const QRectF& rect) const;
+    //! Where the strip's right edge stands across the canvas's viewport: zoomed out, the gutter of a diff reaches it.
+    [[nodiscard]] int stripRight() const;
+    //! Where object @p uid stands in the canvas's content, and how tall; {0, 0} for none.
+    [[nodiscard]] std::pair<int, int> objectSpan(const QString& uid) const;
+
 signals:
+    //! What is selected on the strip changed (pickedObjects(), pickedWords()).
+    void selectionChanged();
+    //! The strip is shown at another zoom: its pages and objects stand at other heights (pageSpan(), objectSpan()).
+    void zoomChanged();
+
     /**
      * \brief The "Render & view" button — asks the owner (MainWindow) to (re)render this project. The strip
      *        shows the same pixels before and after, so this is about producing the output files, not the view.
@@ -300,6 +376,8 @@ signals:
      */
     void pictureImportRequested(const QString& sourceFile, double xFrac, double yFrac, double wFrac,
                                 QSize naturalSize, const QString& anchorInputUid);
+    //! The *Script* toggle: the author asks to compare the strip with the script (@p on), or to stop.
+    void comparingRequested(bool on);
 
 
 protected:
@@ -366,8 +444,15 @@ private:
     Ui::Editor *ui               = nullptr; //!< Designer form (toolbar buttons + graphics view).
     QGraphicsView  *m_view       = nullptr; //!< == ui->graphicsView (cached).
     QGraphicsScene *m_scene      = nullptr; //!< The scene that holds the strip and the seam guides (owned by the view).
+    PageDrop            m_pageDrop;               //!< setPageDrop().
+    QGraphicsRectItem*  m_pageLight = nullptr;    //!< The page a drag would land on, lit; the scene's (cleared with it).
+    //! Lights strip page @p page for a drag over it (-1: none).
+    void lightPage(int page);
     QGraphicsItem  *m_item       = nullptr; //!< The single StripItem drawing all pages (owned by the scene).
     QLabel         *m_zoomLabel  = nullptr; //!< == ui->labelZoom (cached).
+    Diff::View     *m_diff       = nullptr; //!< Around m_view, in its place in the splitter.
+    QToolButton    *m_compare    = nullptr; //!< The *Script* toggle.
+    QByteArray      m_bodyState;            //!< The splitter as the author left it, while comparing lays it out anew.
 
     /**
      * \brief Where every drawable page landed (those the render would skip are dropped). Indices into this

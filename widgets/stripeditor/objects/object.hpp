@@ -144,15 +144,15 @@ public:
     //! Whether handle @p index is a selected tail's, drawn hollow.
     [[nodiscard]] bool isFocusedHandle(int index) const { return m_focusedHandles.contains(index); }
 
-    //! Marks the words @p id as picked: their frame drawn marked, its handles first. 0: none, the first words marked.
-    void setPickedWords(int id);
+    //! Marks the words @p id as picked: their frame drawn marked, its handles first. None: the first words marked.
+    void setPickedWords(ElementId id);
     /**
      * \brief The body picked on its own, one bubble of several (Subject::Body), or the mask, by its id (Subject::Mask);
-     *        0 for none. Its box is the chrome's, its grips resize it, a press in it moves it, and shape editing
+     *        none for none. Its box is the chrome's, its grips resize it, a press in it moves it, and shape editing
      *        edits its outline.
      */
-    void setPickedBody(int id);
-    [[nodiscard]] int pickedBody() const { return m_pickedBody; }
+    void setPickedBody(ElementId id);
+    [[nodiscard]] ElementId pickedBody() const { return m_pickedBody; }
     //! The drag a press began ends before anything moves: the press only picked (ObjectController::onObjectPressed()).
     void holdStill();
     //! The mask, when it is what pickedBody() names, or the object is a mask object; none otherwise.
@@ -162,8 +162,8 @@ public:
      *        words sit on, else the object's (frameBox()), in scene coordinates.
      */
     [[nodiscard]] QRectF chromeBox() const;
-    //! The words marked: those picked, or the first; 0 with no words.
-    [[nodiscard]] int markedWords() const;
+    //! The words marked: those picked, or the first; none with no words.
+    [[nodiscard]] ElementId markedWords() const;
 
     //! How many extra draggable points this object has — a bubble's tail tips.
     [[nodiscard]] int tipCount() const { return handleCount(); }
@@ -202,12 +202,12 @@ public:
     //! The nodes picked in shape editing, in the order they were picked: what Delete, *Point type* and a
     //! drag of any of them act on.
     [[nodiscard]] const QList<int>& pickedVertices() const { return m_pickedVertices; }
-    //! Whose nodes pickedVertices() are: a body's id (its outline) or words' (their warp); 0 for none picked.
-    [[nodiscard]] int pickedElement() const { return m_pickedElement; }
+    //! Whose nodes pickedVertices() are: a body's id (its outline) or words' (their warp); none for none picked.
+    [[nodiscard]] ElementId pickedElement() const { return m_pickedElement; }
     //! Picks node @p index of element @p element alone, or none with -1.
-    void setPickedVertex(int index, int element = 0);
+    void setPickedVertex(int index, ElementId element = {});
     //! Picks @p indices of element @p element, the last of them the one picked last.
-    void setPickedVertices(const QList<int>& indices, int element);
+    void setPickedVertices(const QList<int>& indices, ElementId element);
     //! Picks the node shape handle @p index of shapeHandles() belongs to; a handle of no node changes nothing.
     void pickNodeOf(int index);
 
@@ -233,12 +233,12 @@ public:
     [[nodiscard]] virtual bool isTip(int index) const { Q_UNUSED(index) return true; }
 
     /**
-     * \brief The body a press at @p local lands in, one bubble of a balloon of several, by its id; 0 for none:
+     * \brief The body a press at @p local lands in, one bubble of a balloon of several, by its id; none for none:
      *        an object of one body, or a press outside every body (on a bridge, a tail).
      */
-    [[nodiscard]] virtual int bodyAt(const QPointF& local) const { Q_UNUSED(local) return 0; }
+    [[nodiscard]] virtual ElementId bodyAt(const QPointF& local) const { Q_UNUSED(local) return {}; }
     //! Body @p id's box, in item coordinates; empty when there is no such body.
-    [[nodiscard]] virtual QRectF bodyBox(int id) const { Q_UNUSED(id) return {}; }
+    [[nodiscard]] virtual QRectF bodyBox(ElementId id) const { Q_UNUSED(id) return {}; }
     /**
      * \brief The rectangle the object is moved by and framed with, in item coordinates: its box, or a chain's
      *        every bubble (frameOf()). A chain's frame has no grips (isChain()).
@@ -362,12 +362,12 @@ signals:
     void pickedVertexChanged();
 
     //! A press on a handle of the frame of words @p id that are not picked: the controller picks them.
-    void wordsPressed(const QString& uid, int id);
+    void wordsPressed(const QString& uid, ElementId id);
     /**
      * \brief A press landed in body @p id of a balloon of several, without Alt: the drag moves that body.
      *        Sent after pressed(), so the owner can let words picked by the same press stand.
      */
-    void bodyPressed(const QString& uid, int id);
+    void bodyPressed(const QString& uid, ElementId id);
 
     /**
      * \brief The object was pressed — on handle @p handle, or on anything else when it is -1.
@@ -490,16 +490,16 @@ private:
     bool    m_moved    = false;     //!< Whether this press actually changed anything worth reporting.
     bool    m_orphaned = false;     //!< True when the anchor page is not in the strip, so the object is greyed out and cannot be moved.
     QList<int> m_focusedHandles;   //!< The selected tails' handles, drawn hollow.
-    int        m_pickedWords = 0;  //!< See setPickedWords().
-    int        m_pickedBody  = 0;  //!< See setPickedBody().
-    int        m_dragBody    = 0;  //!< The body this drag moves (bodyPressed()); 0 when it moves the object.
+    ElementId  m_pickedWords;      //!< See setPickedWords().
+    ElementId  m_pickedBody;       //!< See setPickedBody().
+    ElementId  m_dragBody;         //!< The body this drag moves (bodyPressed()); none when it moves the object.
     bool       m_wasSelected = false;   //!< Whether the object was selected before this press: a click goes through.
     Composition m_dragStart;       //!< The composition at the press, which a body's drag is measured from.
-    int        m_resizeBody  = 0;  //!< The body a grip's drag resizes (the picked one); 0 when it resizes the object.
+    ElementId  m_resizeBody;       //!< The body a grip's drag resizes (the picked one); none when it resizes the object.
     Grip    m_dragGrip = Grip::None;   //!< The grip of the drag under way or the last one (dragGrip()).
     bool    m_shapeEditing = false;    //!< See setShapeEditing().
     QList<int> m_pickedVertices;       //!< See pickedVertices().
-    int        m_pickedElement = 0;    //!< See pickedElement().
+    ElementId  m_pickedElement;        //!< See pickedElement().
 
     bool m_dragReported = false;    //!< A drag was live, so the owner may have moved others along.
 

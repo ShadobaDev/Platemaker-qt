@@ -13,6 +13,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "elementid.hpp"
+
 #include "fields.hpp"
 
 /**
@@ -638,11 +640,11 @@ struct ShapeProperties
     }
 
     //! The same on a composition (composition.cpp): the first body's shape (kind None with no balloon); nothing written where there is none.
-    //! The shape of @p c's body @p body, its first for 0, or of its mask's region when @p body is that; Kind::None
+    //! The shape of @p c's body @p body, its first for none, or of its mask's region when @p body is that; Kind::None
     //! without a balloon.
-    [[nodiscard]] static ShapeProperties from(const Composition& c, int body = 0);
-    //! Written to @p c's body @p body, its first for 0, or to its mask's region when @p body is that.
-    void applyTo(Composition& c, int body = 0) const;
+    [[nodiscard]] static ShapeProperties from(const Composition& c, ElementId body = {});
+    //! Written to @p c's body @p body, its first for none, or to its mask's region when @p body is that.
+    void applyTo(Composition& c, ElementId body = {}) const;
 
     [[nodiscard]] bool operator==(const ShapeProperties& o) const { return Fields::equal(*this, o); }
     [[nodiscard]] bool operator!=(const ShapeProperties& o) const { return !(*this == o); }
@@ -1209,11 +1211,12 @@ struct TailsProperties
 
     /**
      * \brief The same on a composition (composition.cpp): the balloon's tails, or those leaving body @p body
-     *        (0 for every body), never a bridge; each kept by its place in the list, a new one leaving @p body (the
-     *        first for 0). The others, and the bridges, are left as they are; nothing written where there is none.
+     *        (none for every body), never a bridge; each kept by its place in the list, a new one leaving @p body
+     *        (the first for none). The others, and the bridges, are left as they are; nothing written where there is
+     *        none.
      */
-    [[nodiscard]] static TailsProperties from(const Composition& c, int body = 0);
-    void applyTo(Composition& c, int body = 0) const;
+    [[nodiscard]] static TailsProperties from(const Composition& c, ElementId body = {});
+    void applyTo(Composition& c, ElementId body = {}) const;
 
     [[nodiscard]] bool operator==(const TailsProperties& o) const
     {

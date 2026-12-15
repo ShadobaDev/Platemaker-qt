@@ -112,6 +112,7 @@ void MainWindow::onNewWorkspace()
     // capture a snapshot for change tracking, 
     // and add the new workspace to the recent workspaces list.
     captureSnapshot();
+    watchScripts();   // the folder, to see `scripts/` made
     addToRecentWorkspaces(path);
     applyWorkspaceToUi();
 }
@@ -127,8 +128,12 @@ void MainWindow::onSave()
     try {
         m_serializer.save(m_workspace, m_workspacePath.toStdString());
         // No companion file to write: a bubble's authoring parameters live inside the SVG the library
-        // already references, and that was written when the edit settled.
+        // already references, and that was written when the edit settled. The scripts are files of their
+        // own, written when they changed or their project was renamed.
+        const bool scriptsSaved = saveScripts();
         captureSnapshot();
+        if (!scriptsSaved)
+            setDirty(true);
     } catch (const std::exception &e) {
         QMessageBox::critical(this, tr("Error"),
             tr("Cannot save workspace:\n%1").arg(e.what()));
@@ -409,6 +414,16 @@ bool MainWindow::collectWorkspaceFiles(const QString &newWorkspacePath)
         }
     }
 
+    // The scripts, whole: copies the author kept beside a script are theirs too.
+    const QDir oldScripts(Script::scriptsDir(m_workspacePath));
+    const QDir newScripts(Script::scriptsDir(newWorkspacePath));
+    const QFileInfoList scripts = oldScripts.entryInfoList(QDir::Files, QDir::Name);
+    if (!scripts.isEmpty() && !QDir().mkpath(newScripts.path()))
+        return refuse(newScripts.path());
+    for (const QFileInfo &script : scripts)
+        if (!copyUnlessIdentical(script.absoluteFilePath(), newScripts.filePath(script.fileName())))
+            return refuse(script.absoluteFilePath());
+
     // The workspace's own fonts, whole — a licence beside a font travels with it.
     const QDir oldFonts(QDir(oldDir).filePath(QString::fromLatin1(k_workspaceFontsFolder)));
     const QDir newFonts(QDir(newDir).filePath(QString::fromLatin1(k_workspaceFontsFolder)));
@@ -487,6 +502,47 @@ void MainWindow::sweepWorkspaceFolder()
     for (const QString &file : std::as_const(refused))
         if (QFile::remove(file))
             logAction(LogLevel::Info, tr("Deleted unused file: %1").arg(root.relativeFilePath(file)));
+}
+
+void MainWindow::rewriteReissuedOverlays(const QStringList &uids)
+{
+    if (uids.isEmpty())
+        return;
+    const QString   dir = CompositionStore::overlaysDir(m_workspacePath);
+    const QFileInfo home(dir);
+
+    int rewritten = 0;
+    for (auto &project : m_workspace.projectItems) {
+        const Composition::Map compositions = m_overlayCompositions.compositions(QString::fromStdString(project.uid));
+        auto                  &overlays     = project.getStripOverlays();
+        for (auto &overlay : overlays) {
+            const auto rec = compositions.constFind(QString::fromStdString(overlay.uid));
+            if (rec == compositions.constEnd() || !uids.contains(rec.key()))
+                continue;
+            const QString asset  = QString::fromStdString(overlay.assetPath);
+            const bool    shared = std::count_if(overlays.cbegin(), overlays.cend(), [&overlay](const auto &other) {
+                                       return other.assetPath == overlay.assetPath;
+                                   }) > 1;
+            const bool    inPlace = !shared && QFileInfo(QFileInfo(asset).absolutePath()) == home;
+            const QString written = Svg::writeFile(dir, *rec, inPlace ? asset : QString{});
+            if (written.isEmpty())
+                continue;   // left as it was; its ids are given again at the next open
+            overlay.assetPath = written.toStdString();
+            try {
+                overlay.sha256 = Platemaker::Infrastructure::FileMetaData::computeFileSha256(overlay.assetPath);
+            } catch (const std::exception &) {
+                overlay.sha256.clear();
+            }
+            ++rewritten;
+        }
+    }
+    if (rewritten == 0)
+        return;
+    setDirty(true);
+    // Open strip editors hold their own copy of the overlays (see healFontFallbacks()).
+    for (QDockWidget *strip : std::as_const(m_openStripDocks))
+        refreshStripEditor(strip);
+    logAction(LogLevel::Info, tr("%n object(s) given element ids of their own; their files rewritten.", "", rewritten));
 }
 
 void MainWindow::healFontFallbacks()
@@ -709,19 +765,23 @@ void MainWindow::rememberWorkspaceLayout()
         return;
 
     // Open means what isProjectOpen() means: not hidden, a tab behind another included.
-    QStringList projects, strips;
+    QStringList projects, strips, scripts;
     for (const QDockWidget *dock : std::as_const(m_openProjectDocks))
         if (!dock->isHidden())
             projects << dock->property("projectUid").toString();
     for (const QDockWidget *dock : std::as_const(m_openStripDocks))
         if (!dock->isHidden())
             strips << dock->property("projectUid").toString();
+    for (const QDockWidget *dock : std::as_const(m_openScriptDocks))
+        if (!dock->isHidden())
+            scripts << dock->property("projectUid").toString();
 
     QSettings settings;
     settings.beginGroup(k_layoutGroup);
     settings.beginGroup(layoutKey(m_workspacePath));
     settings.setValue(QStringLiteral("projects"), projects);
     settings.setValue(QStringLiteral("strips"), strips);
+    settings.setValue(QStringLiteral("scripts"), scripts);
     settings.setValue(QStringLiteral("state"), saveState());
     settings.endGroup();
 
@@ -749,6 +809,9 @@ void MainWindow::restoreWorkspaceLayout()
     for (const QString &uid : settings.value(QStringLiteral("strips")).toStringList())
         if (const int idx = projectIndexForUid(uid); idx >= 0)
             openStripEditorDock(idx);
+    for (const QString &uid : settings.value(QStringLiteral("scripts")).toStringList())
+        if (const int idx = projectIndexForUid(uid); idx >= 0)
+            openScriptEditorDock(idx);
 
     const QByteArray state = settings.value(QStringLiteral("state")).toByteArray();
     if (!state.isEmpty())

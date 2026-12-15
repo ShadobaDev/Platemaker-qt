@@ -7,12 +7,14 @@
 #include <QList>
 #include <QPointF>
 #include <QRectF>
+#include <QSet>
 #include <QSize>
 #include <QString>
 #include <QtGlobal>
 
 #include <optional>
 
+#include "elementid.hpp"
 #include "propertygroups.hpp"   // the groups the elements are made of
 
 /**
@@ -60,7 +62,7 @@ struct Place
 //! One body of a balloon: its place, its size (what the words in it wrap in) and its own shape.
 struct Body
 {
-    int             id = 0;
+    ElementId       id;
     Place           place;
     QSize           size;
     ShapeProperties shape;
@@ -80,17 +82,24 @@ struct Body
  */
 struct BalloonTail
 {
-    int     id       = 0;
-    int     root     = 0;              //!< The id of the body it leaves from.
-    Tail    tail;                      //!< Its tip (in the composition's frame), anchor, width, bend and look.
-    int     to       = 0;              //!< A bridge's far body; 0 for a tail.
-    QPointF toAnchor = Tail::k_centre;  //!< A bridge's anchor in its far body (Tail::anchor); not read on a tail.
+    ElementId id;
+    ElementId root;                      //!< The body it leaves from.
+    Tail      tail;                      //!< Its tip (in the composition's frame), anchor, width, bend and look.
+    ElementId to;                        //!< A bridge's far body; none for a tail.
+    QPointF   toAnchor = Tail::k_centre;  //!< A bridge's anchor in its far body (Tail::anchor); not read on a tail.
+    /**
+     * Its own share of the style seed: what its rough edge is dealt from, with the composition's seed. Minted with
+     * the tail (newTail()) and copied with it, so a duplicate's tail looks the same; a file from before it was
+     * kept reads the tail's id there, which is what the edge was dealt from then.
+     */
+    quint32   stream = 0;
 
-    [[nodiscard]] bool isBridge() const { return to != 0; }
+    [[nodiscard]] bool isBridge() const { return !to.isNull(); }
 
     [[nodiscard]] bool operator==(const BalloonTail& o) const
     {
-        return id == o.id && root == o.root && tail == o.tail && to == o.to && toAnchor == o.toAnchor;
+        return id == o.id && root == o.root && tail == o.tail && to == o.to && toAnchor == o.toAnchor
+            && stream == o.stream;
     }
     [[nodiscard]] bool operator!=(const BalloonTail& o) const { return !(*this == o); }
 };
@@ -124,7 +133,7 @@ struct BalloonLook
 //! The background the words sit on: one style for all its parts, and the parts.
 struct Balloon
 {
-    int                id = 0;
+    ElementId          id;
     BalloonStyle       style;
     QList<Body>        bodies;
     QList<BalloonTail> tails;
@@ -160,12 +169,12 @@ struct Frame
  * \brief Words and how they are set: the text, its lettering, and where they sit.
  *
  * They sit on a seat (\c seat, its id: a body, or the picture), in their \c frame on it; or, with no seat
- * (\c seat 0), in their own \c box at \c place: a caption.
+ * (\c seat none), in their own \c box at \c place: a caption.
  */
 struct Words
 {
-    int            id   = 0;
-    int            seat = 0;
+    ElementId      id;
+    ElementId      seat;
     Place          place;   //!< Read only with no seat.
     QSize          box;     //!< Read only with no seat.
     TextProperties text;
@@ -182,7 +191,7 @@ struct Words
 //! An imported picture: a file name in the workspace's `overlays/`, drawn at \c size.
 struct Picture
 {
-    int     id = 0;
+    ElementId id;
     QString file;
     Place   place;
     QSize   size;
@@ -205,7 +214,7 @@ struct Picture
  */
 struct Mask
 {
-    int         id = 0;          //!< The mask's, as an element of the composition: what selects it.
+    ElementId   id;              //!< The mask's, as an element of the composition: what selects it.
     QList<Body> regions;         //!< Where it hides, each with an id of its own (whose nodes are edited).
     //! Cut out of the regions, each with an id of its own as a region has; one inside a region may hold a region again.
     QList<Body> holes;
@@ -300,8 +309,8 @@ struct Censor
 /**
  * \brief One object on the strip: one overlay, one SVG.
  *
- * At most one background: a balloon or a picture. Element ids are unique across the whole composition and
- * never reused (\c nextId), so an element is addressed by its id wherever it sits.
+ * At most one background: a balloon or a picture. Its elements' ids are unique in the project (ElementId), so an
+ * element is addressed by its id wherever it sits, and keeps it when it moves to another composition.
  */
 struct Composition
 {
@@ -312,7 +321,6 @@ struct Composition
     std::optional<Censor>  censor;        //!< What its balloon does to the strip below it (isCensor()); none by default.
     quint32                seed   = 0;   //!< The style seed (topUpStyleSeed()).
     PresetOrigin           preset;
-    int                    nextId = 1;
 
     //! One project's compositions, keyed by `StripOverlay::uid`.
     using Map = QHash<QString, Composition>;
@@ -320,7 +328,7 @@ struct Composition
     [[nodiscard]] bool operator==(const Composition& o) const
     {
         return balloon == o.balloon && picture == o.picture && words == o.words && mask == o.mask
-            && censor == o.censor && seed == o.seed && preset == o.preset && nextId == o.nextId;
+            && censor == o.censor && seed == o.seed && preset == o.preset;
     }
     [[nodiscard]] bool operator!=(const Composition& o) const { return !(*this == o); }
 };
@@ -350,15 +358,15 @@ void tidyRuns(TextProperties& t);
 //! The body the editor edits: the first of @p c's balloon; none without a balloon. ponytail: as wordsOf().
 [[nodiscard]] const Body* bodyOf(const Composition& c);
 [[nodiscard]] Body*       bodyOf(Composition& c);
-//! @p c's body @p id, its first for 0; none without a balloon or with no such body.
-[[nodiscard]] const Body* bodyOf(const Composition& c, int id);
-[[nodiscard]] Body*       bodyOf(Composition& c, int id);
+//! @p c's body @p id, its first for none; none without a balloon or with no such body.
+[[nodiscard]] const Body* bodyOf(const Composition& c, ElementId id);
+[[nodiscard]] Body*       bodyOf(Composition& c, ElementId id);
 /**
  * \brief @p c's mask's region @p id; for the mask's own id, its region when it has one alone (what the Shape section
  *        edits); none otherwise.
  */
-[[nodiscard]] const Body* maskRegion(const Composition& c, int id);
-[[nodiscard]] Body*       maskRegion(Composition& c, int id);
+[[nodiscard]] const Body* maskRegion(const Composition& c, ElementId id);
+[[nodiscard]] Body*       maskRegion(Composition& c, ElementId id);
 
 /**
  * \brief Whether @p c is a **mask object**: a mask and nothing else, no balloon, picture or words. It draws nothing;
@@ -414,7 +422,34 @@ inline constexpr QSize k_defaultObjectSize{280, 160};
  * A Curve from the start, so shape editing offers its nodes and their "+" as after a mask tool's stroke: a Box would
  * offer a corner radius, which a mask has not.
  */
-[[nodiscard]] Body rectRegion(int id, const QRectF& rect);
+[[nodiscard]] Body rectRegion(ElementId id, const QRectF& rect);
+
+//! A new tail of body @p root, of @p tail: an id and an edge stream of its own (BalloonTail::stream).
+[[nodiscard]] BalloonTail newTail(ElementId root, const Tail& tail);
+
+//! Every element id @p c holds: its balloon, bodies, tails, picture, words, mask, regions and holes.
+[[nodiscard]] QSet<ElementId> idsOf(const Composition& c);
+
+/**
+ * \brief Gives a fresh id to every element of @p c whose id is in @p taken, none, or already given in @p c, and
+ *        rewrites what refers to it (a words' seat, a tail's root, a bridge's far body); adds @p c's ids to
+ *        @p taken.
+ *
+ * What keeps ids unique in a project (ElementId), run where compositions come in: a workspace read, an object
+ * created (a duplicate holds its original's ids), a file imported. An element whose id is free keeps it.
+ * \return Whether any id changed.
+ */
+bool reissueIds(Composition& c, QSet<ElementId>& taken);
+
+//! Every element id the compositions of @p compositions hold.
+[[nodiscard]] QSet<ElementId> idsOf(const Composition::Map& compositions);
+
+/**
+ * \brief Makes the ids of @p compositions unique across them (reissueIds()), taking them in @p order: the first to
+ *        hold an id keeps it. A key not in @p order is not looked at.
+ * \return The keys whose composition changed.
+ */
+QStringList reissueIds(Composition::Map& compositions, const QStringList& order);
 
 //! A picture of @p file at @p size (its own pixels), with empty words seated on it.
 [[nodiscard]] Composition pictureObject(const QString& file, const QSize& size);
@@ -468,10 +503,10 @@ inline constexpr int k_labelChars = 32;
 /**
  * \brief The composition as its content: the JSON the workspace keeps with the overlay and the SVG copies.
  *
- * `{balloon: {id, style, bodies, tails}, picture, words, mask, censor, seed, preset, nextId}`, each
+ * `{balloon: {id, style, bodies, tails}, picture, words, mask, censor, seed, preset}`, each
  * group an object and each section an object inside its group (a section's numbers left out while they are their
- * defaults). A body is `{id, place, size, shape}`, a tail `{id, root, tip, width, bend, look}` and a bridge `to`
- * too, words
+ * defaults). An id is an integer (ElementId::value()). A body is `{id, place, size, shape}`, a tail
+ * `{id, root, stream, tip, width, bend, look}` and a bridge `to` too, words
  * `{id, text, seat, frame}` or, with no seat, `{id, text, place, box}`; a place is `{pos}`, with `rotation` and `scale`
  * only when they are not their defaults. A mask is `{id, regions}`, each region a body, with `holes` (bodies too) only when it has any, `fade`
  * (`[x1, y1, x2, y2]`) only when it has one, `fadeShape` (`linear`, `rectangle`, `ellipse`, `edge`) unless None,
@@ -483,7 +518,8 @@ inline constexpr int k_labelChars = 32;
 [[nodiscard]] QJsonObject toJson(const Composition& c);
 /**
  * \brief The composition @p j describes (toJson()); what it leaves out is its default. A balloon with no body is
- *        not read, nor a picture beside a balloon; `nextId` is never below an id in use.
+ *        not read, nor a picture beside a balloon. A tail with no `stream` (a file from before it was kept) takes
+ *        its id as its stream, which is what its edge was dealt from then; a `nextId` (from then too) is not read.
  */
 [[nodiscard]] Composition compositionFromJson(const QJsonObject& j);
 

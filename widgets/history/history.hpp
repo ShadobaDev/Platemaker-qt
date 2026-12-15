@@ -92,6 +92,7 @@ public:
     static constexpr char k_workspace[] = "workspace";   //!< Profiles, templates, project names (MainWindow).
     static constexpr char k_project[]   = "project";     //!< A project's pages, links, outputs, grade (Project).
     static constexpr char k_lettering[] = "lettering";   //!< A project's text & bubbles (Project).
+    static constexpr char k_script[]    = "script";      //!< A project's manuscript (MainWindow).
     //! @}
 
     //! A scope an edit changes, and what it says about the change, handed back to the scope's restore().

@@ -1,5 +1,6 @@
 #include "properties/texteditor.hpp"
 #include "geometry.hpp"
+#include "typedtext.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -445,7 +446,7 @@ QList<const Words*> TextEditor::spokenFor(const Composition& c) const
 {
     QList<const Words*> out;
     for (const Words& w : c.words)
-        if (m_words == 0 || w.id == m_words)
+        if (m_words.isNull() || w.id == m_words)
             out << &w;
     return out;
 }
@@ -458,7 +459,7 @@ void TextEditor::applyTo(Composition& target) const
         return;
     }
     for (Words& w : target.words)
-        if (m_words == 0 || w.id == m_words) {
+        if (m_words.isNull() || w.id == m_words) {
             w.text = values();
             return;
         }
@@ -467,7 +468,7 @@ void TextEditor::applyTo(Composition& target) const
 void TextEditor::applyEditedTo(Composition& target) const
 {
     for (Words& w : target.words)
-        if (m_words == 0 || w.id == m_words)
+        if (m_words.isNull() || w.id == m_words)
             applyEdited(w.text);
 }
 
@@ -530,7 +531,7 @@ void TextEditor::syncFromValues(bool box)
 
         // Guarded: setPlainText resets the caret, and the selection the rows may be showing.
         const TextProperties& lettering = values();
-        if (box && m_body->toPlainText() != lettering.body) {
+        if (box && typedText(*m_body->document()) != lettering.body) {
             m_body->setPlainText(lettering.body);
             m_caretActive = false;   // other text: the caret has not been put in it yet
         }
@@ -728,7 +729,7 @@ void TextEditor::clearFromRuns(int fields)
 
 TextProperties TextEditor::fromBox(TextProperties base) const
 {
-    base.body = m_body->toPlainText();
+    base.body = typedText(*m_body->document());
     base.runs.clear();
     const QTextDocument* doc = m_body->document();
     eachFragment(*doc, 0, doc->characterCount(), [&](const QTextCharFormat& f, int from, int to) {

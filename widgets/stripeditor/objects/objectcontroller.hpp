@@ -135,11 +135,11 @@ public:
      */
     void selectTail(const QString& uid, int index);
     //! Selects words @p id of object @p uid, one of its several, the Text section theirs; the object when they are gone.
-    void selectWords(const QString& uid, int id);
+    void selectWords(const QString& uid, ElementId id);
     //! Selects body @p id of balloon @p uid, one bubble of several, the Shape section its own; the balloon when it is gone.
-    void selectBody(const QString& uid, int id);
+    void selectBody(const QString& uid, ElementId id);
     //! Selects object @p uid's own mask, its id @p id, the Shape and Mask sections its own; the object when it is gone.
-    void selectMask(const QString& uid, int id);
+    void selectMask(const QString& uid, ElementId id);
     //! Whether Esc has something to leave: words, a bubble or a mask picked on its own, or one mask object selected.
     [[nodiscard]] bool canLeaveElement() const;
     //! Esc: from words, a bubble or a mask picked on its own back to their object, from a mask object to nothing
@@ -152,7 +152,7 @@ public:
      * \param id       The object's uid (for a tail, its balloon's), or the page's input uid.
      * \param tail     The tail's element id, for Subject::Tail.
      */
-    void reveal(Subject subject, const QString& id, int tail = -1);
+    void reveal(Subject subject, const QString& id, ElementId tail = {});
 
     // --- read and driven by the OBJECT STACK (objectstack/objectstack.hpp), which this class does not know ---
     [[nodiscard]] const std::vector<Platemaker::Models::StripOverlay>& overlays() const { return m_document.overlays(); }   //!< Composite order.
@@ -172,6 +172,8 @@ public:
     [[nodiscard]] const QList<ElementRef>& selectedTails() const { return m_selection.elements(); }
     //! The words picked on their own (Subject::Words); none otherwise.
     [[nodiscard]] ElementRef selectedWords() const { return m_selection.words(); }
+    //! The objects picked, in pick order: without those only carrying a picked element.
+    [[nodiscard]] QStringList pickedSubjects() const { return m_selection.picked(); }
     //! The body picked on its own (Subject::Body); none otherwise.
     [[nodiscard]] ElementRef selectedBody() const { return m_selection.body(); }
     //! The mask picked on its own (Subject::Mask); none otherwise.
@@ -388,7 +390,7 @@ public:
      *        an element row (@p part not Overlay), only element @p element: words' frame, a tail or bridge, a bubble,
      *        its own mask's area. Empty clears it. Selects and scrolls nothing.
      */
-    void setHover(const QString& uid, bool cuts = false, Subject part = Subject::Overlay, int element = 0);
+    void setHover(const QString& uid, bool cuts = false, Subject part = Subject::Overlay, ElementId element = {});
     //! Removes objects @p uids, their compositions with them, as one history step called @p undoText; nothing selected.
     void removeObjects(const QStringList& uids, const QString& undoText);
     void reselect();     //!< Re-applies the current selection after the scene was rebuilt.
@@ -585,6 +587,16 @@ public:
     [[nodiscard]] bool joinHeld() const;
     //! Esc while held: that bubble does not join, and counts again only once the tip has left it; whether one was held.
     bool cancelJoin();
+
+    // --- a drag from elsewhere (a script's text-box) armed over a bubble, as a tail's join is: held until it lights ---
+    //! The topmost balloon's bubble at @p scenePos, @p except's skipped; empty for none.
+    [[nodiscard]] ElementRef bubbleAt(const QPointF& scenePos, const QString& except = {}) const;
+    //! The drag at @p scenePos: a new bubble under it starts the hold's count; none, or another, puts the last out.
+    void aimDrop(const QPointF& scenePos);
+    //! The bubble lit under the drag: dropped now, it takes the drop; empty while none is.
+    [[nodiscard]] ElementRef dropArmed() const { return m_dropLit ? m_dropAt : ElementRef{}; }
+    //! The drag over or gone: the light out.
+    void endDrop();
 
     // --- a new object: asked for here, created by the owner, selected when it comes back in the feed ---
     //! Asks the owner for a new authored object; it is selected when the feed brings it back.
@@ -791,7 +803,7 @@ private:
     [[nodiscard]] bool hasMask(const ElementRef& ref) const;
 
     //! A press in body @p id of @p uid's balloon, already selected: picks it, unless the same press picked words.
-    void onBodyPressed(const QString& uid, int id);
+    void onBodyPressed(const QString& uid, ElementId id);
     //! Whether the press being handled picked words (onObjectPressed()), which a bubble then leaves alone.
     bool m_pressPickedWords = false;
     //! The selection just made, shown: the items selected, their tails and words marked, the panel bound.
@@ -823,7 +835,7 @@ private:
     QString                                       m_hovered;   //!< The uid setHover() was given, while on the strip.
     bool                                          m_hoverCuts = false;   //!< setHover() marks what m_hovered cuts.
     Subject                                       m_hoverPart = Subject::Overlay;   //!< The hovered row's kind.
-    int                                           m_hoverElement = 0;   //!< Its element's id, for an element row.
+    ElementId                                     m_hoverElement;   //!< Its element's id, for an element row.
     //! Per mask object's uid, the objects below it whose box its box meets, top first (refreshCuts()); cutBy() reads it.
     QHash<QString, QStringList>                   m_meets;
     /**
@@ -858,6 +870,9 @@ private:
     ElementRef m_joinAt;               //!< The bubble under its tip (joinTargetAt()); empty for none.
     QTimer*    m_joinHold = nullptr;   //!< Runs while the tip is held there; lights the bubble when it fires.
     bool       m_joinLit  = false;     //!< The bubble is lit: releasing now joins, where the two may join.
+    ElementRef m_dropAt;               //!< The bubble under a drag from elsewhere (aimDrop()); empty for none.
+    QTimer*    m_dropHold = nullptr;   //!< Runs while the drag is held there; lights the bubble when it fires.
+    bool       m_dropLit  = false;     //!< That bubble is lit: dropped now, it takes the drop.
     //! How far off a hairline outline or a thin letter a press may land and still count, in screen px.
     static constexpr qreal k_pickSlackPx = 3.0;
     //! How near a mask brush stroke's regions keep to it, in screen px: closer than the eye can tell.

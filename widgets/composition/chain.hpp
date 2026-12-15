@@ -34,48 +34,46 @@ enum class ChainError {
 };
 
 //! How many bridges @p b has on body @p body.
-[[nodiscard]] int bridgesOn(const Balloon& b, int body);
+[[nodiscard]] int bridgesOn(const Balloon& b, ElementId body);
 
 //! Whether @p body is an end of its chain, so a bridge may still be added to it: a lone body is one.
-[[nodiscard]] bool chainEnd(const Balloon& b, int body);
+[[nodiscard]] bool chainEnd(const Balloon& b, ElementId body);
 
 //! Whether bodies @p from and @p to are joined, through any number of bridges.
-[[nodiscard]] bool joined(const Balloon& b, int from, int to);
+[[nodiscard]] bool joined(const Balloon& b, ElementId from, ElementId to);
 
 /**
  * \brief @p b's bodies in reading order: from the first body that ends its chain along its bridges, then each
  *        other chain the same way (a balloon is one chain; a merge not yet bridged is two).
  */
-[[nodiscard]] QList<int> order(const Balloon& b);
+[[nodiscard]] QList<ElementId> order(const Balloon& b);
 
 /**
  * \brief @p c's words in reading order, by id: a balloon's along its chain (order()), each bubble's words in their
  *        list order; then the words on no bubble (a picture's, a text object's), in theirs.
- *
- * What a script of the chapter reads a balloon by: by position in this list, not by id, since merge() renumbers.
  */
-[[nodiscard]] QList<int> wordsInOrder(const Composition& c);
+[[nodiscard]] QList<ElementId> wordsInOrder(const Composition& c);
 
-//! The bridge between bodies @p a and @p c, its id; 0 for none.
-[[nodiscard]] int bridgeBetween(const Balloon& b, int a, int c);
+//! The bridge between bodies @p a and @p c, its id; none for none.
+[[nodiscard]] ElementId bridgeBetween(const Balloon& b, ElementId a, ElementId c);
 
 //! Body @p body of @p c moved @p by, with the tails leaving it; its words sit on it, its bridges stretch.
-void moveBody(Composition& c, int body, const QPointF& by);
+void moveBody(Composition& c, ElementId body, const QPointF& by);
 
 /**
  * \brief Body @p body of @p c given the box @p to: its place and size. The tails leaving it keep their tips and
  *        their base width; its words sit on it.
  */
-void resizeBody(Composition& c, int body, const QRectF& to);
+void resizeBody(Composition& c, ElementId body, const QRectF& to);
 
 //! Whether a bridge from @p from to @p to may be added to @p b, and why not.
-[[nodiscard]] ChainError canBridge(const Balloon& b, int from, int to);
+[[nodiscard]] ChainError canBridge(const Balloon& b, ElementId from, ElementId to);
 
 //! A new bridge from body @p from to body @p to, in the look the balloon gives a new tail.
-ChainError addBridge(Composition& c, int from, int to);
+ChainError addBridge(Composition& c, ElementId from, ElementId to);
 
 //! Tail @p tail made a bridge from its body to body @p to: what the held tail of a join becomes.
-ChainError makeBridge(Composition& c, int tail, int to);
+ChainError makeBridge(Composition& c, ElementId tail, ElementId to);
 
 /**
  * \brief A new body after @p from, its shape and size, at @p from's place moved @p by, with a bridge to it and
@@ -83,16 +81,17 @@ ChainError makeBridge(Composition& c, int tail, int to);
  *
  * Its id in @p added. Refused as a bridge from @p from would be.
  */
-ChainError addBody(Composition& c, int from, const QPointF& by, int* added = nullptr);
+ChainError addBody(Composition& c, ElementId from, const QPointF& by, ElementId* added = nullptr);
 
 /**
  * \brief @p other's balloon and words taken into @p c, moved by @p by (from @p other's frame into @p c's).
  *
- * Their ids are renumbered from `c.nextId`, the words kept on their bodies; @p c's style, seed and preset stay.
- * The two balloons are not bridged yet: two pieces until addBridge() or makeBridge() joins them. @p c unchanged
- * unless both have a balloon. The new ids of @p other's bodies, in order, in @p bodies.
+ * Their elements keep their ids (ElementId), the words on their bodies; one that @p c holds already, which two
+ * objects of one project never do, is given a fresh one (reissueIds()). @p c's style, seed and preset stay. The two
+ * balloons are not bridged yet: two pieces until addBridge() or makeBridge() joins them. @p c unchanged unless both
+ * have a balloon. The ids of @p other's bodies in @p c, in its order, in @p bodies.
  */
-ChainError merge(Composition& c, const Composition& other, const QPointF& by, QList<int>* bodies = nullptr);
+ChainError merge(Composition& c, const Composition& other, const QPointF& by, QList<ElementId>* bodies = nullptr);
 
 /**
  * \brief @p other joined to @p c: merged into it, moved by @p by (merge()), and bridged from the end of @p c's chain to
@@ -104,7 +103,7 @@ ChainError merge(Composition& c, const Composition& other, const QPointF& by, QL
 ChainError join(Composition& c, const Composition& other, const QPointF& by);
 
 //! Whether tail @p tail of @p own, released over body @p to of @p other, may join them by joinByTail(), and why not.
-[[nodiscard]] ChainError canJoinByTail(const Balloon& own, int tail, const Balloon& other, int to);
+[[nodiscard]] ChainError canJoinByTail(const Balloon& own, ElementId tail, const Balloon& other, ElementId to);
 
 /**
  * \brief @p other joined to @p c by tail @p tail of @p c held over @p other's body @p to: the tail's body is then read
@@ -117,26 +116,27 @@ ChainError join(Composition& c, const Composition& other, const QPointF& by);
  * of @p other's chain; the end a bridge moves to is aimed from its middle. order() reads the result in that order.
  * Refused, @p c as it was, as canJoinByTail() says.
  */
-ChainError joinByTail(Composition& c, const Composition& other, const QPointF& by, int tail, int to);
+ChainError joinByTail(Composition& c, const Composition& other, const QPointF& by, ElementId tail, ElementId to);
 
 /**
  * \brief @p c cut into its chains: one composition per set of bodies the bridges join, each with its tails and
  *        the words seated on it. The first holds the first body, and the words with no seat.
  *
- * Each keeps the style, the seed, the preset and `nextId`, so no id is given twice. One piece, @p c as it is,
- * when it is one chain or has no balloon.
+ * Each keeps the style, the seed and the preset, and every element its id; the balloon's own id and its mask are in
+ * every piece, which the project mends where the pieces come in (reissueIds()). One piece, @p c as it is, when it is
+ * one chain or has no balloon.
  */
 [[nodiscard]] QList<Composition> pieces(const Composition& c);
 
 //! @p c without bridge @p bridge, in its pieces(); @p c alone when it has no such bridge.
-[[nodiscard]] QList<Composition> withoutBridge(const Composition& c, int bridge);
+[[nodiscard]] QList<Composition> withoutBridge(const Composition& c, ElementId bridge);
 
 /**
  * \brief @p c without body @p body, its tails, its bridges and the words seated on it, in its pieces().
  *
  * @p c alone when it has no such body, or when it is the last one: removing that is deleting the object.
  */
-[[nodiscard]] QList<Composition> withoutBody(const Composition& c, int body);
+[[nodiscard]] QList<Composition> withoutBody(const Composition& c, ElementId body);
 
 }  // namespace Chain
 

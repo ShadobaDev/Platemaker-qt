@@ -34,9 +34,9 @@ auto warpPicked(C& c, const Object& item) -> decltype(&c.words.first())
  * region when it has one alone; else its picked body (the first for none); none when there is no such.
  */
 template <class C>
-auto outlinePicked(C& c, const Object& item) -> decltype(bodyOf(c, 0))
+auto outlinePicked(C& c, const Object& item) -> decltype(bodyOf(c, ElementId()))
 {
-    if (c.mask && item.pickedBody() != 0 && c.mask->id == item.pickedBody()) {
+    if (c.mask && !item.pickedBody().isNull() && c.mask->id == item.pickedBody()) {
         auto* region = maskRegion(c, item.pickedElement());
         return region ? region : maskRegion(c, c.mask->id);
     }
@@ -122,9 +122,9 @@ void ShapeEditMode::pickNodesIn(const QRectF& sceneRect, bool add)
         return;
     // One element's nodes: the first's inside the band (an outline's, or a warp's).
     QList<int> inside;
-    int        owner = 0;
+    ElementId  owner;
     for (const Geometry::Handle& h : edited->shapeHandles())
-        if (h.glyph == Geometry::Handle::Glyph::Node && h.node >= 0 && (owner == 0 || h.element == owner)
+        if (h.glyph == Geometry::Handle::Glyph::Node && h.node >= 0 && (owner.isNull() || h.element == owner)
             && sceneRect.contains(edited->mapToScene(h.at)) && !inside.contains(h.node)) {
             owner = h.element;
             inside.append(h.node);
@@ -144,7 +144,7 @@ void ShapeEditMode::stepPick(bool clockwise, PickStep how)
     if (!edited || edited->pickedVertices().isEmpty())
         return;
     QPolygonF nodes;   // the picked element's, in index order, as drawn
-    const int owner = edited->pickedElement();
+    const ElementId owner = edited->pickedElement();
     for (const Geometry::Handle& h : edited->shapeHandles())
         if (h.glyph == Geometry::Handle::Glyph::Node && h.element == owner && h.node == nodes.size())
             nodes << edited->mapToScene(h.at);

@@ -11,13 +11,15 @@
 
 #include <functional>
 
+#include "elementid.hpp"
+
 namespace StripEdit {
 
 //! One element of one object on the strip: its uid and the element's id in its composition.
 struct ElementRef
 {
-    QString object;
-    int     element = 0;
+    QString   object;
+    ElementId element;
 
     [[nodiscard]] bool operator==(const ElementRef& o) const { return object == o.object && element == o.element; }
 };
@@ -40,8 +42,8 @@ enum class Subject { None, Overlay, Strip, Page, Tail, Words, Body, Mask };
 class SelectionModel
 {
 public:
-    //! Whether @p object exists (@p element 0), or has the element @p element.
-    using Exists = std::function<bool(const QString& object, int element)>;
+    //! Whether @p object exists (@p element none), or has the element @p element.
+    using Exists = std::function<bool(const QString& object, ElementId element)>;
 
     /**
      * \brief Selects @p objects and @p elements, in that pick order; what does not exist, or comes twice, drops
@@ -70,13 +72,13 @@ public:
     [[nodiscard]] const QString& primary() const { return m_primary; }
     [[nodiscard]] Subject        subject() const { return m_subject; }
     [[nodiscard]] const QString& page() const { return m_page; }   //!< When subject() is Page.
-    //! When subject() is Tail: the one element, alone on its object; otherwise none (element 0).
+    //! When subject() is Tail: the one element, alone on its object; otherwise none (element none).
     [[nodiscard]] ElementRef single() const;
-    //! When subject() is Words: those words; otherwise none (element 0).
+    //! When subject() is Words: those words; otherwise none (element none).
     [[nodiscard]] ElementRef words() const { return m_subject == Subject::Words ? m_alone : ElementRef{}; }
-    //! When subject() is Body: that body; otherwise none (element 0).
+    //! When subject() is Body: that body; otherwise none (element none).
     [[nodiscard]] ElementRef body() const { return m_subject == Subject::Body ? m_alone : ElementRef{}; }
-    //! When subject() is Mask: that mask; otherwise none (element 0).
+    //! When subject() is Mask: that mask; otherwise none (element none).
     [[nodiscard]] ElementRef mask() const { return m_subject == Subject::Mask ? m_alone : ElementRef{}; }
     //! How many things were picked: objects that are not carriers, and elements.
     [[nodiscard]] int subjectCount() const;

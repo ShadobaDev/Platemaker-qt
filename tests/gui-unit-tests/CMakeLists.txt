@@ -37,6 +37,7 @@ add_executable(platemaker-gui-tests
     test_presets.cpp
     test_workspace_folder.cpp
     test_workspace_lock.cpp
+    test_diffview.cpp
     test_resize.cpp
     test_selection.cpp
     test_striplayout.cpp
@@ -47,8 +48,11 @@ add_executable(platemaker-gui-tests
     test_history.cpp
     test_chain.cpp
     test_bezier.cpp
+    test_script.cpp
+    test_script_engine.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/names.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/composition.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/composition/elementid.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/chain.cpp
     # The SVG a bubble is written to, and the geometry it is written from: both Qt6::Gui only, so the
     # rule above still holds — and the import's premise is worth a test of its own.
@@ -84,6 +88,13 @@ add_executable(platemaker-gui-tests
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder/fontfiles.cpp
     # The undo history: QUndoStack is QtGui's, nothing else.
     ${CMAKE_SOURCE_DIR}/widgets/history/history.cpp
+    # The manuscript's file (QtCore only), the script against the strip and against an
+    # import, and what an arrow does to words.
+    ${CMAKE_SOURCE_DIR}/widgets/script/scriptfile.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/script/retext.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/script/stripdiff.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/script/importdiff.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/script/scriptstore.cpp
 )
 
 target_include_directories(platemaker-gui-tests PRIVATE
@@ -93,15 +104,19 @@ target_include_directories(platemaker-gui-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/widgets/stripeditor
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder
     ${CMAKE_SOURCE_DIR}/widgets/history
+    ${CMAKE_SOURCE_DIR}/widgets/script
+    ${CMAKE_SOURCE_DIR}/widgets/diffview
     # The colour adjustments read libplatemaker's ColourCorrection, which is header-only. Its include path
     # and not its target: linking the target would make every test run need the library's DLL on PATH,
     # including the one gtest_discover_tests starts at build time.
     $<TARGET_PROPERTY:Platemaker::platemaker,INTERFACE_INCLUDE_DIRECTORIES>
 )
 
-# The golden files a test compares against, in the source tree so a regenerated one shows in git diff.
+# The golden files a test compares against, in the source tree so a regenerated one shows in git diff; and the
+# documentation's own example files, which must stay readable as written.
 target_compile_definitions(platemaker-gui-tests PRIVATE
-    PLATEMAKER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
+    PLATEMAKER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
+    PLATEMAKER_DOCS_DIR="${CMAKE_SOURCE_DIR}/docs")
 
 target_link_libraries(platemaker-gui-tests PRIVATE
     Qt6::Gui

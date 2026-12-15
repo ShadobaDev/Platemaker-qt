@@ -30,7 +30,7 @@ qt_add_executable(Platemaker
     # MainWindow — class split across per-concern .cpp (same MainWindow class).
     # Each .ui lives next to its .cpp, so AUTOUIC resolves ui_*.h by default.
     mainwindow/mainwindow.cpp mainwindow/mainwindow.hpp
-    mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp
+    mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp mainwindow/scripts.cpp
     mainwindow/renderbatch.cpp
     mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/fonts.cpp mainwindow/package.cpp
     mainwindow/advisories.cpp
@@ -128,12 +128,14 @@ qt_add_executable(Platemaker
     # The library composites a flat RGBA bitmap and has no text engine, so the editable source lives here.
     widgets/composition/names.cpp widgets/composition/names.hpp widgets/composition/propertygroups.hpp
     widgets/composition/composition.cpp widgets/composition/composition.hpp
+    widgets/composition/elementid.cpp widgets/composition/elementid.hpp
     widgets/composition/chain.cpp widgets/composition/chain.hpp
     widgets/composition/fields.hpp
     widgets/composition/compositionstore.cpp widgets/composition/compositionstore.hpp
     widgets/composition/geometry.hpp
     widgets/composition/handles.cpp widgets/composition/handles.hpp
     widgets/composition/shapes.cpp widgets/composition/shapes.hpp
+    widgets/composition/typedtext.hpp
     widgets/composition/bezier.cpp widgets/composition/bezier.hpp
     widgets/composition/styles.cpp widgets/composition/styles.hpp
     widgets/composition/edgewalk.cpp widgets/composition/edgewalk.hpp
@@ -142,6 +144,17 @@ qt_add_executable(Platemaker
     widgets/composition/painter.cpp widgets/composition/painter.hpp
     widgets/composition/renderlist.cpp widgets/composition/renderlist.hpp
     widgets/composition/svg.cpp widgets/composition/svg.hpp
+
+    # The chapter's manuscript: its file, read, written and kept per project; what an arrow does to either side.
+    widgets/script/scriptfile.cpp widgets/script/scriptfile.hpp
+    widgets/script/retext.cpp widgets/script/retext.hpp
+    widgets/script/stripdiff.cpp widgets/script/stripdiff.hpp
+    widgets/script/importdiff.cpp widgets/script/importdiff.hpp widgets/script/lcs.hpp
+    widgets/script/scriptstore.cpp widgets/script/scriptstore.hpp
+    # The script editor: a chapter's manuscript as page-boxes and text-boxes, edited in place.
+    widgets/scripteditor/scripteditor.cpp widgets/scripteditor/scripteditor.hpp
+    # The diff view: two sides scrolled together page by page, with the bar that ends a diff.
+    widgets/diffview/diffview.cpp widgets/diffview/diffview.hpp widgets/diffview/scrollsync.hpp
 
     # Stage card — one step in the Project "Workflow" pipeline map (custom-painted, no .ui).
     widgets/stagecard/stagecard.cpp widgets/stagecard/stagecard.hpp
@@ -158,6 +171,9 @@ qt_add_executable(Platemaker
 
     # Vertical label — one line of text read bottom to top (the collapsed Action panel).
     widgets/verticallabel/verticallabel.cpp widgets/verticallabel/verticallabel.hpp
+
+    # The app's button size, one for all bars.
+    widgets/barbutton/barbutton.hpp
 
     # Badges — the rounded chips, shared by the item-view delegates and the status bar.
     widgets/badge/badge.cpp widgets/badge/badge.hpp
@@ -202,9 +218,13 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/flowlayout
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/collapsiblesection
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/composition
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/script
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/scripteditor
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/diffview
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/barbutton
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profiledistinction
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profileimpact
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/advisories

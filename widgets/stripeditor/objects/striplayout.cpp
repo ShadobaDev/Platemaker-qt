@@ -1,5 +1,7 @@
 #include "objects/striplayout.hpp"
 
+#include <algorithm>
+
 namespace StripEdit {
 
 namespace {
@@ -117,6 +119,42 @@ qreal StripLayout::scaleOf(const Platemaker::Models::StripOverlay& o, qreal natu
 double StripLayout::percentOf(double wFrac, qreal naturalWidth) const
 {
     return naturalWidth > 0.0 ? pixels(wFrac) * 100.0 / naturalWidth : 0.0;
+}
+
+namespace {
+//! Two rectangles that only touch, a gap apart, may differ by rounding: they are not taken as overlapping.
+constexpr qreal k_touchTolerance = 1e-6;
+}  // namespace
+
+QPointF StripLayout::freePlace(const QRectF& page, const QList<QRectF>& taken, const QSizeF& size,
+                               const QPointF& wanted, qreal gap)
+{
+    const QRectF inside = page.adjusted(-k_touchTolerance, -k_touchTolerance, k_touchTolerance, k_touchTolerance);
+    const qreal  room   = gap - k_touchTolerance;
+    const auto   fits   = [&](const QPointF& at) {
+        const QRectF r(at, size);
+        const QRectF around = r.adjusted(-room, -room, room, room);
+        return inside.contains(r) && std::none_of(taken.cbegin(), taken.cend(),
+                                                  [&](const QRectF& t) { return around.intersects(t); });
+    };
+    // The rows: the one wanted, then under each thing taken, downward; then from the page's top, those above it.
+    QList<qreal> below{wanted.y()}, above{page.top()}, lefts{page.left()};
+    for (const QRectF& t : taken) {
+        (t.bottom() + gap >= wanted.y() ? below : above).append(t.bottom() + gap);
+        lefts.append(t.right() + gap);
+    }
+    std::sort(below.begin(), below.end());
+    std::sort(above.begin(), above.end());
+    std::sort(lefts.begin(), lefts.end());
+    const QList<qreal> rows = below + above;
+    for (const qreal y : rows)
+        if (fits({wanted.x(), y}))
+            return {wanted.x(), y};
+    for (const qreal x : lefts)
+        for (const qreal y : rows)
+            if (fits({x, y}))
+                return {x, y};
+    return wanted;
 }
 
 }  // namespace StripEdit

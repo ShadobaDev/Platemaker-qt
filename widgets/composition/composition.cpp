@@ -215,7 +215,7 @@ Place placeFromJson(const QJsonObject& j)
 
 const Body* seatOf(const Composition& c, const Words& w)
 {
-    if (!c.balloon || w.seat == 0)
+    if (!c.balloon || w.seat.isNull())
         return nullptr;
     for (const Body& b : c.balloon->bodies)
         if (b.id == w.seat)
@@ -225,7 +225,7 @@ const Body* seatOf(const Composition& c, const Words& w)
 
 bool seated(const Composition& c, const Words& w)
 {
-    return seatOf(c, w) || (c.picture && w.seat != 0 && w.seat == c.picture->id);
+    return seatOf(c, w) || (c.picture && !w.seat.isNull() && w.seat == c.picture->id);
 }
 
 bool lettered(const Composition& c)
@@ -345,7 +345,7 @@ Composition textObject(const QSize& size)
 {
     Composition c;
     Words       w;
-    w.id  = c.nextId++;
+    w.id  = ElementId::mint();
     w.box = size;
     c.words.append(w);
     return c;
@@ -355,8 +355,8 @@ Composition maskObject(const QSize& size)
 {
     Composition c;
     Mask        m;
-    m.id = c.nextId++;
-    m.regions.append(rectRegion(c.nextId++, QRectF(QPointF(), size)));
+    m.id = ElementId::mint();
+    m.regions.append(rectRegion(ElementId::mint(), QRectF(QPointF(), size)));
     c.mask = m;
     return c;
 }
@@ -365,11 +365,11 @@ Composition censorObject(const QSize& size, const Censor& censor)
 {
     Composition c;
     Balloon     b;
-    b.id                     = c.nextId++;
+    b.id                     = ElementId::mint();
     b.style.line.strokeWidth = 0;   // its area only
     b.style.fill.fill.colour = Qt::black;
     Body body;
-    body.id                  = c.nextId++;
+    body.id                  = ElementId::mint();
     body.size                = size;
     body.shape.kind          = ShapeProperties::Kind::Box;
     body.shape.corner.radius = 0.0;
@@ -379,7 +379,7 @@ Composition censorObject(const QSize& size, const Censor& censor)
     return c;
 }
 
-Body rectRegion(int id, const QRectF& rect)
+Body rectRegion(ElementId id, const QRectF& rect)
 {
     Body r;
     r.id                  = id;
@@ -395,12 +395,12 @@ Composition pictureObject(const QString& file, const QSize& size)
 {
     Composition c;
     Picture     p;
-    p.id      = c.nextId++;
+    p.id      = ElementId::mint();
     p.file    = file;
     p.size    = size;
     c.picture = p;
     Words w;
-    w.id   = c.nextId++;
+    w.id   = ElementId::mint();
     w.seat = p.id;
     c.words.append(w);
     return c;
@@ -411,10 +411,10 @@ Composition withBalloon(Composition c, const BalloonLook& look)
     if (c.balloon || c.picture)
         return c;
     Balloon b;
-    b.id    = c.nextId++;
+    b.id    = ElementId::mint();
     b.style = look.style;
     Body body;
-    body.id    = c.nextId++;
+    body.id    = ElementId::mint();
     body.shape = look.shape;
     if (Words* w = wordsOf(c)) {
         body.place = w->place;
@@ -438,7 +438,7 @@ Composition withoutBalloon(Composition c)
         if (const Body* seat = seatOf(c, w)) {
             w.place = seat->place;
             w.box   = seat->size;
-            w.seat  = 0;
+            w.seat  = {};
         }
     c.balloon.reset();
     return c;
@@ -757,13 +757,13 @@ Censor::Effect censorEffectFromName(QStringView name)
 
 QJsonObject toJson(const Composition& c)
 {
-    QJsonObject j{{QStringLiteral("seed"), double(c.seed)}, {QStringLiteral("nextId"), c.nextId}};
+    QJsonObject j{{QStringLiteral("seed"), double(c.seed)}};
     if (c.balloon) {
         const Balloon& b = *c.balloon;
         QJsonArray     bodies;
         for (const Body& body : b.bodies)
             bodies.append(QJsonObject{
-                {QStringLiteral("id"),    body.id},
+                {QStringLiteral("id"),    body.id.value()},
                 {QStringLiteral("place"), placeToJson(body.place)},
                 {QStringLiteral("size"),  sizeToJson(body.size)},
                 {QStringLiteral("shape"), toJson(body.shape)},
@@ -771,16 +771,17 @@ QJsonObject toJson(const Composition& c)
         QJsonArray tails;
         for (const BalloonTail& t : b.tails) {
             QJsonObject o = tailToJson(t.tail);
-            o.insert(QStringLiteral("id"), t.id);
-            o.insert(QStringLiteral("root"), t.root);
+            o.insert(QStringLiteral("id"), t.id.value());
+            o.insert(QStringLiteral("root"), t.root.value());
+            o.insert(QStringLiteral("stream"), qint64(t.stream));
             if (t.isBridge())
-                o.insert(QStringLiteral("to"), t.to);
+                o.insert(QStringLiteral("to"), t.to.value());
             if (t.isBridge() && t.toAnchor != Tail::k_centre)
                 o.insert(QStringLiteral("toAnchor"), pointToJson(t.toAnchor));
             tails.append(o);
         }
         j.insert(QStringLiteral("balloon"), QJsonObject{
-            {QStringLiteral("id"),     b.id},
+            {QStringLiteral("id"),     b.id.value()},
             {QStringLiteral("style"),  toJson(b.style)},
             {QStringLiteral("bodies"), bodies},
             {QStringLiteral("tails"),  tails},
@@ -788,16 +789,16 @@ QJsonObject toJson(const Composition& c)
     }
     if (c.picture)
         j.insert(QStringLiteral("picture"), QJsonObject{
-            {QStringLiteral("id"),    c.picture->id},
+            {QStringLiteral("id"),    c.picture->id.value()},
             {QStringLiteral("file"),  c.picture->file},
             {QStringLiteral("place"), placeToJson(c.picture->place)},
             {QStringLiteral("size"),  sizeToJson(c.picture->size)},
         });
     QJsonArray words;
     for (const Words& w : c.words) {
-        QJsonObject o{{QStringLiteral("id"), w.id}, {QStringLiteral("text"), toJson(w.text)}};
-        if (w.seat != 0) {
-            o.insert(QStringLiteral("seat"), w.seat);
+        QJsonObject o{{QStringLiteral("id"), w.id.value()}, {QStringLiteral("text"), toJson(w.text)}};
+        if (!w.seat.isNull()) {
+            o.insert(QStringLiteral("seat"), w.seat.value());
             QJsonObject frame;
             for (const auto& [name, edge] : {std::pair{"left", w.frame.left}, std::pair{"top", w.frame.top},
                                              std::pair{"right", w.frame.right}, std::pair{"bottom", w.frame.bottom}})
@@ -818,14 +819,14 @@ QJsonObject toJson(const Composition& c)
             QJsonArray out;
             for (const Body& r : list)
                 out.append(QJsonObject{
-                    {QStringLiteral("id"),    r.id},
+                    {QStringLiteral("id"),    r.id.value()},
                     {QStringLiteral("place"), placeToJson(r.place)},
                     {QStringLiteral("size"),  sizeToJson(r.size)},
                     {QStringLiteral("shape"), toJson(r.shape)},
                 });
             return out;
         };
-        QJsonObject o{{QStringLiteral("id"), m.id}, {QStringLiteral("regions"), bodies(m.regions)}};
+        QJsonObject o{{QStringLiteral("id"), m.id.value()}, {QStringLiteral("regions"), bodies(m.regions)}};
         if (!m.holes.isEmpty())
             o.insert(QStringLiteral("holes"), bodies(m.holes));
         if (m.fade)
@@ -865,13 +866,9 @@ Composition compositionFromJson(const QJsonObject& j)
 {
     // Every field is read with the struct's own default as the fallback: a key left out is its default.
     Composition c;
-    c.seed     = quint32(j.value(QStringLiteral("seed")).toDouble(0));
-    int lastId = 0;
-    const auto id = [&lastId](const QJsonObject& o) {
-        const int n = o.value(QStringLiteral("id")).toInt();
-        lastId      = qMax(lastId, n);
-        return n;
-    };
+    c.seed = quint32(j.value(QStringLiteral("seed")).toDouble(0));
+    const auto idOf = [](const QJsonValue& v) { return ElementId(v.toInteger()); };
+    const auto id   = [&idOf](const QJsonObject& o) { return idOf(o.value(QStringLiteral("id"))); };
 
     if (const QJsonObject o = j.value(QStringLiteral("balloon")).toObject(); !o.isEmpty()) {
         Balloon b;
@@ -888,9 +885,11 @@ Composition compositionFromJson(const QJsonObject& j)
         }
         for (const QJsonValue& v : o.value(QStringLiteral("tails")).toArray()) {
             const QJsonObject to = v.toObject();
-            BalloonTail t{id(to), to.value(QStringLiteral("root")).toInt(), tailFromJson(to),
-                          to.value(QStringLiteral("to")).toInt()};
+            BalloonTail t{id(to), idOf(to.value(QStringLiteral("root"))), tailFromJson(to),
+                          idOf(to.value(QStringLiteral("to")))};
             pointFromJson(to.value(QStringLiteral("toAnchor")), t.toAnchor);
+            // A file from before a tail kept its stream dealt the edge from the tail's id, a small number then.
+            t.stream = quint32(to.value(QStringLiteral("stream")).toInteger(t.id.value()));
             b.tails.append(t);
         }
         if (!b.bodies.isEmpty())   // a balloon is its bodies: one without any is not one
@@ -909,7 +908,7 @@ Composition compositionFromJson(const QJsonObject& j)
         const QJsonObject o = v.toObject();
         Words w;
         w.id    = id(o);
-        w.seat  = o.value(QStringLiteral("seat")).toInt();
+        w.seat  = idOf(o.value(QStringLiteral("seat")));
         w.place = placeFromJson(o.value(QStringLiteral("place")).toObject());
         sizeFromJson(o.value(QStringLiteral("box")), w.box);
         w.text  = textFromJson(o.value(QStringLiteral("text")).toObject());
@@ -959,9 +958,107 @@ Composition compositionFromJson(const QJsonObject& j)
                           o.value(QStringLiteral("size")).toDouble()};
     const QJsonObject preset = j.value(QStringLiteral("preset")).toObject();
     c.preset = {preset.value(QStringLiteral("uid")).toString(), preset.value(QStringLiteral("name")).toString()};
-    // Never below an id in use, so an id is never given twice whatever the file says.
-    c.nextId = qMax(j.value(QStringLiteral("nextId")).toInt(), lastId + 1);
     return c;
+}
+
+BalloonTail newTail(ElementId root, const Tail& tail)
+{
+    BalloonTail t;
+    t.id     = ElementId::mint();
+    t.root   = root;
+    t.tail   = tail;
+    t.stream = mintStream();
+    return t;
+}
+
+namespace {
+
+//! Calls @p f with every element id @p c holds (not what refers to one), in one fixed order: the order reissueIds()
+//! decides which of two alike keeps its id by.
+template <class C, class F>
+void forEachOwnId(C& c, F&& f)
+{
+    if (c.balloon) {
+        f(c.balloon->id);
+        for (auto& b : c.balloon->bodies)
+            f(b.id);
+        for (auto& t : c.balloon->tails)
+            f(t.id);
+    }
+    if (c.picture)
+        f(c.picture->id);
+    for (auto& w : c.words)
+        f(w.id);
+    if (c.mask) {
+        f(c.mask->id);
+        for (auto* list : {&c.mask->regions, &c.mask->holes})
+            for (auto& r : *list)
+                f(r.id);
+    }
+}
+
+}  // namespace
+
+QSet<ElementId> idsOf(const Composition& c)
+{
+    QSet<ElementId> ids;
+    forEachOwnId(c, [&ids](ElementId id) {
+        if (!id.isNull())
+            ids.insert(id);
+    });
+    return ids;
+}
+
+bool reissueIds(Composition& c, QSet<ElementId>& taken)
+{
+    QSet<ElementId>             own;     // given to an element of c already: a second holder gets another
+    QHash<ElementId, ElementId> moved;   // an id another composition holds → the one it is given here
+    bool                        changed = false;
+    forEachOwnId(c, [&](ElementId& id) {
+        if (!id.isNull() && !taken.contains(id)) {
+            taken.insert(id);
+            own.insert(id);
+            return;
+        }
+        ElementId fresh = ElementId::mint();
+        while (taken.contains(fresh))
+            fresh = ElementId::mint();
+        // What refers to an id follows it only when another composition held it: one held twice in c already is
+        // the first holder's, which kept it.
+        if (!id.isNull() && !own.contains(id) && !moved.contains(id))
+            moved.insert(id, fresh);
+        id = fresh;
+        taken.insert(fresh);
+        own.insert(fresh);
+        changed = true;
+    });
+    const auto follow = [&moved](ElementId& ref) { ref = moved.value(ref, ref); };
+    if (c.balloon)
+        for (BalloonTail& t : c.balloon->tails) {
+            follow(t.root);
+            follow(t.to);
+        }
+    for (Words& w : c.words)
+        follow(w.seat);
+    return changed;
+}
+
+QSet<ElementId> idsOf(const Composition::Map& compositions)
+{
+    QSet<ElementId> ids;
+    for (const Composition& c : compositions)
+        ids.unite(idsOf(c));
+    return ids;
+}
+
+QStringList reissueIds(Composition::Map& compositions, const QStringList& order)
+{
+    QSet<ElementId> taken;
+    QStringList     changed;
+    for (const QString& key : order)
+        if (const auto it = compositions.find(key); it != compositions.end() && reissueIds(*it, taken))
+            changed << key;
+    return changed;
 }
 
 // ---------------------------------------------------------------------------
@@ -989,27 +1086,27 @@ void setStyleGroup(Composition& c, Group BalloonStyle::* member, const Group& va
 namespace {
 
 template <class C>
-auto* bodyById(C& c, int id)
+auto* bodyById(C& c, ElementId id)
 {
     decltype(&c.balloon->bodies.first()) found = nullptr;
     if (c.balloon)
         for (auto& body : c.balloon->bodies)
-            if (!found && (id == 0 || body.id == id))
+            if (!found && (id.isNull() || body.id == id))
                 found = &body;
     return found;
 }
 
 } // namespace
 
-const Body* bodyOf(const Composition& c, int id) { return bodyById(c, id); }
-Body*       bodyOf(Composition& c, int id) { return bodyById(c, id); }
+const Body* bodyOf(const Composition& c, ElementId id) { return bodyById(c, id); }
+Body*       bodyOf(Composition& c, ElementId id) { return bodyById(c, id); }
 
 namespace {
 
 template <class C>
-auto regionById(C& c, int id) -> decltype(&c.mask->regions.first())
+auto regionById(C& c, ElementId id) -> decltype(&c.mask->regions.first())
 {
-    if (!c.mask || id == 0)
+    if (!c.mask || id.isNull())
         return nullptr;
     if (id == c.mask->id)
         return c.mask->regions.size() == 1 ? &c.mask->regions.first() : nullptr;
@@ -1022,10 +1119,10 @@ auto regionById(C& c, int id) -> decltype(&c.mask->regions.first())
 
 } // namespace
 
-const Body* maskRegion(const Composition& c, int id) { return regionById(c, id); }
-Body*       maskRegion(Composition& c, int id) { return regionById(c, id); }
+const Body* maskRegion(const Composition& c, ElementId id) { return regionById(c, id); }
+Body*       maskRegion(Composition& c, ElementId id) { return regionById(c, id); }
 
-ShapeProperties ShapeProperties::from(const Composition& c, int body)
+ShapeProperties ShapeProperties::from(const Composition& c, ElementId body)
 {
     if (const Body* r = maskRegion(c, body))
         return r->shape;
@@ -1036,7 +1133,7 @@ ShapeProperties ShapeProperties::from(const Composition& c, int body)
     return none;
 }
 
-void ShapeProperties::applyTo(Composition& c, int body) const
+void ShapeProperties::applyTo(Composition& c, ElementId body) const
 {
     if (Body* r = maskRegion(c, body))
         r->shape = *this;
@@ -1070,18 +1167,18 @@ void TextProperties::applyTo(Composition& c) const
 namespace {
 
 //! Where in @p b's tails the group of body @p body lies (TailsProperties): its tails, never a bridge.
-QList<qsizetype> tailPlaces(const Balloon& b, int body)
+QList<qsizetype> tailPlaces(const Balloon& b, ElementId body)
 {
     QList<qsizetype> out;
     for (qsizetype i = 0; i < b.tails.size(); ++i)
-        if (!b.tails[i].isBridge() && (body == 0 || b.tails[i].root == body))
+        if (!b.tails[i].isBridge() && (body.isNull() || b.tails[i].root == body))
             out.append(i);
     return out;
 }
 
 } // namespace
 
-TailsProperties TailsProperties::from(const Composition& c, int body)
+TailsProperties TailsProperties::from(const Composition& c, ElementId body)
 {
     TailsProperties p;
     if (!c.balloon)
@@ -1092,7 +1189,7 @@ TailsProperties TailsProperties::from(const Composition& c, int body)
     return p;
 }
 
-void TailsProperties::applyTo(Composition& c, int body) const
+void TailsProperties::applyTo(Composition& c, ElementId body) const
 {
     if (!c.balloon || c.balloon->bodies.isEmpty())
         return;
@@ -1101,11 +1198,11 @@ void TailsProperties::applyTo(Composition& c, int body) const
     // A tail is kept by its place in the group, its id and its root with it; one past the end is new, leaving
     // the body (the first for 0); the ones the group no longer has go. Bridges and other bodies' tails stay.
     const QList<qsizetype> places = tailPlaces(b, body);
-    const int              root   = body != 0 ? body : b.bodies.first().id;
+    const ElementId        root   = !body.isNull() ? body : b.bodies.first().id;
     for (qsizetype i = 0; i < items.size() && i < places.size(); ++i)
         b.tails[places[i]].tail = items.at(i);
     for (qsizetype i = places.size(); i < items.size(); ++i)
-        b.tails.append({c.nextId++, root, items.at(i)});
+        b.tails.append(newTail(root, items.at(i)));
     for (qsizetype i = places.size() - 1; i >= items.size(); --i)
         b.tails.removeAt(places[i]);
 }

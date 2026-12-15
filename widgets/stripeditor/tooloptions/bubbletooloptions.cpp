@@ -162,6 +162,16 @@ void BubbleToolOptions::showRows(const QList<Row>& rows)
 
 Composition BubbleToolOptions::prototype() const
 {
+    return prototypeOf(m_toolShape);
+}
+
+Composition BubbleToolOptions::balloonPrototype() const
+{
+    return prototypeOf(std::nullopt);   // the Balloon tool's: the artist's own pick of shape
+}
+
+Composition BubbleToolOptions::prototypeOf(std::optional<ShapeProperties::Kind> toolShape) const
+{
     // The balloon first, whole, so whatever a shape grows beyond its kind (a radius, a polygon's nodes)
     // arrives with it; then the tool's own kind over it, if it has one. The Text tool's is no balloon at all.
     Composition a = withBalloon(textObject(), balloon());
@@ -169,11 +179,11 @@ Composition BubbleToolOptions::prototype() const
     // A placement takes the look and not the line. The same distinction a preset makes — everything a
     // balloon is, minus everything it says — and the same reason: the words belong to one balloon.
     wordsOf(a)->text.body.clear();
-    if (m_toolShape == ShapeProperties::Kind::None) {
+    if (toolShape == ShapeProperties::Kind::None) {
         a = withoutBalloon(a);
     } else {
-        if (m_toolShape)
-            bodyOf(a)->shape.kind = *m_toolShape;
+        if (toolShape)
+            bodyOf(a)->shape.kind = *toolShape;
         // …and to one balloon's aim: applyToNew() makes a first tail rather than copying anyone else's.
         m_tails->applyToNew(a);
     }

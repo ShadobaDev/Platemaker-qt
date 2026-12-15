@@ -74,7 +74,7 @@ public:
      * One section, the Text section, for those words alone, and *Delete words*; *Fit to text* and *Add words* stay,
      * as they are the object's. Edits arrive as the whole composition, with only those words' lettering written.
      */
-    void setWords(const Composition& a, int id);
+    void setWords(const Composition& a, ElementId id);
 
     /**
      * \brief Shows body @p id of @p a, one bubble of a balloon of several, picked on its own. Emits nothing.
@@ -82,10 +82,10 @@ public:
      * Its Shape and Tails sections, for that body alone; the balloon's look stays the balloon's. Edits arrive as
      * the whole composition, with only that body's shape and tails written.
      */
-    void setBody(const Composition& a, int id);
+    void setBody(const Composition& a, ElementId id);
     //! The object's own mask picked, its id @p id of @p a: the Shape section its region's while it has one, the Mask
     //! section its own.
-    void setMask(const Composition& a, int id);
+    void setMask(const Composition& a, ElementId id);
 
     /**
      * \brief Shows @p objects as one subject — the **union** of what they have in common. Emits nothing.
@@ -188,9 +188,9 @@ private:
     QList<QPair<int, int>> m_tailSet;        //!< Several tails: each (index into m_subjects, tail index).
     //! Whether the subject is a tail, or several: the tail's section alone, and no look of its own.
     [[nodiscard]] bool tailSubject() const { return m_tailIndex >= 0 || !m_tailSet.isEmpty(); }
-    int m_wordsId = 0;   //!< The words on show (their id), or 0 when the subject is not words picked on their own.
-    int m_bodyId  = 0;   //!< The body on show (its id), or 0 when the subject is not a body picked on its own.
-    int m_maskId  = 0;   //!< The mask on show (its id), or 0 when the subject is not a mask.
+    ElementId m_wordsId;   //!< The words on show (their id), or none when the subject is not words picked on their own.
+    ElementId m_bodyId;    //!< The body on show (its id), or none when the subject is not a body picked on its own.
+    ElementId m_maskId;    //!< The mask on show (its id), or none when the subject is not a mask.
 
     QLabel*             m_subject   = nullptr;  //!< Names what is being edited.
     QHBoxLayout*        m_header    = nullptr;  //!< The subject and, after it, the look chip.

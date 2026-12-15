@@ -3,6 +3,7 @@
 #include "diffview.hpp"
 #include "scrollsync.hpp"
 #include "typedtext.hpp"
+#include "barbutton.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
@@ -99,10 +100,8 @@ constexpr int k_typingEdgeWidth = 4;
 //! The room before a box's delete button: set apart from the buttons that add and move.
 constexpr int k_deleteApart = 8;
 
-//! A box's buttons: square, this wide, and this far apart.
-constexpr int k_buttonSize    = 28;
+//! A box's buttons: square, the app's size (barbutton.hpp), this far apart.
 constexpr int k_buttonSpacing = 2;
-constexpr int k_buttonIcon    = 20;   //!< Its icon's side.
 
 //! Under the mouse, a button that adds is tinted green, delete red: what a click will do, seen before it. At rest
 //! they are as plain as the rest, so many boxes stay quiet.
@@ -312,7 +311,7 @@ public:
                 button->setText(buttons[b].glyph);
             else
                 button->setIcon(QIcon(QStringLiteral(":/icons/script/") + buttons[b].icon));
-            button->setFixedSize(k_buttonSize, k_buttonSize);
+            button->setFixedSize(k_buttonHeight, k_buttonHeight);
             button->setIconSize(QSize(k_buttonIcon, k_buttonIcon));
             button->setToolTip(buttons[b].tooltip);
             button->setEnabled(buttons[b].enabled);

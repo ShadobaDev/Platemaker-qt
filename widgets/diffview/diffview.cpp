@@ -1,4 +1,5 @@
 #include "diffview.hpp"
+#include "barbutton.hpp"
 
 #include <QEvent>
 #include <QHBoxLayout>
@@ -237,7 +238,7 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
         button->setIcon(QIcon(QStringLiteral(":/icons/diff/%1.svg").arg(icon)));
         button->setText(text);
         button->setToolButtonStyle(style);
-        button->setAutoRaise(true);
+        fitBarButton(button);
         return button;
     };
     m_only = tool(QStringLiteral("only"), tr("Differences only"), Qt::ToolButtonTextBesideIcon);

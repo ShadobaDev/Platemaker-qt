@@ -1,6 +1,7 @@
 #include "editor.hpp"
 #include "ui_editor.h"
 #include "advisorybar.hpp"
+#include "barbutton.hpp"
 #include "properties/colouradjustment.hpp"
 #include "toolrail/colourpair.hpp"
 #include "toolrail/cursors.hpp"
@@ -227,6 +228,9 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     m_compare->setCheckable(true);
     m_compare->setToolTip(tr("Compares the strip with the chapter's script, side by side."));
     ui->toolLayout->insertWidget(ui->toolLayout->indexOf(ui->buttonRenderView) + 1, m_compare);
+    for (QToolButton* button : {ui->buttonZoomOut, ui->buttonZoomIn, ui->buttonFitWidth, ui->buttonZoomReset,
+                                ui->buttonSeams, ui->buttonRenderView, m_compare})
+        fitBarButton(button);   // the size of the diff's bar beside it
     connect(m_compare, &QToolButton::toggled, this, &Editor::comparingRequested);
     m_diff = new Diff::View(m_view);
     ui->editorBody->insertWidget(1, m_diff);   // where the canvas was: the view takes it in

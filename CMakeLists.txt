@@ -172,6 +172,9 @@ qt_add_executable(Platemaker
     # Vertical label — one line of text read bottom to top (the collapsed Action panel).
     widgets/verticallabel/verticallabel.cpp widgets/verticallabel/verticallabel.hpp
 
+    # The app's button size, one for all bars.
+    widgets/barbutton/barbutton.hpp
+
     # Badges — the rounded chips, shared by the item-view delegates and the status bar.
     widgets/badge/badge.cpp widgets/badge/badge.hpp
     widgets/badge/badgeitemdelegate.cpp widgets/badge/badgeitemdelegate.hpp
@@ -221,6 +224,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/barbutton
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profiledistinction
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profileimpact
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/advisories

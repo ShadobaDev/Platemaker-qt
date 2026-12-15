@@ -175,9 +175,10 @@ bool fitToText(Composition& c, ElementId body = {});
 bool removeTails(Composition& c, QList<int> indexes);
 /**
  * \brief Adds words to @p c on the seat of its words @p from (its first when there are none such): their lettering,
- *        no text, in the seat's lower half (the top edge set at half its height); on body @p seat instead when it
- *        is one (a bubble picked on its own). Returns their id; none when those words have no seat (a text object is
- *        its one words).
+ *        no text, last; on body @p seat instead when it is one (a bubble picked on its own). The seat's words then
+ *        share its text area in equal bands, top to bottom, each frame set anew; a body too small for each band to
+ *        hold its text grows down and right first, its top left corner kept. Returns their id; none when those
+ *        words have no seat (a text object is its one words).
  */
 ElementId addWords(Composition& c, ElementId from, ElementId seat = {});
 /**
@@ -185,6 +186,9 @@ ElementId addWords(Composition& c, ElementId from, ElementId seat = {});
  *        (addWords()). Returns their id; none when @p seat is nothing of @p c's to sit on.
  */
 ElementId sayOn(Composition& c, ElementId seat, const QString& text);
+//! The words of @p c on @p seat put in @p order (those it does not name after, as they were), then sharing the seat's
+//! text area in equal bands as addWords() leaves them.
+void orderSeat(Composition& c, ElementId seat, const QList<ElementId>& order);
 //! Removes @p c's words @p id. False when there are no such words, or they are the last: a balloon keeps somewhere to type.
 bool removeWords(Composition& c, ElementId id);
 /**

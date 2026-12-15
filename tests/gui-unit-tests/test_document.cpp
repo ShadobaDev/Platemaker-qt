@@ -184,11 +184,11 @@ TEST(Edits, EachSaysWhetherItChangedTheObject)
 }
 
 /**
- * \brief Words added to a balloon sit in the lower half of its body, lettered as the words they came from, with no
- *        text; a text said on a bubble fills its empty words first; a picture takes them too, a text object does
- *        not; the last words cannot be removed.
+ * \brief Words added to a balloon share its body in equal bands, lettered as the words they came from, with no
+ *        text; a text said on a bubble fills its empty words first; a body too small for its texts grows; a
+ *        picture takes words too, a text object does not; the last words cannot be removed.
  */
-TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
+TEST(Edits, WordsAddedShareTheirSeatInEqualBandsAndTheLastOneStays)
 {
     namespace E = StripEdit::Edits;
     constexpr qreal k_px = 1e-9;
@@ -197,6 +197,7 @@ TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
     textOf(balloon).body     = QStringLiteral("Hi");
     textOf(balloon).bold     = true;
     const ElementId first    = wordsOf(balloon)->id;
+    const QRectF    whole    = Geometry::textArea(balloon, balloon.words.first());
     const ElementId added    = E::addWords(balloon, first);
     ASSERT_FALSE(added.isNull());
     ASSERT_EQ(balloon.words.size(), 2);
@@ -205,10 +206,13 @@ TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
     EXPECT_EQ(second.seat, balloon.words.first().seat);
     EXPECT_TRUE(second.text.body.isEmpty());
     EXPECT_TRUE(second.text.bold) << "the lettering of the words it came from";
-    const QRectF whole = Geometry::textArea(balloon, balloon.words.first());
+    const QRectF upper = Geometry::textArea(balloon, balloon.words.first());
     const QRectF lower = Geometry::textArea(balloon, second);
+    const qreal  half  = qRound(whole.height() / 2.0);
+    EXPECT_NEAR(upper.top(), whole.top(), k_px) << "the first words, the upper half";
+    EXPECT_NEAR(upper.bottom(), whole.top() + half, k_px);
+    EXPECT_NEAR(lower.top(), whole.top() + half, k_px) << "the added, the lower";
     EXPECT_NEAR(lower.bottom(), whole.bottom(), k_px);
-    EXPECT_NEAR(lower.top(), whole.top() + qRound(whole.height() / 2.0), k_px);
 
     // A colour poured on words lands on those words.
     EXPECT_TRUE(E::paint(balloon, Geometry::Part::Text, Qt::red, added));
@@ -228,6 +232,28 @@ TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
     EXPECT_EQ(balloon.words.last().id, third);
     EXPECT_EQ(balloon.words.last().seat, seat);
     EXPECT_EQ(balloon.words.last().text.body, QStringLiteral("Now"));
+    const auto bandOf = [&](ElementId id) {
+        for (const Words& w : balloon.words)
+            if (w.id == id)
+                return Geometry::textArea(balloon, w);
+        return QRectF();
+    };
+    const qreal third1 = qRound(whole.height() / 3.0), third2 = qRound(whole.height() * 2.0 / 3.0);
+    EXPECT_NEAR(bandOf(added).top(), whole.top() + third1, k_px) << "three words: thirds, in their order";
+    EXPECT_NEAR(bandOf(added).bottom(), whole.top() + third2, k_px);
+    EXPECT_NEAR(bandOf(third).top(), whole.top() + third2, k_px);
+    ASSERT_EQ(balloon.words[1].id, stray.id);
+    EXPECT_NEAR(balloon.words[1].frame.top.value_or(0), half, k_px) << "another seat's words untouched";
+
+    // Put in the script's order: the last said comes first, the others after it as they were.
+    E::orderSeat(balloon, seat, {third});
+    EXPECT_EQ(balloon.words[0].id, third);
+    EXPECT_EQ(balloon.words[1].id, stray.id) << "another seat's words keep their place";
+    EXPECT_EQ(balloon.words[2].id, first);
+    EXPECT_EQ(balloon.words[3].id, added);
+    EXPECT_NEAR(bandOf(third).top(), whole.top(), k_px);
+    EXPECT_NEAR(bandOf(third).bottom(), whole.top() + third1, k_px);
+    EXPECT_NEAR(bandOf(added).bottom(), whole.bottom(), k_px);
     EXPECT_TRUE(E::sayOn(balloon, ElementId::mint(), QStringLiteral("x")).isNull()) << "no such bubble";
     EXPECT_TRUE(E::removeWords(balloon, third));
     EXPECT_TRUE(E::removeWords(balloon, stray.id));
@@ -235,6 +261,18 @@ TEST(Edits, WordsAreAddedInTheLowerHalfAndTheLastOneStays)
     EXPECT_TRUE(E::removeWords(balloon, added));
     EXPECT_FALSE(E::removeWords(balloon, first)) << "the last words stay";
     EXPECT_FALSE(E::removeWords(balloon, added)) << "gone already";
+
+    // A text taller than its band: the body grows down, its top left corner kept, until each band holds its text.
+    const Body      before = *bodyOf(balloon, seat);
+    const ElementId tall   = E::sayOn(balloon, seat, QStringLiteral("A\nB\nC\nD\nE\nF\nG\nH\nI\nJ"));
+    E::orderSeat(balloon, seat, {});
+    const Body& grown = *bodyOf(balloon, seat);
+    EXPECT_GT(grown.size.height(), before.size.height()) << "taller";
+    EXPECT_NEAR(grown.place.pos.x(), before.place.pos.x(), k_px) << "the top left corner kept";
+    EXPECT_NEAR(grown.place.pos.y(), before.place.pos.y(), k_px);
+    for (const Words& w : balloon.words)
+        EXPECT_FALSE(Geometry::textOverflows(balloon, w)) << "each band holds its text: " << w.text.body.toStdString();
+    EXPECT_FALSE(tall.isNull());
 
     Composition picture = pictureObject("p.png");
     EXPECT_FALSE(E::addWords(picture, {}).isNull()) << "a picture's words sit on it";

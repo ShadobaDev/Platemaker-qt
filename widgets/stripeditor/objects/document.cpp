@@ -522,6 +522,79 @@ bool removeTails(Composition& c, QList<int> indexes)
     return removed;
 }
 
+namespace {
+
+constexpr int   k_maxGrownSide = 1 << 16;   //!< The largest side a body grows to for its words.
+constexpr int   k_growPasses   = 3;         //!< A thought balloon's lobes follow its shorter side: one side settled
+                                            //!< can take room from the other.
+constexpr qreal k_bandRounding = 1.0;       //!< What a band may lose to its edges rounded to a pixel.
+
+//! Body @p seat of @p c given the smallest side across (@p horizontal) or up and down, no smaller than it has, whose
+//! text area for @p whole spans @p need; its top left corner kept. As it was when no side up to k_maxGrownSide does.
+void growSide(Composition& c, ElementId seat, const Words& whole, qreal need, bool horizontal)
+{
+    Body* const body = bodyOf(c, seat);
+    const QSize was  = body->size;
+    const auto  room = [&](int side) {
+        (horizontal ? body->size.rwidth() : body->size.rheight()) = side;
+        const QRectF area = Geometry::textArea(c, whole);
+        return (horizontal ? area.width() : area.height()) >= need;
+    };
+    int lo = horizontal ? was.width() : was.height();
+    if (room(lo))
+        return;
+    int hi = qMax(lo, 1) * 2;
+    while (!room(hi) && hi < k_maxGrownSide)
+        hi *= 2;
+    if (!room(hi)) {
+        body->size = was;
+        return;
+    }
+    while (hi - lo > 1) {
+        const int mid = (lo + hi) / 2;
+        (room(mid) ? hi : lo) = mid;
+    }
+    room(hi);
+}
+
+/**
+ * \brief The words of @p c on @p seat share its text area in equal bands, top to bottom in their order in
+ *        Composition::words; a body too small for a band to hold the tallest text, or for the widest, grows first.
+ */
+void shareSeat(Composition& c, ElementId seat)
+{
+    QList<Words*> on;
+    for (Words& w : c.words)
+        if (w.seat == seat)
+            on << &w;
+    if (on.isEmpty())
+        return;
+    Words whole = *on.first();
+    whole.frame = {};
+    const qsizetype count = on.size();
+    QSizeF          most;   // the largest text on each axis
+    for (const Words* w : std::as_const(on))
+        most = most.expandedTo(Geometry::textBlockSize(*w));
+    if (bodyOf(c, seat) && !most.isEmpty())
+        for (int pass = 0; pass < k_growPasses; ++pass) {
+            growSide(c, seat, whole, most.width(), true);
+            growSide(c, seat, whole, qreal(count) * (most.height() + k_bandRounding), false);
+        }
+    const qreal height = Geometry::textArea(c, whole).height();
+    // Each band's edges rounded once, so two bands meet on the same pixel; the outer edges stay the seat's own.
+    const auto edge = [&](qsizetype k) { return qreal(qRound(height * qreal(k) / qreal(count))); };
+    for (qsizetype k = 0; k < count; ++k) {
+        Frame band;
+        if (k > 0)
+            band.top = edge(k);
+        if (k < count - 1)
+            band.bottom = height - edge(k + 1);
+        on[k]->frame = band;
+    }
+}
+
+} // namespace
+
 ElementId addWords(Composition& c, ElementId from, ElementId seat)
 {
     const auto model = std::find_if(c.words.cbegin(), c.words.cend(), [from](const Words& w) { return w.id == from; });
@@ -534,10 +607,29 @@ ElementId addWords(Composition& c, ElementId from, ElementId seat)
         return {};
     added.id = ElementId::mint();
     added.text.body.clear();
-    added.frame     = {};
-    added.frame.top = qreal(qRound(Geometry::textArea(c, added).height() / 2.0));
     c.words.append(added);
+    shareSeat(c, added.seat);
     return added.id;
+}
+
+void orderSeat(Composition& c, ElementId seat, const QList<ElementId>& order)
+{
+    QList<qsizetype> places;
+    QList<Words>     on;
+    for (qsizetype i = 0; i < c.words.size(); ++i)
+        if (c.words[i].seat == seat) {
+            places << i;
+            on << c.words[i];
+        }
+    // Those @p order does not name after those it does, each kind in the order it had.
+    const auto rank = [&](const Words& w) {
+        const qsizetype at = order.indexOf(w.id);
+        return at < 0 ? order.size() : at;
+    };
+    std::stable_sort(on.begin(), on.end(), [&](const Words& a, const Words& b) { return rank(a) < rank(b); });
+    for (qsizetype k = 0; k < places.size(); ++k)
+        c.words[places[k]] = on[k];
+    shareSeat(c, seat);
 }
 
 ElementId sayOn(Composition& c, ElementId seat, const QString& text)

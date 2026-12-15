@@ -1400,6 +1400,12 @@ void MainWindow::wordsFromScript(int projectIndex, const Script::Strip &strip, i
         StripEdit::Edits::sayOn(compositions[bubble.object], bubble.element, script.pages[page].texts[text].text);
     if (words.isNull())
         return;
+    // The balloon's words in the order the script says them: this text where it stands among its page's.
+    QList<ElementId> order;
+    const QList<Script::Text> &texts = script.pages[page].texts;
+    for (int t = 0; t < texts.size(); ++t)
+        order << (t == text ? words : Script::idOf(texts[t]));
+    StripEdit::Edits::orderSeat(compositions[bubble.object], bubble.element, order);
 
     // The words and the text-box's id, one step: the id written only if the balloon took them.
     const auto   &item     = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];

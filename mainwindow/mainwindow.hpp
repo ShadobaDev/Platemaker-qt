@@ -373,7 +373,7 @@ private:
     //! All rows, or only @p rows (in log order).
     [[nodiscard]] QString actionLogText(QList<QTreeWidgetItem *> rows = {}) const;
 
-    void setStopEnabled(bool enabled);      //!< Enables the Action panel's Stop, in both its full and collapsed form.
+    void setStopEnabled(bool enabled);      //!< Enables Stop: the Action panel's (both forms) and Render → Stop.
 
     //! Names the current project in the actions that act on it (View → Strip editor, Render → Render) and
     //! disables them when there is none. Run when a menu opens and when the current project changes, so a
@@ -762,6 +762,7 @@ private:
     static constexpr int k_maxRenderLogs       = 10;     //!< Maximum number of timestamped render logs kept in the workspace cache.
     static constexpr int k_actionDockDefaultWidth = 350; //!< Startup width of the Action right column (also its minimum); changed only by dragging its grip.
     static constexpr int k_actionGripWidth        = 6;   //!< Width of the Action column's left-edge drag handle.
+    static constexpr int k_dockedTitleGap         = 6;   //!< A docked dock's gap under its tab.
     static constexpr int k_compactProgressMaxLength = 200; //!< Longest the collapsed Action column's vertical progress bar grows.
     //! How long a notice stays in the status bar. Long enough to read a sentence, short enough that it is
     //! gone before it becomes furniture — a message that never expires is a badge, and an event is not a

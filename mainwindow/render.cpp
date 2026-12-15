@@ -122,6 +122,7 @@ void MainWindow::setStopEnabled(bool enabled)
 {
     ui->pushButtonStop->setEnabled(enabled);
     m_compactStop->setEnabled(enabled);
+    ui->actionStop_Esc->setEnabled(enabled);
 }
 
 void MainWindow::onRenderToggle(int projectIndex)

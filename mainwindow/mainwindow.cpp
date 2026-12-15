@@ -48,6 +48,7 @@
 #include <QSettings>
 #include <QStyle>
 #include <QTabBar>
+#include <QTabWidget>
 #include <QThread>
 #include <QTimer>
 #include <QToolButton>
@@ -170,6 +171,7 @@ MainWindow::MainWindow(QWidget *parent)
     // fixed-width grip content underneath — the title bar sits above it.
     installDockTitleBar(ui->dockWidgetWorkspace);
     installDockTitleBar(ui->dockWidgetAction);
+    setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);   // document tabs on top, as in an editor
 
     // Only the Action panel collapses, and it comes back the way it was left.
     auto *actionBar = qobject_cast<DockTitleBar *>(ui->dockWidgetAction->titleBarWidget());

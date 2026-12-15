@@ -23,6 +23,7 @@
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeySequence>
 #include <QLineEdit>
@@ -499,8 +500,9 @@ void MainWindow::toggleProjectFloatState(int index)
 void MainWindow::installDockTitleBar(QDockWidget *dock)
 {
     // The shared visual/maximise part lives in DockTitleBar; wire the dock-specific minimise and close
-    // behaviour here. Qt hides the bar while the dock is tabified (the tab stands in), so its buttons
-    // show only while the dock floats or is docked alone.
+    // behaviour here. A docked dock shows no title row: its tab names it, and the window's own title
+    // bar is the only one with window buttons. Only a floating dock wears the bar. The Action column
+    // always keeps it: its collapse button lives there.
     auto *bar = new DockTitleBar(dock, dock);
 
     // Minimise → toggle dock <-> detach. Docking tabs it beside the Workspace, except the Workspace dock
@@ -521,7 +523,25 @@ void MainWindow::installDockTitleBar(QDockWidget *dock)
 
     connect(bar, &DockTitleBar::closeClicked, this, [this, dock] { closeDock(dock); });
 
-    dock->setTitleBarWidget(bar);
+    if (dock == ui->dockWidgetAction) {
+        dock->setTitleBarWidget(bar);
+        return;
+    }
+    auto *none = new QWidget(dock);   // an empty title bar widget: Qt then draws no title row
+    // What is left of the row keeps the content off the tabs. Qt sizes the row by the widget's sizeHint,
+    // so the gap is an empty layout's margin, not a fixed height (which the hint ignores).
+    (new QHBoxLayout(none))->setContentsMargins(0, k_dockedTitleGap, 0, 0);
+    // Qt only swaps the layout's widget: the one taken out stays visible where it was, so the swap
+    // hides it and shows the one put in by hand.
+    const auto wear = [dock, bar, none](bool floating) {
+        QWidget *in  = floating ? static_cast<QWidget *>(bar) : none;
+        QWidget *out = floating ? none : static_cast<QWidget *>(bar);
+        dock->setTitleBarWidget(in);
+        out->hide();
+        in->show();
+    };
+    connect(dock, &QDockWidget::topLevelChanged, dock, wear);
+    wear(dock->isFloating());
 }
 
 void MainWindow::closeDock(QDockWidget *dock)

@@ -281,6 +281,10 @@ Project::Project(int projectIndex,
     , m_letteringScope(std::make_unique<LetteringScope>(*this))
 {
     ui->setupUi(this);
+    connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this] {
+        if (showsOwnPage())
+            emit ownPageShown();
+    });
     m_history->add(m_projectScope.get());
     m_history->add(m_letteringScope.get());
 
@@ -506,6 +510,37 @@ void Project::showStep(EditScope scope)
         if (tab->isAncestorOf(part))
             ui->tabWidget->setCurrentWidget(tab);
     showPartAttention(part);
+}
+
+void Project::addView(QWidget* view, const QString& title)
+{
+    ui->tabWidget->addTab(view, title);
+}
+
+void Project::showView(QWidget* view)
+{
+    const int at = ui->tabWidget->indexOf(view);
+    ui->tabWidget->setTabVisible(at, true);
+    ui->tabWidget->setCurrentIndex(at);
+}
+
+void Project::hideView(QWidget* view)
+{
+    if (ui->tabWidget->currentWidget() == view)
+        ui->tabWidget->setCurrentIndex(0);
+    ui->tabWidget->setTabVisible(ui->tabWidget->indexOf(view), false);
+}
+
+bool Project::isViewShown(const QWidget* view) const
+{
+    const int at = ui->tabWidget->indexOf(const_cast<QWidget*>(view));
+    return at >= 0 && ui->tabWidget->isTabVisible(at);
+}
+
+bool Project::showsOwnPage() const
+{
+    const QWidget* front = ui->tabWidget->currentWidget();
+    return front == ui->tabInput || front == ui->tabWorkflow || front == ui->tabOutput;
 }
 
 namespace {
@@ -918,6 +953,12 @@ void Project::dragEnterEvent(QDragEnterEvent* event)
     qDebug() << "[DND] Project::dragEnterEvent  hasUrls=" << hasLocalFileUrls(event->mimeData())
              << " internalReorder=" << isInternalReorder(event->mimeData());
 #endif
+    // A hosted view (the strip, the script) is not the input list: a drag it does not take itself bubbles up to
+    // here, and must not become new pages.
+    if (!showsOwnPage()) {
+        event->ignore();
+        return;
+    }
     // Accept any external drag (Copy) — NOT gated on hasUrls(), which flickers false mid-drag on Windows
     // and would let the drop be rejected. Only the list's own reorder is left to the default handler; the
     // add itself gates on hasLocalFileUrls() at Drop. Force Copy so we never signal the source to delete.

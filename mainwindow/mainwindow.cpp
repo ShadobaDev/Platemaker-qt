@@ -619,7 +619,7 @@ void MainWindow::rebuildStripEditorsMenu()
         QAction *act = m_stripEditorsMenu->addAction(label);
         act->setCheckable(true);
         const QDockWidget *strip = dockForStripEditor(idx);
-        act->setChecked(strip && !strip->isHidden());   // open, as isProjectOpen() reads a window
+        act->setChecked(strip && isViewOpen(strip));
         connect(act, &QAction::triggered, this, [this, idx]{ openStripEditorDock(idx); });
     }
 }

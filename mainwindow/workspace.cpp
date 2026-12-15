@@ -770,10 +770,10 @@ void MainWindow::rememberWorkspaceLayout()
         if (!dock->isHidden())
             projects << dock->property("projectUid").toString();
     for (const QDockWidget *dock : std::as_const(m_openStripDocks))
-        if (!dock->isHidden())
+        if (isViewOpen(dock))
             strips << dock->property("projectUid").toString();
     for (const QDockWidget *dock : std::as_const(m_openScriptDocks))
-        if (!dock->isHidden())
+        if (isViewOpen(dock))
             scripts << dock->property("projectUid").toString();
 
     QSettings settings;

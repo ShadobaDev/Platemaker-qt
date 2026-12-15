@@ -710,22 +710,26 @@ private:
      */
     void installDockTitleBar(QDockWidget *dock);
 
-    //! Closes @p dock the way its kind expects: the Workspace and strip docks hide (reopened via their
-    //! menu / View strip); a project dock is removed and destroyed. Shared by the tab close and the
-    //! custom title bar's close button.
+    //! Closes @p dock the way its kind expects: the Workspace and Action docks hide (reopened via their
+    //! menu); a project dock hides too (reopened from the project list). Shared by the tab close and
+    //! the custom title bar's close button.
     void closeDock(QDockWidget *dock);
+
+    //! A strip or script view, hosted in its project's tab: brought forward (the project's tab first),
+    //! its tab hidden, or asked whether its tab is shown in a project tab that is open.
+    void showView(QDockWidget *view);
+    void hideView(QDockWidget *view);
+    [[nodiscard]] bool isViewOpen(const QDockWidget *view) const;
 
     // --- strip editor dock (per-project) ---
 
     /**
-     * \brief Opens (or raises + refreshes) the continuous strip editor for the project at @p projectIndex.
+     * \brief Opens (or brings forward + refreshes) the continuous strip editor for the project at
+     *        @p projectIndex: a page of the project's tab, after Input, Workflow and Output.
      *
-     * A dedicated per-project dock, opened as a tab beside the Workspace; allowed Left/Top/Bottom but never
-     * the Action column. It carries a **custom title bar** whose buttons dock it (minimise),
-     * fill the screen (maximise ⇄ restore) or close it — a floating QDockWidget otherwise shows only a
-     * close button, and native min/max on a dock misbehave. Fed the project's committed output slices; a
-     * render's finish hook refreshes an open one. Raise-if-open, tracked in m_openStripDocks,
-     * closed with the project.
+     * Still a QDockWidget, the handle the rest of the window keys by its "projectUid" property, but one
+     * with no dock features and no title row, hosted by the Project. Fed the project's inputs; a render's
+     * finish hook refreshes an open one. Tracked in m_openStripDocks, closed with the project.
      */
     void openStripEditorDock(int projectIndex);
 
@@ -743,8 +747,8 @@ private:
      * \brief Reserves in the window's minimum the room a project and its strip editor take, tabbed as
      *        they open (m_dockRoom).
      *
-     * Measured, not configured: a scratch project dock and strip dock are tabbed beside the Workspace, the
-     * window's minimum is read off the layout, and both are removed. Called once, before the window shows,
+     * Measured, not configured: a scratch project dock, its strip editor a page of it, is tabbed beside the
+     * Workspace, the window's minimum is read off the layout, and it is removed. Called once, before the window shows,
      * so opening a project never has to grow the window (which showed the new part unpainted while the
      * docks were built). Docks set side by side may need more, and still grow it (event()).
      */
@@ -906,8 +910,8 @@ private:
 
     QList<QDockWidget *> m_openScriptDocks;   //!< Every script-editor dock created (one per project), keyed as strip docks are.
     QAction *m_actionScriptEditor = nullptr;  //!< View → Script editor: the current project's.
-    //! Opens the project's script editor as a tab beside the Workspace, or raises it; a comparison of the strip with
-    //! the script, which has the editor, ends first.
+    //! Opens the project's script editor as a page of the project's tab, or brings it forward; a comparison of the
+    //! strip with the script, which has the editor, ends first.
     void openScriptEditorDock(int projectIndex);
     [[nodiscard]] QDockWidget *dockForScriptEditor(int modelIndex) const;
     //! Shows the project's script in @p dock, made to follow the strip's pages.

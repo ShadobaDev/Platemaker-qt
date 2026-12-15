@@ -306,6 +306,16 @@ public:
     void showStep(EditScope scope);
 
     /**
+     * \brief Hosts @p view as a page of this project's tabs, after its own (Input, Workflow, Output): the
+     *        chapter's strip and script live in the chapter's tab. The tab takes ownership of @p view.
+     */
+    void addView(QWidget* view, const QString& title);
+    void showView(QWidget* view);   //!< Shows @p view's tab and brings it to the front.
+    void hideView(QWidget* view);   //!< Hides @p view's tab; the first page takes the front if it had it.
+    [[nodiscard]] bool isViewShown(const QWidget* view) const;   //!< Whether @p view's tab is shown.
+    [[nodiscard]] bool showsOwnPage() const;   //!< Whether one of its own pages, not a hosted view, is in front.
+
+    /**
      * \brief Returns the state of the strip overlays and their compositions.
      * \return The overlay state.
      */
@@ -339,6 +349,7 @@ protected:
     void dropEvent(QDropEvent* event) override;
 
 signals:
+    void ownPageShown();   //!< One of its own pages came to the front, by a change of its tabs.
     void projectModified();                         //!< emitted when the project is modified (inputs, outputs, profiles, etc.)
     void renderToggleRequested(int projectIndex);   //!< Render/Stop button clicked
     //! Open the strip editor for this project, arming @p toolId there; an empty id keeps the armed tool.

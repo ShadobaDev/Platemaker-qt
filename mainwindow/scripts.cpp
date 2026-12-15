@@ -477,21 +477,21 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     if (stripDiffOf(projectIndex))
         endStripDiff(projectUidAt(projectIndex));
     if (QDockWidget *existing = dockForScriptEditor(projectIndex)) {
-        existing->show();
-        existing->raise();
+        showView(existing);
         refreshScriptEditor(existing);
         return;
     }
+    openProjectDock(projectIndex);   // the tab the script is a page of
 
     const QString projectUid = projectUidAt(projectIndex);
-    auto *dock = new QDockWidget(this);
+    auto *dock = new QDockWidget;   // a page of the project's tab: no dock features, no title row
     dock->setWindowTitle(scriptDockTitle(QString::fromStdString(
         m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].name)));
     dock->setProperty("projectUid", projectUid);
-    dock->setObjectName(QStringLiteral("script:") + projectUid);
-    dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable |
-                      QDockWidget::DockWidgetFloatable);
-    dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
+    // No object name: restoreState() looks for docks by name among all the window's descendants, and would
+    // pull a page out of its project's tab into the dock area, where an older saved layout had it.
+    dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
+    dock->setTitleBarWidget(new QWidget(dock));
 
     auto *editor = new ScriptEdit::Editor;
     // An edit is one step of the project's history, so Ctrl+Z in either editor undoes it in order; while an
@@ -545,7 +545,6 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     connect(view, &Diff::View::applyRequested, this, [this, projectUid] { closeScriptImport(projectUid, true); });
     connect(view, &Diff::View::cancelRequested, this, [this, projectUid] { closeScriptImport(projectUid, false); });
     dock->setWidget(view);
-    installDockTitleBar(dock);
 
     // Looking at a script is looking at its chapter: its history is the one Ctrl+Z targets.
     connect(dock, &QDockWidget::visibilityChanged, this, [this, dock](bool visible) {
@@ -563,12 +562,10 @@ void MainWindow::openScriptEditorDock(int projectIndex)
         retargetStatusAdvisories();
     });
 
-    tabifyDockWidget(ui->dockWidgetWorkspace, dock);
+    projectWidget(projectIndex)->addView(dock, tr("Script"));
     m_openScriptDocks.append(dock);
     refreshScriptEditor(dock);
-    dock->show();
-    dock->raise();
-    wireDockTabBars();
+    showView(dock);
 }
 
 void MainWindow::replaceScript(const QString &projectUid, Script::Document script, const QString &undoText)
@@ -1046,9 +1043,8 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
         openScriptEditorDock(idx);   // the script's editor, made once
     QDockWidget *scriptDock = dockForScriptEditor(idx);
     auto        *editor     = editorOf(scriptDock);
-    scriptDock->hide();   // its editor is lent to the strip
-    stripDock->show();
-    stripDock->raise();
+    hideView(scriptDock);   // its editor is lent to the strip
+    showView(stripDock);
 
     // The gutter follows every layout of the script's side, not only a scroll or a new height.
     connect(editor, &ScriptEdit::Editor::laidOut, strip->diff(), &Diff::View::refresh, Qt::UniqueConnection);

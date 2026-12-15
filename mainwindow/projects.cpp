@@ -388,6 +388,7 @@ void MainWindow::openProjectDock(int projectIndex)
         // this signal builds them.
         if (auto* editor = qobject_cast<StripEdit::Editor*>(strip->widget()))
             editor->selectAfterFeed(uids);
+        showView(strip);
         showDockAttention(strip);
     });
     connect(projectWidget, &Project::renderToggleRequested,
@@ -426,17 +427,27 @@ void MainWindow::openProjectDock(int projectIndex)
     // project's undo stack active while its tab is visible.
     m_activeProjectIndex = projectIndex;
     refreshProjectActions();
+    // With the strip or the script in front of the tab, that view has claimed it already: it is shown, and says
+    // so, as the tab is. One of the project's own pages coming to the front claims it here.
+    const auto claim = [this, newDock, projectWidget] {
+        m_activeProjectIndex = projectIndexOf(newDock);
+        refreshProjectActions();
+        m_undoGroup->setActiveStack(projectWidget->undoStack());
+        retargetStatusAdvisories();   // the bar speaks about the project being looked at
+    };
     connect(newDock, &QDockWidget::visibilityChanged, this,
-            [this, newDock, projectWidget](bool visible) {
+            [this, newDock, projectWidget, claim](bool visible) {
         const int idx = projectIndexOf(newDock);
         if (visible) {
-            m_activeProjectIndex = idx;
-            refreshProjectActions();
-            m_undoGroup->setActiveStack(projectWidget->undoStack());
-            retargetStatusAdvisories();   // the bar speaks about the project being looked at
+            if (projectWidget->showsOwnPage())
+                claim();
         } else if (idx == m_activeProjectIndex) {
-            retargetActiveProject(idx);   // its strip may still be in sight
+            retargetActiveProject(idx);
         }
+    });
+    connect(projectWidget, &Project::ownPageShown, this, [newDock, claim] {
+        if (newDock->isVisible())
+            claim();
     });
 
     // Default placement on open: tab onto the workspace panel. On first open Qt promotes the area to a
@@ -547,10 +558,8 @@ void MainWindow::installDockTitleBar(QDockWidget *dock)
 void MainWindow::closeDock(QDockWidget *dock)
 {
     if (!dock) return;
-    // The Workspace, Action, strip and script docks hide (reopened via their menu action / View strip); a
-    // project dock is destroyed (reopened from the project list).
-    if (dock == ui->dockWidgetWorkspace || dock == ui->dockWidgetAction || m_openStripDocks.contains(dock)
-        || m_openScriptDocks.contains(dock)) {
+    // The Workspace and Action docks close (reopened via their menu action); a project dock hides (below).
+    if (dock == ui->dockWidgetWorkspace || dock == ui->dockWidgetAction) {
         dock->close();
         return;
     }
@@ -627,17 +636,14 @@ void MainWindow::reserveRoomForDocks()
     History workspaceHistory;
 
     QDockWidget project(this);
-    project.setWidget(new Project(0, scratch, QString(), &history, &workspaceHistory, &project));
+    auto       *page = new Project(0, scratch, QString(), &history, &workspaceHistory, &project);
+    page->addView(new StripEdit::Editor(*m_presets), tr("Strip"));   // where openStripEditorDock() puts one
+    project.setWidget(page);
     installDockTitleBar(&project);
-    QDockWidget strip(this);
-    strip.setWidget(new StripEdit::Editor(*m_presets, &strip));
-    installDockTitleBar(&strip);
     tabifyDockWidget(ui->dockWidgetWorkspace, &project);   // where openProjectDock() puts one
-    tabifyDockWidget(ui->dockWidgetWorkspace, &strip);     // and openStripEditorDock()
 
-    // The layout's minimum, tab bar included. Measured before the scratch docks leave it.
+    // The layout's minimum, tab bar included. Measured before the scratch dock leaves it.
     m_dockRoom = layout()->totalMinimumSize();
-    removeDockWidget(&strip);
     removeDockWidget(&project);
     setMinimumSize(m_dockRoom);
 }
@@ -647,28 +653,25 @@ void MainWindow::openStripEditorDock(int projectIndex)
     if (projectIndex < 0 || projectIndex >= static_cast<int>(m_workspace.projectItems.size()))
         return;
 
-    // Already open → raise and refresh (the outputs may have changed since it was last shown).
+    // Already open → bring forward and refresh (the outputs may have changed since it was last shown).
     if (QDockWidget *existing = dockForStripEditor(projectIndex)) {
-        existing->show();
-        existing->raise();
+        showView(existing);
         refreshStripEditor(existing);
         return;
     }
+    openProjectDock(projectIndex);   // the tab the strip is a page of
 
     const QString name = QString::fromStdString(
         m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].name);
 
     const QString projectUid = projectUidAt(projectIndex);
-    QDockWidget *dock = new QDockWidget(this);
+    auto *dock = new QDockWidget;   // a page of the project's tab: no dock features, no title row
     dock->setWindowTitle(tr("Strip — %1").arg(name));
     dock->setProperty("projectUid", projectUid);
-    dock->setObjectName(QStringLiteral("strip:") + projectUid);
-    dock->setFeatures(QDockWidget::DockWidgetMovable  |
-                      QDockWidget::DockWidgetClosable |
-                      QDockWidget::DockWidgetFloatable);
-    // Free to dock anywhere but the Action column (Right), like the project/workspace docks — the strip
-    // is never tab-combined with Action.
-    dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
+    // No object name: restoreState() looks for docks by name among all the window's descendants, and would
+    // pull a page out of its project's tab into the dock area, where an older saved layout had it.
+    dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
+    dock->setTitleBarWidget(new QWidget(dock));
 
     auto *editor = new StripEdit::Editor(*m_presets, dock);
     // "Render & view": outputs are cheap/regenerable, so this just runs the normal render for the
@@ -721,18 +724,16 @@ void MainWindow::openStripEditorDock(int projectIndex)
         if (auto *pw = projectWidget(projectIndexForUid(projectUid)))
             pw->applyOverlays(overlays, compositions, groups, undoText, created);
     });
-    // Its own advisory strip, along the bottom. Dragged out, this dock is a top-level window with no
-    // status bar; maximised, it covers the one behind it. Either way the chapter's problems would be
+    // Its own advisory strip, along the bottom. Its project's tab dragged out is a top-level window with
+    // no status bar; maximised, it covers the one behind it. Either way the chapter's problems would be
     // invisible in the very window they are worked on. Docked, the strip stands down — the main
     // window's status bar is already saying it, and saying it twice teaches nothing.
+    QDockWidget *projectDock = dockForProject(projectIndex);
     editor->setAdvisories(m_advisories, projectUid);
-    editor->setAdvisoriesActive(dock->isFloating());
-    connect(dock, &QDockWidget::topLevelChanged, editor, &StripEdit::Editor::setAdvisoriesActive);
+    editor->setAdvisoriesActive(projectDock->isFloating());
+    connect(projectDock, &QDockWidget::topLevelChanged, editor, &StripEdit::Editor::setAdvisoriesActive);
 
     dock->setWidget(editor);
-
-    // Shared custom title bar (minimise = dock/detach, maximise = fill screen, close = hide).
-    installDockTitleBar(dock);
 
     // Looking at the strip editor makes this project's history the one Ctrl+Z targets — the same stack
     // its project dock uses, since it is the same document and the same train of thought. What the
@@ -754,14 +755,30 @@ void MainWindow::openStripEditorDock(int projectIndex)
         retargetStatusAdvisories();
     });
 
-    // Default placement on open: a tab beside the workspace panel, like a project dock. From there it is
-    // free to split out, float (the title bar's minimise) or re-dock where it is dropped.
-    tabifyDockWidget(ui->dockWidgetWorkspace, dock);
-
+    projectWidget(projectIndex)->addView(dock, tr("Strip"));
     m_openStripDocks.append(dock);
     refreshStripEditor(dock);   // lay the strip out from the inputs (also settles the strip width)
+    showView(dock);
+}
 
-    dock->show();
-    dock->raise();
-    wireDockTabBars();
+void MainWindow::showView(QDockWidget *view)
+{
+    const int idx = projectIndexOf(view);
+    openProjectDock(idx);   // its project's tab, in front
+    if (Project *pw = projectWidget(idx))
+        pw->showView(view);
+}
+
+void MainWindow::hideView(QDockWidget *view)
+{
+    if (Project *pw = projectWidget(projectIndexOf(view)))
+        pw->hideView(view);
+}
+
+bool MainWindow::isViewOpen(const QDockWidget *view) const
+{
+    const int          idx  = projectIndexOf(view);
+    const QDockWidget *tab  = dockForProject(idx);
+    const Project     *page = projectWidget(idx);
+    return tab && !tab->isHidden() && page && page->isViewShown(view);
 }

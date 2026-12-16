@@ -42,10 +42,10 @@ class QUrl;
  * every step goes on the one stack in the order it was made, and this only answers "where do I look".
  */
 enum class EditScope {
-    InputFiles,        //!< The Input tab's file list: pages added, removed, replaced, reordered.
-    CanvasProfiles,    //!< The Input tab's Canvas Profiles box: profiles linked or unlinked.
-    OutputProfile,     //!< The Output tab's output profile.
-    OutputDirectory,   //!< The Output tab's output directory.
+    InputFiles,        //!< The Pages tab's input list: pages added, removed, replaced, reordered.
+    CanvasProfiles,    //!< The Pages tab's Canvas Profiles box: profiles linked or unlinked.
+    OutputProfile,     //!< The Pages tab's output profile.
+    OutputDirectory,   //!< The Pages tab's output directory.
     StripEditor,       //!< Text & bubbles, and the colour grade, which only the strip editor edits.
 };
 
@@ -306,7 +306,7 @@ public:
     void showStep(EditScope scope);
 
     /**
-     * \brief Hosts @p view as a page of this project's tabs, after its own (Input, Workflow, Output): the
+     * \brief Hosts @p view as a page of this project's tabs, after its own (Pages, Workflow): the
      *        chapter's strip and script live in the chapter's tab. The tab takes ownership of @p view.
      */
     void addView(QWidget* view, const QString& title);
@@ -396,7 +396,6 @@ private slots:
     void onAddFiles();                              //!< Slot for when the "Add Input Files" button is clicked. Opens a QFileDialog to select image files and adds them to the input list.
     void onClearInputs();                           //!< Slot for when the "Clear Inputs" button is clicked. Clears all input files from the list after confirmation.
     void onApplySort();                             //!< Slot for when the "Apply Sort" button is clicked. Sorts the input files based on the selected sorting option (name, date created, or date modified).
-    void onGoToOutput();                            //!< Slot for when the "Go to Output" button is clicked. Switches the UI to the Output tab.
     void onRowsMoved();                             //!< Slot for when rows in the input list are moved (drag-and-drop). Updates the order of the input files in the workspace accordingly.
     void onInputContextMenu(const QPoint& pos);     //!< Slot for when the user right-clicks on the input list. Displays a context menu with options to move selected tiles up or down, or delete them.
     void onTileMoveUp(const QString& filePath);     //!< Slot for when user clicks the move-up button on a tile. Swaps its order with the previous tile.
@@ -408,7 +407,6 @@ private slots:
     void onClearOutputDir();                        //!< Slot for the "Clear Output Directory" button. Clears the project's configured output directory.
     void onOpenOutputDir();                         //!< Slot for the "Open Output Directory" button. Opens the output directory in the system file explorer.
     void onFormatOptionsEdited();                   //!< OutputFormatOptionsWidget::edited → write back
-    void onJumpToInput();                           //!< Slot for the "Jump to Input" button. Switches the UI to the Input tab.
     void onRefreshFiles();                          //!< Re-scan inputs+outputs on disk, refresh statuses/tiles
 
 private:
@@ -447,7 +445,7 @@ private:
      * \brief Rebuilds the "Workflow" tab's pipeline map from the current project: StageCards in three
      * columns that double as a launchpad. The pages run Inputs → Margin crop → Colour correction →
      * Resize → Slice; Text & bubbles and the Script meet in Sync strip; both lines meet in Overlay, then
-     * Output. Fixed stages jump to the Input/Output tab; Colour correction, Text & bubbles, Sync strip
+     * Output. Fixed stages jump to the Pages tab; Colour correction, Text & bubbles, Sync strip
      * and Overlay open the strip editor; Script opens the script's editor. Called from populate().
      */
     void refreshWorkflowMap();

@@ -101,7 +101,7 @@ void Project::refreshCanvasProfilesList()
 
     // If the project has no assigned canvas profiles, display a placeholder item indicating that all workspace profiles are used.
     if (project.canvasProfileIds().empty()) {
-        auto* placeholder = new QListWidgetItem(tr("(all workspace profiles)"));
+        auto* placeholder = new QListWidgetItem(tr("Any (none selected)"));
         placeholder->setFlags(Qt::ItemIsEnabled);
         ui->listWidgetCanvasProfiles->addItem(placeholder);
         return;
@@ -431,12 +431,6 @@ void Project::onApplySort()
         populate();
         emit projectModified();
     }, EditScope::InputFiles);
-}
-
-void Project::onGoToOutput()
-{
-    // Switch to the Output tab in the UI when the "Go to Output" button is clicked. This allows the user to quickly navigate to the output section of the project.
-    ui->tabWidget->setCurrentWidget(ui->tabOutput);
 }
 
 void Project::onRowsMoved()

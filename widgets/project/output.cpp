@@ -167,11 +167,6 @@ void Project::onFormatOptionsEdited()
     });
 }
 
-void Project::onJumpToInput()
-{
-    ui->tabWidget->setCurrentWidget(ui->tabInput);
-}
-
 void Project::setRendering(bool rendering)
 {
     // Update the UI to reflect the rendering state. Change the text and style of the Render/Stop button based on whether rendering is in progress.
@@ -184,7 +179,6 @@ void Project::setRendering(bool rendering)
     ui->groupBoxOutputProfile->setEnabled(!rendering);
     ui->groupBoxOutputDirectory->setEnabled(!rendering);
     ui->groupOutputImageOptions->setEnabled(!rendering);
-    ui->pushButtonJumpToInput->setEnabled(!rendering);
 }
 
 void Project::setOutputTile(int index, const QString& name, const QString& fullPath)

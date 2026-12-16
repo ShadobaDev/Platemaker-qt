@@ -727,7 +727,7 @@ private:
 
     /**
      * \brief Opens (or brings forward + refreshes) the continuous strip editor for the project at
-     *        @p projectIndex: a page of the project's tab, after Input, Workflow and Output.
+     *        @p projectIndex: a page of the project's tab, after Pages and Workflow.
      *
      * Still a QDockWidget, the handle the rest of the window keys by its "projectUid" property, but one
      * with no dock features and no title row, hosted by the Project. Fed the project's inputs; a render's

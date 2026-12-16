@@ -950,6 +950,7 @@ void MainWindow::onRenderFinished()
     // If this project's strip editor is open, refresh it from whatever the run left on disk (a full,
     // partial or cancelled render all update the committed slices the editor shows).
     if (QDockWidget *sd = dockForStripEditor(idx)) refreshStripEditor(sd);
+    refreshProjectTiles();   // rendered, or out of date, as the run left it
     setStopEnabled(false);
 
     m_rendering          = false;

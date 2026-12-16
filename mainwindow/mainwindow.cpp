@@ -17,6 +17,7 @@
 #include "docktitlebar.hpp"
 #include "dockattention.hpp"
 #include "verticallabel.hpp"
+#include "projecttile.hpp"
 
 #include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
 
@@ -266,6 +267,11 @@ MainWindow::MainWindow(QWidget *parent)
     ui->listWidgetProjects->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->listWidgetProjects, &QWidget::customContextMenuRequested,
             this, &MainWindow::onProjectsContextMenu);
+    // A grid of project tiles that wraps to the tab's width, as a file browser lays out its files.
+    ui->listWidgetProjects->setViewMode(QListView::IconMode);
+    ui->listWidgetProjects->setResizeMode(QListView::Adjust);
+    ui->listWidgetProjects->setMovement(QListView::Static);
+    ui->listWidgetProjects->setSpacing(k_projectTileSpacing);
 
     // --- Action log (right-click: Copy/Select All + Save log as… / Clear) ---
     // A narrow icon column, then the message, wrapped to the panel's width.
@@ -614,7 +620,7 @@ void MainWindow::rebuildStripEditorsMenu()
     for (int row = 0; row < ui->listWidgetProjects->count(); ++row) {
         const QListWidgetItem *item = ui->listWidgetProjects->item(row);
         const int idx = item->data(Qt::UserRole).toInt();
-        QString label = item->text();
+        QString label = QString::fromStdString(m_workspace.projectItems[static_cast<std::size_t>(idx)].name);
         label.replace('&', QStringLiteral("&&"));
         QAction *act = m_stripEditorsMenu->addAction(label);
         act->setCheckable(true);
@@ -645,11 +651,12 @@ void MainWindow::applyWorkspaceToUi()
     });
 
     for (int modelIndex : order) {
-        auto* item = new QListWidgetItem(
-            QString::fromStdString(m_workspace.projectItems[static_cast<std::size_t>(modelIndex)].name));
+        auto* item = new QListWidgetItem;   // no text of its own: its tile says it
         item->setData(Qt::UserRole, modelIndex);
         ui->listWidgetProjects->addItem(item);
+        ui->listWidgetProjects->setItemWidget(item, new ProjectTile);
     }
+    refreshProjectTiles();
 
     // Every view of the workspace has just been rebuilt from the model, and the advisories are one of
     // them: this is the path a freshly opened workspace arrives by, with its conditions already true.
@@ -657,6 +664,60 @@ void MainWindow::applyWorkspaceToUi()
     refreshProjectActions();
 
     updateTitleBar();
+}
+
+void MainWindow::refreshProjectTiles()
+{
+    const QString cacheDir = workspaceCacheDir();
+    for (int row = 0; row < ui->listWidgetProjects->count(); ++row) {
+        QListWidgetItem *item = ui->listWidgetProjects->item(row);
+        auto            *tile = qobject_cast<ProjectTile *>(ui->listWidgetProjects->itemWidget(item));
+        const int        idx  = item->data(Qt::UserRole).toInt();
+        if (!tile || idx < 0 || idx >= static_cast<int>(m_workspace.projectItems.size()))
+            continue;
+        const auto   &project = m_workspace.projectItems[static_cast<std::size_t>(idx)];
+        const auto    inputs  = project.inputsInOrder();
+        const QString uid     = QString::fromStdString(project.uid);
+
+        QStringList facts;
+        QString     pages = tr("%n page(s)", nullptr, static_cast<int>(inputs.size()));
+        if (m_scripts.has(uid))
+            pages += tr(" · script");
+        facts << pages;
+
+        QStringList canvas;
+        for (const std::string &id : project.canvasProfileIds())
+            for (const auto &profile : m_workspace.canvasProfiles())
+                if (profile.id == id)
+                    canvas << QString::fromStdString(profile.name);
+        facts << (canvas.isEmpty() ? tr("Canvas: any (none selected)") : tr("Canvas: %1").arg(canvas.join(", ")));
+
+        // No output profile is why a render would refuse: said before one is tried.
+        int warnLine = -1;
+        if (const auto output = Platemaker::Models::resolveOutputProfile(m_workspace, project.outputProfileId())) {
+            facts << tr("Output: %1").arg(QString::fromStdString(output->name));
+        } else {
+            warnLine = static_cast<int>(facts.size());
+            facts << tr("No output profile");
+        }
+
+        const auto &slices = project.getOutputImages();
+        if (slices.empty())
+            facts << tr("Not rendered");
+        else if (project.inputsAllProcessed() && project.dirtyOutputNames().empty())
+            facts << tr("Rendered · %n slice(s)", nullptr, static_cast<int>(slices.size()));
+        else
+            facts << tr("Out of date");
+
+        QStringList files;
+        for (const auto &input : inputs)
+            files << QString::fromStdString(input.filePath);
+
+        tile->setName(QString::fromStdString(project.name));
+        tile->setFacts(facts, warnLine);
+        tile->setPages(files, cacheDir);
+        item->setSizeHint(tile->sizeHint());
+    }
 }
 
 void MainWindow::closeWorkspace()
@@ -959,6 +1020,7 @@ void MainWindow::onWorkspaceChanged()
     // has not actually changed, so an edit that leaves a strip alone costs nothing here.
     for (QDockWidget *strip : std::as_const(m_openStripDocks))
         refreshStripEditor(strip);
+    refreshProjectTiles();   // profile names, as the tiles show them
 }
 
 void MainWindow::updateTitleBar()

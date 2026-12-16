@@ -503,6 +503,8 @@ private:
      */
     void rewriteReissuedOverlays(const QStringList& uids);
     void applyWorkspaceToUi();                  //!< Updates the UI to reflect the current workspace model
+    //! Re-reads every project tile's facts and first pages from the model (cheap: same pages load nothing).
+    void refreshProjectTiles();
     void closeWorkspace();                      //!< Closes the current workspace, clearing the model and UI
     void setDirty(bool dirty);                  //!< Sets the dirty flag and updates the title bar. True = workspace has unsaved changes and the title bar will show '*'
     void updateTitleBar();                      //!< Updates the window title to reflect the current workspace and dirty state.
@@ -767,6 +769,7 @@ private:
     static constexpr int k_actionDockDefaultWidth = 350; //!< Startup width of the Action right column (also its minimum); changed only by dragging its grip.
     static constexpr int k_actionGripWidth        = 6;   //!< Width of the Action column's left-edge drag handle.
     static constexpr int k_dockedTitleGap         = 6;   //!< A docked dock's gap under its tab.
+    static constexpr int k_projectTileSpacing     = 8;   //!< Space around each project tile in the Workspace tab.
     static constexpr int k_compactProgressMaxLength = 200; //!< Longest the collapsed Action column's vertical progress bar grows.
     //! How long a notice stays in the status bar. Long enough to read a sentence, short enough that it is
     //! gone before it becomes furniture — a message that never expires is a badge, and an event is not a

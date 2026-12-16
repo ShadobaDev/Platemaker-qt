@@ -47,6 +47,7 @@ qt_add_executable(Platemaker
 
     # Widgets / dialogs — each in its own folder under widgets/ (.cpp/.hpp/.ui together).
     widgets/imagetile/imagetile.cpp widgets/imagetile/imagetile.hpp widgets/imagetile/imagetile.ui
+    widgets/projecttile/projecttile.cpp widgets/projecttile/projecttile.hpp
     widgets/canvasprofiledialog/canvasprofiledialog.cpp widgets/canvasprofiledialog/canvasprofiledialog.hpp widgets/canvasprofiledialog/canvasprofiledialog.ui
     widgets/managecanvasprofilesdialog/managecanvasprofilesdialog.cpp widgets/managecanvasprofilesdialog/managecanvasprofilesdialog.hpp widgets/managecanvasprofilesdialog/managecanvasprofilesdialog.ui
     widgets/manageoutputprofilesdialog/manageoutputprofilesdialog.cpp widgets/manageoutputprofilesdialog/manageoutputprofilesdialog.hpp widgets/manageoutputprofilesdialog/manageoutputprofilesdialog.ui
@@ -200,6 +201,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/project
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/history
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/imagetile
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/projecttile
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/canvasprofiledialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/managecanvasprofilesdialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/manageoutputprofilesdialog

@@ -283,6 +283,8 @@ History* MainWindow::historyFor(int projectIndex)
     m_undoGroup->addStack(history->stack());
     m_projectHistories.insert(uid, history);
     attachScript(history, uid);
+    // Every edit of the project, its script included, and every undo of one: its tile says what is now true.
+    connect(history->stack(), &QUndoStack::indexChanged, this, &MainWindow::refreshProjectTiles);
     return history;
 }
 

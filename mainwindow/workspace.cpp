@@ -818,6 +818,12 @@ void MainWindow::restoreWorkspaceLayout()
         restoreState(state);
 }
 
+QString MainWindow::recentLabel(const QString &path)
+{
+    const QFileInfo file(path);
+    return tr("%1 — %2").arg(file.fileName(), file.dir().dirName());
+}
+
 void MainWindow::rebuildRecentMenu()
 {
     // Skip if the recent menu is not initialized
@@ -838,9 +844,8 @@ void MainWindow::rebuildRecentMenu()
     // allowing the user to open them or clear the list.
     int n = 1;
     for (const QString &path : list) {
-        const QString name = QFileInfo(path).fileName();
         QAction *act = m_recentMenu->addAction(
-            tr("&%1  %2").arg(QString::number(n++), name));
+            tr("&%1  %2").arg(QString::number(n++), recentLabel(path)));
         act->setData(path);
         act->setToolTip(path);
         connect(act, &QAction::triggered, this, [this, path]{

@@ -117,7 +117,6 @@ QTabWidget QTabBar::close-button {
      <string>Canvas</string>
     </property>
     <addaction name="actionNew_canvas_profile"/>
-    <addaction name="actionEdit_active_profile"/>
     <addaction name="actionManage_profiles"/>
     <addaction name="separator"/>
     <addaction name="actionImport_canvas_profiles"/>
@@ -131,7 +130,6 @@ QTabWidget QTabBar::close-button {
      <string>Output</string>
     </property>
     <addaction name="actionNew_output_profile"/>
-    <addaction name="actionEdit_output_settings"/>
     <addaction name="actionManage_output_profiles"/>
     <addaction name="separator"/>
     <addaction name="actionImport_output_profiles"/>
@@ -409,19 +407,9 @@ QTabWidget QTabBar::close-button {
     <string>New profile…</string>
    </property>
   </action>
-  <action name="actionEdit_active_profile">
-   <property name="text">
-    <string>Edit active profile…</string>
-   </property>
-  </action>
   <action name="actionManage_profiles">
    <property name="text">
     <string>Manage profiles…</string>
-   </property>
-  </action>
-  <action name="actionEdit_output_settings">
-   <property name="text">
-    <string>Edit active profile…</string>
    </property>
   </action>
   <action name="actionNew_output_profile">

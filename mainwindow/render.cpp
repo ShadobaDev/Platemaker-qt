@@ -249,14 +249,24 @@ bool MainWindow::startRender(int projectIndex)
     const QString name = QString::fromStdString(project.name);
 
     // --- guards ---
+    // A render asked for one project goes to the box to fill in and outlines it; a batch only skips.
+    const auto showWhere = [this, projectIndex](EditScope part) {
+        if (m_batchTotal != 0)
+            return;
+        openProjectDock(projectIndex);
+        if (Project *pw = projectWidget(projectIndex))
+            pw->showStep(part);
+    };
     if (project.outputProfileId().empty()) {
         m_batchSkipReason = tr("output profile is not selected");
-        setProjectStatus(tr("Output profile is not selected."));
+        setProjectStatus(tr("Choose an output profile in the project's Pages tab."));
+        showWhere(EditScope::OutputProfile);
         return false;
     }
     if (project.getOutputDirectory().empty()) {
         m_batchSkipReason = tr("output directory is not selected");
-        setProjectStatus(tr("Output directory is not selected."));
+        setProjectStatus(tr("Choose an output directory in the project's Pages tab."));
+        showWhere(EditScope::OutputDirectory);
         return false;
     }
     if (project.getInputImages().empty()) {

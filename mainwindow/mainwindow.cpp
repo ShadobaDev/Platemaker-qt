@@ -237,12 +237,10 @@ MainWindow::MainWindow(QWidget *parent)
     // --- Canvas menu ---
     connect(ui->actionManage_profiles,      &QAction::triggered, this, &MainWindow::onManageCanvasProfiles);
     connect(ui->actionNew_canvas_profile,   &QAction::triggered, this, &MainWindow::onNewCanvasProfile);
-    connect(ui->actionEdit_active_profile,  &QAction::triggered, this, &MainWindow::onEditActiveCanvasProfile);
 
     // --- Output menu ---
     connect(ui->actionManage_output_profiles, &QAction::triggered, this, &MainWindow::onManageOutputProfiles);
     connect(ui->actionNew_output_profile,     &QAction::triggered, this, &MainWindow::onNewOutputProfile);
-    connect(ui->actionEdit_output_settings,   &QAction::triggered, this, &MainWindow::onEditActiveOutputProfile);
 
     // --- Import/Export profiles: native submenus, populated on demand. Attaching a QMenu to the action
     //     makes it a real submenu (no QMenu::exec() from a triggered handler — that fragile pattern was
@@ -546,17 +544,6 @@ void MainWindow::loadWorkspace(const QString &requested)
         m_overlayCompositions.setCompositions(QString::fromStdString(project.uid), compositions);
     }
     loadScripts();
-    m_activeCanvasProfileName = m_workspace.canvasProfiles().empty()
-        ? QString{}
-        : QString::fromStdString(m_workspace.canvasProfiles().front().name);
-    // Default the active output profile to the first user profile; if the workspace has none,
-    // fall back to a preset (always available from the catalogue) so "active" still means
-    // something and rendering has a profile to resolve. Tracked by id (names may repeat).
-    m_activeOutputProfileId = !m_workspace.outputProfiles().empty()
-        ? QString::fromStdString(m_workspace.outputProfiles().front().id)
-        : (Platemaker::Models::outputProfilePresets().empty()
-              ? QString{}
-              : QString::fromStdString(Platemaker::Models::outputProfilePresets().front().id));
     captureSnapshot();
     addToRecentWorkspaces(path);
     applyWorkspaceToUi();
@@ -786,8 +773,6 @@ void MainWindow::closeWorkspace()
     m_workspacePath.clear();
     watchScripts();   // nothing left to watch
     m_savedSnapshot.clear();
-    m_activeCanvasProfileName.clear();
-    m_activeOutputProfileId.clear();
     m_lock.reset();   // the folder is someone else's to open now
     for (const int id : std::as_const(m_workspaceFonts))
         QFontDatabase::removeApplicationFont(id);

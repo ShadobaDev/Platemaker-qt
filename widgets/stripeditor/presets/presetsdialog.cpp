@@ -4,6 +4,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QSettings>
 #include <QFrame>
 #include <QIcon>
 #include <QInputDialog>
@@ -353,14 +354,33 @@ void PresetsDialog::remove()
 // Packs
 // ---------------------------------------------------------------------------
 
+namespace {
+
+// Presets follow the artist, not a chapter, so a pack's folder is not the workspace's: the last one a pack
+// went to or came from, Documents the first time.
+const QString k_packDirKey = QStringLiteral("presetPackDir");
+
+QString packDir()
+{
+    return QSettings().value(k_packDirKey,
+                             QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).toString();
+}
+
+void rememberPackDir(const QString& path)
+{
+    QSettings().setValue(k_packDirKey, QFileInfo(path).absolutePath());
+}
+
+} // namespace
+
 void importPresetPack(QWidget* parent, PresetStore& store)
 {
     const QString path = QFileDialog::getOpenFileName(
-        parent, PresetsDialog::tr("Import bubble presets"),
-        QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
+        parent, PresetsDialog::tr("Import bubble presets"), packDir(),
         PresetsDialog::tr("Bubble preset packs (*.json);;All files (*)"));
     if (path.isEmpty())
         return;
+    rememberPackDir(path);
 
     QString error;
     const int n = store.importPack(path, &error);
@@ -382,10 +402,11 @@ void exportPresetPack(QWidget* parent, const PresetStore& store)
     }
     QString path = QFileDialog::getSaveFileName(
         parent, PresetsDialog::tr("Export bubble presets"),
-        QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/bubble-presets.json"),
+        packDir() + QStringLiteral("/bubble-presets.json"),
         PresetsDialog::tr("Bubble preset packs (*.json)"));
     if (path.isEmpty())
         return;
+    rememberPackDir(path);
     if (QFileInfo(path).suffix().isEmpty())
         path += QStringLiteral(".json");
 

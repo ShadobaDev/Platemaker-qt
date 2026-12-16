@@ -94,13 +94,10 @@ void MainWindow::manageCanvasProfiles(const QString& showId)
     // list follows the workspace — after an action, and after an undo or redo made in the dialog.
     ManageCanvasProfilesDialog dlg(this);
     const auto show = [this, &dlg] {
-        dlg.setProfiles({m_workspace.canvasProfiles().begin(), m_workspace.canvasProfiles().end()},
-                        m_activeCanvasProfileName);
+        dlg.setProfiles({m_workspace.canvasProfiles().begin(), m_workspace.canvasProfiles().end()});
     };
     show();
     connect(this, &MainWindow::workspaceChanged, &dlg, show);
-    connect(&dlg, &ManageCanvasProfilesDialog::activeProfileChanged, this,
-            [this](const QString& name) { m_activeCanvasProfileName = name; });
     // Asked where the change is made: in the profile editor on Save, in the manager on Delete.
     dlg.setChangeCheck([this](QWidget* parent, const std::vector<Platemaker::Models::CanvasProfile>& palette,
                               PaletteChange change) {
@@ -171,62 +168,10 @@ void MainWindow::onNewCanvasProfile()
         // The editor mints a stable id and appends it to the workspace palette.
         Platemaker::Infrastructure::WorkspaceEditor(m_workspace).addCanvasProfile(profile);
 
-        // If this is the first profile, make it the active one.
-        if (m_workspace.canvasProfiles().size() == 1)
-            m_activeCanvasProfileName = QString::fromStdString(profile.name);
-
         setDirty(true);
     });
 }
 
-void MainWindow::onEditActiveCanvasProfile()
-{
-    // Skip if no workspace is loaded
-    if (m_workspacePath.isEmpty()) {
-        QMessageBox::information(this, tr("No Workspace"), tr("Open a workspace first."));
-        return;
-    }
-
-    // Find the active profile by name. The dialog edits a copy, 
-    // and we only write the results back to the workspace if the user clicks Accept. 
-    // The dialog preserves templates by id, so we can snapshot them before
-    // the dialog and re-attach them afterward (the dialog never edits them).
-    // Edit a copy of the palette, then hand it back through the editor (it preserves the ids and
-    // carries templates). The vectors are private, so we cannot mutate a live profile in place.
-    auto profiles = std::vector<Platemaker::Models::CanvasProfile>(
-        m_workspace.canvasProfiles().begin(), m_workspace.canvasProfiles().end());
-    const auto it = std::find_if(profiles.begin(), profiles.end(),
-        [&](const auto& p){ return p.name == m_activeCanvasProfileName.toStdString(); });
-
-    if (it == profiles.end()) {
-        QMessageBox::information(this, tr("No Active Profile"),
-            tr("No active canvas profile. Use Canvas → Manage profiles to create one."));
-        return;
-    }
-
-    CanvasProfileDialog dlg(this);
-    dlg.setProfile(*it);
-    dlg.setExistingProfiles(m_workspace.canvasProfiles());
-    dlg.setSaveCheck([this, &dlg, &profiles](const Platemaker::Models::CanvasProfile& cp) {
-        return confirmCanvasPalette(&dlg, m_workspace, withProfile(profiles, cp));
-    });
-    if (dlg.exec() != QDialog::Accepted) return;
-
-    const std::string oldName = it->name;
-    // CanvasProfileDialog hands back the profile it was given with its fields applied, so the id
-    // (project links) and templates survive: if a canvas-affecting field changed, the kept
-    // fingerprint won't match → Outdated.
-    *it = dlg.profile();
-
-    if (m_activeCanvasProfileName == QString::fromStdString(oldName))
-        m_activeCanvasProfileName = QString::fromStdString(it->name);
-
-    commitWorkspaceEdit(tr("Edit canvas profile"), [&]{
-        Platemaker::Infrastructure::WorkspaceEditor(m_workspace).replaceCanvasProfiles(std::move(profiles));
-
-        setDirty(true);
-    });
-}
 // ---------------------------------------------------------------------------
 // Output profile slots
 // ---------------------------------------------------------------------------
@@ -255,12 +200,10 @@ void MainWindow::manageOutputProfiles(const QString& showId)
             m_workspace.outputProfiles().begin(), m_workspace.outputProfiles().end());
         for (const auto& preset : Platemaker::Models::outputProfilePresets())
             profiles.append(preset);
-        dlg.setProfiles(profiles, m_activeOutputProfileId);
+        dlg.setProfiles(profiles);
     };
     show();
     connect(this, &MainWindow::workspaceChanged, &dlg, show);
-    connect(&dlg, &ManageOutputProfilesDialog::activeProfileChanged, this,
-            [this](const QString& id) { m_activeOutputProfileId = id; });
     // The editor drops any preset (presets live in code), mints ids for new profiles, and deduplicates.
     dlg.setCommit([this](std::vector<Platemaker::Models::OutputProfile> profiles, const QString& text) {
         commitWorkspaceEdit(text, [&]{
@@ -301,65 +244,7 @@ void MainWindow::onNewOutputProfile()
 
     commitWorkspaceEdit(tr("New output profile"), [&]{
         // The editor mints a stable user id (never a preset id) and appends it.
-        const std::string newId =
-            Platemaker::Infrastructure::WorkspaceEditor(m_workspace).addOutputProfile(profile);
-
-        if (m_workspace.outputProfiles().size() == 1)
-            m_activeOutputProfileId = QString::fromStdString(newId);
-
-        setDirty(true);
-    });
-}
-
-void MainWindow::onEditActiveOutputProfile()
-{
-    // Skip if no workspace is loaded
-    if (m_workspacePath.isEmpty()) {
-        QMessageBox::information(this, tr("No Workspace"), tr("Open a workspace first."));
-        return;
-    }
-
-    // Resolve the active profile by id. The dialog edits a copy, and we only write the results
-    // back to the workspace if the user clicks Accept.
-    const std::string activeId = m_activeOutputProfileId.toStdString();
-
-    // Presets are read-only. This is the *second* way into the editor, next to the Manage
-    // dialog's Edit button; leaving it open would make that dialog's guard bypassable with one
-    // click from the menu. A preset is never in outputProfiles (code-defined, not persisted), so
-    // an active preset id is caught here first.
-    if (Platemaker::Models::outputPresetDefById(activeId) != nullptr) {
-        const auto preset = Platemaker::Models::resolveOutputProfile(m_workspace, activeId);
-        QMessageBox::information(this, tr("Preset profile"),
-            tr("\"%1\" is a built-in preset and cannot be edited — it is shared by every "
-               "workspace, so it has to mean the same thing everywhere.\n\n"
-               "Use Output → Manage → Duplicate to make your own version of it, which you "
-               "can then change freely.")
-                .arg(preset ? QString::fromStdString(preset->name) : m_activeOutputProfileId));
-        return;
-    }
-
-    // Edit a copy of the palette, then hand it back through the editor (vectors are private).
-    auto profiles = std::vector<Platemaker::Models::OutputProfile>(
-        m_workspace.outputProfiles().begin(), m_workspace.outputProfiles().end());
-    const auto it = std::find_if(profiles.begin(), profiles.end(),
-        [&](const auto& p){ return p.id == activeId; });
-
-    if (it == profiles.end()) {
-        QMessageBox::information(this, tr("No Active Profile"),
-            tr("No active output profile. Use Output → Manage to create one."));
-        return;
-    }
-
-    OutputProfileDialog dlg(this);
-    dlg.setProfile(*it);
-    if (dlg.exec() != QDialog::Accepted) return;
-
-    // OutputProfileDialog hands back the profile it was given with its fields applied, so the id
-    // projects reference — and the active profile is tracked by — is unchanged even if the name is.
-    *it = dlg.profile();
-
-    commitWorkspaceEdit(tr("Edit output profile"), [&]{
-        Platemaker::Infrastructure::WorkspaceEditor(m_workspace).replaceOutputProfiles(std::move(profiles));
+        Platemaker::Infrastructure::WorkspaceEditor(m_workspace).addOutputProfile(profile);
 
         setDirty(true);
     });
@@ -617,22 +502,23 @@ void MainWindow::populateImportMenu(QMenu* menu, bool canvasKind)
     bool anyWs = false;
     for (const QString& p : recentWorkspaces()) {
         if (p == m_workspacePath) continue;                 // skip the workspace we're importing into
-        QAction* a = menu->addAction(QFileInfo(p).fileName());
+        QAction* a = menu->addAction(recentLabel(p));
         a->setToolTip(QDir::toNativeSeparators(p));
         connect(a, &QAction::triggered, this, [this, canvasKind, p]{ importProfilesFlow(canvasKind, p); });
         anyWs = true;
     }
-    if (!anyWs) menu->addAction(tr("(none)"))->setEnabled(false);
+    // Said in full: the style may draw a section without its title.
+    if (!anyWs) menu->addAction(tr("(no recent workspaces)"))->setEnabled(false);
 
     menu->addSection(tr("Recent bundles"));
     bool anyBundle = false;
     for (const QString& p : recentBundles()) {
-        QAction* a = menu->addAction(QFileInfo(p).fileName());
+        QAction* a = menu->addAction(recentLabel(p));
         a->setToolTip(QDir::toNativeSeparators(p));
         connect(a, &QAction::triggered, this, [this, canvasKind, p]{ importProfilesFlow(canvasKind, p); });
         anyBundle = true;
     }
-    if (!anyBundle) menu->addAction(tr("(none)"))->setEnabled(false);
+    if (!anyBundle) menu->addAction(tr("(no recent bundles)"))->setEnabled(false);
 }
 
 void MainWindow::populateExportMenu(QMenu* menu, bool canvasKind)

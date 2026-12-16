@@ -146,12 +146,10 @@ private slots:
     // Canvas profile actions
     void onManageCanvasProfiles();      //!< Opens the canvas profile management dialog.
     void onNewCanvasProfile();          //!< Prompts for a new canvas profile and adds it to the workspace.
-    void onEditActiveCanvasProfile();   //!< Opens the editor for the currently active canvas profile.
 
     // Output profile actions
     void onManageOutputProfiles();      //!< Opens the output profile management dialog.
     void onNewOutputProfile();          //!< Prompts for a new output profile and adds it to the workspace.
-    void onEditActiveOutputProfile();   //!< Opens the editor for the currently active output profile.
 
     // Tools
     void onImportBubblePresets();   //!< Imports a bubble-preset pack into the application's presets.
@@ -644,6 +642,8 @@ private:
 
     // --- recent workspaces (advisory list in QSettings; never required) ---
     [[nodiscard]] QStringList recentWorkspaces() const;     //!< Returns a list of recently opened workspaces.
+    //! A recent file's menu label: its name and its folder's, so files of one name in different folders differ.
+    [[nodiscard]] static QString recentLabel(const QString &path);
     void addToRecentWorkspaces(const QString &path);        //!< Adds a workspace path to the list of recent workspaces.
 
     /**
@@ -999,11 +999,6 @@ private:
     QString m_workspacePath;                    //!< Path of the currently loaded workspace file (empty if none).
     bool    m_dirty = false;                    //!< Eager flag driving the title-bar asterisk (*)
     QString m_savedSnapshot;                    //!< Serialized workspace at last load/save, used to detect unsaved changes (dirty state). Empty if no workspace is loaded.
-
-    // UI-only selection state (not persisted in the workspace model since v2).
-    // Shouldn't be used per project, or even per input file?
-    QString m_activeCanvasProfileName;  //!< Name of the canvas profile currently selected in the UI (may not exist in the workspace model).
-    QString m_activeOutputProfileId;    //!< Id of the output profile currently selected in the UI. Tracked by id, not name: a preset and a user copy can share a name, and the id may point at a preset (resolved from the catalogue, not the workspace).
 
     // --- render state (one render at a time, owned here) ---
     Platemaker::Infrastructure::CancellationToken m_cancelToken;    //<! Cancellation token for the current render operation, if any.

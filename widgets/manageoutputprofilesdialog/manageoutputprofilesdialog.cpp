@@ -13,8 +13,8 @@
 
 namespace {
 // Mints an "op-" id that collides with nothing already in the dialog's list. Profiles get a
-// stable id inside the dialog (not only when MainWindow commits) so the active profile can be
-// tracked by id — names repeat once presets sit beside a user copy of the same name.
+// stable id inside the dialog (not only when MainWindow commits): projects refer to a profile by id,
+// since names repeat once presets sit beside a user copy of the same name.
 QString mintOutputProfileId(const QList<Platemaker::Models::OutputProfile> &profiles)
 {
     const std::vector<Platemaker::Models::OutputProfile> taken(profiles.begin(), profiles.end());
@@ -38,7 +38,6 @@ ManageOutputProfilesDialog::ManageOutputProfilesDialog(QWidget *parent)
     connect(ui->buttonEdit,      &QPushButton::clicked, this, &ManageOutputProfilesDialog::onEditClicked);
     connect(ui->buttonDuplicate, &QPushButton::clicked, this, &ManageOutputProfilesDialog::onDuplicateClicked);
     connect(ui->buttonDelete,    &QPushButton::clicked, this, &ManageOutputProfilesDialog::onDeleteClicked);
-    connect(ui->buttonSetActive, &QPushButton::clicked, this, &ManageOutputProfilesDialog::onSetActiveClicked);
 
     updateButtonStates();
 }
@@ -52,11 +51,9 @@ ManageOutputProfilesDialog::~ManageOutputProfilesDialog()
 // Public API
 // ---------------------------------------------------------------------------
 
-void ManageOutputProfilesDialog::setProfiles(const QList<Platemaker::Models::OutputProfile> &profiles,
-                                              const QString &activeProfileId)
+void ManageOutputProfilesDialog::setProfiles(const QList<Platemaker::Models::OutputProfile> &profiles)
 {
-    m_profiles        = profiles;
-    m_activeProfileId = activeProfileId;
+    m_profiles = profiles;
     rebuildList();
 }
 
@@ -99,13 +96,10 @@ void ManageOutputProfilesDialog::onNewClicked()
         }
     }
 
-    // Give it a stable id now, so it is trackable by id (as the active profile, and on write-back).
+    // Give it a stable id now, so it is trackable by id on write-back.
     newProfile.id = mintOutputProfileId(m_profiles).toStdString();
     auto list = profileList();
     list.push_back(newProfile);
-
-    if (m_profiles.isEmpty())   // the first profile is the active one
-        setActive(QString::fromStdString(newProfile.id));
     m_commit(std::move(list), tr("New output profile"));
 }
 
@@ -121,7 +115,7 @@ void ManageOutputProfilesDialog::onEditClicked()
     if (dlg.exec() != QDialog::Accepted) return;
 
     // OutputProfileDialog hands back the profile it was given with its fields applied, so the id —
-    // which projects reference, and which tracks the active profile — survives the edit.
+    // which projects reference — survives the edit.
     auto list = profileList();
     list[static_cast<std::size_t>(row)] = dlg.profile();
     m_commit(std::move(list), tr("Edit output profile"));
@@ -148,8 +142,7 @@ void ManageOutputProfilesDialog::onDuplicateClicked()
     // Duplicate never leaves an unwanted "… (copy)" behind. Only an accepted edit adds the profile.
     if (dlg.exec() != QDialog::Accepted) return;
 
-    // The copy keeps its freshly-minted id through the dialog, so it is trackable (as the active
-    // profile, and on write-back).
+    // The copy keeps its freshly-minted id through the dialog, so it is trackable on write-back.
     auto list = profileList();
     list.insert(list.begin() + row + 1, dlg.profile());
     m_commit(std::move(list), tr("Duplicate output profile"));
@@ -158,12 +151,11 @@ void ManageOutputProfilesDialog::onDuplicateClicked()
 
 void ManageOutputProfilesDialog::onDeleteClicked()
 {
-    // Delete the selected profile after confirmation. If it was the active profile, switch to the first one in the list.
+    // Delete the selected profile after confirmation.
     const int row = selectedRow();
     if (row < 0) return;
 
     const QString name = QString::fromStdString(m_profiles[row].name);
-    const QString id   = QString::fromStdString(m_profiles[row].id);
 
     // Confirm deletion
     if (m_profiles.size() == 1) {
@@ -179,20 +171,7 @@ void ManageOutputProfilesDialog::onDeleteClicked()
 
     auto list = profileList();
     list.erase(list.begin() + row);
-
-    if (m_activeProfileId == id)
-        setActive(QString::fromStdString(list.front().id));
     m_commit(std::move(list), tr("Delete output profile"));
-}
-
-void ManageOutputProfilesDialog::onSetActiveClicked()
-{
-    // Set the selected profile as the active one. The active profile is marked with a star in the list.
-    const int row = selectedRow();
-    if (row < 0) return;
-
-    setActive(QString::fromStdString(m_profiles[row].id));
-    rebuildList();
 }
 
 // ---------------------------------------------------------------------------
@@ -204,41 +183,24 @@ std::vector<Platemaker::Models::OutputProfile> ManageOutputProfilesDialog::profi
     return {m_profiles.begin(), m_profiles.end()};
 }
 
-void ManageOutputProfilesDialog::setActive(const QString &id)
-{
-    m_activeProfileId = id;
-    emit activeProfileChanged(id);
-}
-
 void ManageOutputProfilesDialog::rebuildList()
 {
     // Preserve the current selection so we can restore it after rebuilding the list.
     const int previousRow = ui->listWidgetProfiles->currentRow();
 
-    // Rebuild the list widget with the current profiles, marking the active one with a star.
-    // The active profile is matched by id, so a "Webtoon Standard" of the user's own and the
-    // preset of the same name are told apart — only the genuinely active row gets the star.
     ui->listWidgetProfiles->clear();
     for (const auto &p : std::as_const(m_profiles)) {
         const QString name     = QString::fromStdString(p.name);
-        const bool    isActive = (QString::fromStdString(p.id) == m_activeProfileId);
         // Marked from the id alone, so this dialog never needs to know a specific preset
         // and a new preset in the library shows up here without any change. Provenance is the
         // membership test on the catalogue — no "is a preset" field, no reserved id prefix.
         const bool    isPreset = Platemaker::Models::outputPresetDefById(p.id) != nullptr;
 
-        QString label = isActive ? "★  " + name : "     " + name;
+        QString label = name;
         if (isPreset) label += tr("   (preset)");
 
-        // Two independent visual channels, so they combine cleanly: the *active* profile is a
-        // star + bold; a *preset* is preset-blue (matching the Output tab's combo). An active
-        // preset is therefore bold, starred and blue.
+        // A preset is preset-blue, matching the output profile combo.
         auto *item = new QListWidgetItem(label);
-        if (isActive) {
-            QFont f = item->font();
-            f.setBold(true);
-            item->setFont(f);
-        }
         if (isPreset) {
             item->setForeground(QColor("#7ac8f5"));
             item->setToolTip(tr("Built-in preset — shared by every workspace, so it is "
@@ -252,18 +214,6 @@ void ManageOutputProfilesDialog::rebuildList()
     if (ui->listWidgetProfiles->count() > 0)
         ui->listWidgetProfiles->setCurrentRow(newRow);
 
-    // Resolve the active id back to a display name for the info label.
-    QString activeName;
-    for (const auto &p : std::as_const(m_profiles))
-        if (QString::fromStdString(p.id) == m_activeProfileId) {
-            activeName = QString::fromStdString(p.name);
-            break;
-        }
-    ui->labelActiveInfo->setText(
-        activeName.isEmpty()
-            ? "★ Active profile: —"
-            : "★ Active profile: " + activeName);
-
     updateButtonStates();
 }
 
@@ -271,14 +221,12 @@ void ManageOutputProfilesDialog::updateButtonStates()
 {
     // Enable/disable buttons based on the current selection and profile list.
     const bool hasSelection = (selectedRow() >= 0);
-    const bool isActive     = hasSelection &&
-        (QString::fromStdString(m_profiles[selectedRow()].id) == m_activeProfileId);
 
     // A preset identifier is the same in every workspace, which is what keeps a preset
     // recognisable across files and app updates — but only while it cannot be made to mean
     // something else. Hence read-only: no Edit, no Delete.
     //
-    // Duplicate and Set active stay available. Duplicating is the intended route to a
+    // Duplicate stays available. Duplicating is the intended route to a
     // customised version and already clears the id, so the copy is an ordinary profile.
     const bool isPreset = hasSelection &&
         Platemaker::Models::outputPresetDefById(m_profiles[selectedRow()].id) != nullptr;
@@ -286,7 +234,6 @@ void ManageOutputProfilesDialog::updateButtonStates()
     ui->buttonEdit->setEnabled(hasSelection && !isPreset);
     ui->buttonDuplicate->setEnabled(hasSelection);
     ui->buttonDelete->setEnabled(hasSelection && !isPreset && m_profiles.size() > 1);
-    ui->buttonSetActive->setEnabled(hasSelection && !isActive);
 
     const QString presetHint =
         tr("Presets are read-only — use Duplicate to make your own version.");

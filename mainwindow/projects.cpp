@@ -64,7 +64,15 @@ void MainWindow::onNewProject()
 
     // Create the project through the library, which mints the workspace-unique project uid — the GUI
     // no longer hand-rolls it. Then refresh the UI to reflect the new project.
-    Platemaker::Infrastructure::WorkspaceEditor(m_workspace).addProject(name.toStdString());
+    Platemaker::Infrastructure::WorkspaceEditor editor(m_workspace);
+    auto &project = editor.addProject(name.toStdString());
+    // It can render at once: the workspace's first output profile, or with none of its own the first preset.
+    const auto &own     = m_workspace.outputProfiles();
+    const auto &presets = Platemaker::Models::outputProfilePresets();
+    if (!own.empty())
+        editor.setProjectOutputProfile(project, own.front().id);
+    else if (!presets.empty())
+        editor.setProjectOutputProfile(project, presets.front().id);
     setDirty(true);
     applyWorkspaceToUi();
 }

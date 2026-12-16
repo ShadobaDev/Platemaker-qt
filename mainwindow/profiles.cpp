@@ -22,7 +22,9 @@
 #include <QCollator>
 #include <QColor>
 #include <QDesktopServices>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QTabWidget>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
@@ -77,12 +79,12 @@ void MainWindow::bindWorkspaceHistory(QWidget& window)
 // The library draws random ids and rejects any that is already taken.
 // ---------------------------------------------------------------------------
 
-void MainWindow::onManageCanvasProfiles()
+void MainWindow::onManageProfiles()
 {
-    manageCanvasProfiles({});
+    manageProfiles(ProfileKind::Canvas, {});
 }
 
-void MainWindow::manageCanvasProfiles(const QString& showId)
+void MainWindow::manageProfiles(ProfileKind tab, const QString& showId)
 {
     // Skip if no workspace is loaded
     if (m_workspacePath.isEmpty()) {
@@ -90,9 +92,43 @@ void MainWindow::manageCanvasProfiles(const QString& showId)
         return;
     }
 
+    // One window, a tab per kind: the two managers are its pages, each as it is on its own.
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Profiles"));
+    auto* tabs   = new QTabWidget(&dlg);
+    auto* canvas = new ManageCanvasProfilesDialog;
+    auto* output = new ManageOutputProfilesDialog;
+    canvas->embed();
+    output->embed();
+    tabs->addTab(canvas, tr("Canvas"));
+    tabs->addTab(output, tr("Output"));
+    setUpCanvasManager(*canvas);
+    setUpOutputManager(*output);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    auto* layout = new QVBoxLayout(&dlg);
+    layout->addWidget(tabs);
+    layout->addWidget(buttons);
+    bindWorkspaceHistory(dlg);
+
+    m_canvasManager = canvas;
+    m_outputManager = output;
+    m_profileTabs   = tabs;
+    tabs->setCurrentWidget(tab == ProfileKind::Canvas ? static_cast<QWidget*>(canvas) : output);
+    if (!showId.isEmpty())   // once it shows: a row is outlined where it is drawn
+        QTimer::singleShot(0, &dlg, [canvas, output, tab, showId] {
+            if (tab == ProfileKind::Canvas)
+                canvas->showProfile(showId);
+            else
+                output->showProfile(showId);
+        });
+    dlg.exec();
+}
+
+void MainWindow::setUpCanvasManager(ManageCanvasProfilesDialog& dlg)
+{
     // The dialog keeps no draft: each action is written here at once, as its own undo step, and the
     // list follows the workspace — after an action, and after an undo or redo made in the dialog.
-    ManageCanvasProfilesDialog dlg(this);
     const auto show = [this, &dlg] {
         dlg.setProfiles({m_workspace.canvasProfiles().begin(), m_workspace.canvasProfiles().end()});
     };
@@ -110,7 +146,6 @@ void MainWindow::manageCanvasProfiles(const QString& showId)
             setDirty(true);
         });
     });
-    bindWorkspaceHistory(dlg);
 
     // Quick-generate from the selected profile, which is the workspace's own: the template is written
     // onto it at once. A file is made, so this is not an undo step.
@@ -136,11 +171,6 @@ void MainWindow::manageCanvasProfiles(const QString& showId)
                 tr("Template generated for \"%1\".")
                     .arg(QString::fromStdString(selected.name)));
         });
-
-    m_canvasManager = &dlg;
-    if (!showId.isEmpty())   // once it shows: a row is outlined where it is drawn
-        QTimer::singleShot(0, &dlg, [&dlg, showId] { dlg.showProfile(showId); });
-    dlg.exec();
 }
 
 void MainWindow::onNewCanvasProfile()
@@ -176,25 +206,13 @@ void MainWindow::onNewCanvasProfile()
 // Output profile slots
 // ---------------------------------------------------------------------------
 
-void MainWindow::onManageOutputProfiles()
+void MainWindow::setUpOutputManager(ManageOutputProfilesDialog& dlg)
 {
-    manageOutputProfiles({});
-}
-
-void MainWindow::manageOutputProfiles(const QString& showId)
-{
-    // Skip if no workspace is loaded
-    if (m_workspacePath.isEmpty()) {
-        QMessageBox::information(this, tr("No Workspace"), tr("Open a workspace first."));
-        return;
-    }
-
     // The dialog keeps no draft: each action is written here at once, as its own undo step, and the
     // list follows the workspace — after an action, and after an undo or redo made in the dialog.
     // It shows the user's own profiles and the code-defined presets in one list. Presets are read-only
     // in the dialog (Edit/Delete disabled) and never persisted; customising one is a Duplicate, which
     // gives it an id of its own and so an ordinary user profile.
-    ManageOutputProfilesDialog dlg(this);
     const auto show = [this, &dlg] {
         QList<Platemaker::Models::OutputProfile> profiles(
             m_workspace.outputProfiles().begin(), m_workspace.outputProfiles().end());
@@ -211,12 +229,6 @@ void MainWindow::manageOutputProfiles(const QString& showId)
             setDirty(true);
         });
     });
-    bindWorkspaceHistory(dlg);
-
-    m_outputManager = &dlg;
-    if (!showId.isEmpty())
-        QTimer::singleShot(0, &dlg, [&dlg, showId] { dlg.showProfile(showId); });
-    dlg.exec();
 }
 
 void MainWindow::onNewOutputProfile()

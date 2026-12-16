@@ -85,8 +85,7 @@ MainWindow::MainWindow(QWidget *parent)
     ui->menuPlatemaker->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/workspace.svg")));
     ui->menuEdit->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/edit.svg")));
     ui->menuView->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/view.svg")));
-    ui->menuCanvas_Profile->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/canvas.svg")));
-    ui->menu_Output_Settings->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/output.svg")));
+    ui->menuProfiles->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/canvas.svg")));
     ui->menuTools->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/tools.svg")));
     ui->menu_Process->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/process.svg")));
     ui->menu_About->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/about.svg")));
@@ -235,11 +234,10 @@ MainWindow::MainWindow(QWidget *parent)
     rebuildRecentMenu();
 
     // --- Canvas menu ---
-    connect(ui->actionManage_profiles,      &QAction::triggered, this, &MainWindow::onManageCanvasProfiles);
+    connect(ui->actionManage_profiles,      &QAction::triggered, this, &MainWindow::onManageProfiles);
     connect(ui->actionNew_canvas_profile,   &QAction::triggered, this, &MainWindow::onNewCanvasProfile);
 
     // --- Output menu ---
-    connect(ui->actionManage_output_profiles, &QAction::triggered, this, &MainWindow::onManageOutputProfiles);
     connect(ui->actionNew_output_profile,     &QAction::triggered, this, &MainWindow::onNewOutputProfile);
 
     // --- Import/Export profiles: native submenus, populated on demand. Attaching a QMenu to the action
@@ -957,23 +955,23 @@ void MainWindow::showWorkspaceStep(const QString& from, const QString& to)
 
     // The open manager the step belongs to shows it where it is.
     if (view == View::CanvasManager && m_canvasManager) {
+        m_profileTabs->setCurrentWidget(m_canvasManager);
         m_canvasManager->showProfile(id);
         return;
     }
     if (view == View::OutputManager && m_outputManager) {
+        m_profileTabs->setCurrentWidget(m_outputManager);
         m_outputManager->showProfile(id);
         return;
     }
     // Any other closes, and the step's view opens once it has: a modal window opens only after the one
     // it replaces has left its event loop.
-    if (m_canvasManager)
-        m_canvasManager->close();
-    if (m_outputManager)
-        m_outputManager->close();
+    if (m_profileTabs)
+        m_profileTabs->window()->close();
     QTimer::singleShot(0, this, [this, view, id] {
         switch (view) {
-        case View::CanvasManager: manageCanvasProfiles(id); break;
-        case View::OutputManager: manageOutputProfiles(id); break;
+        case View::CanvasManager: manageProfiles(ProfileKind::Canvas, id); break;
+        case View::OutputManager: manageProfiles(ProfileKind::Output, id); break;
         case View::Templates:     manageTemplates(id);      break;
         case View::ProjectRow:
             showDockAttention(ui->dockWidgetWorkspace);

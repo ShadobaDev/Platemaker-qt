@@ -62,6 +62,21 @@ void ManageOutputProfilesDialog::setCommit(Commit commit)
     m_commit = std::move(commit);
 }
 
+void ManageOutputProfilesDialog::embed()
+{
+    m_embedded = true;
+    setWindowFlags(Qt::Widget);
+    ui->buttonClose->hide();
+}
+
+void ManageOutputProfilesDialog::reject()
+{
+    if (m_embedded)
+        window()->close();
+    else
+        QDialog::reject();
+}
+
 void ManageOutputProfilesDialog::showProfile(const QString &id)
 {
     for (int row = 0; row < m_profiles.size(); ++row)

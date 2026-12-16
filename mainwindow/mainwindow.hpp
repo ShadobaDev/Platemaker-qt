@@ -143,12 +143,9 @@ private slots:
     void onProjectsContextMenu(const QPoint &pos);      //!< Shows a context menu for the project list (rename, remove, etc.) on right click.
     void onActionLogContextMenu(const QPoint &pos);     //!< Shows the render-log context menu (Copy/Select All + Save log as… / Clear) on right click.
 
-    // Canvas profile actions
-    void onManageCanvasProfiles();      //!< Opens the canvas profile management dialog.
+    // Profile actions
+    void onManageProfiles();            //!< Opens the profiles window on its Canvas tab.
     void onNewCanvasProfile();          //!< Prompts for a new canvas profile and adds it to the workspace.
-
-    // Output profile actions
-    void onManageOutputProfiles();      //!< Opens the output profile management dialog.
     void onNewOutputProfile();          //!< Prompts for a new output profile and adds it to the workspace.
 
     // Tools
@@ -739,11 +736,14 @@ private:
     //! workspace history: the main window's shortcuts do not reach past a modal window.
     void bindWorkspaceHistory(QWidget& window);
 
-    //! The managers and *Templates*, opened on the profile of id @p showId (its row selected and
-    //! outlined) when given: the slots open them on nothing, showWorkspaceStep() on a step's profile.
-    void manageCanvasProfiles(const QString& showId);
-    void manageOutputProfiles(const QString& showId);
+    //! The profiles window on its @p tab, and *Templates*, opened on the profile of id @p showId (its row
+    //! selected and outlined) when given: the slots open them on nothing, showWorkspaceStep() on a step's profile.
+    enum class ProfileKind { Canvas, Output };
+    void manageProfiles(ProfileKind tab, const QString& showId);
     void manageTemplates(const QString& showId);
+    //! Wires a manager, a page of the profiles window, to the workspace: what it shows, where its changes go.
+    void setUpCanvasManager(ManageCanvasProfilesDialog& dlg);
+    void setUpOutputManager(ManageOutputProfilesDialog& dlg);
 
     /**
      * \brief Reserves in the window's minimum the room a project and its strip editor take, tabbed as
@@ -780,6 +780,7 @@ private:
     QList<QDockWidget *> m_openProjectDocks;    //!< Every project dock created this session, open or closed (hidden) — see isProjectOpen().
     QPointer<ManageCanvasProfilesDialog> m_canvasManager;   //!< The canvas profile manager while it is open.
     QPointer<ManageOutputProfilesDialog> m_outputManager;   //!< The output profile manager while it is open.
+    QPointer<QTabWidget>                 m_profileTabs;     //!< The profiles window's tabs while it is open.
     QSize m_dockRoom;                           //!< The window's least minimum: a project and a strip editor, tabbed (reserveRoomForDocks()).
     QList<QDockWidget *> m_openStripDocks;      //!< Every strip-editor dock created (one per project), open or closed, keyed by the "projectUid" property.
     QWidget *m_actionGrip         = nullptr;    //!< Left-edge drag handle of the fixed-width Action column.

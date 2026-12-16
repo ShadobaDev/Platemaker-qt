@@ -43,6 +43,10 @@ public:
     void setProfiles(const QList<Platemaker::Models::CanvasProfile> &profiles);
 
     void setChangeCheck(ChangeCheck check);   //!< Asked before a Save or a Delete; empty = none.
+    //! Shown as a page of another window: no frame of its own, and no Close — that window has it.
+    void embed();
+    //! Embedded, Esc closes the window it is a page of: hidden on its own, it would leave that page empty.
+    void reject() override;
     void setCommit(Commit commit);            //!< Required: where each change goes.
 
     //! Selects the profile of id @p id and outlines its row (an undo or redo of a step on it); nothing
@@ -76,6 +80,7 @@ private:
     QList<Platemaker::Models::CanvasProfile> m_profiles;    //!< The workspace's canvas profiles, as last shown.
     ChangeCheck              m_changeCheck;                 //!< setChangeCheck().
     Commit                   m_commit;                      //!< setCommit().
+    bool                     m_embedded = false;            //!< embed().
 };
 
 #endif // MANAGECANVASPROFILESDIALOG_HPP

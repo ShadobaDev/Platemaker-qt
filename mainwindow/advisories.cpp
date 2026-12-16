@@ -209,7 +209,7 @@ void MainWindow::refreshAdvisoriesFor(int projectIndex)
                           "harder to read.").arg(name, duplicates.join(QStringLiteral(", ")));
         a.actionText = tr("Manage profiles");
         a.projectUid = uid;
-        a.action     = [this] { onManageCanvasProfiles(); };
+        a.action     = [this] { onManageProfiles(); };
         m_advisories->raise(k_duplicatesKey + uid, a);
     }
 }

@@ -39,6 +39,10 @@ public:
     void setProfiles(const QList<Platemaker::Models::OutputProfile> &profiles);
 
     void setCommit(Commit commit);   //!< Required: where each change goes.
+    //! Shown as a page of another window: no frame of its own, and no Close — that window has it.
+    void embed();
+    //! Embedded, Esc closes the window it is a page of: hidden on its own, it would leave that page empty.
+    void reject() override;
 
     //! Selects the profile of id @p id and outlines its row (an undo or redo of a step on it); nothing
     //! when no row has that id (the step removed it).
@@ -61,6 +65,7 @@ private:
 
     QList<Platemaker::Models::OutputProfile> m_profiles;    //!< The workspace's output profiles and the presets, as last shown.
     Commit                   m_commit;                      //!< setCommit().
+    bool                     m_embedded = false;            //!< embed().
 };
 
 #endif // MANAGEOUTPUTPROFILESDIALOG_HPP

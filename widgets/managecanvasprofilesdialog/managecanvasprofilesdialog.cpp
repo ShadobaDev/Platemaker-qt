@@ -58,6 +58,21 @@ void ManageCanvasProfilesDialog::setCommit(Commit commit)
     m_commit = std::move(commit);
 }
 
+void ManageCanvasProfilesDialog::embed()
+{
+    m_embedded = true;
+    setWindowFlags(Qt::Widget);
+    ui->buttonClose->hide();
+}
+
+void ManageCanvasProfilesDialog::reject()
+{
+    if (m_embedded)
+        window()->close();
+    else
+        QDialog::reject();
+}
+
 void ManageCanvasProfilesDialog::showProfile(const QString &id)
 {
     for (int row = 0; row < m_profiles.size(); ++row)

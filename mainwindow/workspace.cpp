@@ -748,6 +748,9 @@ void MainWindow::addToRecentWorkspaces(const QString &path)
 namespace {
 
 const QString k_layoutGroup = QStringLiteral("workspaceLayouts");
+//! What a project's front page is remembered as when it is a hosted view; its own pages go by their names.
+const QString k_frontStrip  = QStringLiteral("strip");
+const QString k_frontScript = QStringLiteral("script");
 
 //! The settings key of a workspace's layout. A path has slashes, which QSettings reads as groups, so the
 //! key is a digest of it; case-folded, as Windows paths are.
@@ -775,6 +778,17 @@ void MainWindow::rememberWorkspaceLayout()
     for (const QDockWidget *dock : std::as_const(m_openScriptDocks))
         if (isViewOpen(dock))
             scripts << dock->property("projectUid").toString();
+    // Each open project's page in front: reopening its views brings each forward, so it is said apart.
+    QVariantMap fronts;
+    for (const QString &uid : std::as_const(projects)) {
+        const int      idx   = projectIndexForUid(uid);
+        const QWidget *front = projectWidget(idx) ? projectWidget(idx)->frontPage() : nullptr;
+        if (!front)
+            continue;
+        fronts[uid] = front == dockForStripEditor(idx)    ? k_frontStrip
+                    : front == dockForScriptEditor(idx)   ? k_frontScript
+                                                          : front->objectName();
+    }
 
     QSettings settings;
     settings.beginGroup(k_layoutGroup);
@@ -782,6 +796,7 @@ void MainWindow::rememberWorkspaceLayout()
     settings.setValue(QStringLiteral("projects"), projects);
     settings.setValue(QStringLiteral("strips"), strips);
     settings.setValue(QStringLiteral("scripts"), scripts);
+    settings.setValue(QStringLiteral("fronts"), fronts);
     settings.setValue(QStringLiteral("state"), saveState());
     settings.endGroup();
 
@@ -812,6 +827,21 @@ void MainWindow::restoreWorkspaceLayout()
     for (const QString &uid : settings.value(QStringLiteral("scripts")).toStringList())
         if (const int idx = projectIndexForUid(uid); idx >= 0)
             openScriptEditorDock(idx);
+    // Then each project's page in front, through the project alone: which project is in front is the state's.
+    const QVariantMap fronts = settings.value(QStringLiteral("fronts")).toMap();
+    for (auto it = fronts.cbegin(); it != fronts.cend(); ++it) {
+        const int idx = projectIndexForUid(it.key());
+        Project  *pw  = projectWidget(idx);
+        if (!pw)
+            continue;
+        const QString front = it.value().toString();
+        if (front == k_frontStrip || front == k_frontScript) {
+            if (QDockWidget *view = front == k_frontStrip ? dockForStripEditor(idx) : dockForScriptEditor(idx))
+                pw->showView(view);
+        } else {
+            pw->showOwnPage(front);
+        }
+    }
 
     const QByteArray state = settings.value(QStringLiteral("state")).toByteArray();
     if (!state.isEmpty())

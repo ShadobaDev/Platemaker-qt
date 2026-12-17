@@ -535,6 +535,18 @@ bool Project::showsOwnPage() const
     return front == ui->tabInput || front == ui->tabWorkflow;
 }
 
+QWidget* Project::frontPage() const
+{
+    return ui->tabWidget->currentWidget();
+}
+
+void Project::showOwnPage(const QString& name)
+{
+    for (QWidget* own : {ui->tabInput, ui->tabWorkflow})
+        if (own->objectName() == name)
+            ui->tabWidget->setCurrentWidget(own);
+}
+
 namespace {
 
 //! The uids an overlay-scope step moves between @p from and @p to — added, or changed in placement or in

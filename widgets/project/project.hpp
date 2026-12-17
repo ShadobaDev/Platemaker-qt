@@ -314,6 +314,8 @@ public:
     void hideView(QWidget* view);   //!< Hides @p view's tab; the first page takes the front if it had it.
     [[nodiscard]] bool isViewShown(const QWidget* view) const;   //!< Whether @p view's tab is shown.
     [[nodiscard]] bool showsOwnPage() const;   //!< Whether one of its own pages, not a hosted view, is in front.
+    [[nodiscard]] QWidget* frontPage() const;   //!< The page in front: one of its own (named), or a hosted view.
+    void showOwnPage(const QString& name);      //!< Brings its own page named @p name to the front; none: nothing.
 
     /**
      * \brief Returns the state of the strip overlays and their compositions.

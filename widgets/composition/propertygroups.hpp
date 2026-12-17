@@ -1226,6 +1226,26 @@ struct TailsProperties
 };
 
 /**
+ * \brief The tail added to a body at @p origin, of size @p box, that has @p tails already: the first where
+ *        firstTailTip() puts it; a later one opposite the last, so it shows rather than stacks on it, and shaped like
+ *        it, a starting value only. It takes the look picked last on the balloon (TailsProperties::nextLook).
+ */
+[[nodiscard]] inline Tail addedTail(const TailsProperties& tails, QPointF origin, QSize box)
+{
+    Tail t;
+    t.look = tails.nextLook;
+    if (tails.items.isEmpty()) {
+        t.tip = origin + firstTailTip(box);
+        return t;
+    }
+    const Tail& last = tails.items.last();
+    t.baseWidth = last.baseWidth;
+    t.bend      = last.bend;
+    t.tip       = QPointF(2 * origin.x() + box.width() - last.tip.x(), last.tip.y());
+    return t;
+}
+
+/**
  * \brief One tail of a balloon — the group a selected tail is edited through.
  *
  * A tail is an object of its own, and this is its state. It is addressed by **position** in the balloon's

@@ -83,3 +83,15 @@ ManageCanvasProfilesDialog QListWidget::item:selected, ManageOutputProfilesDialo
     background: #264f78;
     color: #ffffff;   /* the text on this blue, whatever the accent's text is */
 }
+
+/* The strip editor's object list: an object is shown or hidden by an eye, as in a drawing program, not a box. */
+QTreeWidget#objectStack::indicator {
+    width: 16px;
+    height: 16px;
+}
+QTreeWidget#objectStack::indicator:checked {
+    image: url(:/icons/objectstack/shown.svg);
+}
+QTreeWidget#objectStack::indicator:unchecked {
+    image: url(:/icons/objectstack/hidden.svg);
+}

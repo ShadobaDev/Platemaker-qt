@@ -182,6 +182,9 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     connect(m_actAddWords, &QAction::triggered, &m_objects, &ObjectController::addWords);
     m_actAddBubble = new QAction(tr("Add bubble"), this);
     connect(m_actAddBubble, &QAction::triggered, &m_objects, &ObjectController::addBubble);
+    m_actAddTail = new QAction(tr("Add tail"), this);
+    m_actAddTail->setToolTip(tr("For a sound with more than one source. Drag the new handle to aim it."));
+    connect(m_actAddTail, &QAction::triggered, &m_objects, &ObjectController::addTail);
     m_actAddMask = new QAction(tr("Add mask to object"), this);
     m_actAddMask->setToolTip(tr("Hide part of this object: a region of its own, which moves and resizes with it."));
     connect(m_actAddMask, &QAction::triggered, &m_objects, &ObjectController::addMask);
@@ -276,6 +279,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
         w->addAction(m_actFitToText);
         w->addAction(m_actAddWords);
         w->addAction(m_actAddBubble);
+        w->addAction(m_actAddTail);
         w->addAction(m_actAddMask);
         w->addAction(m_actHued);
         w->addAction(m_actJoin);
@@ -327,6 +331,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     icon(m_actFitToText, "objectmenu/fit-text.svg");
     icon(m_actAddWords, "objectmenu/add-words.svg");
     icon(m_actAddBubble, "tools/bubble.svg");
+    icon(m_actAddTail, "objectmenu/add-tail.svg");
     icon(m_actAddMask, "tools/maskobject.svg");
     icon(m_actHued, "objectmenu/hued.svg");
     icon(m_actJoin, "objectmenu/join.svg");
@@ -423,6 +428,8 @@ void ObjectMenu::updateEntries()
         m_actAddWords->setVisible(m_objects.canAddWords());
     if (m_actAddBubble)
         m_actAddBubble->setVisible(m_objects.canAddBubble());
+    if (m_actAddTail)
+        m_actAddTail->setVisible(m_objects.canAddTail());
     if (m_actAddMask)
         m_actAddMask->setVisible(m_objects.canAddMask());
     // A mask object's view: absent for anything else. It has no blend either: it is not drawn.

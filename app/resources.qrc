@@ -49,6 +49,9 @@
     <file alias="objectmenu/remove-from-group.svg">../icons/objectmenu/remove-from-group.svg</file>
     <file alias="objectmenu/ungroup.svg">../icons/objectmenu/ungroup.svg</file>
     <file alias="objectmenu/rename.svg">../icons/objectmenu/rename.svg</file>
+    <file alias="objectmenu/add-tail.svg">../icons/objectmenu/add-tail.svg</file>
+    <file alias="objectstack/shown.svg">../icons/objectstack/shown.svg</file>
+    <file alias="objectstack/hidden.svg">../icons/objectstack/hidden.svg</file>
     <file alias="objectmenu/blend.svg">../icons/objectmenu/blend.svg</file>
     <file alias="objectmenu/convert.svg">../icons/objectmenu/convert.svg</file>
     <file alias="objectmenu/reanchor.svg">../icons/objectmenu/reanchor.svg</file>

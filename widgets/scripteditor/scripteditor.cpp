@@ -942,10 +942,10 @@ void Editor::showSelected()
                 QStringLiteral("#%1 { border: %2px solid %3; border-radius: %4px; padding: %5px; %6}")
                     .arg(view.box->objectName())
                     .arg(frame)
-                    .arg(selected ? QStringLiteral("palette(highlight)") : QStringLiteral("palette(window-text)"))
+                    .arg(selected ? QStringLiteral("palette(accent)") : QStringLiteral("palette(window-text)"))
                     .arg(k_frameRadius)
                     .arg(k_selectedFrameWidth - frame)
-                    .arg(typing ? QStringLiteral("border-left: %1px solid palette(highlight); padding-left: 0px; ")
+                    .arg(typing ? QStringLiteral("border-left: %1px solid palette(accent); padding-left: 0px; ")
                                       .arg(k_typingEdgeWidth)
                                 : QString()));
         }

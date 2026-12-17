@@ -181,7 +181,7 @@ CanvasMenu::CanvasMenu(QWidget* viewport, const CanvasMenuSettings& settings)
     setStyleSheet(QStringLiteral(
         "QToolButton { background: palette(window); border: 1px solid palette(mid); border-radius: 3px;"
         "  padding: 4px 10px; }"
-        "QToolButton:hover:enabled, QToolButton[hot=\"true\"] { background: palette(highlight);"
+        "QToolButton:hover:enabled, QToolButton[hot=\"true\"] { background: palette(accent);"
         "  color: palette(highlighted-text); }"
         "#canvasMenuList { background: palette(window); border: 1px solid palette(mid); border-radius: 4px; }"
         "#canvasMenuTitle { color: palette(placeholder-text); padding: 3px 8px 0px 8px; }"));

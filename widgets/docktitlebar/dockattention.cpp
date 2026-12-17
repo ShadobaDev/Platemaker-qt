@@ -69,7 +69,7 @@ protected:
 
     void paintEvent(QPaintEvent*) override
     {
-        QColor colour = palette().color(QPalette::Highlight);
+        QColor colour = palette().color(QPalette::Accent);
         colour.setAlphaF(m_opacity);
 
         QPainter p(this);

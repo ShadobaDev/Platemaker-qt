@@ -111,7 +111,7 @@ void StageCard::restyle()
     const bool activeOpt = (m_kind == Kind::Optional && m_active);
     const QString bg          = dim ? QStringLiteral("palette(window)") : QStringLiteral("palette(base)");
     const QString borderStyle = dim ? QStringLiteral("dashed") : QStringLiteral("solid");
-    const QString borderColor = activeOpt ? QStringLiteral("palette(highlight)") : QStringLiteral("palette(mid)");
+    const QString borderColor = activeOpt ? QStringLiteral("palette(accent)") : QStringLiteral("palette(mid)");
 
     // The whole frame lives in the style sheet so Qt tracks :hover for us (correctly, incl. over the child
     // buttons and in both directions — the manual enter/leave tracking could not). Frame colours are
@@ -119,7 +119,7 @@ void StageCard::restyle()
     // a hover-reveal driven entirely by :hover, so it can never get "stuck".
     setStyleSheet(QStringLiteral(
         "StageCard { background: %1; border: 1px %2 %3; border-radius: %4px; }"
-        "StageCard:hover { border: 2px %2 palette(highlight); }"
+        "StageCard:hover { border: 2px %2 palette(accent); }"
         "StageCard QToolButton { border: none; background: transparent; padding: 1px 4px; }"
         "StageCard QToolButton#stageAddBtn { color: transparent; font-weight: bold; }"
         "StageCard:hover QToolButton#stageAddBtn { color: rgb(46, 160, 67); }") // success green

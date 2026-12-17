@@ -29,7 +29,8 @@ QFrame[frameShape="5"], QFrame[frameShape="VLine"] {
 }
 
 /* Buttons: a soft fill that tells them from the background, lighter on hover; the default one, and the one
-   marked primary (the screen's main action), wear the accent. */
+   marked primary (the screen's main action), wear the highlight: the accent made to read, which pulls the eye.
+   palette(accent), the system's own, only breaks the grey (a line, a frame, a mark). */
 QPushButton {
     background: rgba(255, 255, 255, 0.07);
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -70,7 +71,7 @@ CollapsibleSection > QToolButton:hover {
 }
 CollapsibleSection > QToolButton:checked {
     font-weight: bold;
-    border-left-color: palette(highlight);
+    border-left-color: palette(accent);
 }
 
 /* The profile lists: a selected profile is a calm blue, whatever the system's accent (a strong accent

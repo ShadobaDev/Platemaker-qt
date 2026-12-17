@@ -50,11 +50,12 @@ void AppTheme::apply(QApplication& app)
     if (!nativeDarkCapable)
         app.setPalette(fusionDarkPalette());
 
-    // The system's accent, on either path, made to read on the dark chrome, with the text on it that reads.
+    // Two accents. Accent stays the system's own: it only breaks the grey and draws a light eye (lines, frames,
+    // marks). Highlight is that accent made to read on the dark chrome, with the text on it that reads: it is
+    // the one that pulls the eye and contrasts (a fill behind text, a selection, the strip's selection chrome).
     {
         QPalette lifted = app.palette();
         const QColor accent = Accent::readable(lifted.color(QPalette::Accent), lifted.color(QPalette::Window));
-        lifted.setColor(QPalette::Accent, accent);
         lifted.setColor(QPalette::Highlight, accent);
         lifted.setColor(QPalette::HighlightedText, Accent::textOn(accent));
         app.setPalette(lifted);

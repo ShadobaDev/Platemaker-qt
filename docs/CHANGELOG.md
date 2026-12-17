@@ -17,9 +17,32 @@ Requires libplatemaker **0.7.1**.
   dragged from anywhere on it and moved, added or deleted from the buttons beside it; who speaks shows as a coloured
   chip and comments as notes, both edited in place; **Ctrl+Enter** adds a text, **Tab** goes to the next and **F2**
   sets the speaker.
+- **Right-click on the strip: buttons around the pointer.** *Duplicate*, *Delete* and *Send to back*, and four
+  more for the object's kind, sit around the pointer over a dimmed strip, with every other entry in a list below;
+  a click or a flick picks one. **Edit → Preferences…** chooses this or the plain menu, click or flick, the list's
+  size and the dim. The menu's entries have icons, and a balloon's menu offers *Add tail*.
 
 ### Changed
 
+- **One tab per chapter.** The Workspace and the open chapters are tabs on top of the window. A chapter's
+  **Strip** and **Script** open as pages of its tab, after **Pages** and **Workflow**, instead of panels of their
+  own; the chapter reopens on the page it was left on. A docked panel shows only its tab.
+- **The Workspace tab shows a tile per project:** its first pages fanned out, its name, its page count and
+  script, its canvas profiles, its output profile (in amber when it has none and cannot render yet), and whether
+  it is rendered, not rendered or out of date.
+- **Input and output side by side.** The Input and Output tabs are one **Pages** tab: *Input control*, the input
+  list, the output list and *Output control*, so adding pages and rendering them need no switching.
+- **No "active profile".** The star, *Edit active profile* and *Set active* are gone: no render read them. A new
+  project starts with the workspace's first output profile, or else the first preset. A render refused for a
+  missing output profile or directory opens the Pages tab with that box outlined.
+- **One Profiles menu.** The Canvas and Output menus are one **Profiles** menu, and **Profiles → Manage
+  profiles…** opens one window with a Canvas tab and an Output tab.
+- **A new look.** Group titles are in a small-caps font that ships with the application, groups have thin rounded
+  frames, and buttons are softer, the main one in the accent. The accent is Windows' own colour: where it fills
+  behind text it is lightened or dimmed to read, with black text on a light accent. The object list shows or hides
+  an object with an eye.
+- **Recent files show their folder**, so two workspaces of one name can be told apart, and bubble preset packs
+  open in the folder last used for them.
 - **Added words share their balloon.** Each new text (*Add words*, or a script's text dropped on a balloon) splits
   the balloon's text area into equal bands, top to bottom, instead of taking its lower half over the others; a
   balloon too small for its texts grows down to hold them.
@@ -31,6 +54,8 @@ Requires libplatemaker **0.7.1**.
 - **Two projects can no longer share a name.** *New Project*, *Rename* and *New Project From This* say when a
   name is taken and ask for another. A workspace that already has two projects of one name renames the later
   one when it is opened, and says so.
+- **A balloon takes a click wherever it is drawn,** a Flash balloon's spikes included, not only inside its box.
+- **Disabled buttons in the profile managers look disabled.**
 - **Hiding or showing a group in the object list no longer closes the application.** Toggling it a few times could
   crash Platemaker.
 

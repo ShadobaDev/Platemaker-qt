@@ -1,5 +1,7 @@
 #include "objectstack/objectmenu.hpp"
 
+#include "objectstack/canvasmenu.hpp"
+
 #include "objects/object.hpp"
 #include "objects/objectcontroller.hpp"
 #include "objects/striplayout.hpp"
@@ -12,14 +14,18 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGraphicsView>
+#include <QIcon>
 #include <QInputDialog>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMessageBox>
 #include <QKeyEvent>
+#include <QMouseEvent>
+#include <QTimer>
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 namespace StripEdit {
 
@@ -235,33 +241,36 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     m_actImport = new QAction(tr("Import artwork…"), this);
     connect(m_actImport, &QAction::triggered, this, &ObjectMenu::importPicture);
 
-    // The menu is the widgets' own action list (Qt::ActionsContextMenu), so the canvas and the tree
+    // The menu is the widgets' own action list, so the canvas and the tree
     // cannot drift apart and every entry keeps its shortcut. Sections are separators in that same list:
     // what the object *looks like*, then where it sits in the stack, then what happens to it as a whole.
-    const auto separator = [this] {
-        auto* a = new QAction(this);
+    // A separator's text is its group's title, which the canvas menu's list shows; a QMenu draws a line, and
+    // drops the leading one.
+    const auto separator = [this](const QString& title = QString()) {
+        auto* a = new QAction(title, this);
         a->setSeparator(true);
         return a;
     };
     for (QWidget* w : {static_cast<QWidget*>(m_tree), static_cast<QWidget*>(m_view)}) {
+        w->addAction(separator(tr("Look")));
         w->addAction(m_presetMenu->menuAction());
         w->addAction(m_actResetLook);
         w->addAction(m_actSavePreset);
         w->addAction(m_actFill);
         w->addAction(m_actOutline);
         w->addAction(m_blendMenu->menuAction());
-        w->addAction(separator());
+        w->addAction(separator(tr("Arrange")));
         w->addAction(m_actToFront);
         w->addAction(m_actForward);
         w->addAction(m_actBackward);
         w->addAction(m_actToBack);
-        w->addAction(separator());
+        w->addAction(separator(tr("Group")));
         w->addAction(m_actGroup);
         w->addAction(m_addToGroupMenu->menuAction());
         w->addAction(m_actUngroupFrom);
         w->addAction(m_actUngroup);
         w->addAction(m_actRenameGroup);
-        w->addAction(separator());
+        w->addAction(separator(tr("Shape and text")));
         w->addAction(m_actNaturalSize);
         w->addAction(m_actFitToStrip);
         w->addAction(m_actFitToText);
@@ -275,7 +284,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
         w->addAction(m_actAddHandles);
         w->addAction(m_actToCurve);
         w->addAction(m_actReroll);
-        w->addAction(separator());
+        w->addAction(separator(tr("Object")));
         w->addAction(m_convertMenu->menuAction());
         w->addAction(m_reanchorMenu->menuAction());
         w->addAction(m_actDuplicate);
@@ -283,11 +292,54 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
         w->addAction(separator());
         w->addAction(m_actImport);
     }
-    // Both widgets, not just the list. The actions were added to the canvas from the start — which is why
-    // the shortcuts worked there — but without this the canvas had nothing to build a menu *from*, so a
-    // right-click on the strip did nothing at all.
     m_tree->setContextMenuPolicy(Qt::ActionsContextMenu);
-    m_view->setContextMenuPolicy(Qt::ActionsContextMenu);
+    // The canvas builds its own: the buttons and list of CanvasMenu, or the same QMenu as the tree's.
+    m_view->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_view, &QWidget::customContextMenuRequested, this, [this](QPoint at) {
+        if (std::exchange(m_flickOpened, false))
+            return;   // the press opened it already
+        openCanvasMenu(at, false);
+    });
+    // The flick opens the menu on the press and chooses on the release. Installed before CanvasInput's
+    // filter, so it runs after it: a tool that takes the right button (the eyedropper) keeps it.
+    m_view->viewport()->installEventFilter(this);
+
+    const auto icon = [](QAction* a, const char* name) {
+        a->setIcon(QIcon(QStringLiteral(":/icons/") + QLatin1String(name)));
+    };
+    icon(m_presetMenu->menuAction(), "objectmenu/apply-preset.svg");
+    icon(m_actResetLook, "objectmenu/reset.svg");
+    icon(m_actSavePreset, "objectmenu/save-preset.svg");
+    icon(m_actFill, "objectmenu/fill.svg");
+    icon(m_actOutline, "objectmenu/outline.svg");
+    icon(m_blendMenu->menuAction(), "objectmenu/blend.svg");
+    icon(m_actToFront, "objectmenu/to-front.svg");
+    icon(m_actForward, "objectmenu/forward.svg");
+    icon(m_actBackward, "objectmenu/backward.svg");
+    icon(m_actToBack, "objectmenu/to-back.svg");
+    icon(m_actGroup, "objectmenu/group.svg");
+    icon(m_addToGroupMenu->menuAction(), "objectmenu/add-to-group.svg");
+    icon(m_actUngroupFrom, "objectmenu/remove-from-group.svg");
+    icon(m_actUngroup, "objectmenu/ungroup.svg");
+    icon(m_actRenameGroup, "objectmenu/rename.svg");
+    icon(m_actNaturalSize, "objectmenu/natural-size.svg");
+    icon(m_actFitToStrip, "objectmenu/fit-strip.svg");
+    icon(m_actFitToText, "objectmenu/fit-text.svg");
+    icon(m_actAddWords, "objectmenu/add-words.svg");
+    icon(m_actAddBubble, "tools/bubble.svg");
+    icon(m_actAddMask, "tools/maskobject.svg");
+    icon(m_actHued, "objectmenu/hued.svg");
+    icon(m_actJoin, "objectmenu/join.svg");
+    icon(m_actEditShape, "objectmenu/edit-shape.svg");
+    icon(m_nodeTypeMenu->menuAction(), "objectmenu/point-type.svg");
+    icon(m_actAddHandles, "objectmenu/add-handles.svg");
+    icon(m_actToCurve, "objectmenu/to-curve.svg");
+    icon(m_actReroll, "objectmenu/reroll.svg");
+    icon(m_convertMenu->menuAction(), "objectmenu/convert.svg");
+    icon(m_reanchorMenu->menuAction(), "objectmenu/reanchor.svg");
+    icon(m_actDuplicate, "objectmenu/duplicate.svg");
+    icon(m_actDelete, "script/delete.svg");
+    icon(m_actImport, "tools/artwork.svg");
 
     connect(&m_objects, &ObjectController::selectionChanged, this, &ObjectMenu::updateEntries);
     // ...and after an edit: a style changed in the panel can make Re-roll apply, or stop it applying.
@@ -535,8 +587,67 @@ void ObjectMenu::importPicture()
     m_objects.importPictureFile(file);
 }
 
+std::optional<std::array<QAction*, CanvasMenu::SlotCount>> ObjectMenu::canvasButtons() const
+{
+    const QStringList& picked = m_objects.selectedOverlays();
+    if (picked.isEmpty())
+        return std::nullopt;   // nothing, or a tail alone: the plain menu
+    // North-west, north-east, south-west, south-east: what this kind of object is most often asked for.
+    std::array<QAction*, 4> by;
+    if (picked.size() > 1)
+        by = {m_actGroup, m_actJoin, m_actFill, m_actToFront};
+    else if (m_objects.selectionIsPicture())
+        by = {m_actNaturalSize, m_actFitToStrip, m_actAddMask, m_actToFront};
+    else if (m_objects.selectionHued().has_value())   // a mask object: it has no look and no shape to edit
+        by = {m_actHued, m_reanchorMenu->menuAction(), m_actGroup, m_actToFront};
+    else if (!m_objects.compositionOf(picked.first()).balloon)
+        by = {m_convertMenu->menuAction(), m_presetMenu->menuAction(), m_actFitToText, m_actToFront};
+    else
+        by = {m_actEditShape, m_presetMenu->menuAction(), m_actFitToText, m_actToFront};
+    // The other three never move: Duplicate up, Delete right, Send to back left.
+    return std::array<QAction*, CanvasMenu::SlotCount>{m_actDuplicate, by[1], m_actDelete, by[3], by[2], m_actToBack, by[0]};
+}
+
+bool ObjectMenu::openCanvasMenu(QPoint at, bool flicking)
+{
+    if (m_canvasMenu)
+        m_canvasMenu->close();
+    const CanvasMenuSettings settings = CanvasMenuSettings::load();
+    const auto               buttons  = canvasButtons();
+    if (settings.form == CanvasMenuSettings::Form::List || !buttons) {
+        if (flicking)
+            return false;   // the plain menu opens on the release, as every menu does
+        auto* menu = new QMenu(m_view);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->addActions(m_view->actions());
+        menu->popup(m_view->viewport()->mapToGlobal(at));
+        return true;
+    }
+    m_canvasMenu = CanvasMenu::open(m_view->viewport(), at, *buttons, m_view->actions(), settings, flicking);
+    return true;
+}
+
 bool ObjectMenu::eventFilter(QObject* watched, QEvent* e)
 {
+    if (watched == m_view->viewport()) {
+        // Watched, never taken: the press still selects what it lands on, and the release reaches the view.
+        const auto* me = dynamic_cast<QMouseEvent*>(e);
+        if (!me)
+            return false;
+        const QPoint at = me->position().toPoint();
+        if (e->type() == QEvent::MouseButtonPress && me->button() == Qt::RightButton) {
+            m_flickOpened = false;
+            const CanvasMenuSettings settings = CanvasMenuSettings::load();
+            if (settings.form == CanvasMenuSettings::Form::Buttons && settings.flick)
+                // After the press has done its work: the object under it is the selection by then.
+                QTimer::singleShot(0, this, [this, at] { m_flickOpened = openCanvasMenu(at, true); });
+        } else if (m_canvasMenu && e->type() == QEvent::MouseMove && (me->buttons() & Qt::RightButton)) {
+            m_canvasMenu->flickTo(at);
+        } else if (m_canvasMenu && e->type() == QEvent::MouseButtonRelease && me->button() == Qt::RightButton) {
+            m_canvasMenu->flickRelease(at);
+        }
+        return false;
+    }
     if (watched != m_view || (e->type() != QEvent::ShortcutOverride && e->type() != QEvent::KeyPress))
         return QObject::eventFilter(watched, e);
     if (static_cast<QKeyEvent*>(e)->key() != Qt::Key_Escape)

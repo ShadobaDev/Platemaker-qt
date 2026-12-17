@@ -101,6 +101,8 @@ QTabWidget QTabBar::close-button {
     </property>
     <addaction name="actionUndo"/>
     <addaction name="actionRedo"/>
+    <addaction name="separator"/>
+    <addaction name="actionPreferences"/>
    </widget>
    <widget class="QMenu" name="menuView">
     <property name="title">
@@ -554,6 +556,11 @@ QTabWidget QTabBar::close-button {
   <action name="actionFonts">
    <property name="text">
     <string>Fonts…</string>
+   </property>
+  </action>
+  <action name="actionPreferences">
+   <property name="text">
+    <string>Preferences…</string>
    </property>
   </action>
  </widget>

@@ -1,4 +1,5 @@
 #include "mainwindow.hpp"
+#include "preferencesdialog.hpp"
 #include "advisories.hpp"
 #include "advisorybar.hpp"
 #include "svg.hpp"
@@ -202,6 +203,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->actionImport_bubble_presets, &QAction::triggered, this, &MainWindow::onImportBubblePresets);
     connect(ui->actionExport_bubble_presets, &QAction::triggered, this, &MainWindow::onExportBubblePresets);
     connect(ui->actionFonts, &QAction::triggered, this, &MainWindow::onFonts);
+    connect(ui->actionPreferences, &QAction::triggered, this, [this] { PreferencesDialog(this).exec(); });
     connect(ui->actionShow_workspace_panel, &QAction::triggered, this, [this]{
         ui->dockWidgetWorkspace->show();
         ui->dockWidgetWorkspace->raise();

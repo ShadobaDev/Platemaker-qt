@@ -159,11 +159,14 @@ QPainterPath BubbleObject::hitArea() const
     // something (setCovered()), so a press on the bare strip cannot take a mask nobody sees.
     if (isMaskObject(m_composition))
         return isSelected() || m_composition.mask->hued ? Object::hitArea() : m_covered;
-    if (!isChain())
-        return Object::hitArea();
-    // Every bubble's box, and the outline the bridges join them into: a press on a bridge reaches the object.
+    // The box, and the outline drawn from it: a flash's spikes and a chain's bridges reach past the box, and
+    // a press on what is drawn takes the object. Every bubble's box, for a chain.
     QPainterPath p = m_paths.silhouette;
     p.setFillRule(Qt::WindingFill);
+    if (!isChain()) {
+        p.addPath(Object::hitArea());
+        return p;
+    }
     for (const Body& b : m_composition.balloon->bodies)
         p.addRect(QRectF(b.place.pos, QSizeF(b.size)));
     return p;

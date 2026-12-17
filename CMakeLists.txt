@@ -57,6 +57,7 @@ qt_add_executable(Platemaker
     widgets/outputformatoptionswidget/outputformatoptionswidget.cpp widgets/outputformatoptionswidget/outputformatoptionswidget.hpp widgets/outputformatoptionswidget/outputformatoptionswidget.ui
     widgets/savednotes/savednotes.hpp
     widgets/aboutdialog/aboutdialog.cpp widgets/aboutdialog/aboutdialog.hpp widgets/aboutdialog/aboutdialog.ui
+    widgets/preferencesdialog/preferencesdialog.cpp widgets/preferencesdialog/preferencesdialog.hpp
     widgets/licencedialog/licencedialog.cpp widgets/licencedialog/licencedialog.hpp widgets/licencedialog/licencedialog.ui
     widgets/renderworker/renderworker.cpp widgets/renderworker/renderworker.hpp
 
@@ -90,6 +91,7 @@ qt_add_executable(Platemaker
     widgets/stripeditor/objectstack/rowglyph.cpp widgets/stripeditor/objectstack/rowglyph.hpp
     widgets/stripeditor/objectstack/objectstack.cpp widgets/stripeditor/objectstack/objectstack.hpp
     widgets/stripeditor/objectstack/objectmenu.cpp widgets/stripeditor/objectstack/objectmenu.hpp
+    widgets/stripeditor/objectstack/canvasmenu.cpp widgets/stripeditor/objectstack/canvasmenu.hpp
     widgets/stripeditor/presetstore.cpp widgets/stripeditor/presetstore.hpp
     widgets/stripeditor/presets/presetsdialog.cpp widgets/stripeditor/presets/presetsdialog.hpp widgets/stripeditor/presets/presetsdialog.ui
     widgets/stripeditor/scrolledpage.hpp
@@ -211,6 +213,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/outputformatoptionswidget
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/savednotes
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/aboutdialog
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/preferencesdialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/licencedialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/renderworker
     # The strip editor is one include root: its files include each other by folder

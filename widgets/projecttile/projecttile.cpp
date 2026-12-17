@@ -95,6 +95,7 @@ ProjectTile::ProjectTile(QWidget* parent)
     nameFont.setPointSizeF(nameFont.pointSizeF() * k_nameScale);
     nameFont.setBold(true);
     m_name->setFont(nameFont);
+    m_name->setProperty("heading", true);   // the app's title type (style.qss)
     m_facts->setTextFormat(Qt::RichText);
     for (QLabel* text : {m_name, m_facts})
         text->setContentsMargins(k_textMargin, 0, k_textMargin, 0);

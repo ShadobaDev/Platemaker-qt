@@ -91,6 +91,8 @@ constexpr QLatin1StringView k_takeMime{"application/x-platemaker-script-take"};
 constexpr int k_dropLineWidth = 2;
 
 //! A text-box framed as selected: a pixel wider than its plain frame, and rounded as the style rounds it (by eye).
+//! The wider frame grows inward: a plain frame pads the difference, so selecting moves nothing.
+constexpr int k_plainFrameWidth    = 1;
 constexpr int k_selectedFrameWidth = 2;
 constexpr int k_frameRadius        = 4;
 
@@ -315,14 +317,16 @@ public:
             button->setIconSize(QSize(k_buttonIcon, k_buttonIcon));
             button->setToolTip(buttons[b].tooltip);
             button->setEnabled(buttons[b].enabled);
+            // A fixed square: no padding, or the app's button padding cuts a glyph (the ▲ ▼).
+            QString style = QStringLiteral("QPushButton { padding: 0px; }");
             const QString& icon = buttons[b].icon;
             if (icon.startsWith(QStringLiteral("add-")) || icon == QStringLiteral("delete.svg"))
-                // Only :hover is styled: at rest the button is drawn by the style, as the others.
-                button->setStyleSheet(
-                    QStringLiteral("QPushButton:hover:enabled { background-color: %1; border: 1px solid %1; "
-                                   "border-radius: %2px; }")
-                        .arg(icon == QStringLiteral("delete.svg") ? k_deleteTint : k_addTint)
-                        .arg(k_buttonRadius));
+                // Only :hover is tinted: at rest the button is drawn as the others.
+                style += QStringLiteral(" QPushButton:hover:enabled { background-color: %1; border: 1px solid %1; "
+                                        "border-radius: %2px; }")
+                             .arg(icon == QStringLiteral("delete.svg") ? k_deleteTint : k_addTint)
+                             .arg(k_buttonRadius);
+            button->setStyleSheet(style);
             connect(button, &QPushButton::clicked, this, buttons[b].act);
             row->addWidget(button);
         }
@@ -886,7 +890,12 @@ void Editor::rebuild()
             add->setFlat(true);
             connect(add, &QPushButton::clicked, this,
                     [this, set] { addNote(m_chapterNotes, m_chapterComments.size(), set); });
-            m_layout->addWidget(add, 0, Qt::AlignLeft);
+            // In from the edge as a page-box's contents are: in a diff the layout has no margin of its own.
+            auto* row = new QHBoxLayout;
+            row->setContentsMargins(style()->pixelMetric(QStyle::PM_LayoutLeftMargin), 0, 0, 0);
+            row->addWidget(add);
+            row->addStretch();
+            m_layout->addLayout(row);
         }
     }
     m_layout->addStretch();
@@ -928,17 +937,17 @@ void Editor::showSelected()
             const bool typing   = !m_readOnly && view.edit && view.edit->hasFocus();
             // A plain frame is drawn in the palette's WindowText, which its children would inherit: the colour is set
             // on the frame alone, by a style sheet, rounded as the style's frame is.
-            QString style;
-            if (selected || typing)
-                style = QStringLiteral("#%1 { border: %2; border-radius: %3px; %4}")
-                            .arg(view.box->objectName(),
-                                 selected ? QStringLiteral("%1px solid palette(highlight)").arg(k_selectedFrameWidth)
-                                          : QStringLiteral("1px solid palette(window-text)"))
-                            .arg(k_frameRadius)
-                            .arg(typing ? QStringLiteral("border-left: %1px solid palette(highlight); ")
-                                              .arg(k_typingEdgeWidth)
-                                        : QString());
-            view.box->setStyleSheet(style);
+            const int frame = selected ? k_selectedFrameWidth : k_plainFrameWidth;
+            view.box->setStyleSheet(
+                QStringLiteral("#%1 { border: %2px solid %3; border-radius: %4px; padding: %5px; %6}")
+                    .arg(view.box->objectName())
+                    .arg(frame)
+                    .arg(selected ? QStringLiteral("palette(highlight)") : QStringLiteral("palette(window-text)"))
+                    .arg(k_frameRadius)
+                    .arg(k_selectedFrameWidth - frame)
+                    .arg(typing ? QStringLiteral("border-left: %1px solid palette(highlight); padding-left: 0px; ")
+                                      .arg(k_typingEdgeWidth)
+                                : QString()));
         }
 }
 

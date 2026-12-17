@@ -1,6 +1,7 @@
 #include "stagecard.hpp"
 
 #include <QFont>
+#include <QFontInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
@@ -11,13 +12,21 @@
 
 #include <algorithm>
 
+namespace {
+//! How much larger than the body text a step's title is: its small caps read smaller than the body's face.
+constexpr int k_titleGrowthPx = 3;
+constexpr int k_cornerRadius  = 9;   //!< A card's corners, in logical pixels.
+} // namespace
+
 StageCard::StageCard(QWidget* parent)
     : QWidget(parent)
 {
     setCursor(Qt::PointingHandCursor);
 
     m_titleLabel = new QLabel(this);
-    { QFont f = m_titleLabel->font(); f.setBold(true); m_titleLabel->setFont(f); }
+    { QFont f = m_titleLabel->font(); f.setBold(true);
+      f.setPixelSize(QFontInfo(f).pixelSize() + k_titleGrowthPx); m_titleLabel->setFont(f); }
+    m_titleLabel->setProperty("heading", true);   // the app's title type (style.qss)
 
     m_subtitleLabel = new QLabel(this);
     m_subtitleLabel->setEnabled(false); // muted (disabled-palette text)
@@ -109,12 +118,13 @@ void StageCard::restyle()
     // palette() references (theme-aware); the "+" is transparent until the card is hovered, then green —
     // a hover-reveal driven entirely by :hover, so it can never get "stuck".
     setStyleSheet(QStringLiteral(
-        "StageCard { background: %1; border: 1px %2 %3; border-radius: 9px; }"
+        "StageCard { background: %1; border: 1px %2 %3; border-radius: %4px; }"
         "StageCard:hover { border: 2px %2 palette(highlight); }"
         "StageCard QToolButton { border: none; background: transparent; padding: 1px 4px; }"
         "StageCard QToolButton#stageAddBtn { color: transparent; font-weight: bold; }"
         "StageCard:hover QToolButton#stageAddBtn { color: rgb(46, 160, 67); }") // success green
-        .arg(bg, borderStyle, borderColor));
+        .arg(bg, borderStyle, dim ? QStringLiteral("transparent") : borderColor)   // dim: dashes in paintEvent()
+        .arg(k_cornerRadius));
 
     m_titleLabel->setEnabled(!dim);          // greyed title on an inactive placeholder
     m_addButton->setVisible(m_wantAdd);      // space reserved; the QSS reveals its colour on hover
@@ -151,4 +161,20 @@ void StageCard::paintEvent(QPaintEvent*)
     opt.initFrom(this);
     QPainter p(this);
     style()->drawPrimitive(QStyle::PE_Widget, &opt, &p, this);
+
+    // A dimmed card's dashes are drawn here, in whole screen pixels: a 1px stylesheet border at a fractional
+    // scale (150%) lands half on a pixel, sharp on one side and smeared to nothing on the other.
+    if (isDimmed() && !underMouse()) {
+        const qreal dpr   = devicePixelRatioF();
+        const int   width = qMax(1, qRound(dpr));   // device pixels
+        p.save();
+        p.scale(1.0 / dpr, 1.0 / dpr);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(palette().color(QPalette::Mid), width, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        const QRectF device(0, 0, qRound(this->width() * dpr), qRound(height() * dpr));
+        const qreal  inset = width / 2.0;
+        p.drawRoundedRect(device.adjusted(inset, inset, -inset, -inset), k_cornerRadius * dpr, k_cornerRadius * dpr);
+        p.restore();
+    }
 }

@@ -15,57 +15,20 @@
   </property>
   <property name="styleSheet">
    <string notr="true">
-QDialog {
-    background-color: #1e1e1e;
-    color: #e0e0e0;
-}
-QLabel {
-    color: #cccccc;
-    font-size: 12px;
-}
-QListWidget {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #3d3d3d;
-    border-radius: 3px;
-    font-size: 12px;
-    outline: none;
-}
 QListWidget::item {
     padding: 6px 10px;
     border-bottom: 1px solid #333333;
 }
-QListWidget::item:selected {
-    background-color: #0d3a5c;
-    color: #ffffff;
-}
 QListWidget::item:hover:!selected {
-    background-color: #383838;
+    background: rgba(255, 255, 255, 0.06);
 }
 QPushButton {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    border-radius: 3px;
-    padding: 5px 14px;
-    font-size: 12px;
     min-width: 80px;
 }
-QPushButton:hover {
-    background-color: #3d3d3d;
-    border-color: #0078d7;
-}
-QPushButton:disabled {
-    color: #555555;
-    border-color: #3a3a3a;
-}
 QPushButton#buttonNew {
-    background-color: #0078d7;
-    color: #ffffff;
-    border: none;
-}
-QPushButton#buttonNew:hover {
-    background-color: #1a8fe8;
+    background: palette(highlight);
+    color: palette(highlighted-text);
+    border-color: palette(highlight);
 }
 QPushButton#buttonDelete:enabled {
     color: #e06060;
@@ -74,7 +37,7 @@ QPushButton#buttonDelete:enabled:hover {
     border-color: #e06060;
     background-color: #3a2020;
 }
-   </string>
+</string>
   </property>
 
   <layout class="QVBoxLayout" name="verticalLayoutMain">
@@ -92,9 +55,6 @@ QPushButton#buttonDelete:enabled:hover {
       <widget class="QListWidget" name="listWidgetProfiles">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Expanding" vsizetype="Expanding"/>
-       </property>
-       <property name="toolTip">
-        <string>★ marks the active output profile</string>
        </property>
       </widget>
      </item>

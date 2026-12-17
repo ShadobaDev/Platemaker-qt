@@ -155,6 +155,7 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     QFont subjectFont = m_subject->font();
     subjectFont.setBold(true);
     m_subject->setFont(subjectFont);
+    m_subject->setProperty("heading", true);   // the app's title type (style.qss)
     m_header = new QHBoxLayout;
     m_header->addWidget(m_subject);
     m_header->addStretch(1);

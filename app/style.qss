@@ -1,0 +1,84 @@
+/* Platemaker's look, laid over the platform style (windows11, or Fusion). Every colour is a palette role or
+   a tint of white or black, so the system's accent and the dark scheme stay the only sources of colour (one
+   exception: the profile lists' selection, at the end). A
+   widget's own stylesheet adds to this one; it repeats none of it. */
+
+/* Titles: groups, and the labels that name a thing (a project, a selected object, a workflow step: they
+   carry the property heading). A label keeps its own size. The lines around a group are drawn by the
+   application's style (MenuBarIconTextStyle), which a stylesheet cannot do without a patch behind the title. */
+QGroupBox, QLabel[heading="true"] {
+    font-family: "Alegreya Sans SC";
+    font-weight: bold;
+}
+QGroupBox {
+    font-size: 14px;
+}
+QGroupBox QGroupBox {
+    font-size: 13px;
+}
+
+/* Separator lines: fainter than a group's lines, so a group reads as the stronger division. */
+QFrame[frameShape="4"], QFrame[frameShape="HLine"], QFrame[frameShape="5"], QFrame[frameShape="VLine"] {
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    max-height: 1px;
+}
+QFrame[frameShape="5"], QFrame[frameShape="VLine"] {
+    max-height: 16777215px;
+    max-width: 1px;
+}
+
+/* Buttons: a soft fill that tells them from the background, lighter on hover; the default one, and the one
+   marked primary (the screen's main action), wear the accent. */
+QPushButton {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 4px;
+    padding: 4px 12px;
+}
+QPushButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+QPushButton:pressed, QPushButton:checked {
+    background: rgba(255, 255, 255, 0.16);
+}
+QPushButton:disabled {
+    color: palette(placeholder-text);
+    background: rgba(255, 255, 255, 0.03);
+    border-color: transparent;
+}
+QPushButton:default, QPushButton[primary="true"] {
+    background: palette(highlight);
+    color: palette(highlighted-text);
+    border-color: palette(highlight);
+}
+QPushButton:default:hover, QPushButton[primary="true"]:hover {
+    border-color: palette(highlighted-text);
+}
+
+/* The inspector's sections: an open one is bold, marked by the accent on its left. */
+CollapsibleSection > QToolButton {
+    border: none;
+    border-left: 3px solid transparent;
+    border-radius: 0px;
+    padding: 3px 4px;
+    background: transparent;
+}
+CollapsibleSection > QToolButton:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+CollapsibleSection > QToolButton:checked {
+    font-weight: bold;
+    border-left-color: palette(highlight);
+}
+
+/* The profile lists: a selected profile is a calm blue, whatever the system's accent (a strong accent
+   such as red is loud across a whole row), and no focus frame around it: the colour alone says which. */
+ManageCanvasProfilesDialog QListWidget, ManageOutputProfilesDialog QListWidget {
+    outline: 0;
+}
+ManageCanvasProfilesDialog QListWidget::item:selected, ManageOutputProfilesDialog QListWidget::item:selected {
+    background: #264f78;
+    color: palette(highlighted-text);
+}

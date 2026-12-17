@@ -29,7 +29,7 @@ QMainWindow::separator {
 }
 
 QMainWindow::separator:hover {
-    background-color: #0078d7;
+    background-color: palette(highlight);
 }
 
 /* PROJECT DOCK TABS: intentionally left unstyled so they render in the platform's native tab

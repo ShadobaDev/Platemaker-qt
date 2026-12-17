@@ -11,6 +11,11 @@
  * icon + text pair and reserves the right width for it (from the text's font metrics,
  * since the base only measures the icon). Every other control is delegated unchanged to
  * the underlying platform style.
+ *
+ * It also draws a group box's frame: a thin rounded box broken by the title (the caller clips the title
+ * out), fainter for a group inside another. A stylesheet can only fake
+ * that break with a patch of background behind the title, which shows wherever the background is not
+ * exactly the palette's.
  */
 class MenuBarIconTextStyle : public QProxyStyle
 {
@@ -51,9 +56,23 @@ public:
     void drawControl(ControlElement element, const QStyleOption *opt,
                      QPainter *p, const QWidget *widget) const override;
 
+    //! A group box's frame; see the class description.
+    void drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,
+                       const QWidget *widget) const override;
+
+    //! Moves a group box's title in from its left line, and its contents in from that line.
+    QRect subControlRect(ComplexControl control, const QStyleOptionComplex *opt, SubControl sc,
+                         const QWidget *widget) const override;
+
 private:
     static constexpr int kPad = 10;  //!< Left/right padding inside the item (also the hover margin).
     static constexpr int kGap = 4;   //!< Gap between icon and text.
+    static constexpr int kTitleInset   = 10;   //!< From a group's left line to its title.
+    static constexpr int kContentInset = 10;   //!< From a group's left line to its contents.
+    static constexpr double kLineAlpha       = 0.26;   //!< A group's lines: the text's colour, this opaque.
+    static constexpr double kNestedLineAlpha = 0.18;   //!< ...and a group's inside another, fainter.
+    static constexpr double kHalfPixel       = 0.5;    //!< Lines drawn this far inside the frame, not on its edge.
+    static constexpr double kFrameRadius     = 4.0;    //!< A group frame's corners.
 };
 
 #endif // MENUBARICONTEXTSTYLE_HPP

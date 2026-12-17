@@ -31,6 +31,7 @@ StripState::StripState(QWidget* parent)
     QFont bold = m_subject->font();
     bold.setBold(true);
     m_subject->setFont(bold);
+    m_subject->setProperty("heading", true);
     lay->addWidget(m_subject);
 
     m_details = new QLabel(this);

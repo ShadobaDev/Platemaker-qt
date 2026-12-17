@@ -21,71 +21,25 @@
   </property>
   <property name="styleSheet">
    <string notr="true">
-QDialog {
-    background-color: #1e1e1e;
-    color: #e0e0e0;
-}
-QLabel {
-    color: #cccccc;
-    font-size: 12px;
-}
-QTableWidget {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #3d3d3d;
-    border-radius: 3px;
-    font-size: 12px;
-    gridline-color: #333333;
-    outline: none;
-}
-QTableWidget::item {
-    padding: 4px 8px;
-}
-QTableWidget::item:selected {
-    background-color: #0d3a5c;
-    color: #ffffff;
-}
-QHeaderView::section {
-    background-color: #252525;
-    color: #aaaaaa;
-    padding: 4px 8px;
-    border: none;
-    border-bottom: 1px solid #3d3d3d;
-    font-size: 11px;
-}
 QPushButton {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    border-radius: 3px;
-    padding: 5px 14px;
-    font-size: 12px;
     min-width: 80px;
 }
-QPushButton:hover {
-    background-color: #3d3d3d;
-    border-color: #0078d7;
-}
-QPushButton:disabled {
-    color: #555555;
-    border-color: #3a3a3a;
-}
-QPushButton#buttonGenerateSelected {
+QPushButton#buttonGenerateSelected:enabled {
     background-color: #2d3a2d;
     color: #7aba7a;
     border-color: #4a7a4a;
 }
-QPushButton#buttonGenerateSelected:hover {
+QPushButton#buttonGenerateSelected:enabled:hover {
     background-color: #3a4a3a;
 }
-QPushButton#buttonDeleteTemplate {
+QPushButton#buttonDeleteTemplate:enabled {
     color: #e06060;
 }
-QPushButton#buttonDeleteTemplate:hover {
+QPushButton#buttonDeleteTemplate:enabled:hover {
     border-color: #e06060;
     background-color: #3a2020;
 }
-   </string>
+</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayoutMain">
    <property name="spacing">
@@ -106,7 +60,9 @@ QPushButton#buttonDeleteTemplate:hover {
    <item>
     <widget class="QLabel" name="labelHint">
      <property name="styleSheet">
-      <string notr="true">color: #888888; font-size: 11px;</string>
+      <string notr="true">
+color: palette(placeholder-text); font-size: 11px;
+</string>
      </property>
      <property name="text">
       <string>Templates are saved as PSD or PNG into a &quot;templates&quot; folder next to the workspace. A PSD opens in Procreate as a canvas of exactly the profile's size; a PNG is placed on one. A template is &quot;Outdated&quot; when its canvas profile changed since it was generated.</string>

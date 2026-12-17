@@ -328,10 +328,11 @@ if(PLATEMAKER_GUI_BUILD_TESTS)
     add_test(NAME strip_editor_layers COMMAND ${PLATEMAKER_CHECK_LAYERS})
 endif()
 
-# About-dialog metadata injected as compile definitions — only the two facts this app owns:
-#   PLATEMAKER_GUI_VERSION — this app's project() version
-#   PLATEMAKER_GUI_LICENCE — the GUI's own licence
-#   PLATEMAKER_QT_LICENCE  — Qt's licence (Qt is linked directly, so the GUI legitimately knows it)
+# About-dialog metadata injected as compile definitions — only the facts this app owns:
+#   PLATEMAKER_GUI_VERSION  — this app's project() version
+#   PLATEMAKER_GUI_LICENCE  — the GUI's own licence
+#   PLATEMAKER_QT_LICENCE   — Qt's licence (Qt is linked directly, so the GUI legitimately knows it)
+#   PLATEMAKER_FONT_VERSION — the version of the bundled group-title font (fonts/), also in the SBOM
 # Keeping them here means a licence change is a one-line build-file edit, not a code hunt.
 #
 # libplatemaker, libvips and nlohmann/json are deliberately NOT here: the About dialog reads
@@ -340,11 +341,13 @@ endif()
 # SPDX identifiers (they key the licence-text files the About dialog opens).
 set(PLATEMAKER_GUI_LICENCE  "GPL-3.0-only")
 set(PLATEMAKER_QT_LICENCE   "LGPL-3.0-only")
+set(PLATEMAKER_FONT_VERSION "2.003")
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PLATEMAKER_GUI_VERSION="${PROJECT_VERSION}"
     PLATEMAKER_GUI_LICENCE="${PLATEMAKER_GUI_LICENCE}"
-    PLATEMAKER_QT_LICENCE="${PLATEMAKER_QT_LICENCE}")
+    PLATEMAKER_QT_LICENCE="${PLATEMAKER_QT_LICENCE}"
+    PLATEMAKER_FONT_VERSION="${PLATEMAKER_FONT_VERSION}")
 
 # -----------------------------------------------------------------------------
 # Product SBOM + licence texts (credits/)
@@ -378,6 +381,9 @@ file(MAKE_DIRECTORY "${_pm_app_credits}/licenses")
 file(COPY "${platemaker_CREDITS_DIR}/licenses/" DESTINATION "${_pm_app_credits}/licenses")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
                "${_pm_app_credits}/licenses/GPL-3.0-only.txt" COPYONLY)
+# The bundled group-title font: the OFL asks for its copyright notice and licence beside every copy.
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/fonts/OFL.txt"
+               "${_pm_app_credits}/licenses/OFL-1.1.txt" COPYONLY)
 
 # The lib's Windows package also ships a human THIRD-PARTY-NOTICES.txt (the full bundled DLL graph:
 # glib, libpng, libimagequant, …). Carry it into the product credits so it reaches the installed app
@@ -418,6 +424,19 @@ set(_pm_app_pkg "{
 string(JSON _pm_sbom SET "${_pm_sbom}" packages "${_pm_npkg}" "${_pm_qt_pkg}")
 math(EXPR _pm_npkg1 "${_pm_npkg}+1")
 string(JSON _pm_sbom SET "${_pm_sbom}" packages "${_pm_npkg1}" "${_pm_app_pkg}")
+set(_pm_font_pkg "{
+  \"SPDXID\": \"SPDXRef-Package-AlegreyaSansSC\",
+  \"name\": \"Alegreya Sans SC\",
+  \"versionInfo\": \"${PLATEMAKER_FONT_VERSION}\",
+  \"supplier\": \"Organization: Huerta Tipografica\",
+  \"downloadLocation\": \"https://github.com/huertatipografica/Alegreya-Sans\",
+  \"filesAnalyzed\": false,
+  \"licenseConcluded\": \"OFL-1.1\",
+  \"licenseDeclared\": \"OFL-1.1\",
+  \"copyrightText\": \"Copyright 2013 The Alegreya Sans Project Authors\"
+}")
+math(EXPR _pm_npkg2 "${_pm_npkg}+2")
+string(JSON _pm_sbom SET "${_pm_sbom}" packages "${_pm_npkg2}" "${_pm_font_pkg}")
 
 # Product relationships: KEEP the lib's graph intact — libplatemaker → libvips / nlohmann AND the
 # whole bundled-DLL closure (libvips → glib, libpng, … plus the compiler-runtime edges) that the lib
@@ -432,6 +451,9 @@ string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel}"
 math(EXPR _pm_nrel1 "${_pm_nrel}+1")
 string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel1}"
        "{ \"spdxElementId\": \"SPDXRef-Package-Platemaker\", \"relationshipType\": \"DEPENDS_ON\", \"relatedSpdxElement\": \"SPDXRef-Package-Qt\" }")
+math(EXPR _pm_nrel2 "${_pm_nrel}+2")
+string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel2}"
+       "{ \"spdxElementId\": \"SPDXRef-Package-Platemaker\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-AlegreyaSansSC\" }")
 
 string(TIMESTAMP _pm_sbom_stamp "%Y%m%d%H%M%S" UTC)
 string(JSON _pm_sbom SET "${_pm_sbom}" name "\"Platemaker-${PROJECT_VERSION}\"")

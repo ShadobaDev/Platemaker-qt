@@ -69,4 +69,8 @@
     <file alias="objectmenu/save-preset.svg">../icons/objectmenu/save-preset.svg</file>
     <file alias="objectmenu/reset.svg">../icons/objectmenu/reset.svg</file>
   </qresource>
+  <qresource prefix="/">
+    <file alias="style.qss">style.qss</file>
+    <file alias="fonts/AlegreyaSansSC-Bold.ttf">../fonts/AlegreyaSansSC-Bold.ttf</file>
+  </qresource>
 </RCC>

@@ -60,7 +60,7 @@
           <enum>Qt::LayoutDirection::LeftToRight</enum>
          </property>
          <property name="title">
-          <string>Toolbox</string>
+          <string>Input control</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
@@ -112,13 +112,6 @@
            </widget>
           </item>
           <item>
-           <widget class="Line" name="line">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QGroupBox" name="groupBoxCanvasProfiles">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
@@ -163,13 +156,6 @@
            </widget>
           </item>
           <item>
-           <widget class="Line" name="line_8">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QGroupBox" name="groupSortBy">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
@@ -178,7 +164,7 @@
              </sizepolicy>
             </property>
             <property name="title">
-             <string>Sort By:</string>
+             <string>Sort By</string>
             </property>
             <property name="alignment">
              <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
@@ -213,16 +199,9 @@
            </widget>
           </item>
           <item>
-           <widget class="Line" name="line_2">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QGroupBox" name="groupBoxAutosort">
             <property name="title">
-             <string>Auto-sort rules:</string>
+             <string>Auto-sort rules</string>
             </property>
             <layout class="QVBoxLayout" name="verticalLayout_7">
              <item>
@@ -405,7 +384,7 @@
           <enum>Qt::LayoutDirection::LeftToRight</enum>
          </property>
          <property name="title">
-          <string>Toolbox</string>
+          <string>Output control</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
@@ -427,13 +406,6 @@
               <widget class="QComboBox" name="comboBoxOutputProfile"/>
              </item>
             </layout>
-           </widget>
-          </item>
-          <item>
-           <widget class="Line" name="line_7">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
            </widget>
           </item>
           <item>
@@ -502,13 +474,6 @@
            </widget>
           </item>
           <item>
-           <widget class="Line" name="line_3">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QGroupBox" name="groupOutputImageOptions">
             <property name="title">
              <string>Image options</string>
@@ -530,13 +495,6 @@
            </spacer>
           </item>
           <item>
-           <widget class="Line" name="line_6">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QPushButton" name="pushButtonRefresh">
             <property name="toolTip">
              <string>Re-scan input and output files on disk and update their status (detects deleted or externally modified outputs).</string>
@@ -548,6 +506,9 @@
           </item>
           <item>
            <widget class="QPushButton" name="pushButtonRender">
+            <property name="primary" stdset="0">
+             <bool>true</bool>
+            </property>
             <property name="text">
              <string>Render</string>
             </property>

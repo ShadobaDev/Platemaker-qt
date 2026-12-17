@@ -1,8 +1,22 @@
 #include "menubaricontextstyle.hpp"
 
+#include <QGroupBox>
 #include <QIcon>
 #include <QPainter>
 #include <QStyleOptionMenuItem>
+
+#include <algorithm>
+
+namespace {
+//! Whether @p widget sits inside another group box.
+bool isNested(const QWidget *widget)
+{
+    for (const QWidget *w = widget ? widget->parentWidget() : nullptr; w; w = w->parentWidget())
+        if (qobject_cast<const QGroupBox *>(w))
+            return true;
+    return false;
+}
+} // namespace
 
 QSize MenuBarIconTextStyle::sizeFromContents(ContentsType type, const QStyleOption *opt,
                                              const QSize &size, const QWidget *widget) const
@@ -55,4 +69,44 @@ void MenuBarIconTextStyle::drawControl(ControlElement element, const QStyleOptio
         }
     }
     QProxyStyle::drawControl(element, opt, p, widget);
+}
+
+QRect MenuBarIconTextStyle::subControlRect(ComplexControl control, const QStyleOptionComplex *opt,
+                                          SubControl sc, const QWidget *widget) const
+{
+    QRect r = QProxyStyle::subControlRect(control, opt, sc, widget);
+    if (control != CC_GroupBox)
+        return r;
+    const auto *box = qstyleoption_cast<const QStyleOptionGroupBox *>(opt);
+    if (!box || (box->subControls & SC_GroupBoxCheckBox))
+        return r;   // a checkable group keeps the platform's layout
+    const int left = QProxyStyle::subControlRect(control, opt, SC_GroupBoxFrame, widget).left();
+    if (sc == SC_GroupBoxLabel)
+        r.moveLeft(left + kTitleInset);
+    else if (sc == SC_GroupBoxContents)
+        r.setLeft(std::max(r.left(), left + kContentInset));
+    return r;
+}
+
+void MenuBarIconTextStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,
+                                         const QWidget *widget) const
+{
+    // A group box's frame: a thin rounded box in a tint of the text's colour, fainter for a group inside
+    // another. The caller (QCommonStyle, or the stylesheet style) has already clipped out the title, so the
+    // top line breaks around it on its own.
+    if (element != PE_FrameGroupBox) {
+        QProxyStyle::drawPrimitive(element, opt, p, widget);
+        return;
+    }
+    QColor line = opt->palette.color(QPalette::Text);
+    line.setAlphaF(isNested(widget) ? kNestedLineAlpha : kLineAlpha);
+    // Half a pixel inside the rect: a line on the edge itself lies half outside the widget, and at a
+    // fractional scale (150 %) the clip can take all of it — the left side vanished on some groups.
+    const QRectF r = QRectF(opt->rect).adjusted(kHalfPixel, kHalfPixel, -kHalfPixel, -kHalfPixel);
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    p->setPen(line);
+    p->setBrush(Qt::NoBrush);
+    p->drawRoundedRect(r, kFrameRadius, kFrameRadius);
+    p->restore();
 }

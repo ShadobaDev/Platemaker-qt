@@ -15,69 +15,21 @@
   </property>
   <property name="styleSheet">
    <string notr="true">
-QDialog {
-    background-color: #1e1e1e;
-    color: #e0e0e0;
-}
-QGroupBox {
-    color: #aaaaaa;
-    border: 1px solid #3d3d3d;
-    border-radius: 4px;
-    margin-top: 8px;
-    padding-top: 8px;
-    font-size: 11px;
-}
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 8px;
-    padding: 0 4px;
-}
-QLabel {
-    color: #cccccc;
-    font-size: 12px;
-}
 QLabel[savedNote="true"] {
-    color: #808080;
+    color: palette(placeholder-text);
     font-size: 9px;
 }
-QLineEdit {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    border-radius: 3px;
-    padding: 3px 6px;
-    font-size: 12px;
-}
-QLineEdit:focus {
-    border: 1px solid #0078d7;
-}
-QPushButton {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    border-radius: 3px;
-    padding: 5px 14px;
-    font-size: 12px;
-}
-QPushButton:hover {
-    background-color: #3d3d3d;
-    border-color: #0078d7;
-}
 QPushButton#buttonSave {
-    background-color: #0078d7;
-    color: #ffffff;
-    border: none;
-    font-weight: bold;
-}
-QPushButton#buttonSave:hover {
-    background-color: #1a8fe8;
+    background: palette(highlight);
+    color: palette(highlighted-text);
+    border-color: palette(highlight);
 }
 QFrame#previewFrame {
     background-color: #141414;
     border: 1px solid #3d3d3d;
     border-radius: 4px;
 }
-   </string>
+</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayoutMain">
    <property name="spacing">
@@ -473,7 +425,9 @@ QFrame#previewFrame {
         <item>
          <widget class="QLabel" name="labelPreviewTitle">
           <property name="styleSheet">
-           <string>color: #666666; font-size: 11px;</string>
+           <string>
+color: palette(placeholder-text); font-size: 11px;
+</string>
           </property>
           <property name="text">
            <string>Preview</string>
@@ -499,7 +453,9 @@ QFrame#previewFrame {
         <item>
          <widget class="QLabel" name="labelPreviewDimensions">
           <property name="styleSheet">
-           <string>color: #666666; font-size: 10px;</string>
+           <string>
+color: palette(placeholder-text); font-size: 10px;
+</string>
           </property>
           <property name="text">
            <string>800 × 1280 px</string>

@@ -2,6 +2,8 @@
 #include "menubaricontextstyle.hpp"
 
 #include <QApplication>
+#include <QFile>
+#include <QFontDatabase>
 #include <QSettings>
 #include <QStyleHints>
 #include <QOperatingSystemVersion>
@@ -63,18 +65,29 @@ namespace {
 // An explicit dark palette for the Fusion fallback (Windows 10). Fusion's own standard palette is
 // light, and QStyleHints::setColorScheme(Dark) does not reliably darken it on the Win10 platform
 // theme — so palette-driven text (menu items, list rows with no explicit colour) comes out black on
-// the app's hardcoded-dark chrome, readable only when a selection/hover paints the OS accent behind
-// it. A palette set directly on the QApplication is not reset by the style, so it holds. Only applied
-// on the Fusion path; the native windows11 path keeps its own (already-correct) dark palette. Colours
-// mirror the hardcoded dark dialogs (#1e1e1e / #2d2d2d / #e0e0e0) and the app accent (#0078d7), so
-// unstyled chrome matches the styled dialogs and hover/selection is the app blue, not the OS accent.
+// the app's dark chrome, readable only when a selection/hover paints the OS accent behind it. A
+// palette set directly on the QApplication is not reset by the style, so it holds. Only applied on the
+// Fusion path; the native windows11 path keeps its own (already-correct) dark palette. The accent is the
+// system's, as on the windows11 path, so a selection looks the same on both.
+constexpr double k_minAccentLightness = 0.45;   //!< An accent darker than this (HSL) is lost on the dark chrome.
+
+//! The accent, lifted to a lightness that reads on the dark chrome — as Windows does in dark mode, which
+//! draws with a lighter variant of a dark accent. Its hue and saturation stay the system's.
+QColor readableAccent(const QColor& accent)
+{
+    if (accent.lightnessF() >= k_minAccentLightness)
+        return accent;
+    return QColor::fromHslF(accent.hslHueF(), accent.hslSaturationF(), k_minAccentLightness);
+}
+
 QPalette fusionDarkPalette()
 {
     const QColor window (0x2d, 0x2d, 0x2d);
     const QColor base   (0x1e, 0x1e, 0x1e);
     const QColor text   (0xe0, 0xe0, 0xe0);
     const QColor dim    (0x80, 0x80, 0x80);
-    const QColor accent (0x00, 0x78, 0xd7);
+    // The system's accent, as the platform theme reports it: Fusion's own palette would bring a blue of its own.
+    const QColor accent = QGuiApplication::palette().color(QPalette::Accent);
 
     QPalette p;
     p.setColor(QPalette::Window,          window);
@@ -89,6 +102,7 @@ QPalette fusionDarkPalette()
     p.setColor(QPalette::BrightText,      QColor(Qt::white));
     p.setColor(QPalette::Link,            accent);
     p.setColor(QPalette::Highlight,       accent);
+    p.setColor(QPalette::Accent,          accent);
     p.setColor(QPalette::HighlightedText, QColor(Qt::white));
     p.setColor(QPalette::PlaceholderText, dim);
 
@@ -136,9 +150,8 @@ int main(int argc, char *argv[])
     // covers the dev run straight from the build directory. (qsvgicon.dll imports Qt6Svg.dll — verified.)
     { QSvgRenderer qtSvgLoadTimeAnchor; Q_UNUSED(qtSvgLoadTimeAnchor); }
 
-    // The app is a dark-only design (every dialog hardcodes dark stylesheets: #1e1e1e / #2d2d2d
-    // backgrounds, #e0e0e0 text). Left to the OS theme, the plain widgets follow a light OS setting
-    // while that light-grey text stays put — unreadable. Force the dark colour scheme so the native
+    // The app is a dark-only design (its stylesheet tints with white over the palette). Left to the OS
+    // theme, the plain widgets would follow a light OS setting while the tints stay light — unreadable. Force the dark colour scheme so the native
     // style renders dark regardless of the OS setting, and we keep the platform's own look (on Windows
     // the windows11 style: lighter-grey rounded controls, the accent left-bar on selected rows).
     // Requires Qt 6.8+ (QStyleHints::setColorScheme); the CMake minimum is pinned accordingly.
@@ -174,6 +187,22 @@ int main(int argc, char *argv[])
     // on the Fusion path. The native windows11 path already renders dark from the scheme, so leave it be.
     if (!nativeDarkCapable)
         a.setPalette(fusionDarkPalette());
+
+    // The system's accent, on either path, where it reads on the dark chrome.
+    {
+        QPalette lifted = a.palette();
+        const QColor accent = readableAccent(lifted.color(QPalette::Accent));
+        lifted.setColor(QPalette::Accent, accent);
+        lifted.setColor(QPalette::Highlight, accent);
+        a.setPalette(lifted);
+    }
+
+    // One stylesheet for the whole application, over whichever style was chosen above. The font of its group
+    // titles ships with the application, so they read the same on every system.
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/AlegreyaSansSC-Bold.ttf"));
+    QFile look(QStringLiteral(":/style.qss"));
+    if (look.open(QIODevice::ReadOnly))
+        a.setStyleSheet(QString::fromUtf8(look.readAll()));
 
     // App identity + storage backend for QSettings. With IniFormat, settings
     // land in a real file under the OS app-config dir on every platform:

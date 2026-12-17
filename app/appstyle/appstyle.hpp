@@ -1,23 +1,21 @@
-#ifndef MENUBARICONTEXTSTYLE_HPP
-#define MENUBARICONTEXTSTYLE_HPP
+#ifndef APPSTYLE_HPP
+#define APPSTYLE_HPP
 
 #include <QProxyStyle>
 
 /**
- * \brief Draws icon + text together on QMenuBar top-level items.
+ * \brief The application's style: the platform's (windows11, or Fusion), with what a stylesheet cannot draw.
  *
- * QMenuBar (via QCommonStyle) paints a top-level item's icon OR its text, never both —
- * so setting an icon on a menu action hides its label. This proxy restores the
- * icon + text pair and reserves the right width for it (from the text's font metrics,
- * since the base only measures the icon). Every other control is delegated unchanged to
- * the underlying platform style.
+ * - **Menu-bar items with an icon and a text.** QMenuBar (via QCommonStyle) paints a top-level item's icon OR its
+ *   text, never both, so setting an icon on a menu action hides its label. This restores the pair and reserves the
+ *   width for it (from the text's font metrics, since the base only measures the icon).
+ * - **A group box's frame:** a thin rounded box broken by the title (the caller clips the title out), fainter for a
+ *   group inside another. A stylesheet can only fake that break with a patch of background behind the title, which
+ *   shows wherever the background is not exactly the palette's.
  *
- * It also draws a group box's frame: a thin rounded box broken by the title (the caller clips the title
- * out), fainter for a group inside another. A stylesheet can only fake
- * that break with a patch of background behind the title, which shows wherever the background is not
- * exactly the palette's.
+ * Every other control is delegated unchanged to the underlying platform style.
  */
-class MenuBarIconTextStyle : public QProxyStyle
+class AppStyle : public QProxyStyle
 {
 public:
     using QProxyStyle::QProxyStyle;
@@ -75,4 +73,4 @@ private:
     static constexpr double kFrameRadius     = 4.0;    //!< A group frame's corners.
 };
 
-#endif // MENUBARICONTEXTSTYLE_HPP
+#endif // APPSTYLE_HPP

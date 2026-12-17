@@ -1,4 +1,4 @@
-#include "menubaricontextstyle.hpp"
+#include "appstyle.hpp"
 
 #include <QGroupBox>
 #include <QIcon>
@@ -18,7 +18,7 @@ bool isNested(const QWidget *widget)
 }
 } // namespace
 
-QSize MenuBarIconTextStyle::sizeFromContents(ContentsType type, const QStyleOption *opt,
+QSize AppStyle::sizeFromContents(ContentsType type, const QStyleOption *opt,
                                              const QSize &size, const QWidget *widget) const
 {
     QSize s = QProxyStyle::sizeFromContents(type, opt, size, widget);
@@ -36,7 +36,7 @@ QSize MenuBarIconTextStyle::sizeFromContents(ContentsType type, const QStyleOpti
     return s;
 }
 
-void MenuBarIconTextStyle::drawControl(ControlElement element, const QStyleOption *opt,
+void AppStyle::drawControl(ControlElement element, const QStyleOption *opt,
                                        QPainter *p, const QWidget *widget) const
 {
     if (element == CE_MenuBarItem) {
@@ -74,7 +74,7 @@ void MenuBarIconTextStyle::drawControl(ControlElement element, const QStyleOptio
     QProxyStyle::drawControl(element, opt, p, widget);
 }
 
-QRect MenuBarIconTextStyle::subControlRect(ComplexControl control, const QStyleOptionComplex *opt,
+QRect AppStyle::subControlRect(ComplexControl control, const QStyleOptionComplex *opt,
                                           SubControl sc, const QWidget *widget) const
 {
     QRect r = QProxyStyle::subControlRect(control, opt, sc, widget);
@@ -91,7 +91,7 @@ QRect MenuBarIconTextStyle::subControlRect(ComplexControl control, const QStyleO
     return r;
 }
 
-void MenuBarIconTextStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,
+void AppStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,
                                          const QWidget *widget) const
 {
     // A group box's frame: a thin rounded box in a tint of the text's colour, fainter for a group inside

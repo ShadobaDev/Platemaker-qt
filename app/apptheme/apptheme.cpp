@@ -1,7 +1,7 @@
 #include "apptheme.hpp"
 
 #include "accent.hpp"
-#include "menubaricontextstyle.hpp"
+#include "appstyle.hpp"
 
 #include <QApplication>
 #include <QFile>
@@ -37,10 +37,10 @@ void AppTheme::apply(QApplication& app)
     app.styleHints()->setColorScheme(Qt::ColorScheme::Dark);
 
     // Menu-bar icon+text proxy over the platform style (QMenuBar shows only one otherwise): the native
-    // default where it can render dark (windows11), otherwise Fusion (Win10). MenuBarIconTextStyle
+    // default where it can render dark (windows11), otherwise Fusion (Win10). AppStyle
     // inherits QProxyStyle's constructors, so the key selects the wrapped base.
-    app.setStyle(nativeDarkCapable ? new MenuBarIconTextStyle
-                                   : new MenuBarIconTextStyle(QStringLiteral("Fusion")));
+    app.setStyle(nativeDarkCapable ? new AppStyle
+                                   : new AppStyle(QStringLiteral("Fusion")));
 
     // Fusion's own palette is light and the dark-scheme hint above does not darken it on the Win10
     // platform theme, so palette-driven text (menu items, list rows with no explicit colour) renders

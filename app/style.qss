@@ -5,7 +5,7 @@
 
 /* Titles: groups, and the labels that name a thing (a project, a selected object, a workflow step: they
    carry the property heading). A label keeps its own size. The lines around a group are drawn by the
-   application's style (MenuBarIconTextStyle), which a stylesheet cannot do without a patch behind the title. */
+   application's style (AppStyle), which a stylesheet cannot do without a patch behind the title. */
 QGroupBox, QLabel[heading="true"] {
     font-family: "Alegreya Sans SC";
     font-weight: bold;

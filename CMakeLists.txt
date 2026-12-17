@@ -25,7 +25,7 @@ qt_add_executable(Platemaker
     # Qt resources — SVG icons (close button + menu icons), compiled by AUTORCC.
     app/resources.qrc
     # Custom style — icon + text on menu-bar items.
-    app/menubaricontextstyle/menubaricontextstyle.cpp app/menubaricontextstyle/menubaricontextstyle.hpp
+    app/appstyle/appstyle.cpp app/appstyle/appstyle.hpp
     app/apptheme/apptheme.cpp app/apptheme/apptheme.hpp
     app/accent/accent.cpp app/accent/accent.hpp
 
@@ -200,7 +200,7 @@ qt_add_executable(Platemaker
 # basename includes (#include "canvasprofiledialog.hpp", "mainwindow.hpp", …) resolve
 # from any source file regardless of folder.
 target_include_directories(Platemaker PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/app/menubaricontextstyle
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/appstyle
     ${CMAKE_CURRENT_SOURCE_DIR}/app/apptheme
     ${CMAKE_CURRENT_SOURCE_DIR}/app/accent
     ${CMAKE_CURRENT_SOURCE_DIR}/mainwindow

@@ -31,6 +31,8 @@ Requires libplatemaker **0.7.1**.
 - **Two projects can no longer share a name.** *New Project*, *Rename* and *New Project From This* say when a
   name is taken and ask for another. A workspace that already has two projects of one name renames the later
   one when it is opened, and says so.
+- **Hiding or showing a group in the object list no longer closes the application.** Toggling it a few times could
+  crash Platemaker.
 
 ## [1.5.0] — 05.12.2026
 

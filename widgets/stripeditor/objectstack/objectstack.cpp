@@ -152,14 +152,19 @@ ObjectStack::ObjectStack(QTreeWidget* tree, ObjectController& objects, const Str
             // One signal for the box and the name: whichever differs from the group is what changed.
             const QString name = row->text(0);
             QTimer::singleShot(0, this, [this, uid, on, name] {
-                for (const auto& g : m_objects.groups()) {
-                    if (QString::fromStdString(g.uid) != uid)
-                        continue;
-                    if (g.enabled != on)
-                        m_objects.setGroupEnabled(uid, on);
-                    else if (QString::fromStdString(g.name) != name)
-                        m_objects.renameGroup(uid, name);
-                }
+                // Read the group, then change it: a change re-feeds the document, which replaces the list
+                // groups() refers to, so nothing of it may be read after.
+                const auto& groups = m_objects.groups();
+                const auto  g = std::find_if(groups.cbegin(), groups.cend(),
+                                             [&uid](const auto& group) { return QString::fromStdString(group.uid) == uid; });
+                if (g == groups.cend())
+                    return;
+                const bool    enabled = g->enabled;
+                const QString current = QString::fromStdString(g->name);
+                if (enabled != on)
+                    m_objects.setGroupEnabled(uid, on);
+                else if (current != name)
+                    m_objects.renameGroup(uid, name);
             });
             return;
         }

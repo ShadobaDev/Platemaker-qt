@@ -80,5 +80,5 @@ ManageCanvasProfilesDialog QListWidget, ManageOutputProfilesDialog QListWidget {
 }
 ManageCanvasProfilesDialog QListWidget::item:selected, ManageOutputProfilesDialog QListWidget::item:selected {
     background: #264f78;
-    color: palette(highlighted-text);
+    color: #ffffff;   /* the text on this blue, whatever the accent's text is */
 }

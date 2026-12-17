@@ -148,7 +148,7 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 
 - [ ] **Auto-save** on pipeline finish (optional setting)
 
-- [ ] **App looks flat/colorless on Linux vs Windows** — no explicit style is set in `main.cpp`, so Qt
+- [ ] **App looks flat/colorless on Linux vs Windows** — no explicit style is set in `AppTheme`, so Qt
   falls back to native per-platform styling: Windows gets `windows11`/`windowsvista` (dark-mode aware,
   styled GroupBox borders, accent colors); Linux falls back to a much plainer default. (We deliberately
   keep the native windows11 look on Windows — see the light-mode fix — rather than force Fusion, so this

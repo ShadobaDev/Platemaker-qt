@@ -59,9 +59,12 @@ void MenuBarIconTextStyle::drawControl(ControlElement element, const QStyleOptio
                             enabled ? QIcon::Normal : QIcon::Disabled);
 
             const QRect textRect = r.adjusted(kPad + ic + kGap, 0, -kPad, 0);
-            const QPalette::ColorRole role =
-                (mbi->state & State_Selected) ? QPalette::HighlightedText
-                                              : QPalette::ButtonText;
+            // The text on the accent only where the base style fills the item with it: Fusion, for an open menu.
+            // windows11 marks a hovered or open item with a neutral patch, where the accent's text (black on a
+            // light accent) would be wrong.
+            const bool onAccent = (mbi->state & State_Selected) && (mbi->state & State_Sunken)
+                                  && baseStyle()->name() == QLatin1String("fusion");
+            const QPalette::ColorRole role = onAccent ? QPalette::HighlightedText : QPalette::ButtonText;
             drawItemText(p, textRect,
                          Qt::AlignLeft | Qt::AlignVCenter | Qt::TextShowMnemonic,
                          mbi->palette, enabled, mbi->text, role);

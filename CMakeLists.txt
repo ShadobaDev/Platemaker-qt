@@ -26,6 +26,8 @@ qt_add_executable(Platemaker
     app/resources.qrc
     # Custom style — icon + text on menu-bar items.
     app/menubaricontextstyle/menubaricontextstyle.cpp app/menubaricontextstyle/menubaricontextstyle.hpp
+    app/apptheme/apptheme.cpp app/apptheme/apptheme.hpp
+    app/accent/accent.cpp app/accent/accent.hpp
 
     # MainWindow — class split across per-concern .cpp (same MainWindow class).
     # Each .ui lives next to its .cpp, so AUTOUIC resolves ui_*.h by default.
@@ -199,6 +201,8 @@ qt_add_executable(Platemaker
 # from any source file regardless of folder.
 target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app/menubaricontextstyle
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/apptheme
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/accent
     ${CMAKE_CURRENT_SOURCE_DIR}/mainwindow
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/project
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/history

@@ -41,7 +41,7 @@ Requires libplatemaker **0.7.1**.
 - **A new look.** Group titles are in a small-caps font that ships with the application, groups have thin rounded
   frames, and buttons are softer, the main one in the accent. The accent is Windows' own colour: where it fills
   behind text it is lightened or dimmed to read, with black text on a light accent. The object list shows or hides
-  an object with an eye.
+  an object with an eye. In a project's input and output lists the pages touch, top to bottom, as in the strip.
 - **Recent files show their folder**, so two workspaces of one name can be told apart, and bubble preset packs
   open in the folder last used for them.
 - **Added words share their balloon.** Each new text (*Add words*, or a script's text dropped on a balloon) splits

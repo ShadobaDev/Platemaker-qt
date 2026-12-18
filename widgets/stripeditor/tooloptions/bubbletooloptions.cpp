@@ -25,6 +25,11 @@
 
 namespace StripEdit {
 
+namespace {
+//! The characters the preset picker asks room for: a preset's name is the user's, and may be long.
+constexpr int k_presetMinChars = 8;
+} // namespace
+
 BubbleToolOptions::BubbleToolOptions(PresetStore& presets, QWidget* parent)
     : QWidget(parent)
     , m_presets(presets)
@@ -44,6 +49,8 @@ BubbleToolOptions::BubbleToolOptions(PresetStore& presets, QWidget* parent)
                                  "with Save as preset… on its menu."));
     m_presetCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_presetCombo->setIconSize(QSize(k_bubbleThumbW, k_bubbleThumbH));
+    m_presetCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_presetCombo->setMinimumContentsLength(k_presetMinChars);
 
     auto* presetMore = new QToolButton(this);
     presetMore->setText(QStringLiteral("⋯"));

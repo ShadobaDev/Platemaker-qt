@@ -90,7 +90,7 @@ constexpr QLatin1String k_picturePage{"artwork"};
 /**
  * \brief How wide a splitter's grab area is. Wider than the default 1 point, which was as hard to hit as it sounds.
  */
-constexpr int k_splitterHandlePx = 6;
+constexpr int k_splitterHandlePx = 4;
 
 /**
  * \brief The least the tool's options may be squeezed to. Below this the panel is a heading with no controls under it, which says less than nothing about what the armed tool will do.
@@ -107,15 +107,14 @@ constexpr qreal k_specializedRailRows = 2.5;
  * whole reason: the properties panel builds its controls when something is *selected*, so at
  * construction it has none and answers **55** — while the width has to be settled before anything is
  * selected, and asking again afterwards would be the column widening under the pointer, which is the
- * bug the scroll areas exist to stop. So it is measured once, by hand: with an object in it the panel
- * asks for 324 points and stops needing a horizontal scroll bar at 332, and 340 leaves room for the
- * vertical one.
+ * bug the scroll areas exist to stop. So it is measured, by hand: with a balloon selected the panel
+ * asks for 252 points, and 290 leaves room for the vertical scroll bar and for wider objects.
  *
  * It is enforced as a *minimum* and not only as a starting size, because a size is outvoted by whatever
  * the artist last had saved — someone whose saved layout predates this would otherwise go on reading
  * half a spin box.
  */
-constexpr int k_rightColumnPx = 340;
+constexpr int k_rightColumnPx = 270;
 
 /**
  * \brief Pages built beyond the viewport on each side. One page is several slices tall, so ±1 already covers a comfortable scroll ahead; a larger margin would multiply a much heavier unit of work.
@@ -570,12 +569,16 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         ui->editorBody->setStretchFactor(1, 1);   // canvas
         ui->editorBody->setStretchFactor(2, 0);   // right panel
         // Neither side column can be dragged under what its panel needs. The tool column knows that
-        // because its panel is complete; the right column is told, because its panel is not yet.
-        const int toolW = qMax(k_rightColumnPx, columnWidthFor(m_bubbleOptions));
+        // because its panel is complete (the bubble's options are the widest of its panels); the right
+        // column is told, because its panel is not yet.
+        const int toolW = columnWidthFor(m_bubbleOptions);
         ui->toolColumn->setMinimumWidth(toolW);
         ui->rightPanel->setMinimumWidth(k_rightColumnPx);
         ui->editorBody->setChildrenCollapsible(false);   // no column can be dragged out of existence
-        ui->editorBody->setSizes({toolW, 700, k_rightColumnPx});
+        // It opens as wide as its panel would like, and can be dragged down to what the panel needs.
+        const int toolStart = qMax(toolW, m_bubbleOptions->sizeHint().width()
+                                              + m_bubbleOptions->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+        ui->editorBody->setSizes({toolStart, 700, k_rightColumnPx});
         ui->toolColumn->setStretchFactor(0, 0);    // the common rail keeps its height
         ui->toolColumn->setStretchFactor(1, 0);    // the specialized rail too
         ui->toolColumn->setStretchFactor(2, 1);    // the options absorb the rest

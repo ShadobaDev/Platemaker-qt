@@ -10,6 +10,14 @@
 
 using Platemaker::Models::FileStatus;
 
+namespace {
+//! A tile's height, and its thumbnail's: the thumbnail fills it, so a list's pages touch, top to bottom, as in the strip.
+constexpr int k_tileHeight     = 156;
+constexpr int k_thumbnailWidth = 100;
+//! The narrowest the name and status beside the thumbnail get; narrower still, they wrap.
+constexpr int k_textMinWidth = 80;
+} // namespace
+
 ImageTile::ImageTile(QWidget *parent)
     : QWidget(parent)
     , ui(new Ui::imagetile)
@@ -18,7 +26,14 @@ ImageTile::ImageTile(QWidget *parent)
 
     // Fixed thumbnail area so every tile has the same height and thumbnails
     // are always fully visible (KeepAspectRatio in setThumbnail fits within this box).
-    ui->imageLabel->setFixedSize(160, 120);
+    ui->imageLabel->setFixedSize(k_thumbnailWidth, k_tileHeight);
+    // No room above or below anything: the thumbnail and the status bars (the left edges of the frame, the
+    // thumbnail and the text) run the tile's full height, so they meet the next tile's.
+    ui->horizontalLayout->setContentsMargins(0, 0, 0, 0);
+    const QMargins inner = ui->horizontalLayout_3->contentsMargins();
+    ui->horizontalLayout_3->setContentsMargins(inner.left(), 0, inner.right(), 0);
+    ui->textBrowser->setFixedHeight(k_tileHeight);
+    ui->textBrowser->setMinimumWidth(k_textMinWidth);
     ui->imageLabel->setAlignment(Qt::AlignCenter);
     ui->imageLabel->setScaledContents(false);
 

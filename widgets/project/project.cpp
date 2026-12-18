@@ -26,6 +26,7 @@
 #include <QDateTime>
 #include <QDebug>         // for the optional DRAGNDROP_DEBUG_ENABLE logging
 #include <QSpinBox>
+#include <QScrollBar>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -299,6 +300,11 @@ Project::Project(int projectIndex,
             this, &Project::onClearInputs);
     connect(ui->listInputImageTile->model(), &QAbstractItemModel::rowsMoved,
             this, &Project::onRowsMoved);
+
+    // A list is never narrower than a tile, so a tile never scrolls sideways; the window's minimum takes it in.
+    const int tileWidth = ImageTile().minimumSizeHint().width();
+    for (QListWidget* list : {ui->listInputImageTile, ui->listOutputImageTile})
+        list->setMinimumWidth(tileWidth + list->verticalScrollBar()->sizeHint().width() + 2 * list->frameWidth());
 
     // Multi-select (Ctrl/Shift) for multi-drag + multi-delete; right-click menu.
     ui->listInputImageTile->setSelectionMode(QAbstractItemView::ExtendedSelection);

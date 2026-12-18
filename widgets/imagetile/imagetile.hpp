@@ -25,6 +25,9 @@ public:
     explicit ImageTile(QWidget *parent = nullptr);  //!< Constructs the image tile widget and initializes the UI.
     ~ImageTile();                                   //!< Destroys the image tile widget and cleans up resources.
 
+    //! The tile's minimum: a list row asks no more, so the tile fits its list and stretches with it.
+    QSize sizeHint() const override { return minimumSizeHint(); }
+
     /**
      * \brief Sets the file information for the image tile.
      * \param filePath The path to the image file.

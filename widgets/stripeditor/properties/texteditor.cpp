@@ -31,6 +31,9 @@ namespace {
 //! Lines of lettering the box asks room for; it grows past them when the panel has room to spare.
 constexpr int k_bodyLines = 4;
 
+//! The characters a combo with long entries asks room for; it takes more when the panel has it.
+constexpr int k_comboMinChars = 8;
+
 //! The Direction combo's entries: TextProperties::vertical and columnsLeft as one choice.
 enum Direction { Across, DownColumnsRight, DownColumnsLeft };
 
@@ -187,6 +190,9 @@ TextEditor::TextEditor(QWidget* parent)
     showWhitespace(remembered);   // toggled() does not fire when the remembered value is the default
 
     auto* form = new QFormLayout;
+    // A label goes above its field only when the column is too narrow for both side by side, so the
+    // widest label does not set the panel's narrowest.
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     form->setContentsMargins(0, 0, 0, 0);
     lay->addLayout(form);
     m_form = form;
@@ -195,7 +201,7 @@ TextEditor::TextEditor(QWidget* parent)
     // A font combo asks for the width of the longest family name it knows, which is what pushed the
     // panel past its narrowest and brought up a horizontal scroll bar. It takes the room it is given.
     m_family->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_family->setMinimumContentsLength(8);
+    m_family->setMinimumContentsLength(k_comboMinChars);
     form->addRow(tr("Font"), m_family);
 
     m_size = new MixedSpinBox(this);
@@ -237,6 +243,9 @@ TextEditor::TextEditor(QWidget* parent)
     m_direction->addItem(tr("Down, columns to the right"), int(DownColumnsRight));
     m_direction->addItem(tr("Down, columns to the left"), int(DownColumnsLeft));
     m_direction->setToolTip(tr("Lines across, or each line a column, its letters upright one under the other."));
+    // Its longest entry would otherwise set the panel's narrowest; the list still shows it whole.
+    m_direction->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_direction->setMinimumContentsLength(k_comboMinChars);
     form->addRow(tr("Direction"), m_direction);
 
     m_align = new QComboBox(this);

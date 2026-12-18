@@ -5,8 +5,6 @@
 #include <QPainter>
 #include <QStyleOptionMenuItem>
 
-#include <algorithm>
-
 namespace {
 //! Whether @p widget sits inside another group box.
 bool isNested(const QWidget *widget)
@@ -84,10 +82,10 @@ QRect AppStyle::subControlRect(ComplexControl control, const QStyleOptionComplex
     if (!box || (box->subControls & SC_GroupBoxCheckBox))
         return r;   // a checkable group keeps the platform's layout
     const int left = QProxyStyle::subControlRect(control, opt, SC_GroupBoxFrame, widget).left();
+    // The contents keep the platform's inset, the same on both sides; with the layout's margin they start
+    // level with the title.
     if (sc == SC_GroupBoxLabel)
         r.moveLeft(left + kTitleInset);
-    else if (sc == SC_GroupBoxContents)
-        r.setLeft(std::max(r.left(), left + kContentInset));
     return r;
 }
 

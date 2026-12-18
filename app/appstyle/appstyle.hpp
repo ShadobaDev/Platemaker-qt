@@ -58,7 +58,7 @@ public:
     void drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,
                        const QWidget *widget) const override;
 
-    //! Moves a group box's title in from its left line, and its contents in from that line.
+    //! Moves a group box's title in from its left line.
     QRect subControlRect(ComplexControl control, const QStyleOptionComplex *opt, SubControl sc,
                          const QWidget *widget) const override;
 
@@ -66,7 +66,6 @@ private:
     static constexpr int kPad = 10;  //!< Left/right padding inside the item (also the hover margin).
     static constexpr int kGap = 4;   //!< Gap between icon and text.
     static constexpr int kTitleInset   = 10;   //!< From a group's left line to its title.
-    static constexpr int kContentInset = 10;   //!< From a group's left line to its contents.
     static constexpr double kLineAlpha       = 0.26;   //!< A group's lines: the text's colour, this opaque.
     static constexpr double kNestedLineAlpha = 0.18;   //!< ...and a group's inside another, fainter.
     static constexpr double kHalfPixel       = 0.5;    //!< Lines drawn this far inside the frame, not on its edge.

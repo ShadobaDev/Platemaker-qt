@@ -16,12 +16,13 @@
 #include "shapes.hpp"
 #include "flowlayout.hpp"
 #include "properties/regularpolygondialog.hpp"
+#include "tilesize.hpp"
 
 namespace StripEdit {
 
 namespace {
 
-//! Shape tile, matching the editor's tool rail so the two grids read as one family.
+//! Shape tile at the Large size (tilesize.hpp), matching the editor's tool rail so the two grids read as one family.
 constexpr int k_shapeTilePx    = 44;
 //! Supersampling factor for a tile's preview — rendered big, scaled down, so the stroke stays smooth.
 constexpr int k_shapeIconScale = 4;
@@ -103,11 +104,10 @@ ShapeEditor::ShapeEditor(QWidget* parent)
         b->setCheckable(true);
         b->setAutoRaise(true);
         b->setToolTip(QObject::tr(templates[i].title));
-        b->setIconSize(QSize(k_bubbleThumbW, k_bubbleThumbH));
-        b->setFixedSize(k_shapeTilePx, k_shapeTilePx);
         tileLay->addWidget(b);
         m_tiles->addButton(b, i);
     }
+    applyTileSize();
     refreshTiles();
 
     // The parameters on a widget of their own, which the panel lays out apart from the tiles.
@@ -240,6 +240,16 @@ void ShapeEditor::updateRows()
 {
     m_tileHost->setVisible(shows(Row::ShapeTiles));
     m_parameters->setVisible(shows(Row::ShapeParameters));
+}
+
+void ShapeEditor::applyTileSize()
+{
+    const QSize icon(tilePx(k_bubbleThumbW), tilePx(k_bubbleThumbH));
+    const int   tile = tilePx(k_shapeTilePx);
+    for (QAbstractButton* b : m_tiles->buttons()) {
+        b->setIconSize(icon);
+        b->setFixedSize(tile, tile);
+    }
 }
 
 void ShapeEditor::setTailless(bool tailless)

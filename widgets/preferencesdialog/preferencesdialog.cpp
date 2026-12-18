@@ -1,7 +1,11 @@
 #include "preferencesdialog.hpp"
 
 #include "objectstack/canvasmenu.hpp"
+#include "properties/shapeeditor.hpp"
+#include "tilesize.hpp"
+#include "toolrail/toolrail.hpp"
 
+#include <QApplication>
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -75,8 +79,16 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
+    auto* editor     = new QGroupBox(tr("Strip editor"), this);
+    auto* editorForm = new QFormLayout(editor);
+    m_tiles          = new QComboBox(editor);
+    m_tiles->addItems({tr("Large"), tr("Medium"), tr("Small")});   // in TileSize's order
+    m_tiles->setCurrentIndex(static_cast<int>(StripEdit::savedTileSize()));
+    editorForm->addRow(tr("Tool and shape icons:"), m_tiles);
+
     auto* page = new QVBoxLayout(this);
     page->addWidget(menu);
+    page->addWidget(editor);
     page->addWidget(buttons);
 }
 
@@ -88,5 +100,14 @@ void PreferencesDialog::accept()
     s.listSize   = static_cast<CanvasMenuSettings::ListSize>(m_size->currentIndex());
     s.dimPercent = m_dim->value();
     s.save();
+
+    // The tiles already on screen take the new size now; the ones built later read it themselves.
+    StripEdit::saveTileSize(static_cast<StripEdit::TileSize>(m_tiles->currentIndex()));
+    for (QWidget* window : QApplication::topLevelWidgets()) {
+        for (StripEdit::ToolRail* rail : window->findChildren<StripEdit::ToolRail*>())
+            rail->applyTileSize();
+        for (StripEdit::ShapeEditor* shapes : window->findChildren<StripEdit::ShapeEditor*>())
+            shapes->applyTileSize();
+    }
     QDialog::accept();
 }

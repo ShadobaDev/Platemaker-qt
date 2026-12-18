@@ -21,6 +21,8 @@ Requires libplatemaker **0.7.1**.
   more for the object's kind, sit around the pointer over a dimmed strip, with every other entry in a list below;
   a click or a flick picks one. **Edit → Preferences…** chooses this or the plain menu, click or flick, the list's
   size and the dim. The menu's entries have icons, and a balloon's menu offers *Add tail*.
+- **Smaller strip editor icons.** **Edit → Preferences…** sets the tool and bubble shape icons Large, Medium or
+  Small.
 
 ### Changed
 

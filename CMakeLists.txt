@@ -98,6 +98,7 @@ qt_add_executable(Platemaker
     widgets/stripeditor/presets/presetsdialog.cpp widgets/stripeditor/presets/presetsdialog.hpp widgets/stripeditor/presets/presetsdialog.ui
     widgets/stripeditor/scrolledpage.hpp
     widgets/stripeditor/segmented.hpp
+    widgets/stripeditor/tilesize.hpp
     widgets/stripeditor/properties/propertygroup.hpp
     widgets/stripeditor/properties/propertygroupeditor.hpp
     widgets/stripeditor/properties/fieldrows.hpp

@@ -49,6 +49,9 @@ public:
     //! The specialized rail shows the tiles of @p set; none (or Common), its hint instead.
     void showSet(std::optional<ToolSet> set);
 
+    //! Sizes the tiles at the saved tile size (savedTileSize()); the rails' heights follow.
+    void applyTileSize();
+
 signals:
     void toolPicked(const QString& id);   //!< A tile was clicked.
 
@@ -56,6 +59,9 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    //! Keeps @p tiles at least as tall as its wrapping needs at its width: every tool stays visible.
+    static void fitHeight(QWidget* tiles);
+
     QWidget*      m_tiles   = nullptr;   //!< The common tiles.
     QWidget*      m_special = nullptr;   //!< The specialized tiles.
     QLabel*       m_hint    = nullptr;   //!< What the specialized rail says with no set to show.

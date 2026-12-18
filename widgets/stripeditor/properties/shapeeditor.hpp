@@ -65,6 +65,9 @@ public:
     //! Whether the tiles show their shapes with no tail, as a censor takes them; a speaking shape's tail by default.
     void setTailless(bool tailless);
 
+    //! Sizes the shape tiles at the saved tile size (savedTileSize()).
+    void applyTileSize();
+
     /**
      * \brief The kind's parameter rows (the corner, the lobes, the edge), apart from the tiles: the panel
      *        lays them out where it wants them (ObjectState: under the sections). Not in this widget's layout.

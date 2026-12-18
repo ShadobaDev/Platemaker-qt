@@ -2,6 +2,7 @@
 
 #include "flowlayout.hpp"
 #include "toolrail/colourpair.hpp"
+#include "tilesize.hpp"
 
 #include <QAbstractButton>
 #include <QButtonGroup>
@@ -16,10 +17,10 @@ namespace StripEdit {
 
 namespace {
 
-constexpr int k_tilePx      = 40;   //!< A tile, square.
-constexpr int k_iconPx      = 26;   //!< Its glyph.
+constexpr int k_tilePx      = 40;   //!< A tile, square, at the Large size (tilesize.hpp).
+constexpr int k_iconPx      = 26;   //!< Its glyph, at the Large size.
 constexpr int k_flowMargin  = 6;    //!< Round the tiles.
-constexpr int k_flowSpacing = 4;    //!< Between two tiles, across and down.
+constexpr int k_flowSpacing = 2;    //!< Between two tiles, across and down.
 
 //! A flow of tiles in @p parent: it wraps to fit.
 QWidget* tileFlow(QWidget* parent)
@@ -49,7 +50,6 @@ ToolRail::ToolRail(QWidget* host, QWidget* specialized)
     m_special->installEventFilter(this);
     m_hint = new QLabel(tr("Select a mask to paint it."), specialized);
     m_hint->setWordWrap(true);
-    m_hint->setMinimumHeight(k_tilePx);   // as tall as the row of tiles it stands for: nothing under it moves
     m_hint->setContentsMargins(6, 0, 6, 0);
     m_hint->setEnabled(false);            // a remark, greyed
     specialRows->addWidget(m_hint);
@@ -65,16 +65,15 @@ ToolRail::ToolRail(QWidget* host, QWidget* specialized)
         auto*       b     = new QToolButton(tiles);
         if (!t.icon.isEmpty())
             b->setIcon(QIcon(t.icon));
-        b->setIconSize(QSize(k_iconPx, k_iconPx));
         b->setToolTip(toolTooltip(t));   // the name, and the same sentence TOOL OPTIONS shows
         b->setCheckable(true);
         b->setAutoRaise(true);
         b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        b->setFixedSize(k_tilePx, k_tilePx);   // square tile
         tiles->layout()->addWidget(b);
         m_group->addButton(b, i);
     }
     connect(m_group, &QButtonGroup::idClicked, this, [this](int id) { emit toolPicked(tools().at(id).id); });
+    applyTileSize();
     showSet(std::nullopt);
 
     // The colour pair is **furniture**, not a tool: it sits under the tiles and stays there whichever
@@ -91,7 +90,29 @@ ToolRail::ToolRail(QWidget* host, QWidget* specialized)
 
 int ToolRail::heightOfRows(qreal rows)
 {
-    return k_flowMargin + qRound(rows * (k_tilePx + k_flowSpacing));
+    return k_flowMargin + qRound(rows * (tilePx(k_tilePx) + k_flowSpacing));
+}
+
+void ToolRail::applyTileSize()
+{
+    const int tile = tilePx(k_tilePx);
+    const int icon = tilePx(k_iconPx);
+    for (QAbstractButton* b : m_group->buttons()) {
+        b->setIconSize(QSize(icon, icon));
+        b->setFixedSize(tile, tile);   // square tile
+    }
+    m_hint->setMinimumHeight(tile);   // as tall as the row of tiles it stands for: nothing under it moves
+    fitHeight(m_tiles);
+    fitHeight(m_special);
+}
+
+void ToolRail::fitHeight(QWidget* tiles)
+{
+    if (QLayout* flow = tiles->layout()) {
+        const int needed = flow->heightForWidth(tiles->width());
+        if (needed > 0 && needed != tiles->minimumHeight())
+            tiles->setMinimumHeight(needed);
+    }
 }
 
 void ToolRail::setCurrent(const QString& id)
@@ -121,14 +142,8 @@ bool ToolRail::eventFilter(QObject* watched, QEvent* event)
     // to shorten the rail until the last row of tools was simply not drawn — and a tool you cannot see
     // is a tool you do not know you have. A rail's minimum height is therefore whatever its own
     // wrapping needs at its current width, recomputed whenever that width changes.
-    auto* tiles = qobject_cast<QWidget*>(watched);
-    if ((watched == m_tiles || watched == m_special) && event->type() == QEvent::Resize) {
-        if (QLayout* flow = tiles->layout()) {
-            const int needed = flow->heightForWidth(tiles->width());
-            if (needed > 0 && needed != tiles->minimumHeight())
-                tiles->setMinimumHeight(needed);
-        }
-    }
+    if ((watched == m_tiles || watched == m_special) && event->type() == QEvent::Resize)
+        fitHeight(static_cast<QWidget*>(watched));
     return QObject::eventFilter(watched, event);
 }
 

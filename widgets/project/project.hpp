@@ -24,6 +24,7 @@ namespace Ui { class Project; }
 class QListWidgetItem;
 class OutputFormatOptionsWidget;
 class QGridLayout;
+class QTabWidget;
 class History;
 class QUndoStack;
 class QEvent;
@@ -316,6 +317,10 @@ public:
     [[nodiscard]] bool showsOwnPage() const;   //!< Whether one of its own pages, not a hosted view, is in front.
     [[nodiscard]] QWidget* frontPage() const;   //!< The page in front: one of its own (named), or a hosted view.
     void showOwnPage(const QString& name);      //!< Brings its own page named @p name to the front; none: nothing.
+    [[nodiscard]] QTabWidget* pages() const;    //!< Its pages, for a switcher shown in place of their tab bar.
+    [[nodiscard]] QList<QWidget*> ownPages() const;   //!< Its own pages, in order (Pages, Workflow), before any view.
+    //! Shows or hides its own tab bar: hidden while a switcher elsewhere stands in for it (PageSwitcher).
+    void setPageTabsShown(bool shown);
 
     /**
      * \brief Returns the state of the strip overlays and their compositions.
@@ -352,6 +357,7 @@ protected:
 
 signals:
     void ownPageShown();   //!< One of its own pages came to the front, by a change of its tabs.
+    void pagesChanged();   //!< A page was added, shown or hidden: the tabs a switcher shows are not those any more.
     void projectModified();                         //!< emitted when the project is modified (inputs, outputs, profiles, etc.)
     void renderToggleRequested(int projectIndex);   //!< Render/Stop button clicked
     //! Open the strip editor for this project, arming @p toolId there; an empty id keeps the armed tool.

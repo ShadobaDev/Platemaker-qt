@@ -34,6 +34,7 @@ class QListWidgetItem;
 class QMenu;
 class QProgressBar;
 class QTabBar;
+class PageSwitcher;
 class QTreeWidgetItem;
 class QThread;
 class QToolButton;
@@ -374,6 +375,8 @@ private:
     //! disables them when there is none. Run when a menu opens and when the current project changes, so a
     //! shortcut is never left disabled by a stale state.
     void refreshProjectActions();
+    //! Binds the menu bar's page switcher to the chapter in front and docked; none: hidden (soon, coalesced).
+    void refreshPageSwitcher();
     //! Fills View → Strip editors with every project, in the project list's order; ✓ marks a project whose
     //! strip editor is open.
     void rebuildStripEditorsMenu();
@@ -383,6 +386,8 @@ private:
     //! Applies the Action column's fixed width: the collapsed column's own, or the chosen width clamped to
     //! the window (see resizeEvent). Detached, it lifts the fixed width so the window resizes freely.
     void applyActionDockWidth();
+    //! The docked Action column's width when collapsed: the wider of its stacked title-bar buttons and its mirrors.
+    [[nodiscard]] int collapsedActionWidth() const;
 
     // --- Workspace helpers ---
     bool maybeSave();                           //!< True = safe to proceed
@@ -914,6 +919,7 @@ private:
 
     QList<QDockWidget *> m_openScriptDocks;   //!< Every script-editor dock created (one per project), keyed as strip docks are.
     QAction *m_actionScriptEditor = nullptr;  //!< View → Script editor: the current project's.
+    PageSwitcher *m_pageSwitcher = nullptr;   //!< The menu bar's switch of the chapter's pages (refreshPageSwitcher()).
     //! Opens the project's script editor as a page of the project's tab, or brings it forward; a comparison of the
     //! strip with the script, which has the editor, ends first.
     void openScriptEditorDock(int projectIndex);

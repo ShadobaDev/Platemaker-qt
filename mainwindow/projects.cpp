@@ -459,6 +459,13 @@ void MainWindow::openProjectDock(int projectIndex)
         if (newDock->isVisible())
             claim();
     });
+    // Docked, its pages are switched from the menu bar (PageSwitcher) and its own tab row is hidden; floating, it is a
+    // window of its own, with no menu bar, and shows them again.
+    projectWidget->setPageTabsShown(newDock->isFloating());
+    connect(newDock, &QDockWidget::topLevelChanged, projectWidget, &Project::setPageTabsShown);
+    connect(newDock, &QDockWidget::topLevelChanged, this, &MainWindow::refreshPageSwitcher);
+    connect(newDock, &QDockWidget::visibilityChanged, this, &MainWindow::refreshPageSwitcher);
+    connect(projectWidget, &Project::pagesChanged, this, &MainWindow::refreshPageSwitcher);
 
     // Default placement on open: tab onto the workspace panel. On first open Qt promotes the area to a
     // tab group; subsequent opens add tabs. From here the dock is free — the user can split it out
@@ -484,6 +491,7 @@ void MainWindow::wireDockTabBars()
         bar->disconnect(this);
         connect(bar, &QTabBar::tabCloseRequested,   this, &MainWindow::closeProjectByIndex);
         connect(bar, &QTabBar::tabBarDoubleClicked, this, &MainWindow::toggleProjectFloatState);
+        connect(bar, &QTabBar::currentChanged,      this, &MainWindow::refreshPageSwitcher);   // which chapter is in front
     }
 }
 

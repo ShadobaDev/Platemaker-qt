@@ -1,5 +1,6 @@
 #include "mainwindow.hpp"
 #include "preferencesdialog.hpp"
+#include "pageswitcher.hpp"
 #include "advisories.hpp"
 #include "advisorybar.hpp"
 #include "svg.hpp"
@@ -53,6 +54,7 @@
 #include <QTabWidget>
 #include <QThread>
 #include <QTimer>
+#include <QSet>
 #include <QToolButton>
 #include <QUndoGroup>
 #include <QUndoStack>
@@ -225,6 +227,9 @@ MainWindow::MainWindow(QWidget *parent)
     ui->menuView->addAction(m_actionScriptEditor);   // after the strip editors
     connect(m_actionScriptEditor, &QAction::triggered, this, [this]{ openScriptEditorDock(currentProjectIndex()); });
     connect(ui->menuView, &QMenu::aboutToShow, this, &MainWindow::refreshProjectActions);
+    // The chapter's pages, switched from the free end of the menu bar instead of a second row of tabs.
+    m_pageSwitcher = new PageSwitcher(ui->menubar);
+    ui->menubar->setCornerWidget(m_pageSwitcher, Qt::TopRightCorner);
     connect(ui->menu_Process, &QMenu::aboutToShow, this, &MainWindow::refreshProjectActions);
 
     // "Open recent workspace" — attach a dynamic submenu to the existing action.
@@ -382,8 +387,7 @@ void MainWindow::applyActionDockWidth()
     }
     // Collapsed, the column is as wide as the wider of its stacked title-bar buttons and its mirrors.
     if (m_actionCollapsed) {
-        const QWidget *bar = ui->dockWidgetAction->titleBarWidget();
-        ui->dockWidgetAction->setFixedWidth(qMax(bar->sizeHint().width(), m_actionCompact->sizeHint().width()));
+        ui->dockWidgetAction->setFixedWidth(collapsedActionWidth());
         return;
     }
     // If the window shrank below what the chosen Action width needs, shrink the panel to fit (never more
@@ -393,6 +397,11 @@ void MainWindow::applyActionDockWidth()
     const int maxW    = qMax(k_actionDockDefaultWidth, width() / 2);
     const int applied = qBound(k_actionDockDefaultWidth, m_actionDockWidth, maxW);
     ui->dockWidgetAction->setFixedWidth(applied);
+}
+
+int MainWindow::collapsedActionWidth() const
+{
+    return qMax(ui->dockWidgetAction->titleBarWidget()->sizeHint().width(), m_actionCompact->sizeHint().width());
 }
 
 void MainWindow::setActionCollapsed(bool collapsed)
@@ -597,6 +606,52 @@ void MainWindow::refreshProjectActions()
     ui->actionStrip_editors->setEnabled(!m_workspace.projectItems.empty());
     m_actionScriptEditor->setText(has ? tr("Script editor — %1").arg(name) : tr("Script editor (no project open)"));
     m_actionScriptEditor->setEnabled(has);
+}
+
+void MainWindow::refreshPageSwitcher()
+{
+    // After the tab change settles: Qt shows the new tab's dock before it hides the old one's.
+    QTimer::singleShot(0, this, [this] {
+        // The docked chapter in front: its tab group's current tab. A dock behind its group's front tab still says it
+        // is visible, so isVisible() alone cannot tell; only a dock alone in its area, with no tab, is in front by being
+        // shown. With several in front side by side, the active one. A floating one keeps its own tabs.
+        QList<QDockWidget *> shown;
+        QSet<QDockWidget *>  tabbed;
+        for (QTabBar *bar : findChildren<QTabBar *>(QString{}, Qt::FindDirectChildrenOnly)) {
+            if (!bar->isVisible())
+                continue;   // a tab group no longer in use
+            for (int i = 0; i < bar->count(); ++i)
+                tabbed.insert(dockForTabBarTab(bar, i));
+            shown << dockForTabBarTab(bar, bar->currentIndex());
+        }
+        for (QDockWidget *dock : std::as_const(m_openProjectDocks))
+            if (!tabbed.contains(dock) && dock->isVisible())
+                shown << dock;
+        QDockWidget *front = nullptr;
+        for (QDockWidget *dock : std::as_const(shown))
+            if (dock && m_openProjectDocks.contains(dock) && !dock->isFloating()
+                && (!front || projectIndexOf(dock) == m_activeProjectIndex))
+                front = dock;
+        Project *project = front ? qobject_cast<Project *>(front->widget()) : nullptr;
+        if (!project) {
+            m_pageSwitcher->bind(nullptr, QString{}, {});
+            return;
+        }
+        // All four, opened or not: the strip and the script open from here as from the Workflow map.
+        const int    idx  = projectIndexOf(front);
+        QTabWidget  *tabs = project->pages();
+        QList<PageSwitcher::Page> pages;
+        for (QWidget *own : project->ownPages())
+            pages.append({tabs->tabText(tabs->indexOf(own)), own, [tabs, page = QPointer<QWidget>(own)] {
+                              if (page)
+                                  tabs->setCurrentWidget(page);
+                          }});
+        pages.append({tr("Strip"), dockForStripEditor(idx), [this, idx] { openStripEditorDock(idx); }});
+        pages.append({tr("Script"), dockForScriptEditor(idx), [this, idx] { openScriptEditorDock(idx); }});
+        // Above the window's content, not over the Action column folded at its right edge.
+        m_pageSwitcher->setEndMargin(collapsedActionWidth());
+        m_pageSwitcher->bind(tabs, front->windowTitle(), pages);
+    });
 }
 
 void MainWindow::rebuildStripEditorsMenu()

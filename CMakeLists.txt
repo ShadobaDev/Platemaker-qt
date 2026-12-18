@@ -182,6 +182,7 @@ qt_add_executable(Platemaker
 
     # Badges — the rounded chips, shared by the item-view delegates and the status bar.
     widgets/badge/badge.cpp widgets/badge/badge.hpp
+    widgets/pageswitcher/pageswitcher.cpp widgets/pageswitcher/pageswitcher.hpp
     widgets/badge/badgeitemdelegate.cpp widgets/badge/badgeitemdelegate.hpp
     widgets/profiledistinction/profiledistinction.cpp widgets/profiledistinction/profiledistinction.hpp
     widgets/profileimpact/profileimpact.cpp widgets/profileimpact/profileimpact.hpp
@@ -233,6 +234,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/pageswitcher
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/barbutton
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profiledistinction
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profileimpact

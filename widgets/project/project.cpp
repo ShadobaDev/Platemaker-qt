@@ -54,6 +54,7 @@
 #include <QMimeData>
 #include <QSet>
 #include <QSettings>
+#include <QTabBar>
 #include <QToolButton>
 #include <QKeySequence>
 #include <QUrl>
@@ -507,6 +508,7 @@ void Project::showStep(EditScope scope)
 void Project::addView(QWidget* view, const QString& title)
 {
     ui->tabWidget->addTab(view, title);
+    emit pagesChanged();
 }
 
 void Project::showView(QWidget* view)
@@ -514,6 +516,7 @@ void Project::showView(QWidget* view)
     const int at = ui->tabWidget->indexOf(view);
     ui->tabWidget->setTabVisible(at, true);
     ui->tabWidget->setCurrentIndex(at);
+    emit pagesChanged();
 }
 
 void Project::hideView(QWidget* view)
@@ -521,6 +524,22 @@ void Project::hideView(QWidget* view)
     if (ui->tabWidget->currentWidget() == view)
         ui->tabWidget->setCurrentIndex(0);
     ui->tabWidget->setTabVisible(ui->tabWidget->indexOf(view), false);
+    emit pagesChanged();
+}
+
+QTabWidget* Project::pages() const
+{
+    return ui->tabWidget;
+}
+
+QList<QWidget*> Project::ownPages() const
+{
+    return {ui->tabInput, ui->tabWorkflow};
+}
+
+void Project::setPageTabsShown(bool shown)
+{
+    ui->tabWidget->tabBar()->setVisible(shown);
 }
 
 bool Project::isViewShown(const QWidget* view) const
@@ -542,7 +561,7 @@ QWidget* Project::frontPage() const
 
 void Project::showOwnPage(const QString& name)
 {
-    for (QWidget* own : {ui->tabInput, ui->tabWorkflow})
+    for (QWidget* own : ownPages())
         if (own->objectName() == name)
             ui->tabWidget->setCurrentWidget(own);
 }

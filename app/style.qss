@@ -3,10 +3,10 @@
    exception: the profile lists' selection, at the end). A
    widget's own stylesheet adds to this one; it repeats none of it. */
 
-/* Titles: groups, and the labels that name a thing (a project, a selected object, a workflow step: they
-   carry the property heading). A label keeps its own size. The lines around a group are drawn by the
+/* Titles: groups, the inspector's sections, and the labels that name a thing (a project, a selected object, a
+   workflow step: they carry the property heading). A label keeps its own size. The lines around a group are drawn by the
    application's style (AppStyle), which a stylesheet cannot do without a patch behind the title. */
-QGroupBox, QLabel[heading="true"] {
+QGroupBox, QLabel[heading="true"], CollapsibleSection > QToolButton {
     font-family: "Alegreya Sans SC";
     font-weight: bold;
 }
@@ -58,8 +58,10 @@ QPushButton:default:hover, QPushButton[primary="true"]:hover {
     border-color: palette(highlighted-text);
 }
 
-/* The inspector's sections: an open one is bold, marked by the accent on its left. */
+/* The inspector's sections: titled in the title type, as large as a group's; an open one is marked by the accent on
+   its left (the title type has one weight, so bold says nothing more). */
 CollapsibleSection > QToolButton {
+    font-size: 14px;
     border: none;
     border-left: 3px solid transparent;
     border-radius: 0px;
@@ -70,7 +72,6 @@ CollapsibleSection > QToolButton:hover {
     background: rgba(255, 255, 255, 0.06);
 }
 CollapsibleSection > QToolButton:checked {
-    font-weight: bold;
     border-left-color: palette(accent);
 }
 
@@ -94,4 +95,55 @@ QTreeWidget#objectStack::indicator:checked {
 }
 QTreeWidget#objectStack::indicator:unchecked {
     image: url(:/icons/objectstack/hidden.svg);
+}
+
+/* Tabs: the Workspace and the chapters, and a chapter's own pages when it floats. Low, with no card: the one in front
+   is underlined in the accent, the others dimmed. */
+QMainWindow > QTabBar::tab, Project QTabWidget#tabWidget > QTabBar::tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 3px 12px;
+    margin-right: 2px;
+    color: palette(placeholder-text);
+}
+QMainWindow > QTabBar::tab:hover:!selected, Project QTabWidget#tabWidget > QTabBar::tab:hover:!selected {
+    color: palette(window-text);
+}
+QMainWindow > QTabBar::tab:selected, Project QTabWidget#tabWidget > QTabBar::tab:selected {
+    color: palette(window-text);
+    border-bottom-color: palette(accent);
+}
+
+/* The menu bar's switch of the chapter's pages (PageSwitcher): one control of segments, the page in front filled
+   with the highlight. */
+PageSwitcher QLabel {
+    color: palette(placeholder-text);
+    margin-right: 8px;
+}
+PageSwitcher QToolButton {
+    padding: 2px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-left: none;
+    border-radius: 0px;
+    background: transparent;
+    color: palette(placeholder-text);
+}
+PageSwitcher QToolButton[segment="first"], PageSwitcher QToolButton[segment="only"] {
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-left-radius: 5px;
+    border-bottom-left-radius: 5px;
+}
+PageSwitcher QToolButton[segment="last"], PageSwitcher QToolButton[segment="only"] {
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+PageSwitcher QToolButton:hover:!checked {
+    background: rgba(255, 255, 255, 0.06);
+    color: palette(window-text);
+}
+PageSwitcher QToolButton:checked {
+    background: palette(highlight);
+    border-color: palette(highlight);
+    color: palette(highlighted-text);
 }

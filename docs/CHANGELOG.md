@@ -29,7 +29,7 @@ Requires libplatemaker **0.7.1**.
 - **One tab per chapter.** The Workspace and the open chapters are tabs on top of the window. A chapter's
   **Strip** and **Script** open as pages of its tab, after **Pages** and **Workflow**, instead of panels of their
   own, and the chapter's pages are switched from the right end of the menu bar; the chapter reopens on the page it
-  was left on. A docked panel shows only its tab.
+  was left on, its strip at the zoom it was left at. A docked panel shows only its tab.
 - **The Workspace tab shows a tile per project:** its first pages fanned out, its name, its page count and
   script, its canvas profiles, its output profile (in amber when it has none and cannot render yet), and whether
   it is rendered, not rendered or out of date.

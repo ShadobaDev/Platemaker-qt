@@ -918,9 +918,8 @@ void Editor::rebuildScene()
     m_objectStack->refresh();
     m_objects->reselect();
 
-    // Default view: 100%. Re-applied on resize until the user zooms.
-    m_pendingFit = true;
-    applyDefaultZoom();
+    // The zoom shown survives a new layout: 100% until the artist, or the workspace's saved layout, chose another.
+    applyZoom(m_zoom);
     updateVisiblePages();       // start building what's on screen
 }
 
@@ -1020,23 +1019,9 @@ void Editor::applyZoom(double z)
     emit zoomChanged();
 }
 
-void Editor::userZoom(double z)
-{
-    m_pendingFit = false;   // the user has taken control — stop re-fitting on resize
-    applyZoom(z);
-}
-
-void Editor::zoomIn()  { userZoom(m_zoom * 1.25); }
-void Editor::zoomOut() { userZoom(m_zoom / 1.25); }
-void Editor::resetZoom() { userZoom(1.0); }
-
-void Editor::applyDefaultZoom()
-{
-    // Default view is native size — 100% — always. (The former "shrink to fit the viewport width" default
-    // computed a tiny zoom while the splitter had not yet given the canvas its real width, so the strip
-    // opened at ~3%. 100% is what's wanted regardless; "Fit width" stays available on demand.)
-    applyZoom(1.0);
-}
+void Editor::zoomIn()  { applyZoom(m_zoom * 1.25); }
+void Editor::zoomOut() { applyZoom(m_zoom / 1.25); }
+void Editor::resetZoom() { applyZoom(1.0); }
 
 void Editor::fitWidth()
 {
@@ -1045,7 +1030,7 @@ void Editor::fitWidth()
     // Explicit user fit — unlike the default, this MAY enlarge past 100% to fill the width.
     const int vw = m_view->viewport()->width() - m_view->verticalScrollBar()->width();
     if (vw > 0)
-        userZoom(static_cast<double>(vw) / static_cast<double>(m_layout.stripWidth()));
+        applyZoom(static_cast<double>(vw) / static_cast<double>(m_layout.stripWidth()));
 }
 
 void Editor::hideEvent(QHideEvent *event)
@@ -1073,8 +1058,6 @@ void Editor::showEvent(QShowEvent *event)
 void Editor::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    if (m_pendingFit)
-        applyDefaultZoom();     // settle the default zoom as the viewport gets its real size
     if (m_pendingToolSplit) {
         // Common 3.5 rows of tiles, specialized 2.5: each shows its tools and half a row more; the rest is TOOL
         // OPTIONS'. Only once the column holds all three: given less, a splitter shrinks each by its weight, and the

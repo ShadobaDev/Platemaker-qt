@@ -164,6 +164,10 @@ public:
                           const std::vector<std::string>&                       canvasProfileIds,
                           const QString&                                        cacheDir);
 
+    //! The zoom shown, 1.0 for 100%. The workspace's layout keeps it between sessions.
+    [[nodiscard]] double zoom() const { return m_zoom; }
+    void applyZoom(double z);   //!< Sets the absolute zoom factor (clamped) and updates the % label.
+
     /**
      * \brief Selects the tool with registry id @p id: rail button, options page, drag mode, cursor.
      *
@@ -383,8 +387,7 @@ signals:
 protected:
     /**
      * \brief Handles the resize event for the view.
-     * While the default zoom is still pending, re-applies it as the viewport gets its real size; also
-     * re-evaluates which pages to build.
+     * Re-evaluates which pages to build.
      * \param event The resize event.
      */
     void resizeEvent(QResizeEvent *event) override;
@@ -409,9 +412,6 @@ private:
     void rebuildScene();        //!< Lays the feed out via layoutPagesFromHeaders (header reads only) into one lazy StripItem.
     void showEmptyState();      //!< Clears the scene and shows the "no pages yet" hint.
     void addSeamItems();        //!< Adds a guide line at each slice cut (every sliceHeight down the strip).
-    void applyZoom(double z);   //!< Sets the absolute zoom factor (clamped) and updates the % label.
-    void applyDefaultZoom();    //!< 100%.
-    void userZoom(double z);    //!< A user-initiated zoom: applies it and ends the pending default-zoom follow.
     void zoomIn();              //!< Zooms in by 25% of the current zoom.
     void zoomOut();             //!< Zooms out by 25% of the current zoom.
     void resetZoom();           //!< 100%.
@@ -461,7 +461,6 @@ private:
     StripLayout         m_layout;
     QList<QGraphicsLineItem*> m_seamItems; //!< Slice-cut guide lines (owned by the scene).
     double m_zoom        = 1.0;              //!< Absolute zoom factor.
-    bool   m_pendingFit  = false;            //!< Re-apply the default zoom on resize until the user zooms.
     bool   m_pendingToolSplit = false;       //!< Give the tool column its default split at its first real height.
     bool   m_shown = false;                  //!< Shown at least once: its splitters have sizes to store.
 

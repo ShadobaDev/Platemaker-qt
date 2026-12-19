@@ -11,6 +11,7 @@
 #include "svg.hpp"
 #include "workspacefolder.hpp"
 #include "workspacelock.hpp"
+#include "editor.hpp"
 
 #include <platemaker/infrastructure/file/file_meta_data.hpp>
 #include <platemaker/models/output_profile.hpp>
@@ -790,6 +791,13 @@ void MainWindow::rememberWorkspaceLayout()
                                                           : front->objectName();
     }
 
+    // Each open strip's zoom, by project.
+    QVariantMap zooms;
+    for (const QString &uid : std::as_const(strips))
+        if (const QDockWidget *dock = dockForStripEditor(projectIndexForUid(uid)))
+            if (const auto *editor = qobject_cast<const StripEdit::Editor *>(dock->widget()))
+                zooms[uid] = editor->zoom();
+
     QSettings settings;
     settings.beginGroup(k_layoutGroup);
     settings.beginGroup(layoutKey(m_workspacePath));
@@ -797,6 +805,7 @@ void MainWindow::rememberWorkspaceLayout()
     settings.setValue(QStringLiteral("strips"), strips);
     settings.setValue(QStringLiteral("scripts"), scripts);
     settings.setValue(QStringLiteral("fronts"), fronts);
+    settings.setValue(QStringLiteral("zooms"), zooms);
     settings.setValue(QStringLiteral("state"), saveState());
     settings.endGroup();
 
@@ -824,6 +833,11 @@ void MainWindow::restoreWorkspaceLayout()
     for (const QString &uid : settings.value(QStringLiteral("strips")).toStringList())
         if (const int idx = projectIndexForUid(uid); idx >= 0)
             openStripEditorDock(idx);
+    const QVariantMap zooms = settings.value(QStringLiteral("zooms")).toMap();
+    for (auto it = zooms.cbegin(); it != zooms.cend(); ++it)
+        if (const QDockWidget *dock = dockForStripEditor(projectIndexForUid(it.key())))
+            if (auto *editor = qobject_cast<StripEdit::Editor *>(dock->widget()))
+                editor->applyZoom(it.value().toDouble());
     for (const QString &uid : settings.value(QStringLiteral("scripts")).toStringList())
         if (const int idx = projectIndexForUid(uid); idx >= 0)
             openScriptEditorDock(idx);

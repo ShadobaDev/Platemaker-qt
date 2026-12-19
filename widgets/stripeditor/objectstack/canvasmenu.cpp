@@ -29,6 +29,8 @@ const QString k_keyDim      = QStringLiteral("canvasMenu/dimPercent");
 constexpr int    k_flickDeadZone = 24;     //!< Pixels the held pointer must travel before it points at anything.
 constexpr int    k_edgeMargin    = 4;      //!< Gap kept between the menu and the canvas's edge.
 constexpr int    k_listBelow     = 44;     //!< From the pointer down to the list's top: under the two lowest buttons.
+constexpr int    k_buttonPadY    = 4;      //!< A button's top and bottom padding at Normal size.
+constexpr int    k_buttonPadX    = 10;     //!< Its left and right padding at Normal size.
 constexpr int    k_centreRadius  = 7;      //!< The see-through mark at the pointer.
 constexpr int    k_centreFill    = 64;     //!< Its alpha, of 255: the strip shows through it.
 constexpr int    k_centreRing    = 140;    //!< Its outline's alpha.
@@ -40,7 +42,7 @@ constexpr int    k_south         = 4;      //!< The direction the list lies in, 
 constexpr int    k_percent       = 100;
 constexpr int    k_opaque        = 255;
 
-//! Where each slot's button sits from the pointer, and which of its edges is put there (−1 right, 0 middle, 1 left):
+//! Where each slot's button sits from the pointer at Normal size (scaled with the type at the others), and which of its edges is put there (−1 right, 0 middle, 1 left):
 //! the left column grows leftwards, the right one rightwards, so long names never cover the pointer.
 struct SlotPlace
 {
@@ -57,27 +59,27 @@ constexpr std::array<SlotPlace, CanvasMenu::SlotCount> k_slotPlaces{{
     {{-42, -68}, -1},  // NorthWest
 }};
 
-//! The list's look at each size: the type scaled, the rows' padding, the icon.
+//! The menu's look at each size: the type scaled (the buttons and their ring too), the rows' padding, the icon.
 struct RowLook
 {
     double fontScale;
     int    padding;
     int    icon;
-    bool   titles;
 };
 RowLook rowLook(CanvasMenuSettings::ListSize size)
 {
     switch (size) {
-    case CanvasMenuSettings::ListSize::Normal:  return {1.0, 5, 16, true};
-    case CanvasMenuSettings::ListSize::Compact: return {0.92, 2, 14, true};
+    case CanvasMenuSettings::ListSize::Normal:  return {1.0, 5, 16};
+    case CanvasMenuSettings::ListSize::Compact: return {0.92, 2, 14};
     case CanvasMenuSettings::ListSize::Small:   break;
     }
-    return {0.85, 1, 12, false};
+    return {0.85, 1, 12};
 }
 
-constexpr int k_rowSide = 8;    //!< A row's left and right padding.
+constexpr int k_rowSide = 12;   //!< A row's left and right padding, and a group title's.
 constexpr int k_rowGap  = 8;    //!< Between a row's icon, name and shortcut.
 constexpr int k_keyGap  = 20;   //!< At least this much between the name and the shortcut.
+constexpr double k_titleSmallerPt = 1.0;   //!< A group title's type, in points below the rows'.
 
 //! One row of the list: the action's icon, its name, its shortcut on the right.
 class Row : public QAbstractButton
@@ -178,13 +180,17 @@ CanvasMenu::CanvasMenu(QWidget* viewport, const CanvasMenuSettings& settings)
     // cursor would show.
     QGuiApplication::setOverrideCursor(Qt::ArrowCursor);
     // Buttons and the list as one floating piece, on whatever the strip shows under them.
+    const double scale = rowLook(settings.listSize).fontScale;
     setStyleSheet(QStringLiteral(
         "QToolButton { background: palette(window); border: 1px solid palette(mid); border-radius: 3px;"
-        "  padding: 4px 10px; }"
+        "  padding: %1px %2px; }"
         "QToolButton:hover:enabled, QToolButton[hot=\"true\"] { background: palette(accent);"
         "  color: palette(highlighted-text); }"
         "#canvasMenuList { background: palette(window); border: 1px solid palette(mid); border-radius: 4px; }"
-        "#canvasMenuTitle { color: palette(placeholder-text); padding: 3px 8px 0px 8px; }"));
+        "#canvasMenuTitle { color: palette(placeholder-text); padding: 3px %3px 0px %3px; }")
+                      .arg(qRound(k_buttonPadY * scale))
+                      .arg(qRound(k_buttonPadX * scale))
+                      .arg(k_rowSide));
 }
 
 CanvasMenu::~CanvasMenu()
@@ -210,11 +216,16 @@ CanvasMenu* CanvasMenu::open(QWidget* viewport, QPoint at, const std::array<QAct
 
 void CanvasMenu::build(const std::array<QAction*, SlotCount>& buttons, const QList<QAction*>& list)
 {
-    m_actions = buttons;
+    m_actions          = buttons;
+    const RowLook look = rowLook(m_settings.listSize);
+    QFont         font = this->font();
+    font.setPointSizeF(font.pointSizeF() * look.fontScale);
     for (int i = 0; i < SlotCount; ++i) {
         QAction* a = buttons[i];
         auto*    b = new QToolButton(this);
         b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        b->setFont(font);
+        b->setIconSize({look.icon, look.icon});
         b->setIcon(a->icon());
         b->setText(a->menu() ? a->text() + QStringLiteral("  ▸") : a->text());
         b->setToolTip(a->toolTip() != a->text() ? a->toolTip() : QString());
@@ -227,11 +238,8 @@ void CanvasMenu::build(const std::array<QAction*, SlotCount>& buttons, const QLi
         m_buttons[i] = b;
     }
 
-    const RowLook look = rowLook(m_settings.listSize);
-    m_list             = new QFrame(this);
+    m_list = new QFrame(this);
     m_list->setObjectName(QStringLiteral("canvasMenuList"));
-    QFont font = m_list->font();
-    font.setPointSizeF(font.pointSizeF() * look.fontScale);
     m_list->setFont(font);
     auto* column = new QVBoxLayout(m_list);
     column->setContentsMargins(0, look.padding + 2, 0, look.padding + 2);
@@ -253,17 +261,20 @@ void CanvasMenu::build(const std::array<QAction*, SlotCount>& buttons, const QLi
                 line->setStyleSheet(QStringLiteral("color: palette(mid);"));
                 column->addWidget(line);
             }
-            if (look.titles && !pendingGroup->text().isEmpty()) {
-                auto* title = new QLabel(pendingGroup->text().toUpper(), m_list);
+            if (!pendingGroup->text().isEmpty()) {
+                // The application's group-title face (small capitals, from its style sheet), a size below the rows.
+                auto* title = new QLabel(pendingGroup->text(), m_list);
                 title->setObjectName(QStringLiteral("canvasMenuTitle"));
-                QFont titleFont = font;   // smaller again than the rows
-                titleFont.setPointSizeF(font.pointSizeF() * look.fontScale);
+                title->setProperty("heading", true);
+                QFont titleFont = font;
+                titleFont.setPointSizeF(font.pointSizeF() - k_titleSmallerPt);
                 title->setFont(titleFont);
                 column->addWidget(title);
             }
             pendingGroup = nullptr;
         }
         auto* row = new Row(a, look, m_list);
+        row->setFont(font);   // under a style sheet a parent's font does not reach its children
         connect(row, &QAbstractButton::clicked, this, [this, a, row] { choose(a, row); });
         column->addWidget(row);
         m_rows.append(row);
@@ -275,13 +286,14 @@ void CanvasMenu::build(const std::array<QAction*, SlotCount>& buttons, const QLi
 
 void CanvasMenu::place()
 {
+    const double scale = rowLook(m_settings.listSize).fontScale;
     for (int i = 0; i < SlotCount; ++i) {
         QToolButton*     b = m_buttons[i];
         const SlotPlace& p = k_slotPlaces[i];
         const int        x = p.anchor < 0 ? -b->width() : p.anchor == 0 ? -b->width() / 2 : 0;
-        b->move(m_centre + p.at + QPoint(x, -b->height() / 2));
+        b->move(m_centre + p.at * scale + QPoint(x, -b->height() / 2));
     }
-    m_list->move(m_centre + QPoint(-m_list->width() / 2, k_listBelow));
+    m_list->move(m_centre + QPoint(-m_list->width() / 2, qRound(k_listBelow * scale)));
 }
 
 void CanvasMenu::keepInside()

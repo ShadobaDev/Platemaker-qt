@@ -19,7 +19,7 @@ Requires libplatemaker **0.7.1**.
   sets the speaker.
 - **Right-click on the strip: buttons around the pointer.** *Duplicate*, *Delete* and *Send to back*, and four
   more for the object's kind, sit around the pointer over a dimmed strip, with every other entry in a list below;
-  a click or a flick picks one. **Edit → Preferences…** chooses this or the plain menu, click or flick, the list's
+  a click or a flick picks one. **Edit → Preferences…** chooses this or the plain menu, click or flick, the menu's
   size and the dim. The menu's entries have icons, and a balloon's menu offers *Add tail*.
 - **Smaller strip editor icons.** The tool and bubble shape icons are a size smaller; **Edit → Preferences…** sets
   them Large (as before), Medium or Small.

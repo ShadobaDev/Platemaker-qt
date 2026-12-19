@@ -50,7 +50,7 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     m_size = new QComboBox(menu);
     m_size->addItems({tr("Normal"), tr("Compact"), tr("Small")});
     m_size->setCurrentIndex(static_cast<int>(now.listSize));
-    form->addRow(tr("List size:"), m_size);
+    form->addRow(tr("Menu size:"), m_size);
 
     m_dim = new QSlider(Qt::Horizontal, menu);
     m_dim->setRange(0, CanvasMenuSettings::k_maxDim);

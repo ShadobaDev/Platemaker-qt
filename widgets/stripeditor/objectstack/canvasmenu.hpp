@@ -23,7 +23,7 @@ namespace StripEdit {
 struct CanvasMenuSettings
 {
     enum class Form { Buttons, List };              //!< Buttons around the pointer with a list below, or today's plain menu.
-    enum class ListSize { Normal, Compact, Small };  //!< The list's type and row height; Small drops the group titles.
+    enum class ListSize { Normal, Compact, Small };  //!< The menu's type, rows and buttons.
 
     static constexpr int k_defaultDim = 20;   //!< Percent of black laid over the canvas while the menu is open.
     static constexpr int k_maxDim     = 70;   //!< Past this the strip under the menu can no longer be read.

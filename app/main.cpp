@@ -1,5 +1,6 @@
 #include "mainwindow.hpp"
 #include "apptheme.hpp"
+#include "wheelguard.hpp"
 
 #include <QApplication>
 #include <QSettings>
@@ -109,6 +110,7 @@ int main(int argc, char *argv[])
     // anywhere but the install folder (the About dialog's icon band exposed the failure). The .ico
     // carries all sizes, so the taskbar/window and the 64px About pixmap both come from one asset.
     a.setWindowIcon(QIcon(QStringLiteral(":/icons/app")));
+    a.installEventFilter(new WheelGuard(&a));   // a scroll gesture stays on what it started on
     MainWindow w;
     w.show();
     return QApplication::exec();

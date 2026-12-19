@@ -125,6 +125,12 @@ void ImageTile::setMoveControlsVisible(bool visible)
     ui->widget->setVisible(visible);
 }
 
+void ImageTile::setMoveEnabled(bool up, bool down)
+{
+    ui->pushButtonMoveUp->setEnabled(up);
+    ui->pushButtonMoveDown->setEnabled(down);
+}
+
 void ImageTile::setThumbnail(const QPixmap& pixmap)
 {
     // Skip if the pixmap is null (e.g., failed to load or generate thumbnail).

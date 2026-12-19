@@ -305,6 +305,23 @@ Project::Project(int projectIndex,
     connect(ui->listInputImageTile->model(), &QAbstractItemModel::rowsMoved,
             this, &Project::onRowsMoved);
 
+    // The first tile's ▲ and the last tile's ▼ are greyed, whatever changed the list. Queued: a row is inserted
+    // before its tile is set on it.
+    {
+        QListWidget* list   = ui->listInputImageTile;
+        const auto   ends   = [list] {
+            for (int i = 0; i < list->count(); ++i)
+                if (auto* tile = qobject_cast<ImageTile*>(list->itemWidget(list->item(i))))
+                    tile->setMoveEnabled(i > 0, i < list->count() - 1);
+        };
+        QAbstractItemModel* model = list->model();
+        connect(model, &QAbstractItemModel::rowsInserted, this, ends, Qt::QueuedConnection);
+        connect(model, &QAbstractItemModel::rowsRemoved, this, ends, Qt::QueuedConnection);
+        connect(model, &QAbstractItemModel::rowsMoved, this, ends, Qt::QueuedConnection);
+        connect(model, &QAbstractItemModel::modelReset, this, ends, Qt::QueuedConnection);
+        connect(model, &QAbstractItemModel::layoutChanged, this, ends, Qt::QueuedConnection);
+    }
+
     // A list is never narrower than a tile, so a tile never scrolls sideways; the window's minimum takes it in.
     const int tileWidth = ImageTile().minimumSizeHint().width();
     for (QListWidget* list : {ui->listInputImageTile, ui->listOutputImageTile})

@@ -53,6 +53,9 @@ public:
      */
     void setMoveControlsVisible(bool visible);
 
+    //! Greys ▲ on the first tile of a list and ▼ on the last: there is nowhere to move them.
+    void setMoveEnabled(bool up, bool down);
+
     /**
      * \brief Updates only the status label + colour, leaving the thumbnail untouched.
      *

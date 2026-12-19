@@ -72,6 +72,14 @@ void AppStyle::drawControl(ControlElement element, const QStyleOption *opt,
     QProxyStyle::drawControl(element, opt, p, widget);
 }
 
+int AppStyle::pixelMetric(PixelMetric metric, const QStyleOption *opt, const QWidget *widget) const
+{
+    const int px = QProxyStyle::pixelMetric(metric, opt, widget);
+    if (metric == PM_DockWidgetSeparatorExtent)
+        return qMax(1, px - kDockSeparatorThinning);
+    return px;
+}
+
 QRect AppStyle::subControlRect(ComplexControl control, const QStyleOptionComplex *opt,
                                           SubControl sc, const QWidget *widget) const
 {

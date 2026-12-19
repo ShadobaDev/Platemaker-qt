@@ -388,6 +388,8 @@ private:
     void applyActionDockWidth();
     //! The docked Action column's width when collapsed: the wider of its stacked title-bar buttons and its mirrors.
     [[nodiscard]] int collapsedActionWidth() const;
+    //! How much of the window's width the Action column takes now: none when it is detached or closed.
+    [[nodiscard]] int dockedActionWidth() const;
 
     // --- Workspace helpers ---
     bool maybeSave();                           //!< True = safe to proceed
@@ -773,7 +775,7 @@ private:
     static constexpr int k_maxRenderLogs       = 10;     //!< Maximum number of timestamped render logs kept in the workspace cache.
     static constexpr int k_actionDockDefaultWidth = 350; //!< Startup width of the Action right column (also its minimum); changed only by dragging its grip.
     static constexpr int k_actionGripWidth        = 6;   //!< Width of the Action column's left-edge drag handle.
-    static constexpr int k_dockedTitleGap         = 6;   //!< A docked dock's gap under its tab.
+    static constexpr int k_dockedTitleGap         = 2;   //!< A docked dock's gap under its tab.
     static constexpr int k_projectTileSpacing     = 8;   //!< Space around each project tile in the Workspace tab.
     static constexpr int k_compactProgressMaxLength = 200; //!< Longest the collapsed Action column's vertical progress bar grows.
     //! How long a notice stays in the status bar. Long enough to read a sentence, short enough that it is
@@ -786,7 +788,7 @@ private:
     QPointer<ManageCanvasProfilesDialog> m_canvasManager;   //!< The canvas profile manager while it is open.
     QPointer<ManageOutputProfilesDialog> m_outputManager;   //!< The output profile manager while it is open.
     QPointer<QTabWidget>                 m_profileTabs;     //!< The profiles window's tabs while it is open.
-    QSize m_dockRoom;                           //!< The window's least minimum: a project and a strip editor, tabbed (reserveRoomForDocks()).
+    QSize m_dockRoom;                           //!< The window's least minimum, the Action column aside: a project and a strip editor, tabbed (reserveRoomForDocks()).
     QList<QDockWidget *> m_openStripDocks;      //!< Every strip-editor dock created (one per project), open or closed, keyed by the "projectUid" property.
     QWidget *m_actionGrip         = nullptr;    //!< Left-edge drag handle of the fixed-width Action column.
     bool     m_actionGripDragging = false;      //!< True while the Action grip is being dragged.

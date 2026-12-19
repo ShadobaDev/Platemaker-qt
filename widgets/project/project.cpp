@@ -77,6 +77,9 @@ namespace {
  */
 enum SortKey { SortByName = 0, SortByCreated = 1, SortByModified = 2 };
 
+//! Round a chapter's pages: a thin edge of the tab's darker ground, the same on every side.
+constexpr int k_pageMarginPx = 2;
+
 /** 
  * \brief Image extensions Platemaker accepts as inputs — the same set the Add-from-directory scan uses,
  * as name filters (for QDir) and as a membership test (for individually dropped files).
@@ -283,6 +286,7 @@ Project::Project(int projectIndex,
     , m_letteringScope(std::make_unique<LetteringScope>(*this))
 {
     ui->setupUi(this);
+    layout()->setContentsMargins(k_pageMarginPx, k_pageMarginPx, k_pageMarginPx, k_pageMarginPx);
     connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this] {
         if (showsOwnPage())
             emit ownPageShown();

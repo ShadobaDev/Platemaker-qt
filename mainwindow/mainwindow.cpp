@@ -399,6 +399,12 @@ void MainWindow::applyActionDockWidth()
     ui->dockWidgetAction->setFixedWidth(applied);
 }
 
+int MainWindow::dockedActionWidth() const
+{
+    const QDockWidget *action = ui->dockWidgetAction;
+    return !action->isHidden() && !action->isFloating() ? action->minimumWidth() : 0;
+}
+
 int MainWindow::collapsedActionWidth() const
 {
     return qMax(ui->dockWidgetAction->titleBarWidget()->sizeHint().width(), m_actionCompact->sizeHint().width());
@@ -460,8 +466,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 bool MainWindow::event(QEvent *event)
 {
     const bool handled = QMainWindow::event(event);
-    if (event->type() == QEvent::LayoutRequest && m_dockRoom.isValid())
-        setMinimumSize(m_dockRoom.expandedTo(layout()->totalMinimumSize()));
+    if (event->type() == QEvent::LayoutRequest && m_dockRoom.isValid()) {
+        // The Action column as it is now: collapsing it gives its width back.
+        const QSize room(m_dockRoom.width() + dockedActionWidth(), m_dockRoom.height());
+        setMinimumSize(room.expandedTo(layout()->totalMinimumSize()));
+    }
     return handled;
 }
 

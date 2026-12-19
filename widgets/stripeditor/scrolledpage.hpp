@@ -25,6 +25,9 @@ public:
         connect(verticalScrollBar(), &QScrollBar::rangeChanged, this,
                 [this](int, int max) { keepBarWidth(max > 0); });
         keepBarWidth(false);
+        // The kept width is the area's own, not the page's: painted as the page is, the page reaches the edge.
+        setBackgroundRole(viewport()->backgroundRole());
+        setAutoFillBackground(true);
     }
 
 private:

@@ -661,9 +661,10 @@ void MainWindow::reserveRoomForDocks()
     tabifyDockWidget(ui->dockWidgetWorkspace, &project);   // where openProjectDock() puts one
 
     // The layout's minimum, tab bar included. Measured before the scratch dock leaves it.
-    m_dockRoom = layout()->totalMinimumSize();
+    // Without the Action column, whose width changes as it collapses and expands: the minimum adds it as it is.
+    m_dockRoom = layout()->totalMinimumSize() - QSize(dockedActionWidth(), 0);
     removeDockWidget(&project);
-    setMinimumSize(m_dockRoom);
+    setMinimumSize(m_dockRoom + QSize(dockedActionWidth(), 0));
 }
 
 void MainWindow::openStripEditorDock(int projectIndex)

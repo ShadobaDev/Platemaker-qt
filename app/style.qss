@@ -114,6 +114,11 @@ QMainWindow > QTabBar::tab:selected, Project QTabWidget#tabWidget > QTabBar::tab
     color: palette(window-text);
     border-bottom-color: palette(accent);
 }
+/* A chapter's pages lie on the window's own ground: not in the pane the style fills and frames (lighter, its frame
+   2 points on two sides and 4 on the others). The edge left round them is the Project's margin. */
+Project QTabWidget#tabWidget::pane {
+    border: none;
+}
 
 /* The menu bar's switch of the chapter's pages (PageSwitcher): one control of segments, the page in front filled
    with the highlight. */

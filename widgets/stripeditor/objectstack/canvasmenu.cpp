@@ -151,9 +151,9 @@ CanvasMenuSettings CanvasMenuSettings::load()
     c.form  = s.value(k_keyForm).toString() == formName(Form::List) ? Form::List : Form::Buttons;
     c.flick = s.value(k_keyFlick, false).toBool();
     const QString size = s.value(k_keyListSize).toString();
-    c.listSize   = size == sizeName(ListSize::Normal) ? ListSize::Normal
-                 : size == sizeName(ListSize::Small)  ? ListSize::Small
-                                                      : ListSize::Compact;
+    c.listSize   = size == sizeName(ListSize::Normal)  ? ListSize::Normal
+                 : size == sizeName(ListSize::Compact) ? ListSize::Compact
+                                                       : ListSize::Small;
     c.dimPercent = std::clamp(s.value(k_keyDim, k_defaultDim).toInt(), 0, k_maxDim);
     return c;
 }

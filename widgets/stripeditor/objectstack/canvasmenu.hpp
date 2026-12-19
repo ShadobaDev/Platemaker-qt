@@ -30,7 +30,7 @@ struct CanvasMenuSettings
 
     Form     form       = Form::Buttons;
     bool     flick      = false;   //!< Also press, move towards an action and release; off, a click chooses.
-    ListSize listSize   = ListSize::Compact;
+    ListSize listSize   = ListSize::Small;
     int      dimPercent = k_defaultDim;
 
     //! The saved preferences; the defaults for any that were never saved.

@@ -21,9 +21,7 @@ CollapsibleSection::CollapsibleSection(const QString& title, QWidget* parent)
     m_lay->addWidget(m_header);
 
     connect(m_header, &QToolButton::toggled, this, [this](bool on) {
-        m_header->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
-        if (m_content)
-            m_content->setVisible(on);
+        showState();
         emit expandedChanged(on);
     });
 }
@@ -43,7 +41,24 @@ void CollapsibleSection::setContent(QWidget* content)
     row->setContentsMargins(k_contentIndent, 0, 0, 0);
     row->addWidget(m_content);
     m_lay->addLayout(row);
-    m_content->setVisible(m_header->isChecked());
+    showState();
+}
+
+void CollapsibleSection::showState()
+{
+    const bool open = m_pinned || m_header->isChecked();
+    m_header->setArrowType(m_pinned ? Qt::NoArrow : open ? Qt::DownArrow : Qt::RightArrow);
+    m_header->setAttribute(Qt::WA_TransparentForMouseEvents, m_pinned);   // a title then, not a toggle
+    if (m_content)
+        m_content->setVisible(open);
+}
+
+void CollapsibleSection::setPinnedOpen(bool pinned)
+{
+    if (pinned == m_pinned)
+        return;
+    m_pinned = pinned;
+    showState();
 }
 
 void CollapsibleSection::setTitle(const QString& title)

@@ -128,6 +128,7 @@ qt_add_executable(Platemaker
     widgets/stripeditor/objectstate/objectstate.cpp widgets/stripeditor/objectstate/objectstate.hpp
     widgets/stripeditor/objectstate/stripstate.cpp widgets/stripeditor/objectstate/stripstate.hpp
     widgets/stripeditor/objectstate/objectstatestack.cpp widgets/stripeditor/objectstate/objectstatestack.hpp
+    widgets/stripeditor/objectstate/categorytabs.cpp widgets/stripeditor/objectstate/categorytabs.hpp
     widgets/collapsiblesection/collapsiblesection.cpp widgets/collapsiblesection/collapsiblesection.hpp
 
     # The object record — what a bubble IS (shape, text, styling), its SVG codec and its rasteriser.
@@ -507,6 +508,14 @@ target_link_libraries(Platemaker
 if(WIN32)
     # DirectWrite: which files an installed font is made of, for the workspace package (fontfiles.cpp).
     target_link_libraries(Platemaker PRIVATE dwrite)
+endif()
+
+# A switch over an enum with no default must name every value: a table such as categoryOf() then fails to build
+# until a value added later is given its place, instead of falling through unseen.
+if(MSVC)
+    target_compile_options(Platemaker PRIVATE /we4062)
+else()
+    target_compile_options(Platemaker PRIVATE -Werror=switch)
 endif()
 
 install(TARGETS Platemaker

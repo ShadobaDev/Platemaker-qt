@@ -180,6 +180,8 @@ void MaskGesture::moveTo(const QPointF& scenePos, bool square, bool fromCentre)
     case MaskStroke::Polygon:
         m_pointer = square ? snappedTo45(m_points.last(), scenePos) : scenePos;
         break;
+    case MaskStroke::Wand:
+        return;   // a click, done in press(): it never starts a stroke to draw
     }
     show();
 }

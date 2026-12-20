@@ -237,15 +237,6 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 - [ ] **An advisory for a balloon across a slice seam.** The editor draws the line a balloon must not be split
   by; one more advisory reports a balloon that crosses it. A joined balloon is long, so more likely to.
 
-- [ ] **The script file as XML, with a schema.** Before 1.6.0 ships, while no release has the script, so
-  its format changes with nothing to convert. The current grammar of separators and `key: value` lines
-  reads no easier once the binding metadata is written, and it is a grammar of Platemaker's own, which an
-  editor or an assistant knows nothing of. XML with an XSD published beside it can be checked and completed
-  by any XML editor, and an assistant writes it against the schema. Qt reads and writes it with
-  `QXmlStreamReader` / `QXmlStreamWriter` (Qt Core); Qt 6 itself does not validate against an XSD, so the
-  application reports a parse error by its line, and the schema serves the editors and the assistants.
-  Kept: what is unknown to Platemaker (another namespace's elements, the author's notes) survives a save.
-
 - [ ] **The script: what synchronising by hand leaves to automate.** Each only as an act the author asks for,
   never a default. A remembered base, so a difference changed on one side only settles itself; *push everything
   that does not conflict*, and what a translator may change, as a mode of the reload; *pair by order* in an

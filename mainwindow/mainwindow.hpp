@@ -986,10 +986,14 @@ private:
     void wordsFromScript(int projectIndex, const Script::Strip &strip, int page, int text, const StripEdit::ElementRef &bubble);
     /**
      * \brief Reads a file the author picks and opens its diff against the project's script, an empty one too:
-     *        nothing lands unasked. The file is only read. Lines that may be separators inside a text, and how a file with no text separators
-     *        is divided, are asked; any other problem is told with its line.
+     *        nothing lands unasked. The file is only read. A file that is no script is refused; any other problem
+     *        is told with its line.
      */
     void importScript(const QString &projectUid);
+    //! Tells the author that @p path is no script (@p error at @p line, in the Action panel) and what follows.
+    void warnScriptNotRead(const QString &path, const QString &error, int line, const QString &consequence);
+    //! Help → Save the Script Schema and an Example…: the built-in schema and example, into a folder chosen.
+    void saveScriptSchema();
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.
     void replaceScript(const QString &projectUid, Script::Document script, const QString &undoText);
     //! Writes the project's script, with its page numbers and files, to a file the author picks.

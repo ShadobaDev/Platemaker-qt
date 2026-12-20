@@ -85,9 +85,9 @@ QString pageIdOf(const Page& p)
 }
 
 /**
- * \brief Each imported page-box's pair: by `page-id`; one with none, by its texts @p at already paired (@p from and
+ * \brief Each imported page-box's pair: by its `id`; one with none, by its texts @p at already paired (@p from and
  *        @p to: the two sides' text-boxes), with the project's page-box holding the most of them, when none other
- *        holds as many, that page-box has no pair by `page-id`, and no other imported page-box has as many there.
+ *        holds as many, that page-box has no pair by its `id`, and no other imported page-box has as many there.
  */
 QList<int> pairPages(const Document& project, const Document& imported, const QList<Address>& from,
                      const QList<Address>& to, const QList<qsizetype>& at)

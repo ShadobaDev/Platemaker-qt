@@ -198,7 +198,7 @@ QString chipStyle(const QColor& colour)
 //! A text kept out of the script: its words are not the script's.
 bool keptOut(const Script::Text& text)
 {
-    return Script::valueOf(text.meta, Script::k_script).compare(Script::k_no, Qt::CaseInsensitive) == 0;
+    return Script::valueOf(text.meta, Script::k_keptOut).compare(Script::k_yes, Qt::CaseInsensitive) == 0;
 }
 
 /**

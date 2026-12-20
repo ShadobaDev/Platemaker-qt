@@ -12,10 +12,10 @@
  * The imported file is only read; every arrow changes the project's script. Its text-boxes pair with the project's
  * in one sequence, in order: by `id` where both carry the same one, otherwise by an equal text; what stands between
  * two pairs is then paired in order, but only a text rewritten (its text differs, sharing at least half its words
- * with the other's); a text replaced by another is two texts, each only on its side. Page-boxes pair by `page-id`,
+ * with the other's); a text replaced by another is two texts, each only on its side. Page-boxes pair by their `id`,
  * and one without a pair by its texts: with the project's page-box that holds the most of them (paired by `id` or
  * an equal text), when no other holds as many; never by order, which would guess. A text-box pairs in order only
- * within its page's pair. A file with one page-box and no `page-id` (no page separators) has no page: its text-boxes
+ * within its page's pair. A file with one page-box and no `id` has no page: its text-boxes
  * pair across the whole script. A page-box only in the file is placed whole (takePage()) before its texts can land.
  *
  * A text-box the project takes keeps the import's order: it lands after the project's text-box paired with the last
@@ -60,7 +60,7 @@ struct ImportComparison
 
 [[nodiscard]] ImportComparison compareImport(const Document& project, const Document& imported);
 
-//! Whether @p imported has no page separators (one page-box, no `page-id`): its texts pair across the whole script.
+//! Whether @p imported has no pages of its own (one page-box, no `id`): its texts pair across the whole script.
 [[nodiscard]] bool noPages(const Document& imported);
 
 //! One row of the two sides laid level: a pair of page-boxes, or one side's page-box standing alone.
@@ -112,7 +112,7 @@ bool take(Document& project, const Document& imported, int page, int text);
 
 /**
  * \brief ← on an imported page-box only in the file, or its drag: the project's script takes it whole, its texts
- *        with it, free (without its `page-id`), before the project's page-box @p before; by default (-1) where
+ *        with it, free (without its `id`), before the project's page-box @p before; by default (-1) where
  *        pageLandsAt() says. @return Whether it was taken.
  */
 bool takePage(Document& project, const Document& imported, int page, int before = -1);

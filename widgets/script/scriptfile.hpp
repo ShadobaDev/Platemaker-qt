@@ -10,51 +10,43 @@
 #include <utility>
 
 /**
- * \brief The chapter's manuscript as a file: its text page by page and text-box by text-box, each with the metadata
- *        that binds it to the strip.
+ * \brief The chapter's manuscript as a file: its text page by page and text by text, each with the metadata that
+ *        binds it to the strip.
  *
- * Pure: bytes in, a Document out, and back. What a page-box or a text-box is bound to (a strip page, a words) is
- * decided by whoever reads their keys; this file keeps every metadata line it does not know, in its place, so the
- * author's own notes and a later version's keys survive a save.
- *
- * The grammar, one line at a time:
- * - Five or more `#` and nothing else start a page-box; `+`, three or more `-` and `+` start a text-box. Only such a
- *   line can never be text.
- * - The lines right after one, up to the first blank line, are its metadata: `##` lines for a page, `+` lines for a
- *   text, and `#` lines for the chapter (the file's own first lines). Each is `key: value`, `[[comment]]`, or a note
- *   of neither form, kept as written. A line of another kind ends the block, and is text.
- * - A comment of several lines opens with the block's prefix and `[[` alone (`## [[`) and closes with the prefix and
- *   `]]` alone (`## ]]`). The lines between are the comment as written, blank ones too; only a separator ends it
- *   unclosed.
- * - Everything else is text: its line breaks and inner blank lines kept, blank lines at either end dropped. Text
- *   before any page separator is a first page-box's; text before any text separator, its page's first text-box's.
- *   A text line starting with k_textEscape is text whatever it looks like, read without it.
- * - A text-box with neither metadata nor text is dropped, so a closing separator is harmless.
+ * Pure: bytes in, a Document out, and back. The file is XML, its schema `docs/script.xsd`:
+ * - `<script>` holds `<note>`s, then `<page>`s; a `<page>` holds `<note>`s, then `<text>`s; a `<text>` holds
+ *   `<note>`s, then its words. A note is the author's comment.
+ * - The keys below are the attributes of their element. Anything else (another attribute or element, words outside a
+ *   `<text>`) is a Problem::Kind::Unknown: told, and left out.
+ * - A `<text>`'s words and a `<note>`'s text keep their line breaks. Blank lines at either end are dropped; then, when
+ *   every other line starts with the same spaces, those spaces are dropped (the file's indentation), and when the
+ *   lines start differently, every space is kept as written. A text whose lines all start with the same spaces
+ *   therefore loses them: they move no line against another.
  */
 namespace Script {
 
-// The keys Platemaker reads and writes, by where they stand. Keys are case-insensitive; these are read in lower case.
-inline constexpr QLatin1StringView k_chapter{"chapter"};   //!< chapter: the project's name, for the reader.
-inline constexpr QLatin1StringView k_page{"page"};         //!< page: its number in the strip.
-inline constexpr QLatin1StringView k_file{"file"};         //!< page: its file's name.
-inline constexpr QLatin1StringView k_pageId{"page-id"};    //!< page: the strip page it is bound to.
-inline constexpr QLatin1StringView k_id{"id"};             //!< text: the words it is bound to, in hex.
+// The keys Platemaker reads and writes, as the attributes of their element.
+inline constexpr QLatin1StringView k_chapter{"chapter"};   //!< script: the project's name, for the reader.
+inline constexpr QLatin1StringView k_page{"number"};       //!< page: its number in the strip, for the reader.
+inline constexpr QLatin1StringView k_file{"file"};         //!< page: its file's name, for the reader.
+inline constexpr QLatin1StringView k_pageId{"id"};         //!< page: the strip page it is bound to.
 inline constexpr QLatin1StringView k_speaker{"speaker"};   //!< text: who says it.
-inline constexpr QLatin1StringView k_script{"script"};     //!< text: k_no for words kept out of the script.
-inline constexpr QLatin1StringView k_no{"no"};             //!< The value of k_script that keeps words out.
+inline constexpr QLatin1StringView k_keptOut{"kept-out"};  //!< text: k_yes for words kept out of the script.
+inline constexpr QLatin1StringView k_id{"id"};             //!< text: the words it is bound to, in hex.
+inline constexpr QLatin1StringView k_yes{"yes"};           //!< The value of k_keptOut that keeps words out.
 
-//! Starts a text line that must stay text: `%t:#####` is the text `#####`, not a page separator.
-inline constexpr QLatin1StringView k_textEscape{"%t:"};
+//! The script's XML namespace, and where its schema is published for an editor to fetch.
+inline constexpr QLatin1StringView k_namespace{"https://github.com/ShadobaDev/Platemaker-qt/script"};
+inline constexpr QLatin1StringView k_schemaUrl{"https://raw.githubusercontent.com/ShadobaDev/Platemaker-qt/main/docs/script.xsd"};
 
-//! One metadata line: a `key: value`, a `[[comment]]`, or a note (a line of neither form, kept as written).
+//! One piece of metadata: a key's value (an attribute), or a comment (a `<note>`).
 struct Entry
 {
-    enum class Kind { Pair, Comment, Note };
+    enum class Kind { Pair, Comment };
 
     Kind    kind = Kind::Pair;
-    QString key;     //!< A Pair's: one of the keys above in lower case, any other as written.
-    QString value;   //!< A Pair's value, a Comment's text inside its brackets, a Note's line: trimmed. A
-                     //!< comment of several lines keeps them as written, joined by '\n'.
+    QString key;     //!< A Pair's: one of the keys above.
+    QString value;   //!< A Pair's value; a Comment's text, its lines joined by '\n'.
 
     [[nodiscard]] bool operator==(const Entry& o) const { return kind == o.kind && key == o.key && value == o.value; }
 };
@@ -116,17 +108,14 @@ struct Document
 struct Problem
 {
     enum class Kind {
-        MisplacedMetadata,   //!< A metadata line of another kind in a block (`##` under a text separator): read as text.
-        DuplicateKey,        //!< A known key a second time in one block: the first is the one read.
-        DuplicateId,         //!< A text's `id` another text has already (the same number).
-        DuplicatePageId,     //!< A page's `page-id` another page has already.
-        NotAnId,             //!< An `id` that is not a positive 63-bit number in hex.
-        UnclosedComment,     //!< A comment's `[[` with no `]]` before the next separator: told at its `[[`.
-        SeparatorInText,     //!< A separator with text right above and right below it, perhaps meant as text.
+        Unknown,           //!< An element, an attribute or words the format does not have there: left out.
+        DuplicateId,       //!< A text's `id` another text has already (the same number).
+        DuplicatePageId,   //!< A page's `id` another page has already.
+        NotAnId,           //!< A text's `id` that is not a positive 63-bit number in hex.
     };
 
     int  line = 0;   //!< In the file, from 1.
-    Kind kind = Kind::MisplacedMetadata;
+    Kind kind = Kind::Unknown;
 
     [[nodiscard]] bool operator==(const Problem& o) const { return line == o.line && kind == o.kind; }
 };
@@ -135,24 +124,23 @@ struct Problem
 struct Reading
 {
     Document       document;
-    QList<Problem> problems;   //!< In the order of their lines.
+    QList<Problem> problems;    //!< In the order of their lines.
+    QString        error;       //!< Why the bytes are no script (not XML, or not a `<script>`); then nothing is read.
+    int            errorLine = 0;
 };
 
-//! @p bytes as a manuscript: UTF-8, or UTF-16 or UTF-32 with their BOM; any line ending (LF, CRLF, a lone CR).
+//! @p bytes as a manuscript: XML in the encoding its declaration or BOM gives, UTF-8 without either.
 [[nodiscard]] Reading read(const QByteArray& bytes);
 
 /**
- * \brief @p document as a file: UTF-8, LF. Its entries in their order, each block closed by a blank line, separators
- *        k_separatorWidth wide; a text-box with neither metadata nor text left out. read() gives @p document back.
- *
- * A text line that would read as a separator, or starts with k_textEscape, is written after k_textEscape. A comment
- * with a line break is written over several lines; one of its lines that is a separator or its closing `]]` line
- * cannot be written, and ends it.
+ * \brief @p document as a file: UTF-8, LF, its namespace and schema named, indented by k_indent. The keys of each
+ *        element in the order above, an unknown key left out; a text with neither metadata nor words left out.
+ *        read() gives @p document back, but for the spaces every line of a text starts with (see the namespace).
  */
 [[nodiscard]] QByteArray write(const Document& document);
 
-//! How wide write() makes a separator.
-inline constexpr int k_separatorWidth = 36;
+//! How deep write() indents each level.
+inline constexpr int k_indent = 2;
 
 /**
  * \brief Moves page-box @p from to stand before the one now at @p before (after the last when @p before is the count).
@@ -170,25 +158,5 @@ bool moveText(Document& document, int page, int text, int toPage, int before);
  * @return Where it now stands (page-box, text-box); {-1, -1} when it did not move: the script's first or last text.
  */
 std::pair<int, int> stepText(Document& document, int page, int text, bool down);
-
-//! How an imported file with no text separators is divided into text-boxes.
-enum class Division {
-    BlankLine,   //!< At each blank line: a paragraph is a text-box.
-    EachLine,    //!< At each line break: a line is a text-box.
-    Whole,       //!< Not at all: each page-box's text is one text-box.
-};
-
-/**
- * \brief Whether @p document, as read, could be divided otherwise than its file says: it has no text separator (no
- *        page-box holds more than one text-box, none with metadata) and some text has a line break.
- */
-[[nodiscard]] bool divisible(const Document& document);
-
-//! Divides each text-box of @p document as @p how says; a part that is blank is no text-box.
-void divide(Document& document, Division how);
-
-//! @p bytes with each of their @p lines (counted from 1, as read() counts them) read as text: written after
-//! k_textEscape. In UTF-8, with LF.
-[[nodiscard]] QByteArray asText(const QByteArray& bytes, const QList<int>& lines);
 
 }  // namespace Script

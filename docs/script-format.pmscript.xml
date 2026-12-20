@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<script xmlns="https://github.com/ShadobaDev/Platemaker-qt/script"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://github.com/ShadobaDev/Platemaker-qt/script https://raw.githubusercontent.com/ShadobaDev/Platemaker-qt/main/docs/script.xsd"
+        chapter="The Bridge — chapter 12">
+  <note>
+    This file is an example of Platemaker's script format and its own description: each note in it says what the
+    elements around it are. It reads without a single problem, so it can be copied and filled in, by hand or by a
+    language model. Its schema, script.xsd, is named above, so an XML editor checks the file as it is written.
+
+    A script holds its notes, then its pages; a page its notes, then its texts; a text its notes, then its words.
+    A note is the author's own comment: shown in Platemaker, never lettered. "chapter" is the project's name,
+    written by Platemaker.
+  </note>
+
+  <page>
+    <note>
+      A page. A script written ahead of the art gives its pages no attributes: Platemaker lines them up with the
+      strip's pages in order, and binds each one when the author says so. A bound page carries "number", "file" and
+      "id", written by Platemaker: never write or change them by hand.
+    </note>
+    <text speaker="Mara">
+      <note>speaker: who says it. Shown beside the text, never lettered on the strip.</note>
+      Three days later.
+    </text>
+    <text>
+      <note>
+        A text's line breaks are kept: they are where the lettering breaks its lines. The indentation all its lines
+        share is the file's, not the text's, and is dropped.
+      </note>
+      We can't
+      stay here.
+    </text>
+    <text>
+      <note>todo: check the name. A note can hold the author's own reminders.</note>
+      Not after what Varga did.
+    </text>
+    <text kept-out="yes">
+      <note>kept-out="yes" keeps words out of the script on purpose: a sign in the art, a sound effect.</note>
+      BLAM
+    </text>
+    <text>
+      <note>
+        Lines that start differently keep every space as written, as below. Write &lt; and &amp; as &amp;lt; and
+        &amp;amp;. Platemaker writes "id" on a text to bind it to its balloon on the strip: never write one yourself.
+      </note>
+##########
+  +5 HP, a sound effect &amp; a &lt;beep&gt;.
+    </text>
+  </page>
+
+  <page>
+    <text>Then go.</text>
+  </page>
+</script>

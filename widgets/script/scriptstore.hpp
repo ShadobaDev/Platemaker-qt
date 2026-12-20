@@ -9,19 +9,21 @@
 #include <QString>
 #include <QStringList>
 
+#include <utility>
+
 namespace Script {
 
 //! `<workspace folder>/scripts`, where every project's script lives.
 [[nodiscard]] QString scriptsDir(const QString& workspacePath);
 
 /**
- * \brief A project's script file name: `<name> [<uid>].pmscript.txt`. The name is for the author, the uid for the
+ * \brief A project's script file name: `<name> [<uid>].pmscript.xml`. The name is for the author, the uid for the
  *        app: two projects never share a file, and a rename finds the old one by its uid. A character no file name
  *        can hold is written `_`.
  */
 [[nodiscard]] QString fileName(const QString& projectName, const QString& projectUid);
 
-//! The name a copy of a project's script is offered under, outside the workspace: `<name>.pmscript.txt`, written as
+//! The name a copy of a project's script is offered under, outside the workspace: `<name>.pmscript.xml`, written as
 //! fileName() writes the name.
 [[nodiscard]] QString exportName(const QString& projectName);
 
@@ -31,6 +33,9 @@ namespace Script {
  * A project with no file has no script. Saving writes a script whose text, labels (labelled(): the chapter's name,
  * the pages' numbers and files) or file name changed, so a file whose text and labels are current is left as it
  * is; a file under a project's old name is removed once the new one is written.
+ *
+ * A file that is no script (read() gives an error) is not read: the script read from it before is kept, and the file
+ * is left as it is until the author changes the script here; then it is first kept beside as a copy.
  */
 class Store
 {
@@ -83,8 +88,16 @@ public:
     //! What @p bytes, found in the project @p uid's file, mean.
     [[nodiscard]] OnDisk onDisk(const QString& uid, const QByteArray& bytes) const;
 
-    //! @p bytes, found in the project @p uid's file @p file (a name in the scripts folder), as its script.
+    //! @p bytes, found in the project @p uid's file @p file (a name in the scripts folder), as its script; bytes that
+    //! are no script leave the script as it was (see error()).
     void reload(const QString& uid, const QString& file, const QByteArray& bytes);
+
+    //! Why the project @p uid's file, as last found, is no script, and at which line; an empty reason when it is one.
+    [[nodiscard]] std::pair<QString, int> error(const QString& uid) const
+    {
+        const Entry e = m_scripts.value(uid);
+        return {e.error, e.errorLine};
+    }
 
     //! What is on disk is @p bytes, while the app keeps its own script (the author kept theirs in a conflict).
     void acknowledge(const QString& uid, const QByteArray& bytes) { m_scripts[uid].onDisk = bytes; }
@@ -96,6 +109,8 @@ private:
         Document   saved;    //!< The document its file holds: what was read or written last.
         QByteArray onDisk;   //!< Its file's bytes then, to tell our own write from another's.
         QString    file;     //!< Its file's name in the scripts folder; empty when never on disk.
+        QString    error;    //!< Why onDisk is no script; empty when it is one.
+        int        errorLine = 0;
     };
 
     //! Whether @p entry's script was changed since its file was read or written, its labels aside.
@@ -106,11 +121,14 @@ private:
 
 /**
  * \brief The file of the project @p uid in @p dir: the one named for its uid, preferring @p preferred when several
- *        are; empty when there is none. A copy written beside it (`… [uid] (…).pmscript.txt`) is not it.
+ *        are; empty when there is none. A copy written beside it (`… [uid] (…).pmscript.xml`) is not it.
  */
 [[nodiscard]] QString findFile(const QString& dir, const QString& uid, const QString& preferred = {});
 
-//! A copy's name for @p file, at @p stamp: `<file's name without .pmscript.txt> (<stamp>).pmscript.txt`.
+//! A copy's name for @p file, at @p stamp: `<file's name without .pmscript.xml> (<stamp>).pmscript.xml`.
 [[nodiscard]] QString copyName(const QString& file, const QString& stamp);
+
+//! @p bytes beside @p file in @p dir, as a copy stamped now. @return The copy's path; empty when it was not written.
+QString writeCopy(const QString& dir, const QString& file, const QByteArray& bytes);
 
 }  // namespace Script

@@ -6,17 +6,17 @@ Requires libplatemaker **0.7.1**.
 
 ### Added
 
-- **The chapter's script, beside the strip.** **View → Script editor** (**Ctrl+Shift+E**) or the *Script* card on
-  the Workflow map opens the chapter's text, page by page, in a plain text file kept with the workspace and editable
-  in any text editor; Platemaker reads it again when it changes there. *Import…* opens a file beside the script and
-  *Export a copy…* writes one. *Sync strip* (or *Script* in the strip editor's tool rail) puts the script beside the
-  strip, and both diffs join each pair of pages and texts across a gutter, the words that differ highlighted; *Next* and
-  *Previous* (**Alt+↓**, **Alt+↑**) pick each difference in turn; the arrows (**Alt+←**, **Alt+→**) move a text
-  either way, one undo step each, and make a balloon for a text only in the script, placed clear
-  of the others, or the dragged text goes onto the strip, into a balloon held under it. In the editor a box is
-  dragged from anywhere on it and moved, added or deleted from the buttons beside it; who speaks shows as a coloured
-  chip and comments as notes, both edited in place; **Ctrl+Enter** adds a text, **Tab** goes to the next and **F2**
-  sets the speaker.
+- **The chapter's script, beside the strip.** **View → Script editor** (**Ctrl+Shift+E**) or the *Script* card on the
+  Workflow map opens the chapter's text, page by page, in an XML file kept with the workspace and editable in any text
+  editor; Platemaker reads it again when it changes there. **Help → Save the Script Schema and an Example…** gives an
+  XML editor or a language model the format to write it in. *Import…* opens a file beside the script and *Export a
+  copy…* writes one. *Sync strip* (or *Script* in the strip editor's tool rail) puts the script beside the strip, and
+  both diffs join each pair of pages and texts across a gutter, the words that differ highlighted; *Next* and
+  *Previous* (**Alt+↓**, **Alt+↑**) pick each difference in turn; the arrows (**Alt+←**, **Alt+→**) move a text either
+  way, one undo step each, and make a balloon for a text only in the script, placed clear of the others, or the
+  dragged text goes onto the strip, into a balloon held under it. In the editor a box is dragged from anywhere on it
+  and moved, added or deleted from the buttons beside it; who speaks shows as a coloured chip and comments as notes,
+  both edited in place; **Ctrl+Enter** adds a text, **Tab** goes to the next and **F2** sets the speaker.
 - **Right-click on the strip: buttons around the pointer.** *Duplicate*, *Delete* and *Send to back*, and four
   more for the object's kind, sit around the pointer over a dimmed strip, with every other entry in a list below;
   a click or a flick picks one. **Edit → Preferences…** chooses this or the plain menu, click or flick, the menu's

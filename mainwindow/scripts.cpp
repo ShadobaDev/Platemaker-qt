@@ -21,7 +21,6 @@
 #include <set>
 #include <utility>
 
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -61,16 +60,6 @@ QByteArray contentsOf(const QString& path)
 {
     QFile f(path);
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
-
-//! @p bytes beside @p file as a copy stamped now. @return The copy's path, or empty when it could not be written.
-QString writeCopy(const QString& dir, const QString& file, const QByteArray& bytes)
-{
-    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss"));
-    QSaveFile     copy(QDir(dir).filePath(Script::copyName(file, stamp)));
-    if (!copy.open(QIODevice::WriteOnly) || copy.write(bytes) != bytes.size() || !copy.commit())
-        return {};
-    return copy.fileName();
 }
 
 //! The script editor in @p dock: the left side of its diff view.
@@ -296,6 +285,10 @@ void MainWindow::loadScripts()
     m_scripts.clear();
     for (const QString& file : m_scripts.load(m_workspacePath, scriptProjects()))
         logAction(LogLevel::Warning, tr("Script could not be read: %1").arg(QDir::toNativeSeparators(file)));
+    for (const Script::Store::Project& p : scriptProjects())
+        if (const auto [error, line] = m_scripts.error(p.uid); !error.isEmpty())
+            warnScriptNotRead(m_scripts.pathOf(m_workspacePath, p.uid), error, line,
+                              tr("Its script is empty here until the file is mended, and the file is left as it is."));
     watchScripts();
 }
 
@@ -369,6 +362,14 @@ void MainWindow::checkScriptsOnDisk()
                                     [&] { m_scripts.reload(uid, file, bytes); });
             refreshScriptEditor(dockForScriptEditor(index));
         };
+        if (m_scripts.onDisk(uid, bytes) != Script::Store::OnDisk::Same) {
+            if (const Script::Reading reading = Script::read(bytes); !reading.error.isEmpty()) {
+                m_scripts.reload(uid, file, bytes);   // known, and the script here kept
+                warnScriptNotRead(QDir(dir).filePath(file), reading.error, reading.errorLine,
+                                  tr("The script here is kept, and the file is left as it is."));
+                continue;
+            }
+        }
         switch (m_scripts.onDisk(uid, bytes)) {
         case Script::Store::OnDisk::Same:
             break;
@@ -388,7 +389,7 @@ void MainWindow::checkScriptsOnDisk()
             box.setDefaultButton(mine);
             box.exec();
             if (box.clickedButton() == theirs) {
-                const QString copy = writeCopy(dir, file, Script::write(m_scripts.document(uid)));
+                const QString copy = Script::writeCopy(dir, file, Script::write(m_scripts.document(uid)));
                 if (!copy.isEmpty()) {
                     reload();
                 } else {
@@ -398,7 +399,7 @@ void MainWindow::checkScriptsOnDisk()
                 }
             } else {
                 // The file's version is kept as a copy; what is on disk is now known, so it is not asked again.
-                if (writeCopy(dir, file, bytes).isEmpty())
+                if (Script::writeCopy(dir, file, bytes).isEmpty())
                     logAction(LogLevel::Warning, tr("The changed script could not be copied: %1")
                                                      .arg(QDir::toNativeSeparators(file)));
                 m_scripts.acknowledge(uid, bytes);
@@ -587,7 +588,7 @@ void MainWindow::replaceScript(const QString &projectUid, Script::Document scrip
 void MainWindow::importScript(const QString &projectUid)
 {
     const QString path = QFileDialog::getOpenFileName(this, tr("Import Script"), defaultDialogDir(),
-                                                      tr("Text files (*.txt);;All files (*)"));
+                                                      tr("Platemaker scripts (*.pmscript.xml);;XML files (*.xml);;All files (*)"));
     if (path.isEmpty())
         return;
     QFile file(path);
@@ -596,52 +597,11 @@ void MainWindow::importScript(const QString &projectUid)
                              tr("The file could not be read:\n%1").arg(QDir::toNativeSeparators(path)));
         return;
     }
-    QByteArray      bytes   = file.readAll();
-    Script::Reading reading = Script::read(bytes);
-    using Kind              = Script::Problem::Kind;
-
-    // A separator between two lines of text may be meant as text: the author says which.
-    QList<int>  suspects;
-    QStringList numbers;
-    for (const Script::Problem &p : reading.problems)
-        if (p.kind == Kind::SeparatorInText) {
-            suspects << p.line;
-            numbers << QString::number(p.line);
-        }
-    if (!suspects.isEmpty()) {
-        QMessageBox box(QMessageBox::Question, tr("Import Script"),
-                        tr("These lines look like separators, with text right above and below them: line %1. "
-                           "Do they divide the text, or are they part of it?")
-                            .arg(numbers.join(QStringLiteral(", "))),
-                        QMessageBox::Cancel, this);
-        QPushButton *const separators = box.addButton(tr("They divide it"), QMessageBox::AcceptRole);
-        QPushButton *const text       = box.addButton(tr("Part of the text"), QMessageBox::ActionRole);
-        box.setDefaultButton(separators);
-        box.exec();
-        if (box.clickedButton() == text) {
-            bytes   = Script::asText(bytes, suspects);
-            reading = Script::read(bytes);
-        } else if (box.clickedButton() != separators) {
-            return;
-        }
-    }
-
-    // A file with no text separators: where one text ends is the author's to say.
-    if (Script::divisible(reading.document)) {
-        QMessageBox box(QMessageBox::Question, tr("Import Script"),
-                        tr("The file does not say where one text ends and the next begins. Where do they?"),
-                        QMessageBox::Cancel, this);
-        QPushButton *const blank = box.addButton(tr("At each blank line"), QMessageBox::AcceptRole);
-        QPushButton *const line  = box.addButton(tr("At each line"), QMessageBox::ActionRole);
-        QPushButton *const whole = box.addButton(tr("Nowhere: a page is one text"), QMessageBox::ActionRole);
-        box.setDefaultButton(blank);
-        box.exec();
-        if (box.clickedButton() == blank)
-            Script::divide(reading.document, Script::Division::BlankLine);
-        else if (box.clickedButton() == line)
-            Script::divide(reading.document, Script::Division::EachLine);
-        else if (box.clickedButton() != whole)
-            return;
+    const Script::Reading reading = Script::read(file.readAll());
+    using Kind                    = Script::Problem::Kind;
+    if (!reading.error.isEmpty()) {
+        warnScriptNotRead(path, reading.error, reading.errorLine, tr("Nothing was imported."));
+        return;
     }
 
     openScriptImport(projectUid, path, reading.document);   // even into an empty script: nothing lands unasked
@@ -652,13 +612,10 @@ void MainWindow::importScript(const QString &projectUid)
     for (const Script::Problem &p : std::as_const(reading.problems)) {
         QString what;
         switch (p.kind) {
-        case Kind::MisplacedMetadata: what = tr("a line of another block's metadata, read as text"); break;
-        case Kind::DuplicateKey: what = tr("a key given twice: the first is read"); break;
+        case Kind::Unknown: what = tr("something a script file does not have there: left out"); break;
         case Kind::DuplicateId: what = tr("an id another text has already: this text is the script's own"); break;
-        case Kind::DuplicatePageId: what = tr("a page-id another page has already: this page is free"); break;
+        case Kind::DuplicatePageId: what = tr("an id another page has already: this page is free"); break;
         case Kind::NotAnId: what = tr("an id that is not a number in hex: this text is the script's own"); break;
-        case Kind::UnclosedComment: what = tr("a comment never closed: it ends at the next separator"); break;
-        case Kind::SeparatorInText: continue;   // asked above
         }
         told << tr("Line %1: %2").arg(p.line).arg(what);
     }
@@ -671,6 +628,44 @@ void MainWindow::importScript(const QString &projectUid)
     }
 }
 
+void MainWindow::warnScriptNotRead(const QString &path, const QString &error, int line, const QString &consequence)
+{
+    const QString file = QDir::toNativeSeparators(path);
+    logAction(LogLevel::Warning, tr("Not a script file Platemaker can read, at line %1: %2 (%3)").arg(line).arg(error, file));
+    QMessageBox::warning(this, tr("Script not read"),
+                         tr("%1 is not a script file Platemaker can read. %2 The line and the reason are in the "
+                            "Action panel.").arg(file, consequence));
+}
+
+void MainWindow::saveScriptSchema()
+{
+    const QString dir = QFileDialog::getExistingDirectory(this, tr("Save the Script Schema and an Example"),
+                                                          defaultDialogDir());
+    if (dir.isEmpty())
+        return;
+    const QStringList names{QStringLiteral("script.xsd"), QStringLiteral("script-format.pmscript.xml")};
+    QStringList       there;
+    for (const QString &name : names)
+        if (QFileInfo::exists(QDir(dir).filePath(name)))
+            there << name;
+    if (!there.isEmpty()
+        && QMessageBox::question(this, tr("Save the Script Schema and an Example"),
+                                 tr("Replace %1 in this folder?").arg(there.join(tr(" and "))))
+               != QMessageBox::Yes)
+        return;
+    for (const QString &name : names) {
+        QFile            from(QStringLiteral(":/script/") + name);
+        const QByteArray bytes = from.open(QIODevice::ReadOnly) ? from.readAll() : QByteArray();
+        QSaveFile        to(QDir(dir).filePath(name));
+        if (bytes.isEmpty() || !to.open(QIODevice::WriteOnly) || to.write(bytes) != bytes.size() || !to.commit()) {
+            QMessageBox::warning(this, tr("Save the Script Schema and an Example"),
+                                 tr("%1 could not be written.").arg(QDir::toNativeSeparators(to.fileName())));
+            return;
+        }
+    }
+    logAction(LogLevel::Info, tr("Script schema and example written: %1").arg(QDir::toNativeSeparators(dir)));
+}
+
 void MainWindow::exportScript(const QString &projectUid)
 {
     const int idx = projectIndexForUid(projectUid);
@@ -679,7 +674,7 @@ void MainWindow::exportScript(const QString &projectUid)
     const QString name = QString::fromStdString(m_workspace.projectItems[static_cast<std::size_t>(idx)].name);
     const QString path = QFileDialog::getSaveFileName(this, tr("Export a Copy of the Script"),
                                                       QDir(defaultDialogDir()).filePath(Script::exportName(name)),
-                                                      tr("Text files (*.txt)"));
+                                                      tr("Platemaker scripts (*.pmscript.xml)"));
     if (path.isEmpty())
         return;
 

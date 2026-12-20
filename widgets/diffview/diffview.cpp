@@ -1,7 +1,9 @@
 #include "diffview.hpp"
 #include "barbutton.hpp"
+#include "tilesize.hpp"
 
 #include <QEvent>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
@@ -230,8 +232,6 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
 {
     m_bar     = new QWidget;
     auto* bar = new QHBoxLayout(m_bar);
-    m_hint    = new QLabel;
-    m_hint->setWordWrap(true);
     // A toolbar's buttons: flat until the mouse is on one, an icon from :/icons/diff/, its text beside it or none.
     const auto tool = [](const QString& icon, const QString& text, Qt::ToolButtonStyle style) {
         auto* button = new QToolButton;
@@ -276,24 +276,37 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
             if (current.take)
                 current.take(right);
         });
-    QToolButton* all = tool(QStringLiteral("all-left"), tr("All"), Qt::ToolButtonTextBesideIcon);
+    // Their texts are the diff's (open()), saying which way everything goes.
+    QToolButton* all = tool(QStringLiteral("all-left"), QString(), Qt::ToolButtonTextBesideIcon);
+    m_all            = all;
     all->setToolTip(tr("Everything the right side says, into the left, as far as it can go, as one step."));
-    QToolButton* allRight = tool(QStringLiteral("all-right"), tr("All"), Qt::ToolButtonTextBesideIcon);
+    QToolButton* allRight = tool(QStringLiteral("all-right"), QString(), Qt::ToolButtonTextBesideIcon);
     m_allRight            = allRight;
+    allRight->setLayoutDirection(Qt::RightToLeft);   // its arrow after its text, pointing where everything goes
     allRight->setToolTip(tr("Everything the left side says, into the right, as far as it can go, as one step."));
     auto* apply = new QPushButton(tr("Apply"));
     apply->setToolTip(tr("Keeps what was taken, as one step that Undo takes back whole."));
     auto* cancel = new QPushButton(tr("Cancel"));
     cancel->setToolTip(tr("Puts the script back as it was before the diff opened."));
-    bar->addWidget(m_hint, 1);
-    for (QWidget* w : {static_cast<QWidget*>(m_together), static_cast<QWidget*>(m_only), static_cast<QWidget*>(previous),
-                       static_cast<QWidget*>(next)})
-        bar->addWidget(w);
-    bar->addWidget(all);
-    bar->addWidget(m_allRight);
+    // Three joined controls at the right end — how the sides are shown, where to go, what to take — a rule between.
+    const auto rule = [] {
+        auto* line = new QFrame;
+        line->setFrameShape(QFrame::VLine);
+        return line;
+    };
+    m_count = new QLabel;
+    m_count->setEnabled(false);   // a remark, greyed
+    bar->addStretch(1);
+    bar->addWidget(joinButtons({m_together, m_only}, "row"));
+    bar->addWidget(rule());
+    bar->addWidget(joinButtons({previous, next}, "row"));
+    bar->addWidget(m_count);
+    bar->addWidget(rule());
+    bar->addWidget(joinButtons({all, allRight}, "row"));
     m_ends     = new QWidget;
     auto* ends = new QHBoxLayout(m_ends);
     ends->setContentsMargins(0, 0, 0, 0);
+    ends->addWidget(rule());
     ends->addWidget(apply);
     ends->addWidget(cancel);
     bar->addWidget(m_ends);
@@ -311,14 +324,13 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     connect(allRight, &QToolButton::clicked, this, [this] { emit allRequested(true); });
     connect(apply, &QPushButton::clicked, this, &View::applyRequested);
     connect(cancel, &QPushButton::clicked, this, &View::cancelRequested);
+    applyTileSize();
     m_bar->hide();
 
-    m_leftTitle = new QLabel;
-    m_leftTitle->hide();
     m_sides = new Splitter(this);
     m_sides->setChildrenCollapsible(false);
     m_sides->setHandleWidth(k_gutterWidth);
-    QWidget* leftColumn = column(m_leftTitle, m_left);
+    QWidget* leftColumn = column(m_left);
     m_leftColumn        = qobject_cast<QVBoxLayout*>(leftColumn->layout());
     m_sides->addWidget(leftColumn);
 
@@ -344,20 +356,16 @@ bool View::scrollsTogether() const
     return m_together->isChecked();
 }
 
-QWidget* View::column(QLabel* title, QWidget* side)
+QWidget* View::column(QWidget* side)
 {
-    QFont bold = title->font();
-    bold.setBold(true);
-    title->setFont(bold);
     auto* column = new QWidget;
     auto* layout = new QVBoxLayout(column);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(title);
     layout->addWidget(side, 1);
     return column;
 }
 
-void View::open(const Sides& sides, const Titles& titles)
+void View::open(const Sides& sides, const Labels& labels)
 {
     Q_ASSERT(!isOpen());
     m_right       = sides.right;
@@ -368,22 +376,24 @@ void View::open(const Sides& sides, const Titles& titles)
     m_links       = sides.links;
     m_leftEnd     = sides.leftEnd;
     m_reach       = new Reach(this, m_leftScroll);   // the scroll area's, not the viewport's: a scroll moves no child
-    m_hint->setText(titles.hint);
-    m_leftTitle->setText(titles.left);
-    m_leftTitle->show();
-    m_rightColumn = column(new QLabel(titles.right), m_right);
+    m_bar->setToolTip(labels.hint);
+    m_all->setText(labels.allIn);
+    m_allRight->setText(labels.allOut);
+    m_rightColumn = column(m_right);
     m_sides->addWidget(m_rightColumn);
     // Half and half, once laid out, and as the view grows.
     m_sides->setStretchFactor(0, 1);
     m_sides->setStretchFactor(1, 1);
     static_cast<Splitter*>(m_sides)->halve();
-    // The left side scrolls by a bar on its left, so the gutter meets both sides' content; its title stands clear of
-    // the bar. What it shows still reads left to right: only the frame is turned.
+    // The left side scrolls by a bar on its left, so the gutter meets both sides' content. What it shows still reads
+    // left to right: only the frame is turned.
     m_leftScroll->setLayoutDirection(Qt::RightToLeft);
     m_leftScroll->viewport()->setLayoutDirection(Qt::LeftToRight);
-    m_leftTitle->setIndent(style()->pixelMetric(QStyle::PM_ScrollBarExtent));
     m_ends->setVisible(sides.ends);
     m_allRight->setVisible(sides.bothWays);
+    m_all->setProperty("segment", sides.bothWays ? "first" : "only");   // alone, rounded at both ends
+    m_all->style()->unpolish(m_all);
+    m_all->style()->polish(m_all);
     m_bar->show();
     m_map->show();
     for (QShortcut* key : std::as_const(m_keys))
@@ -412,6 +422,7 @@ void View::refresh()
         return;
     m_sides->handle(1)->update();
     m_map->update();
+    updateCount();
     if (!m_reach || !m_leftScroll)
         return;
     const QRect viewport = m_leftScroll->viewport()->geometry();
@@ -420,6 +431,15 @@ void View::refresh()
     m_reach->setVisible(reach > 0);
     m_reach->raise();
     m_reach->update();
+}
+
+void View::applyTileSize()
+{
+    const int icon = StripEdit::tilePx(k_buttonIcon);
+    for (QToolButton* b : m_bar->findChildren<QToolButton*>()) {
+        b->setIconSize(QSize(icon, icon));
+        b->setFixedHeight(StripEdit::tilePx(k_buttonHeight));
+    }
 }
 
 int View::reachWidth() const
@@ -466,8 +486,6 @@ QWidget* View::close()
     m_reach = nullptr;
     if (m_leftScroll)
         m_leftScroll->viewport()->removeEventFilter(this);
-    m_leftTitle->hide();
-    m_leftTitle->setIndent(-1);
     if (m_leftScroll) {
         m_leftScroll->unsetLayoutDirection();
         m_leftScroll->viewport()->unsetLayoutDirection();
@@ -556,6 +574,16 @@ void View::goToDifference(bool forward)
     m_current           = reached ? *reached : Stop{};
     if (m_current.reached)
         m_current.reached();
+    updateCount();
+}
+
+void View::updateCount()
+{
+    if (!m_right || !m_pairs || !m_differences)
+        return;
+    const QList<int> stops = stopsOnLeft(anchorsOf(m_pairs()), m_differences());
+    const int        at    = stops.indexOf(m_currentAt);
+    m_count->setText(tr("%1 / %2").arg(at >= 0 ? QString::number(at + 1) : QStringLiteral("–")).arg(stops.size()));
 }
 
 QColor View::Link::colourOf(State state)

@@ -948,6 +948,16 @@ private:
     //! Beside the strip: the author at text-box @p text of page-box @p page selects its words on the strip, or nothing
     //! for a text-box with none. Nothing scrolls.
     void pickOnStrip(const QString &projectUid, int page, int text);
+    /**
+     * \brief Beside the strip: the pointer on text-box @p text of page-box @p page, or (@p page -1) on absent text
+     *        @p absent, marks on the strip the object the gutter joins it to, in step or not; all -1, nothing.
+     */
+    void hoverOnStrip(const QString &projectUid, int page, int text, int absent);
+    /**
+     * \brief Beside the strip: which of @p strip's words text-box @p text of page-box @p page carries,
+     *        or (@p page -1) absent text @p absent stands for; -1 for none. @p strip is set to the strip compared.
+     */
+    int stripWordsAt(const QString &projectUid, int page, int text, int absent, Script::Strip &strip);
     //! Words @p words of @p strip selected on @p stripEditor: alone when their object has several, else the object.
     static void selectOnStrip(StripEdit::Editor &stripEditor, const Script::Strip &strip, int words);
     //! Beside the strip: the text-boxes of what is picked on the strip are marked.

@@ -1,4 +1,5 @@
 #include "preferencesdialog.hpp"
+#include "diffview.hpp"
 
 #include "objectstack/canvasmenu.hpp"
 #include "properties/shapeeditor.hpp"
@@ -108,6 +109,8 @@ void PreferencesDialog::accept()
             rail->applyTileSize();
         for (StripEdit::ShapeEditor* shapes : window->findChildren<StripEdit::ShapeEditor*>())
             shapes->applyTileSize();
+        for (Diff::View* diff : window->findChildren<Diff::View*>())
+            diff->applyTileSize();
     }
     QDialog::accept();
 }

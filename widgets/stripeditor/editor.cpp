@@ -1,6 +1,7 @@
 #include "editor.hpp"
 #include "ui_editor.h"
 #include "advisorybar.hpp"
+#include "barbutton.hpp"
 #include "numberbox.hpp"
 #include "properties/colouradjustment.hpp"
 #include "toolrail/colourpair.hpp"
@@ -229,23 +230,6 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         return button;
     };
-    // @p buttons joined as one control (style.qss): in a row under a field, or in a column.
-    const auto joined = [](const QList<QToolButton*>& buttons, const char* shape) {
-        auto* control = new QWidget;
-        control->setProperty("segments", shape);
-        QBoxLayout* lay = qstrcmp(shape, "column") == 0 ? static_cast<QBoxLayout*>(new QVBoxLayout(control))
-                                                         : new QHBoxLayout(control);
-        lay->setContentsMargins(0, 0, 0, 0);
-        lay->setSpacing(0);   // the buttons touch, their shared borders drawn once
-        for (int i = 0; i < buttons.size(); ++i) {
-            buttons[i]->setProperty("segment", buttons.size() == 1   ? "only"
-                                               : i == 0               ? "first"
-                                               : i == buttons.size() - 1 ? "last"
-                                                                        : "middle");
-            lay->addWidget(buttons[i]);
-        }
-        return control;
-    };
     m_zoomBox = new QSpinBox;
     m_zoomBox->setRange(k_minZoomPercent, k_maxZoomPercent);
     m_zoomBox->setSingleStep(k_zoomStepPercent);
@@ -277,8 +261,8 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     zoomRows->setContentsMargins(0, 0, 0, 0);
     zoomRows->setSpacing(0);
     zoomRows->addWidget(m_zoomBox);
-    zoomRows->addWidget(joined({fit, actual}, "under"));
-    QWidget* strip = joined({m_seams, m_compare, m_render}, "column");
+    zoomRows->addWidget(joinButtons({fit, actual}, "under"));
+    QWidget* strip = joinButtons({m_seams, m_compare, m_render}, "column");
     m_diff = new Diff::View(m_view);
     ui->editorBody->insertWidget(1, m_diff);   // where the canvas was: the view takes it in
 
@@ -1160,6 +1144,12 @@ void Editor::setOverlaySource(const std::vector<Platemaker::Models::StripOverlay
 void Editor::selectAfterFeed(const QStringList& uids)
 {
     m_objects->selectAfterFeed(uids);
+}
+
+void Editor::hoverObject(const QString& uid)
+{
+    if (m_objects)
+        m_objects->setHover(uid);
 }
 
 void Editor::selectWords(const QString& uid, ElementId words, bool alone)

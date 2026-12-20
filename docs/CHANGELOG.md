@@ -9,7 +9,7 @@ Requires libplatemaker **0.7.1**.
 - **The chapter's script, beside the strip.** **View → Script editor** (**Ctrl+Shift+E**) or the *Script* card on
   the Workflow map opens the chapter's text, page by page, in a plain text file kept with the workspace and editable
   in any text editor; Platemaker reads it again when it changes there. *Import…* opens a file beside the script and
-  *Export a copy…* writes one. *Sync strip* (or *Script* on the strip editor's toolbar) puts the script beside the
+  *Export a copy…* writes one. *Sync strip* (or *Script* in the strip editor's tool rail) puts the script beside the
   strip, and both diffs join each pair of pages and texts across a gutter, the words that differ highlighted; *Next* and
   *Previous* (**Alt+↓**, **Alt+↑**) pick each difference in turn; the arrows (**Alt+←**, **Alt+→**) move a text
   either way, one undo step each, and make a balloon for a text only in the script, placed clear
@@ -29,6 +29,9 @@ Requires libplatemaker **0.7.1**.
 - **The object panel on tabs.** A balloon's properties sit on three thin tabs, *Shape*, *Style* and *Text*, and
   the panel opens on the tab last used; an object with fewer kinds of property has no tabs. A shape's numbers sit
   in its Shape section, and a picture's size and the blend above the tabs.
+- **The strip editor's view controls are in the tool rail.** The bar over the strip is gone: the zoom is a number
+  box beside the colours, with *Fit* and *100 %* under it, and *Seams* and *Render* (formerly *Render & view*) sit
+  under the colours. **−**, **+** and Ctrl+wheel change the zoom by 10 points instead of by a quarter.
 - **Number boxes you can drag.** In the strip editor a number box has − and + either side of its value and a
   bar behind it; dragging along the box sets the value, and typing works as before.
 - **One tab per chapter.** The Workspace and the open chapters are tabs on top of the window. A chapter's

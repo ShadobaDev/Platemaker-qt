@@ -216,6 +216,9 @@ public:
     //! Selects words @p words of object @p uid: alone (@p alone, one of its several), or as the object. None for an
     //! empty @p uid. Nothing scrolls.
     void selectWords(const QString& uid, ElementId words, bool alone);
+    //! Marks object @p uid on the strip as a hovered row of OBJECT STACK does; empty clears it. Selects and scrolls
+    //! nothing.
+    void hoverObject(const QString& uid);
     //! The objects picked on the strip, in pick order: not those only carrying a picked element.
     [[nodiscard]] QStringList pickedObjects() const;
     //! The words picked on their own; none otherwise.

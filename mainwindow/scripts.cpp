@@ -519,6 +519,11 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     connect(editor, &ScriptEdit::Editor::exportRequested, this, [this, projectUid] { exportScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::textFocused, this,
             [this, projectUid](int page, int text) { pickOnStrip(projectUid, page, text); });
+    // The pointer on a box marks what the gutter joins it to on the strip: words hard to see are found.
+    connect(editor, &ScriptEdit::Editor::textHovered, this,
+            [this, projectUid](int page, int text) { hoverOnStrip(projectUid, page, text, -1); });
+    connect(editor, &ScriptEdit::Editor::absentHovered, this,
+            [this, projectUid](int absent) { hoverOnStrip(projectUid, -1, -1, absent); });
     // A text-box of the file dropped onto one of the script's page-boxes.
     connect(editor, &ScriptEdit::Editor::textDropped, this,
             [this, projectUid](int page, int text, int onto, int before) {
@@ -922,11 +927,11 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             }
             return out;
         };
-        const Diff::View::Titles titles{
-            tr("The script"), tr("The file — %1").arg(QFileInfo(open.path).fileName()),
+        const Diff::View::Labels labels{
+            tr("All from %1").arg(QFileInfo(open.path).fileName()), QString(),
             tr("Take what you want from the file with ←, or drag it onto a page-box, then Apply. Cancel "
                "leaves the script as it was.")};
-        view->open({file, editor->scrollArea(), file->scrollArea(), pairs, differences, links}, titles);
+        view->open({file, editor->scrollArea(), file->scrollArea(), pairs, differences, links}, labels);
     }
 
     // The script first: taking it says what was typed, which may change it; the marks are then of what is shown.
@@ -1202,13 +1207,13 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
         }
         return out;
     };
-    const Diff::View::Titles titles{tr("The strip"), tr("The script"),
+    const Diff::View::Labels labels{tr("All from the script"), tr("All to the script"),
                                     tr("Each text of the script beside its words on the strip. → takes what the strip "
                                        "says into the script, ← gives the strip what the script says.")};
     strip->setComparing(true);   // laid out first, so the diff opens at the width it has
     strip->diff()->open({editor, strip->canvas(), editor->scrollArea(), pairs, differences, links, false, true,
                          [strip] { return strip->stripRight(); }},
-                        titles);
+                        labels);
     // A zoom changes the strip's page heights, which the page-boxes stand as tall as. Said by the zoom itself: a
     // strip that fits in view at both zooms has no scroll range to change.
     m_stripZoomLinks.insert(projectUid,
@@ -1331,17 +1336,38 @@ void MainWindow::pickOnStrip(const QString &projectUid, int page, int text)
     const int idx = projectIndexForUid(projectUid);
     if (!stripDiffOf(idx))
         return;   // the selection is shared beside the strip only
-    auto                *stripEditor = qobject_cast<StripEdit::Editor *>(dockForStripEditor(idx)->widget());
-    const Script::Strip  strip       = scriptStripOf(idx, nullptr, true);
-    Script::Document     script      = m_scripts.document(projectUid);
-    Script::follow(script, strip);   // as the editor shows it
-    const Script::Comparison c = Script::compare(script, strip);
-    const int words = page < c.texts.size() && text < c.texts[page].size() ? c.texts[page][text].words : -1;
+    auto         *stripEditor = qobject_cast<StripEdit::Editor *>(dockForStripEditor(idx)->widget());
+    Script::Strip strip;
+    const int     words = stripWordsAt(projectUid, page, text, -1, strip);
     if (words < 0) {
         stripEditor->selectWords({}, {}, false);
         return;
     }
     selectOnStrip(*stripEditor, strip, words);
+}
+
+void MainWindow::hoverOnStrip(const QString &projectUid, int page, int text, int absent)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (!stripDiffOf(idx))
+        return;
+    auto         *stripEditor = qobject_cast<StripEdit::Editor *>(dockForStripEditor(idx)->widget());
+    Script::Strip strip;
+    const int     words = page < 0 && absent < 0 ? -1 : stripWordsAt(projectUid, page, text, absent, strip);
+    stripEditor->hoverObject(words < 0 ? QString() : strip.words[words].object);
+}
+
+int MainWindow::stripWordsAt(const QString &projectUid, int page, int text, int absent, Script::Strip &strip)
+{
+    strip                   = scriptStripOf(projectIndexForUid(projectUid), nullptr, true);
+    Script::Document script = m_scripts.document(projectUid);
+    Script::follow(script, strip);   // as the editor shows it
+    const Script::Comparison c = Script::compare(script, strip);
+    if (page < 0) {
+        const auto shown = absentOf(c, strip);
+        return absent >= 0 && absent < shown.size() ? shown[absent].first : -1;
+    }
+    return page < c.texts.size() && text < c.texts[page].size() ? c.texts[page][text].words : -1;
 }
 
 void MainWindow::markStripPicked(const QString &projectUid)

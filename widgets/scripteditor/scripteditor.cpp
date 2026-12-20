@@ -207,6 +207,27 @@ bool keptOut(const Script::Text& text)
  * On its text (watchText()), while not typed in, the press is the box's too: released without moving, it puts the
  * caret where it was, and the text is typed in from there. Once typed in, the text's mouse selects, as any text's.
  */
+//! Says when the pointer comes onto @p box (true) and leaves it (false); moving onto one of its children is still on it.
+class Hover : public QObject
+{
+public:
+    Hover(QWidget* box, std::function<void(bool)> said) : QObject(box), m_said(std::move(said))
+    {
+        box->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() == QEvent::Enter || event->type() == QEvent::Leave)
+            m_said(event->type() == QEvent::Enter);
+        return false;
+    }
+
+private:
+    std::function<void(bool)> m_said;
+};
+
 class DragStart : public QObject
 {
 public:
@@ -1538,14 +1559,21 @@ QWidget* Editor::absentBox(int absent)
     state->setForegroundRole(QPalette::Link);
     row->addWidget(state);
     row->addStretch();
-    auto* keep = new QPushButton(tr("Keep out of the script"));
-    keep->setFlat(true);
-    keep->setToolTip(tr("Says the script leaves these words out: a sign in the art, a sound effect."));
-    connect(keep, &QPushButton::clicked, this, [this, absent] {
-        commit();
-        emit absentClicked(absent, true);
-    });
-    row->addWidget(keep);
+    // Kept out on purpose, in its menu: a click away from → would be too easy to make. *Put back* undoes it.
+    const MenuMaker menu = [this, absent](QWidget* parent) {
+        auto* m    = new QMenu(parent);
+        QAction* a = m->addAction(tr("Keep out of the script"), this, [this, absent] {
+            commit();
+            emit absentClicked(absent, true);
+        });
+        a->setToolTip(tr("Says the script leaves these words out on purpose: a credit, a translator's note. "
+                         "Put back undoes it."));
+        m->setToolTipsVisible(true);
+        return m;
+    };
+    row->addWidget(menuButton(tr("Text actions"), menu));
+    openOnRightClick(box, menu);
+    new Hover(box, [this, absent](bool on) { emit absentHovered(on ? absent : -1); });
     layout->addLayout(row);
     auto* text = new QLabel(m_absent[absent].text);
     text->setTextFormat(Qt::PlainText);
@@ -1586,6 +1614,7 @@ Editor::TextView Editor::textBox(int page, int text)
     }
     outer->addWidget(menuButton(tr("Text actions"), menu), 0, Qt::AlignTop);
     openOnRightClick(box, menu);
+    new Hover(box, [this, page, text](bool on) { emit textHovered(on ? page : -1, on ? text : -1); });
     // On the file's side of a diff, a text it may take is dragged onto the script; on the script, it is moved.
     DragStart* drag = nullptr;
     if (view.look.marked && view.look.mark.drag)
@@ -1648,8 +1677,16 @@ QWidget* Editor::badgeRow(int page, int text, const TextLook& look)
     }
     if (look.marked)
         addMark(badges, look.mark, page, text);
-    if (look.excluded)
+    if (look.excluded) {
         badges->addWidget(badge(tr("kept out of the script")));
+        if (!m_readOnly) {
+            auto* back = new QPushButton(tr("Put back"));
+            back->setFlat(true);
+            back->setToolTip(tr("The words are the strip's alone again, a difference to take or keep out."));
+            connect(back, &QPushButton::clicked, this, [this, page, text] { deleteText(page, text); });
+            badges->addWidget(back);
+        }
+    }
     if (badges->isEmpty())
         row->hide();   // nothing to say: the text stands at the top
     badges->addStretch();

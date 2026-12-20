@@ -435,16 +435,16 @@ void put(const QString& path, const QByteArray& bytes)
 }  // namespace
 
 /**
- * \brief A project's script lives in `scripts/<name> [<uid>].pmscript.txt`: found by its uid, left as its author
+ * \brief A project's script lives in `scripts/<name> [<uid>].pmscript.xml`: found by its uid, left as its author
  *        wrote it until it changes, written under the project's new name after a rename (the old file removed), and
  *        a change on disk told apart from our own save and from a conflict with unsaved edits.
  */
 TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
 {
     EXPECT_EQ(fileName(QStringLiteral("Chapter 1: \"The\" Bridge?\t"), QStringLiteral("proj-9a2c")),
-              QStringLiteral("Chapter 1_ _The_ Bridge__ [proj-9a2c].pmscript.txt"));
+              QStringLiteral("Chapter 1_ _The_ Bridge__ [proj-9a2c].pmscript.xml"));
     EXPECT_EQ(exportName(QStringLiteral("Chapter 1: \"The\" Bridge?\t")),
-              QStringLiteral("Chapter 1_ _The_ Bridge__.pmscript.txt"));
+              QStringLiteral("Chapter 1_ _The_ Bridge__.pmscript.xml"));
 
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -453,8 +453,8 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     ASSERT_TRUE(scripts.mkpath(QStringLiteral(".")));
     const QByteArray byHand = "<script chapter=\"Chapter 1\">\r\n  <page>\r\n    <text>Hello.</text>\r\n  </page>\r\n"
                               "</script>\r\n";   // its label current
-    put(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.txt")), byHand);
-    put(scripts.filePath(QStringLiteral("Chapter 1 [proj-a] (2026-12-07).pmscript.txt")), "A copy.\n");
+    put(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.xml")), byHand);
+    put(scripts.filePath(QStringLiteral("Chapter 1 [proj-a] (2026-12-07).pmscript.xml")), "A copy.\n");
 
     Store store;
     QList<Store::Project> projects{{QStringLiteral("proj-a"), QStringLiteral("Chapter 1")},
@@ -478,7 +478,7 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
         << "found by its uid under its old name, and still not the copy";
 
     EXPECT_TRUE(store.save(workspace, projects).isEmpty());
-    EXPECT_EQ(contentsOf(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.txt"))), byHand)
+    EXPECT_EQ(contentsOf(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.xml"))), byHand)
         << "an untouched file stays as its author wrote it";
 
     using D = Store::OnDisk;
@@ -495,11 +495,11 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
 
     projects[0].name = QStringLiteral("Prologue");
     EXPECT_TRUE(store.save(workspace, projects).isEmpty());
-    const QString renamed = scripts.filePath(QStringLiteral("Prologue [proj-a].pmscript.txt"));
+    const QString renamed = scripts.filePath(QStringLiteral("Prologue [proj-a].pmscript.xml"));
     edited.chapter    = {pair("chapter", "Prologue")};
     EXPECT_EQ(contentsOf(renamed), write(edited)) << "its label follows the name";
-    EXPECT_FALSE(QFile::exists(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.txt"))));
-    EXPECT_TRUE(QFile::exists(scripts.filePath(QStringLiteral("Chapter 1 [proj-a] (2026-12-07).pmscript.txt"))))
+    EXPECT_FALSE(QFile::exists(scripts.filePath(QStringLiteral("Chapter 1 [proj-a].pmscript.xml"))));
+    EXPECT_TRUE(QFile::exists(scripts.filePath(QStringLiteral("Chapter 1 [proj-a] (2026-12-07).pmscript.xml"))))
         << "a copy is the author's";
     EXPECT_FALSE(store.modified());
     EXPECT_EQ(store.onDisk(a, write(edited)), D::Same) << "our own save";
@@ -525,10 +525,10 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
 
     projects[0].name = QStringLiteral("Epilogue");
     EXPECT_TRUE(store.save(workspace, projects).isEmpty());
-    EXPECT_TRUE(QFile::exists(scripts.filePath(QStringLiteral("Epilogue [proj-a].pmscript.txt")))) << "a rename alone";
+    EXPECT_TRUE(QFile::exists(scripts.filePath(QStringLiteral("Epilogue [proj-a].pmscript.xml")))) << "a rename alone";
     EXPECT_FALSE(QFile::exists(renamed));
 
-    store.reload(a, QStringLiteral("Epilogue [proj-a].pmscript.txt"),
+    store.reload(a, QStringLiteral("Epilogue [proj-a].pmscript.xml"),
                  "<script><page><text>Reloaded.</text></page></script>\n");
     EXPECT_EQ(store.document(a).pages[0].texts[0].text, QStringLiteral("Reloaded."));
     EXPECT_FALSE(store.modified());
@@ -542,9 +542,58 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     added.setDocument(QStringLiteral("proj-c"), edited);
     EXPECT_TRUE(added.save(elsewhere, {projects[1]}).isEmpty()) << "the folder made when first needed";
     edited.chapter = {pair("chapter", "Empty")};
-    EXPECT_EQ(contentsOf(QDir(scriptsDir(elsewhere)).filePath(QStringLiteral("Empty [proj-c].pmscript.txt"))),
+    EXPECT_EQ(contentsOf(QDir(scriptsDir(elsewhere)).filePath(QStringLiteral("Empty [proj-c].pmscript.xml"))),
               write(edited));
     EXPECT_EQ(findFile(scriptsDir(workspace), QStringLiteral("proj-zz")), QString());
-    EXPECT_EQ(copyName(QStringLiteral("Epilogue [proj-a].pmscript.txt"), QStringLiteral("x")),
-              QStringLiteral("Epilogue [proj-a] (x).pmscript.txt"));
+    EXPECT_EQ(copyName(QStringLiteral("Epilogue [proj-a].pmscript.xml"), QStringLiteral("x")),
+              QStringLiteral("Epilogue [proj-a] (x).pmscript.xml"));
+}
+
+/**
+ * \brief A file that is no script is not read and not written over: the script read before stays, until the author
+ *        changes it here; then the file is first kept beside as a copy. Mended outside, it is read again.
+ */
+TEST(Script, AFileThatIsNoScriptIsKeptUntilTheAuthorWritesOverIt)
+{
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString workspace = tmp.filePath(QStringLiteral("w.platemaker.json"));
+    const QDir    scripts(scriptsDir(workspace));
+    ASSERT_TRUE(scripts.mkpath(QStringLiteral(".")));
+    const QString    file   = QStringLiteral("Chapter 1 [proj-a].pmscript.xml");
+    const QByteArray broken = "<script chapter=\"Chapter 1\">\n  <page>\n    <text>Hello.\n</script>\n";
+    put(scripts.filePath(file), broken);
+
+    Store                       store;
+    const QList<Store::Project> projects{{QStringLiteral("proj-a"), QStringLiteral("Chapter 1")}};
+    const QString               a = QStringLiteral("proj-a");
+    EXPECT_TRUE(store.load(workspace, projects).isEmpty());
+    EXPECT_FALSE(store.error(a).first.isEmpty());
+    EXPECT_EQ(store.error(a).second, 4) << "where the reader stopped";
+    EXPECT_EQ(store.document(a), Document{}) << "nothing read up to the error";
+    EXPECT_TRUE(store.save(workspace, projects).isEmpty());
+    EXPECT_EQ(contentsOf(scripts.filePath(file)), broken) << "the author's to mend: not written over";
+
+    const QByteArray good = "<script chapter=\"Chapter 1\"><page><text>Hello.</text></page></script>\n";
+    EXPECT_EQ(store.onDisk(a, good), Store::OnDisk::Reload) << "mended outside";
+    store.reload(a, file, good);
+    EXPECT_TRUE(store.error(a).first.isEmpty());
+    ASSERT_EQ(store.document(a).pages.size(), 1);
+
+    EXPECT_EQ(store.onDisk(a, broken), Store::OnDisk::Reload);
+    store.reload(a, file, broken);
+    EXPECT_EQ(store.document(a).pages[0].texts[0].text, QStringLiteral("Hello.")) << "the script read before is kept";
+    EXPECT_EQ(store.onDisk(a, broken), Store::OnDisk::Same) << "told once";
+    EXPECT_FALSE(store.modified());
+
+    Document edited = store.document(a);
+    edited.pages[0].texts[0].text = QStringLiteral("Hello!");
+    store.setDocument(a, edited);
+    EXPECT_TRUE(store.save(workspace, projects).isEmpty());
+    EXPECT_TRUE(read(contentsOf(scripts.filePath(file))).error.isEmpty()) << "written over once changed here";
+    // Not named by its uid: a uid's brackets would read as a wildcard's.
+    const QStringList copies = scripts.entryList({QStringLiteral("* (*).pmscript.xml")}, QDir::Files);
+    ASSERT_EQ(copies.size(), 1);
+    EXPECT_EQ(contentsOf(scripts.filePath(copies[0])), broken) << "the broken file kept beside as a copy";
+    EXPECT_TRUE(store.error(a).first.isEmpty());
 }

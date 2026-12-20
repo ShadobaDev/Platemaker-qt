@@ -1,5 +1,6 @@
 #include "scriptstore.hpp"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -13,7 +14,7 @@ namespace Script {
 namespace {
 
 const QString k_scriptsFolder(QStringLiteral("scripts"));
-const QString k_extension(QStringLiteral(".pmscript.txt"));
+const QString k_extension(QStringLiteral(".pmscript.xml"));
 
 //! What ends the name of the project @p uid's file.
 QString endingOf(const QString& uid)
@@ -90,6 +91,15 @@ QString copyName(const QString& file, const QString& stamp)
     return file.chopped(k_extension.size()) + QStringLiteral(" (") + stamp + QStringLiteral(")") + k_extension;
 }
 
+QString writeCopy(const QString& dir, const QString& file, const QByteArray& bytes)
+{
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss"));
+    QSaveFile     copy(QDir(dir).filePath(copyName(file, stamp)));
+    if (!copy.open(QIODevice::WriteOnly) || copy.write(bytes) != bytes.size() || !copy.commit())
+        return {};
+    return copy.fileName();
+}
+
 QStringList Store::load(const QString& workspacePath, const QList<Project>& projects)
 {
     const QDir  dir(scriptsDir(workspacePath));
@@ -116,14 +126,17 @@ QStringList Store::save(const QString& workspacePath, const QList<Project>& proj
         const auto it = m_scripts.find(p.uid);
         if (it == m_scripts.end() || !has(p.uid))
             continue;   // no script: nothing is written, and nothing written is made empty
+        if (!it->error.isEmpty() && !edited(*it))
+            continue;   // a file that is no script is the author's to mend, until they change the script here
         const QString  target = fileName(p.name, p.uid);
         const Document shown  = labelled(it->document, p.strip, p.name, p.files);
         if (shown == it->saved && target == it->file)
             continue;   // a file whose text and labels are current stays as its author wrote it
         const QByteArray bytes = write(shown);
         QSaveFile f(dir.filePath(target));
-        if (!dir.mkpath(QStringLiteral(".")) || !f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size()
-            || !f.commit()) {
+        if (!dir.mkpath(QStringLiteral("."))
+            || (!it->error.isEmpty() && writeCopy(dir.path(), it->file, it->onDisk).isEmpty())
+            || !f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
             failed << f.fileName();
             continue;
         }
@@ -134,6 +147,8 @@ QStringList Store::save(const QString& workspacePath, const QList<Project>& proj
         it->document = shown;   // the labels it now has, so the next save finds them current
         it->saved    = shown;
         it->file     = target;
+        it->error.clear();
+        it->errorLine = 0;
     }
     return failed;
 }
@@ -159,11 +174,16 @@ Store::OnDisk Store::onDisk(const QString& uid, const QByteArray& bytes) const
 
 void Store::reload(const QString& uid, const QString& file, const QByteArray& bytes)
 {
-    Entry& e   = m_scripts[uid];
-    e.document = read(bytes).document;
-    e.saved    = e.document;
-    e.onDisk   = bytes;
-    e.file     = file;
+    Entry&        e       = m_scripts[uid];
+    const Reading reading = read(bytes);
+    e.onDisk              = bytes;
+    e.file                = file;
+    e.error               = reading.error;
+    e.errorLine           = reading.errorLine;
+    if (e.error.isEmpty()) {
+        e.document = reading.document;
+        e.saved    = e.document;
+    }
 }
 
 }  // namespace Script

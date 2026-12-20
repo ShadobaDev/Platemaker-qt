@@ -313,6 +313,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->actionVersion, &QAction::triggered, this, &MainWindow::onShowVersion);
     connect(ui->actionAuthors, &QAction::triggered, this, &MainWindow::onShowAuthors);
     connect(ui->actionHelp,    &QAction::triggered, this, &MainWindow::onShowHelp);
+    connect(ui->actionSaveScriptSchema, &QAction::triggered, this, &MainWindow::saveScriptSchema);
 
     // --- Undo / redo (Edit-menu actions; group routes Ctrl+Z / Ctrl+Y to the active context) ---
     setupUndo();

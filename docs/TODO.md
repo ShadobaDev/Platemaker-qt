@@ -237,6 +237,15 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 - [ ] **An advisory for a balloon across a slice seam.** The editor draws the line a balloon must not be split
   by; one more advisory reports a balloon that crosses it. A joined balloon is long, so more likely to.
 
+- [ ] **The script file as XML, with a schema.** Before 1.6.0 ships, while no release has the script, so
+  its format changes with nothing to convert. The current grammar of separators and `key: value` lines
+  reads no easier once the binding metadata is written, and it is a grammar of Platemaker's own, which an
+  editor or an assistant knows nothing of. XML with an XSD published beside it can be checked and completed
+  by any XML editor, and an assistant writes it against the schema. Qt reads and writes it with
+  `QXmlStreamReader` / `QXmlStreamWriter` (Qt Core); Qt 6 itself does not validate against an XSD, so the
+  application reports a parse error by its line, and the schema serves the editors and the assistants.
+  Kept: what is unknown to Platemaker (another namespace's elements, the author's notes) survives a save.
+
 - [ ] **The script: what synchronising by hand leaves to automate.** Each only as an act the author asks for,
   never a default. A remembered base, so a difference changed on one side only settles itself; *push everything
   that does not conflict*, and what a translator may change, as a mode of the reload; *pair by order* in an
@@ -324,17 +333,29 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 
 ---
 
-- [ ] **An MCP server: Platemaker for an AI assistant.** Two uses, one server.
-  - *Working on a chapter with an assistant:* read and change the script, the balloons and their words, tails and
-    styles, the strip order; render a page or a slice and look at it. The workspace is already files (the
-    workspace JSON, the script text file, each balloon's SVG composition), and the library keeps no state
-    between calls, so the server can be a separate process over libplatemaker that edits those files; the GUI
-    already reloads a script changed outside it, and would need the same for compositions and the workspace.
-  - *Screenshots for the manual:* a view of the GUI drawn to an image (`QWidget::grab()`, offscreen platform)
-    for a named screen and state, so the manual's pictures are regenerated, not retaken by hand. This part
-    needs the GUI itself, so it is a mode of the application (or a test that writes the images) rather than the
-    library server; it can be done first and on its own.
-  Open: whether the server edits files under a running GUI (locking: `workspacelock`) or talks to it.
+- [ ] **An MCP server: an AI assistant drives the open Platemaker.** The author watches the assistant work in
+  the running GUI: workspaces, projects, canvas and output profiles, templates, the script, and the strip's
+  objects (balloons, their words, tails and styles, shapes, pictures, masks).
+  - *Inside the GUI, not beside it.* Every tool calls the action a menu or a button calls, so it is drawn at
+    once and is one undo step the author can take back. A separate process editing the workspace's files
+    would need every panel to reload what changed under it, and its edits would bypass the undo stack. The
+    CLI keeps its place for what needs no window (batch processing, CI); an assistant may call it as well.
+  - *Transport:* the GUI listens on localhost only, with a token, and only while the author has turned it on.
+    Either the GUI serves MCP over HTTP itself, or a small stdio bridge forwards to it through a local socket
+    (`QLocalServer`); which one depends on what the MCP clients the author uses accept (not verified yet).
+  - *Order:* first reading (the open workspace, its projects, a strip's objects, the script) and a picture of
+    a page or the strip, so the assistant sees what it changed; then the script and balloons; then the rest.
+  - *Screenshots for the manual:* a view of the GUI drawn to an image (`QWidget::grab()`) for a named screen
+    and state, so the manual's pictures are regenerated, not retaken by hand. The same server can serve it.
+
+- [ ] **Sketch templates from a description.** An assistant builds a page's rough from the author's
+  description: the panel layout, stick figures in their poses, a background in perspective. The pages stay
+  drawn by hand; the rough is a layer under them that saves the background's construction.
+  - The panels and the figures are vector work an assistant can do through the MCP server above.
+  - A background drawn from a 3D scene: a tool driven by a script (Blender has a Python API and renders
+    lines, not shading, through *Line Art* and *Freestyle*) builds the room or the street from the
+    description, places the camera to the panel and renders its lines as an image placed on the page.
+  - Needs the MCP server first, and the investigation under *To establish / test*.
 
 ## MAJOR — next: 2.0.0
 
@@ -354,6 +375,14 @@ Investigations, testing and manual/wiki work that ships no code change on their 
   line art versus painted work, at a few JPEG quality values, against the platform's per-chapter
   size cap. The first published chapter used JPEG purely to fit 20 MB per chapter, which is a
   constraint rather than a considered choice. Feeds `Manual-Output-Profiles`.
+
+- [ ] **Can a line drawing of a 3D scene serve as a background rough?** Before sketch templates are planned:
+  an assistant builds a simple room from a description, sets the camera, renders its lines, and the result
+  is judged on a real panel. Two candidates, each a separate program the assistant drives: Sculta (a 3D
+  modeller made for agents, with its own MCP server and a PNG renderer that draws silhouettes; a line-art
+  mode of its own not seen) and Blender run without its window (*Line Art* or *Freestyle*). Measure: the time
+  from the description to the image, whether the perspective and the camera are right, and whether the lines
+  save the author the construction or still have to be redrawn anyway.
 
 ---
 

@@ -1,110 +1,24 @@
 #include "scriptfile.hpp"
 
-#include <QRegularExpression>
 #include <QSet>
-#include <QStringDecoder>
 #include <QStringList>
+#include <QXmlStreamReader>
 
 #include <algorithm>
+#include <initializer_list>
+#include <optional>
 
 namespace Script {
 
 namespace {
 
-//! @p bytes as the lines of a text: in the encoding its BOM says (UTF-8, UTF-16 or UTF-32), UTF-8 without one; split
-//! at every line ending an editor writes (LF, CRLF, a lone CR).
-QStringList linesOf(const QByteArray& bytes)
-{
-    QStringDecoder decode(QStringConverter::encodingForData(bytes).value_or(QStringConverter::Utf8));
-    QString        text = decode(bytes);   // the BOM is not text
-    text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    text.replace(u'\r', u'\n');
-    return text.split(u'\n');
-}
+constexpr QLatin1StringView k_script("script"), k_pageElement("page"), k_textElement("text"), k_note("note");
+constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 
-constexpr int k_pageHashes = 5;   //!< The fewest `#` that make a page separator.
-constexpr int k_textDashes = 3;   //!< The fewest `-` between the `+` of a text separator.
-
-//! A comment's brackets: around it on its line, or alone after the prefix on the lines that open and close one of
-//! several lines.
-constexpr QLatin1StringView k_openComment("[["), k_closeComment("]]");
-
-//! What a line is, before the block it stands in says what it means.
-enum class Line { Blank, PageSeparator, TextSeparator, ChapterMeta, PageMeta, TextMeta, Other };
-
-//! Where the reader is: the chapter's own lines, a page-box's, a text-box's.
-enum class Where { Chapter, Page, Text };
-
-bool isTextSeparator(const QString& line)
-{
-    if (line.size() < k_textDashes + 2 || !line.startsWith(u'+') || !line.endsWith(u'+'))
-        return false;
-    for (qsizetype i = 1; i + 1 < line.size(); ++i)
-        if (line[i] != u'-')
-            return false;
-    return true;
-}
-
-Line kindOf(const QString& line)
-{
-    if (line.trimmed().isEmpty())
-        return Line::Blank;
-    QString bare = line;   // trailing spaces are nobody's: "## file: p004.png  "
-    while (bare.back().isSpace())
-        bare.chop(1);
-    qsizetype hashes = 0;
-    while (hashes < bare.size() && bare[hashes] == u'#')
-        ++hashes;
-    if (hashes >= k_pageHashes && hashes == bare.size())
-        return Line::PageSeparator;
-    if (hashes == 1)
-        return Line::ChapterMeta;
-    if (hashes == 2)
-        return Line::PageMeta;
-    if (hashes > 0)
-        return Line::Other;
-    if (bare.startsWith(u'+'))
-        return isTextSeparator(bare) ? Line::TextSeparator : Line::TextMeta;
-    return Line::Other;
-}
-
-//! The metadata lines a block of @p where holds, and how many characters their prefix is.
-Line metaOf(Where where)
-{
-    return where == Where::Chapter ? Line::ChapterMeta : where == Where::Page ? Line::PageMeta : Line::TextMeta;
-}
-
-qsizetype prefixOf(Line meta)
-{
-    return meta == Line::PageMeta ? 2 : 1;
-}
-
-bool isKnown(const QString& lowerKey)
-{
-    for (const QLatin1StringView k : {k_chapter, k_page, k_file, k_pageId, k_id, k_speaker, k_script})
-        if (lowerKey == k)
-            return true;
-    return false;
-}
-
-//! @p rest, a metadata line without its prefix, as an entry.
-Entry entryOf(const QString& rest)
-{
-    constexpr qsizetype k_brackets = k_openComment.size();
-    if (rest.size() >= 2 * k_brackets && rest.startsWith(k_openComment) && rest.endsWith(k_closeComment))
-        return {Entry::Kind::Comment, {}, rest.mid(k_brackets, rest.size() - 2 * k_brackets).trimmed()};
-    static const QRegularExpression pair(QStringLiteral("^([A-Za-z][A-Za-z0-9_-]*)\\s*:\\s*(.*)$"));
-    if (const QRegularExpressionMatch m = pair.match(rest); m.hasMatch()) {
-        const QString key = m.captured(1);
-        return {Entry::Kind::Pair, isKnown(key.toLower()) ? key.toLower() : key, m.captured(2).trimmed()};
-    }
-    return {Entry::Kind::Note, {}, rest};
-}
-
-bool isSeparator(Line kind)
-{
-    return kind == Line::PageSeparator || kind == Line::TextSeparator;
-}
+// Each element's keys, in the order write() puts them.
+constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter};
+constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId};
+constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
 
 //! @p value as an id: hex digits only (no sign, no `0x`), a positive number that fits; none otherwise.
 ElementId idFrom(const QString& value)
@@ -116,6 +30,261 @@ ElementId idFrom(const QString& value)
     const qint64 v  = value.toLongLong(&ok, 16);
     return ok && v > 0 ? ElementId(v) : ElementId();
 }
+
+bool isBlank(const QString& line)
+{
+    return line.trimmed().isEmpty();
+}
+
+//! The spaces and tabs @p line starts with.
+QString indentOf(const QString& line)
+{
+    qsizetype n = 0;
+    while (n < line.size() && (line[n] == u' ' || line[n] == u'\t'))
+        ++n;
+    return line.left(n);
+}
+
+//! The spaces every line of @p lines that is not blank starts with, when they all start alike; none otherwise.
+std::optional<QString> commonIndent(const QStringList& lines)
+{
+    std::optional<QString> common;
+    for (const QString& line : lines) {
+        if (isBlank(line))
+            continue;
+        const QString indent = indentOf(line);
+        if (common && *common != indent)
+            return std::nullopt;
+        common = indent;
+    }
+    return common.value_or(QString());
+}
+
+//! @p raw, an element's characters, as its text: blank lines at either end dropped, and the indentation its lines
+//! share (a blank line then emptied); lines that start differently kept as written.
+QString unindented(const QString& raw)
+{
+    QStringList lines = raw.split(u'\n');
+    while (!lines.isEmpty() && isBlank(lines.first()))
+        lines.removeFirst();
+    while (!lines.isEmpty() && isBlank(lines.last()))
+        lines.removeLast();
+    if (const std::optional<QString> indent = commonIndent(lines); indent && !indent->isEmpty())
+        for (QString& line : lines)
+            line = isBlank(line) ? QString() : line.mid(indent->size());
+    return lines.join(u'\n');
+}
+
+class Reader
+{
+public:
+    explicit Reader(const QByteArray& bytes) : m_xml(bytes) {}
+
+    Reading read()
+    {
+        if (m_xml.readNextStartElement()) {
+            if (ours(k_script))
+                readScript();
+            else
+                m_xml.raiseError(QStringLiteral("The file's element is <%1>, not <script>.").arg(m_xml.name()));
+        }
+        while (!m_xml.atEnd())
+            m_xml.readNext();   // what follows the script must be well-formed too
+        if (m_xml.hasError()) {
+            const int line = int(m_xml.lineNumber());
+            return {{}, {}, m_xml.errorString(), line};
+        }
+        return std::move(m_out);
+    }
+
+private:
+    QXmlStreamReader m_xml;
+    Reading          m_out;
+    QSet<ElementId>  m_ids;       // as numbers: `7F` and `07f` are one id
+    QSet<QString>    m_pageIds;   // in lower case
+
+    //! Whether the current element is @p name, in the script's namespace or none (written without one).
+    bool ours(QLatin1StringView name) const
+    {
+        return m_xml.name() == name && (m_xml.namespaceUri().isEmpty() || m_xml.namespaceUri() == k_namespace);
+    }
+
+    void problem(Problem::Kind kind) { m_out.problems.append({int(m_xml.lineNumber()), kind}); }
+
+    //! The current element, unknown here: told and passed over with all it holds.
+    void unknown()
+    {
+        problem(Problem::Kind::Unknown);
+        m_xml.skipCurrentElement();
+    }
+
+    //! The current element's next child; false at its end. Words between children are not this element's.
+    bool nextChild()
+    {
+        while (!m_xml.atEnd()) {
+            switch (m_xml.readNext()) {
+            case QXmlStreamReader::StartElement: return true;
+            case QXmlStreamReader::EndElement: return false;
+            case QXmlStreamReader::Characters:
+                if (!m_xml.isWhitespace())
+                    problem(Problem::Kind::Unknown);
+                break;
+            default: break;   // a comment, a processing instruction
+            }
+        }
+        return false;
+    }
+
+    //! The current element's attributes that are @p keys, into @p meta in that order; the schema's own are no key.
+    void readKeys(Entries& meta, std::initializer_list<QLatin1StringView> keys)
+    {
+        const QXmlStreamAttributes attributes = m_xml.attributes();
+        for (const QXmlStreamAttribute& a : attributes) {
+            const bool known = a.namespaceUri().isEmpty()
+                            && std::any_of(keys.begin(), keys.end(), [&](QLatin1StringView k) { return a.name() == k; });
+            if (!known && a.namespaceUri() != k_xsi)
+                problem(Problem::Kind::Unknown);
+        }
+        for (const QLatin1StringView k : keys)
+            if (const QString value = attributes.value(k).toString(); !value.isEmpty())
+                meta.append({Entry::Kind::Pair, QString(k), value});
+    }
+
+    //! The current element's words to its end, its `<note>`s into @p notes; none are allowed when it is null.
+    QString readWords(Entries* notes)
+    {
+        QString raw;
+        while (!m_xml.atEnd()) {
+            const QXmlStreamReader::TokenType token = m_xml.readNext();
+            if (token == QXmlStreamReader::Characters)
+                raw += m_xml.text();
+            else if (token == QXmlStreamReader::EndElement)
+                break;
+            else if (token == QXmlStreamReader::StartElement && notes && ours(k_note))
+                notes->append({Entry::Kind::Comment, {}, readWords(nullptr)});
+            else if (token == QXmlStreamReader::StartElement)
+                unknown();
+        }
+        return unindented(raw);
+    }
+
+    void readScript()
+    {
+        Document& doc = m_out.document;
+        readKeys(doc.chapter, k_scriptKeys);
+        while (nextChild()) {
+            if (ours(k_note))
+                doc.chapter.append({Entry::Kind::Comment, {}, readWords(nullptr)});
+            else if (ours(k_pageElement))
+                readPage();
+            else
+                unknown();
+        }
+    }
+
+    void readPage()
+    {
+        Page& page = m_out.document.pages.emplace_back();
+        readKeys(page.meta, k_pageKeys);
+        if (const QString id = valueOf(page.meta, k_pageId).toLower(); !id.isEmpty()) {
+            if (m_pageIds.contains(id))
+                problem(Problem::Kind::DuplicatePageId);
+            m_pageIds.insert(id);
+        }
+        while (nextChild()) {
+            if (ours(k_note))
+                page.meta.append({Entry::Kind::Comment, {}, readWords(nullptr)});
+            else if (ours(k_textElement))
+                readText(page);
+            else
+                unknown();
+        }
+    }
+
+    void readText(Page& page)
+    {
+        Text text;
+        readKeys(text.meta, k_textKeys);
+        if (const QString value = valueOf(text.meta, k_id); !value.isEmpty()) {
+            const ElementId id = idFrom(value);
+            if (!id)
+                problem(Problem::Kind::NotAnId);
+            else if (m_ids.contains(id))
+                problem(Problem::Kind::DuplicateId);
+            m_ids.insert(id);
+        }
+        text.text = readWords(&text.meta);
+        if (!text.meta.isEmpty() || !text.text.isEmpty())
+            page.texts.append(text);
+    }
+};
+
+//! @p s as XML character data, or (@p attribute) an attribute's value; a control character XML cannot hold left out.
+QString escaped(const QString& s, bool attribute)
+{
+    QString out;
+    out.reserve(s.size());
+    for (const QChar c : s) {
+        switch (c.unicode()) {
+        case u'<': out += QLatin1StringView("&lt;"); break;
+        case u'>': out += QLatin1StringView("&gt;"); break;
+        case u'&': out += QLatin1StringView("&amp;"); break;
+        case u'"': out += attribute ? QStringLiteral("&quot;") : QStringLiteral("\""); break;
+        case u'\n':
+        case u'\t': out += attribute ? QStringLiteral("&#%1;").arg(int(c.unicode())) : QString(c); break;
+        default:
+            if (c.unicode() >= u' ')
+                out += c;
+        }
+    }
+    return out;
+}
+
+//! @p meta's Pairs that are @p keys, as attributes in that order, each after a space.
+QString attributesOf(const Entries& meta, std::initializer_list<QLatin1StringView> keys)
+{
+    QString out;
+    for (const QLatin1StringView k : keys)
+        if (const QString value = valueOf(meta, k); !value.isEmpty())
+            out += u' ' + QString(k) + QStringLiteral("=\"") + escaped(value, true) + u'"';
+    return out;
+}
+
+class Writer
+{
+public:
+    QStringList lines;
+
+    //! Element @p name at @p depth: on one line when it holds no note and no line break, else its notes, then its words
+    //! below it, a level deeper, by the rule unindented() reads them back with.
+    void element(int depth, QLatin1StringView name, const QString& attributes, const Entries& meta, const QString& words)
+    {
+        const QString indent(depth * k_indent, u' ');
+        const QString open = indent + u'<' + name + attributes;
+        const bool    noted = !commentsOf(meta).isEmpty();
+        if (!noted && !words.contains(u'\n')) {
+            lines << (words.isEmpty() ? open + QStringLiteral("/>")
+                                      : open + u'>' + escaped(words, false) + QStringLiteral("</") + name + u'>');
+            return;
+        }
+        lines << open + u'>';
+        notes(depth + 1, meta);
+        if (!words.isEmpty()) {
+            const QStringList    split  = words.split(u'\n');
+            const bool           alike  = commonIndent(split).has_value();
+            const QString        inner((depth + 1) * k_indent, u' ');
+            for (const QString& line : split)
+                lines << (isBlank(line) ? QString() : (alike ? inner : QString()) + escaped(line, false));
+        }
+        lines << indent + QStringLiteral("</") + name + u'>';
+    }
+
+    void notes(int depth, const Entries& meta)
+    {
+        for (const QString& note : commentsOf(meta))
+            element(depth, k_note, {}, {}, note);
+    }
+};
 
 }  // namespace
 
@@ -185,142 +354,7 @@ QString idValue(ElementId id)
 
 Reading read(const QByteArray& bytes)
 {
-    const QStringList lines = linesOf(bytes);
-
-    Reading   out;
-    Document& doc     = out.document;
-    Where     where   = Where::Chapter;
-    bool      inBlock = true;    // the chapter's lines are the file's first: a block of their own
-    bool      inText  = false;   // a text-box is open, its lines in body
-    int       commentLine = 0;   // the line of an open comment's `[[`, its lines in comment; 0 when none is
-    QStringList   body, comment;
-    QSet<QString> blockKeys;     // the known keys of the block being read
-    QSet<ElementId> ids;         // as numbers: `7F` and `07f` are one id
-    QSet<QString>   pageIds;     // in lower case
-
-    const auto block = [&]() -> Entries& {
-        return where == Where::Chapter ? doc.chapter
-             : where == Where::Page    ? doc.pages.last().meta
-                                       : doc.pages.last().texts.last().meta;
-    };
-    const auto closeText = [&] {
-        if (!inText)
-            return;
-        while (!body.isEmpty() && body.first().trimmed().isEmpty())
-            body.removeFirst();
-        while (!body.isEmpty() && body.last().trimmed().isEmpty())
-            body.removeLast();
-        Text& t = doc.pages.last().texts.last();
-        t.text  = body.join(u'\n');
-        body.clear();
-        inText = false;
-        if (t.meta.isEmpty() && t.text.isEmpty())
-            doc.pages.last().texts.removeLast();
-    };
-    const auto openText = [&] {
-        if (doc.pages.isEmpty())
-            doc.pages.append(Page{});   // text before any page separator: a first, free page-box
-        doc.pages.last().texts.append(Text{});
-        inText = true;
-        where  = Where::Text;
-    };
-    const auto problem = [&out](int line, Problem::Kind kind) { out.problems.append({line, kind}); };
-    const auto closeComment = [&] {
-        while (!comment.isEmpty() && comment.first().trimmed().isEmpty())
-            comment.removeFirst();
-        while (!comment.isEmpty() && comment.last().trimmed().isEmpty())
-            comment.removeLast();
-        block().last().value = comment.join(u'\n');
-        comment.clear();
-        commentLine = 0;
-    };
-
-    for (qsizetype i = 0; i < lines.size(); ++i) {
-        const int line = int(i) + 1;
-        const QString& text = lines[i];
-        const Line     kind = kindOf(text);
-
-        if (commentLine != 0) {
-            if (kind == metaOf(where) && text.mid(prefixOf(kind)).trimmed() == k_closeComment) {
-                closeComment();
-                continue;
-            }
-            if (!isSeparator(kind)) {
-                comment.append(text);
-                continue;
-            }
-            problem(commentLine, Problem::Kind::UnclosedComment);
-            closeComment();
-        }
-
-        if (isSeparator(kind)) {
-            // Glued to text on both sides, as a line of it would be; under it, its own metadata would mean a box.
-            const bool textAbove = inText && !body.isEmpty() && !body.last().trimmed().isEmpty();
-            const Line below     = i + 1 < lines.size() ? kindOf(lines[i + 1]) : Line::Blank;
-            const Line ownMeta   = kind == Line::PageSeparator ? Line::PageMeta : Line::TextMeta;
-            if (textAbove && below != Line::Blank && below != ownMeta && !isSeparator(below))
-                problem(line, Problem::Kind::SeparatorInText);
-            closeText();
-            if (kind == Line::PageSeparator) {
-                doc.pages.append(Page{});
-                where = Where::Page;
-            } else {
-                openText();
-            }
-            inBlock = true;
-            blockKeys.clear();
-            continue;
-        }
-        if (inBlock) {
-            if (kind == Line::Blank) {
-                inBlock = false;
-                continue;
-            }
-            if (kind == metaOf(where)) {
-                const QString rest = text.mid(prefixOf(kind)).trimmed();
-                if (rest == k_openComment) {
-                    block().append({Entry::Kind::Comment, {}, {}});
-                    commentLine = line;
-                    continue;
-                }
-                const Entry e = entryOf(rest);
-                if (e.kind == Entry::Kind::Pair && isKnown(e.key)) {
-                    if (blockKeys.contains(e.key)) {
-                        problem(line, Problem::Kind::DuplicateKey);
-                    } else if (e.key == k_id) {
-                        const ElementId id = idFrom(e.value);
-                        if (!id)
-                            problem(line, Problem::Kind::NotAnId);
-                        else if (ids.contains(id))
-                            problem(line, Problem::Kind::DuplicateId);
-                        ids.insert(id);
-                    } else if (e.key == k_pageId) {
-                        if (pageIds.contains(e.value.toLower()))
-                            problem(line, Problem::Kind::DuplicatePageId);
-                        pageIds.insert(e.value.toLower());
-                    }
-                    blockKeys.insert(e.key);
-                }
-                block().append(e);
-                continue;
-            }
-            inBlock = false;
-            if (kind == Line::ChapterMeta || kind == Line::PageMeta || kind == Line::TextMeta)
-                problem(line, Problem::Kind::MisplacedMetadata);
-        }
-        if (!inText) {
-            if (kind == Line::Blank)
-                continue;   // between text-boxes
-            openText();
-        }
-        body.append(text.startsWith(k_textEscape) ? text.mid(k_textEscape.size()) : text);
-    }
-    if (commentLine != 0) {
-        problem(commentLine, Problem::Kind::UnclosedComment);
-        closeComment();
-    }
-    closeText();
-    return out;
+    return Reader(bytes).read();
 }
 
 namespace {
@@ -375,99 +409,37 @@ std::pair<int, int> stepText(Document& document, int page, int text, bool down)
     return {to, at};
 }
 
-bool divisible(const Document& document)
-{
-    bool broken = false;
-    for (const Page& page : document.pages) {
-        if (page.texts.size() > 1)
-            return false;
-        for (const Text& t : page.texts) {
-            if (!t.meta.isEmpty())
-                return false;
-            broken = broken || t.text.contains(u'\n');
-        }
-    }
-    return broken;
-}
-
-void divide(Document& document, Division how)
-{
-    if (how == Division::Whole)
-        return;
-    for (Page& page : document.pages) {
-        QList<Text> parts;
-        for (const Text& t : std::as_const(page.texts)) {
-            QStringList pieces;
-            if (how == Division::EachLine) {
-                pieces = t.text.split(u'\n');
-            } else {
-                QStringList paragraph;
-                for (const QString& line : t.text.split(u'\n')) {
-                    if (line.trimmed().isEmpty()) {
-                        pieces << paragraph.join(u'\n');
-                        paragraph.clear();
-                    } else {
-                        paragraph << line;
-                    }
-                }
-                pieces << paragraph.join(u'\n');
-            }
-            for (const QString& piece : std::as_const(pieces))
-                if (!piece.trimmed().isEmpty())
-                    parts.append({t.meta, piece});
-        }
-        page.texts = parts;
-    }
-}
-
-QByteArray asText(const QByteArray& bytes, const QList<int>& lines)
-{
-    QStringList out = linesOf(bytes);   // numbered as read() numbers them
-    for (const int line : lines)
-        if (line >= 1 && line <= out.size())
-            out[line - 1].prepend(k_textEscape);
-    return out.join(u'\n').toUtf8();
-}
-
 QByteArray write(const Document& document)
 {
-    QStringList out;
-    const auto meta = [&out](const Entries& entries, QLatin1StringView prefix) {
-        for (const Entry& e : entries) {
-            if (e.kind == Entry::Kind::Comment && e.value.contains(u'\n')) {
-                out << QString(prefix + u' ' + k_openComment) << e.value.split(u'\n')
-                    << QString(prefix + u' ' + k_closeComment);
-                continue;
-            }
-            const QString content = e.kind == Entry::Kind::Comment ? QStringLiteral("[[%1]]").arg(e.value)
-                                  : e.kind == Entry::Kind::Note    ? e.value
-                                  : e.value.isEmpty()              ? e.key + u':'
-                                                                   : e.key + QStringLiteral(": ") + e.value;
-            out << (content.isEmpty() ? QString(prefix) : prefix + u' ' + content);
-        }
-    };
-
-    meta(document.chapter, QLatin1StringView("#"));
-    if (!document.chapter.isEmpty())
-        out << QString();
+    const QString head = QStringLiteral("<script xmlns=\"%1\"").arg(k_namespace);
+    const QString hang(head.indexOf(u' ') + 1, u' ');   // the root's attributes one under another
+    Writer        w;
+    w.lines << QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>") << head
+            << hang + QStringLiteral("xmlns:xsi=\"%1\"").arg(k_xsi)
+            << hang + QStringLiteral("xsi:schemaLocation=\"%1 %2\"").arg(k_namespace, k_schemaUrl);
+    if (const QString chapter = attributesOf(document.chapter, k_scriptKeys); !chapter.isEmpty())
+        w.lines << hang + chapter.mid(1);
+    w.lines.last() += u'>';
+    w.notes(1, document.chapter);
     for (const Page& page : document.pages) {
-        out << QString(k_separatorWidth, u'#');
-        meta(page.meta, QLatin1StringView("##"));
-        out << QString();
-        for (const Text& t : page.texts) {
-            if (t.meta.isEmpty() && t.text.isEmpty())
-                continue;
-            out << u'+' + QString(k_separatorWidth - 2, u'-') + u'+';
-            meta(t.meta, QLatin1StringView("+"));
-            out << QString();
-            if (t.text.isEmpty())
-                continue;
-            for (const QString& line : t.text.split(u'\n'))
-                out << (isSeparator(kindOf(line)) || line.startsWith(k_textEscape) ? QString(k_textEscape) + line : line);
-            out << QString();
+        w.lines << QString();
+        const QString attributes = attributesOf(page.meta, k_pageKeys);
+        QList<const Text*> texts;
+        for (const Text& t : page.texts)   // one with nothing to write would read back as none
+            if (!attributesOf(t.meta, k_textKeys).isEmpty() || !commentsOf(t.meta).isEmpty() || !t.text.isEmpty())
+                texts << &t;
+        if (texts.isEmpty() && commentsOf(page.meta).isEmpty()) {
+            w.lines << QString(k_indent, u' ') + u'<' + k_pageElement + attributes + QStringLiteral("/>");
+            continue;
         }
+        w.lines << QString(k_indent, u' ') + u'<' + k_pageElement + attributes + u'>';
+        w.notes(2, page.meta);
+        for (const Text* t : std::as_const(texts))
+            w.element(2, k_textElement, attributesOf(t->meta, k_textKeys), t->meta, t->text);
+        w.lines << QString(k_indent, u' ') + QStringLiteral("</") + k_pageElement + u'>';
     }
-    return out.join(u'\n').toUtf8();   // every block ends with its blank line: the file with its last newline
+    w.lines << QStringLiteral("</script>") << QString();   // the file ends with its last line's newline
+    return w.lines.join(u'\n').toUtf8();
 }
 
 }  // namespace Script

@@ -28,7 +28,7 @@ int pageIndex(const Strip& strip, const QString& uid)
 
 bool excluded(const Text& text)
 {
-    return valueOf(text.meta, k_script).compare(k_no, Qt::CaseInsensitive) == 0;
+    return valueOf(text.meta, k_keptOut).compare(k_yes, Qt::CaseInsensitive) == 0;
 }
 
 /**
@@ -345,7 +345,7 @@ bool keepOutOfScript(Document& script, const Strip& strip, int words)
         return false;
     Text text;
     text.meta.append({Entry::Kind::Pair, QString(k_id), idValue(strip.words[words].id)});
-    text.meta.append({Entry::Kind::Pair, QString(k_script), QString(k_no)});
+    text.meta.append({Entry::Kind::Pair, QString(k_keptOut), QString(k_yes)});
     return add(script, strip, words, text);
 }
 

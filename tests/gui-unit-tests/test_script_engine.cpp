@@ -33,61 +33,25 @@ const Strip k_strip{
      words(0xa5, "Run!", "file-3"), words(0xa6, "Kept out.", "file-3"), words(0xa7, "Waiting.", "file-gone")}};
 
 //! A script with a text-box in every state against k_strip.
-const QByteArray k_everyState = R"(#####
-## page-id: file-1
-
-+---+
-+ id: a1
-
-Three days later.
-
-+---+
-+ [[the script's own]]
-
-Whispers.
-
-+---+
-+ id: a2
-
-We can't stay here!
-
-+---+
-+ id: a3
-
-Not after what they did.
-
-#####
-## page-id: FILE-2
-
-+---+
-+ id: 00a4
-
-Then go.
-
-+---+
-+ id: a4
-
-A copy.
-
-+---+
-+ id: b0
-
-Cut.
-
-#####
-## page-id: file-3
-
-+---+
-+ id: a6
-+ script: no
-
-#####
-## page-id: file-gone
-
-+---+
-+ id: a7
-
-Waiting.
+const QByteArray k_everyState = R"(<script>
+  <page id="file-1">
+    <text id="a1">Three days later.</text>
+    <text><note>the script's own</note>Whispers.</text>
+    <text id="a2">We can't stay here!</text>
+    <text id="a3">Not after what they did.</text>
+  </page>
+  <page id="FILE-2">
+    <text id="00a4">Then go.</text>
+    <text id="a4">A copy.</text>
+    <text id="b0">Cut.</text>
+  </page>
+  <page id="file-3">
+    <text kept-out="yes" id="a6"></text>
+  </page>
+  <page id="file-gone">
+    <text id="a7">Waiting.</text>
+  </page>
+</script>
 )";
 
 constexpr unsigned k_inStep = 0;
@@ -341,22 +305,15 @@ TEST(ScriptEngine, AnArrowResolvesItsTextBoxInItsDirection)
     EXPECT_EQ(balloonPage(script, k_strip, 1, 2), QStringLiteral("file-2")) << "gone";
     for (const auto& [p, t] : {std::pair{0, 0}, {0, 2}, {2, 0}, {3, 0}, {4, 0}})
         EXPECT_FALSE(balloonPage(script, k_strip, p, t)) << p << "/" << t << ": words, excluded, waiting, or none";
-    const Document free = read(R"(#####
-## page-id: file-1
-
-+---+
-
-Bound.
-
-+---+
-+ id: c1
-+ script: no
-
-#####
-
-+---+
-
-Free.
+    const Document free = read(R"(<script>
+  <page id="file-1">
+    <text>Bound.</text>
+    <text kept-out="yes" id="c1"></text>
+  </page>
+  <page>
+    <text>Free.</text>
+  </page>
+</script>
 )").document;
     ASSERT_EQ(compare(free, k_strip).pages[1].binding, PageState::Binding::Tentative);
     EXPECT_EQ(balloonPage(free, k_strip, 0, 0), QStringLiteral("file-1"));
@@ -400,33 +357,20 @@ TEST(ScriptEngine, TheScriptFollowsTheStripsPages)
 {
     const Strip strip{{"file-new", "file-1", "file-x", "file-2", "file-y"},
                       {words(0xa3, "Not after.", "file-2"), words(0xa4, "Then go.", "file-2")}};
-    Document d = read(R"(#####
-
-A free page first.
-
-#####
-## page-id: file-2
-
-+---+
-+ id: a4
-
-Then go.
-
-+---+
-
-Whispers.
-
-+---+
-+ id: a3
-
-Not after.
-
-#####
-
-A free page after file-2.
-
-#####
-## page-id: file-1
+    Document d = read(R"(<script>
+  <page>
+    <text>A free page first.</text>
+  </page>
+  <page id="file-2">
+    <text id="a4">Then go.</text>
+    <text>Whispers.</text>
+    <text id="a3">Not after.</text>
+  </page>
+  <page>
+    <text>A free page after file-2.</text>
+  </page>
+  <page id="file-1"/>
+</script>
 )").document;
 
     follow(d, strip);
@@ -443,12 +387,12 @@ A free page after file-2.
     follow(again, strip);
     EXPECT_EQ(again, d) << "a script that follows the strip is left as it is";
 
-    Document bound = read("#####\n## page-id: file-1\n\n#####\n## page-id: file-2\n").document;
+    Document bound = read(R"(<script><page id="file-1"/><page id="file-2"/></script>)").document;
     follow(bound, Strip{{"file-0", "file-1", "file-2"}, {}});
     ASSERT_EQ(bound.pages.size(), 3);
     EXPECT_EQ(valueOf(bound.pages[0].meta, k_pageId), QStringLiteral("file-0"));
 
-    const Document  more  = read("#####\n\nMore script than art.\n\n#####\n## page-id: file-1\n").document;
+    const Document  more  = read(R"(<script><page><text>More script than art.</text></page><page id="file-1"/></script>)").document;
     const Comparison spare = compare(more, Strip{{"file-1", "file-2"}, {}});
     EXPECT_EQ(spare.pages, (QList<PageState>{{B::Unplaced, -1}, {B::Bound, 0}}))
         << "a free page-box takes no page past the bound one after it";
@@ -461,18 +405,13 @@ A free page after file-2.
  */
 TEST(ScriptEngine, AFreePageBoxIsBoundOnlyByTheAuthor)
 {
-    const Document script = read(R"(#####
-## page-id: file-1
-
-#####
-
-+---+
-+ id: a3
-
-Not after what they did.
-
-#####
-## page-id: file-3
+    const Document script = read(R"(<script>
+  <page id="file-1"/>
+  <page>
+    <text id="a3">Not after what they did.</text>
+  </page>
+  <page id="file-3"/>
+</script>
 )").document;
     using B = PageState::Binding;
     const Comparison c = compare(script, k_strip);
@@ -506,35 +445,26 @@ Not after what they did.
 TEST(ScriptEngine, AFileTellsItsReaderEachPagesNumberAndFile)
 {
     const Strip    strip{{"file-1", "file-2"}, {}};
-    const Document d = labelled(read(R"(# chapter: Old name
-# [[the author's]]
-
-#####
-## page: 1
-## file: p1.png
-
-A free page lined up with page 1.
-
-#####
-## page-id: file-2
-## page: 7
-## page: 8
-
-#####
-## page: 9
-## file: old.png
-
-Free, after the last page.
+    const Document d = labelled(read(R"(<script chapter="Old name">
+  <note>the author's</note>
+  <page number="1" file="p1.png">
+    <text>A free page lined up with page 1.</text>
+  </page>
+  <page number="7" id="file-2"/>
+  <page number="9" file="old.png">
+    <text>Free, after the last page.</text>
+  </page>
+</script>
 )").document,
                                 strip, QStringLiteral("The Bridge"), {QStringLiteral("p1.png"), QStringLiteral("p2.png")});
 
     EXPECT_EQ(d.chapter, (Entries{{Entry::Kind::Pair, "chapter", "The Bridge"}, {Entry::Kind::Comment, {}, "the author's"}}))
         << "replaced where it stood";
     EXPECT_TRUE(d.pages[0].meta.isEmpty()) << "lined up with page 1, a hint: no page chosen, none written";
-    EXPECT_EQ(d.pages[1].meta, (Entries{{Entry::Kind::Pair, "page-id", "file-2"},
-                                        {Entry::Kind::Pair, "page", "2"},
-                                        {Entry::Kind::Pair, "file", "p2.png"}}))
-        << "the number replaced, its second copy gone, the file right after it";
+    EXPECT_EQ(d.pages[1].meta, (Entries{{Entry::Kind::Pair, "number", "2"},
+                                        {Entry::Kind::Pair, "file", "p2.png"},
+                                        {Entry::Kind::Pair, "id", "file-2"}}))
+        << "the number replaced, the file right after it";
     EXPECT_TRUE(d.pages[2].meta.isEmpty()) << "no page for it: no number, no file";
     EXPECT_EQ(compare(d, strip).pages, compare(read(write(d)).document, strip).pages) << "labels bind nothing";
 }
@@ -546,15 +476,9 @@ Free, after the last page.
  */
 TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
 {
-    const Document project = read("#####\n## page-id: a\n\n"
-                                  "+---+\n+ id: 1\n\nHello.\n\n+---+\n\nWhispers.\n\n+---+\n+ id: 2\n\nBye.\n\n"
-                                  "#####\n## page-id: b\n\n"
-                                  "+---+\n+ id: 3\n\nGo.\n\n+---+\n\nOnly here.\n")
+    const Document project = read(R"(<script><page id="a"><text id="1">Hello.</text><text>Whispers.</text><text id="2">Bye.</text></page><page id="b"><text id="3">Go.</text><text>Only here.</text></page></script>)")
                                  .document;
-    const Document imported = read("#####\n## page-id: a\n\n"
-                                   "+---+\n+ id: 1\n\nHello!\n\n+---+\n\nWhispers.\n\n+---+\n\nNew line.\n\n"
-                                   "#####\n## page-id: B\n\n"
-                                   "+---+\n+ id: 2\n\nBye!\n\n+---+\n+ id: 3\n\nGo.\n")
+    const Document imported = read(R"(<script><page id="a"><text id="1">Hello!</text><text>Whispers.</text><text>New line.</text></page><page id="B"><text id="2">Bye!</text><text id="3">Go.</text></page></script>)")
                                   .document;
 
     const ImportComparison c = compareImport(project, imported);
@@ -585,38 +509,34 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
     EXPECT_EQ(idOf(d.pages[1].texts[0]), ElementId(2)) << "the project's text-box kept, its id with it";
     EXPECT_EQ(takeAll(d, imported), 0) << "nothing left to take";
 
-    const Document before = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nX.\n\n+---+\n+ id: 2\n\nY.\n\n"
-                                 "#####\n## page-id: b\n")
+    const Document before = read(R"(<script><page id="a"><text id="1">X.</text><text id="2">Y.</text></page><page id="b"/></script>)")
                                 .document;
-    const Document after  = read("#####\n## page-id: a\n\n"
-                                 "#####\n## page-id: b\n\n+---+\n+ id: 1\n\nX.\n\n+---+\n+ id: 2\n\nY.\n")
+    const Document after  = read(R"(<script><page id="a"/><page id="b"><text id="1">X.</text><text id="2">Y.</text></page></script>)")
                                .document;
     d = before;
     EXPECT_EQ(takeAll(d, after), 2);
     EXPECT_EQ(textsOf(d, 1), (QStringList{"X.", "Y."}))
         << "X. may move only once Y., after it, stands on page b: a second pass";
 
-    const Document mine  = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBye.\n").document;
-    const Document theirs = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBye now.\n").document;
+    const Document mine  = read(R"(<script><page id="a"><text id="1">Hello.</text><text>Bye.</text></page></script>)").document;
+    const Document theirs = read(R"(<script><page id="a"><text id="1">Hello.</text><text>Bye now.</text></page></script>)").document;
     EXPECT_EQ(compareImport(mine, theirs).texts[0][1], (ImportPair{{0, 1}, true, false}))
         << "in order, after a pair: rewritten, one of its two words in the other";
-    const Document other    = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nCiao.\n").document;
+    const Document other    = read(R"(<script><page id="a"><text id="1">Hello.</text><text>Ciao.</text></page></script>)").document;
     const ImportComparison replaced = compareImport(mine, other);
     EXPECT_TRUE(replaced.texts[0][1].project.isNull()) << "replaced, no word shared: only the file has Ciao.";
     EXPECT_TRUE(replaced.project[0][1].isNull()) << "and only the project has Bye.";
 
-    const Document stay  = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nStay.\n\n"
-                                "#####\n## page-id: b\n")
+    const Document stay  = read(R"(<script><page id="a"><text id="1">Hello.</text><text>Stay.</text></page><page id="b"/></script>)")
                               .document;
-    const Document leave = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n"
-                                "#####\n## page-id: b\n\n+---+\n\nLeave.\n")
+    const Document leave = read(R"(<script><page id="a"><text id="1">Hello.</text></page><page id="b"><text>Leave.</text></page></script>)")
                                .document;
     EXPECT_TRUE(compareImport(stay, leave).texts[1][0].project.isNull()) << "in order only within its page's pair";
     d = stay;
     EXPECT_TRUE(take(d, leave, 1, 0));
     EXPECT_EQ(textsOf(d, 1), QStringList{"Leave."}) << "on its page's pair, the order allowing it";
 
-    const Document brought = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBrought.\n").document;
+    const Document brought = read(R"(<script><page id="a"><text id="1">Hello.</text><text>Brought.</text></page></script>)").document;
     EXPECT_EQ(landsAt(stay, brought, 0, 1), (Address{0, 2})) << "past the script's own text alone there";
     EXPECT_TRUE(landsAt(stay, brought, 0, 0).isNull()) << "Hello. has a pair";
     d = stay;
@@ -631,18 +551,16 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
     d = stay;
     EXPECT_TRUE(takeOnto(d, brought, 0, 1, 0, 9));
     EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello.", "Stay.", "Brought."})) << "no lower than the page-box's end";
-    const Document between = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nStay.\n\n"
-                                  "+---+\n+ id: 7\n\nLast.\n")
+    const Document between = read(R"(<script><page id="a"><text id="1">Hello.</text><text>Stay.</text><text id="7">Last.</text></page></script>)")
                                  .document;
-    const Document around  = read("#####\n## page-id: a\n\n+---+\n+ id: 1\n\nHello.\n\n+---+\n\nBrought.\n\n"
-                                  "+---+\n+ id: 7\n\nLast.\n")
+    const Document around  = read(R"(<script><page id="a"><text id="1">Hello.</text><text>Brought.</text><text id="7">Last.</text></page></script>)")
                                 .document;
     d = between;
     EXPECT_TRUE(takeOnto(d, around, 0, 1, 0, 3));
     EXPECT_EQ(textsOf(d, 0), (QStringList{"Hello.", "Stay.", "Brought.", "Last."})) << "no lower than Last.'s pair";
 
-    const Document pages = read("#####\n\n+---+\n\nOne.\n\n#####\n\n+---+\n\nTwo.\n").document;
-    const Document plain = read("One!\n\n+---+\n\nTwo!\n").document;
+    const Document pages = read("<script><page><text>One.</text></page><page><text>Two.</text></page></script>").document;
+    const Document plain = read("<script><page><text>One!</text><text>Two!</text></page></script>").document;
     const ImportComparison across = compareImport(pages, plain);
     EXPECT_EQ(across.pages, QList<int>{-1}) << "no page separators: no page";
     EXPECT_EQ(across.texts[0], (QList<ImportPair>{{{0, 0}, true, false}, {{1, 0}, true, false}}))
@@ -656,10 +574,9 @@ TEST(ScriptEngine, AnImportPairsByIdThenTextThenOrder)
  */
 TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
 {
-    const Document project  = read("#####\n## page-id: a\n\n+---+\n\nA1.\n\n#####\n## page-id: b\n\n+---+\n\nB1.\n")
+    const Document project  = read(R"(<script><page id="a"><text>A1.</text></page><page id="b"><text>B1.</text></page></script>)")
                                  .document;
-    const Document imported = read("#####\n\n+---+\n\nC1.\n\n+---+\n\nC2.\n\n+---+\n\nC3.\n\n"
-                                   "#####\n## page-id: elsewhere\n\n+---+\n\nD1.\n")
+    const Document imported = read(R"(<script><page><text>C1.</text><text>C2.</text><text>C3.</text></page><page id="elsewhere"><text>D1.</text></page></script>)")
                                   .document;
     EXPECT_EQ(compareImport(project, imported).pages, (QList<int>{-1, -1})) << "never by order";
     EXPECT_EQ(pageRows(project, imported), (QList<PageRow>{{0, -1}, {1, -1}, {-1, 0}, {-1, 1}}))
@@ -701,32 +618,32 @@ TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
     EXPECT_EQ(textsOf(front, 1), QStringList{"D1."}) << "right after its previous one's pair, not at the end";
 
     // A file's page-box before its first pair lands before that pair, after the project's page-boxes alone there.
-    const Document later = read("#####\n\n+---+\n\nE1.\n\n#####\n## page-id: b\n\n+---+\n\nB1.\n").document;
+    const Document later = read(R"(<script><page><text>E1.</text></page><page id="b"><text>B1.</text></page></script>)").document;
     EXPECT_EQ(pageRows(project, later), (QList<PageRow>{{0, -1}, {-1, 0}, {1, 1}}));
     Document next = project;
     EXPECT_TRUE(takePage(next, later, 0));
     EXPECT_EQ(textsOf(next, 1), QStringList{"E1."}) << "before the pair of the one after it";
     // Then, after a pair: right after it, before the project's page-boxes alone; a pair out of order is two rows.
-    const Document three = read("#####\n## page-id: a\n\n#####\n## page-id: b\n\n#####\n## page-id: c\n").document;
-    EXPECT_EQ(pageRows(three, read("#####\n## page-id: b\n\n#####\n\n+---+\n\nNew.\n").document),
+    const Document three = read(R"(<script><page id="a"/><page id="b"/><page id="c"/></script>)").document;
+    EXPECT_EQ(pageRows(three, read(R"(<script><page id="b"/><page><text>New.</text></page></script>)").document),
               (QList<PageRow>{{0, -1}, {1, 0}, {-1, 1}, {2, -1}}));
-    EXPECT_EQ(pageRows(project, read("#####\n## page-id: b\n\n#####\n## page-id: a\n").document),
+    EXPECT_EQ(pageRows(project, read(R"(<script><page id="b"/><page id="a"/></script>)").document),
               (QList<PageRow>{{0, -1}, {1, 0}, {-1, 1}}));
-    EXPECT_EQ(pageRows(project, read("One.\n").document), (QList<PageRow>{{0, -1}, {1, -1}}))
+    EXPECT_EQ(pageRows(project, read("<script><page><text>One.</text></page></script>").document), (QList<PageRow>{{0, -1}, {1, -1}}))
         << "a file with no pages: the project's alone";
-    EXPECT_TRUE(noPages(read("One.\n").document));
-    EXPECT_EQ(pageRows(project, read("#####\n## page-id: zz\n").document), (QList<PageRow>{{0, -1}, {1, -1}, {-1, 0}}))
+    EXPECT_TRUE(noPages(read("<script><page><text>One.</text></page></script>").document));
+    EXPECT_EQ(pageRows(project, read(R"(<script><page id="zz"/></script>)").document), (QList<PageRow>{{0, -1}, {1, -1}, {-1, 0}}))
         << "one page-box with a page-id is a page";
-    EXPECT_FALSE(noPages(read("#####\n## page-id: zz\n").document));
+    EXPECT_FALSE(noPages(read(R"(<script><page id="zz"/></script>)").document));
 
-    const Document shared = read("#####\n## page-id: a\n\n+---+\n\nC1.\n\n+---+\n\nD1.\n").document;
+    const Document shared = read(R"(<script><page id="a"><text>C1.</text><text>D1.</text></page></script>)").document;
     EXPECT_EQ(compareImport(shared, imported).pages, (QList<int>{-1, -1}))
         << "two file page-boxes with as many texts on one page-box: neither pairs";
-    const Document split = read("#####\n## page-id: a\n\n+---+\n\nC1.\n\n#####\n## page-id: b\n\n+---+\n\nC2.\n").document;
-    const Document halves = read("#####\n\n+---+\n\nC1.\n\n+---+\n\nC2.\n\n#####\n## page-id: zz\n").document;
+    const Document split = read(R"(<script><page id="a"><text>C1.</text></page><page id="b"><text>C2.</text></page></script>)").document;
+    const Document halves = read(R"(<script><page><text>C1.</text><text>C2.</text></page><page id="zz"/></script>)").document;
     EXPECT_EQ(compareImport(split, halves).pages, (QList<int>{-1, -1})) << "as many texts on two page-boxes: no pair";
-    const Document holds = read("#####\n## page-id: a\n\n+---+\n\nX.\n\n+---+\n\nY.\n").document;
-    const Document byId  = read("#####\n## page-id: a\n\n+---+\n\nX.\n\n#####\n\n+---+\n\nY.\n").document;
+    const Document holds = read(R"(<script><page id="a"><text>X.</text><text>Y.</text></page></script>)").document;
+    const Document byId  = read(R"(<script><page id="a"><text>X.</text></page><page><text>Y.</text></page></script>)").document;
     EXPECT_EQ(compareImport(holds, byId).pages, (QList<int>{0, -1}))
         << "a page-box paired by page-id pairs with no other file page-box";
 
@@ -751,7 +668,7 @@ TEST(ScriptEngine, AnImportedTextLandsOnlyWhereItsOrderAllows)
         project.pages.append(page);
     }
     const Document imported =
-        read("One.\n\n+---+\n\nTwo.\n\n+---+\n\nThree.\n\n+---+\n\nFour.\n\n+---+\n\nFive.\n\n+---+\n+ id: 6\n\nSix.\n")
+        read(R"(<script><page><text>One.</text><text>Two.</text><text>Three.</text><text>Four.</text><text>Five.</text><text id="6">Six.</text></page></script>)")
             .document;
 
     EXPECT_EQ(landing(project, imported, 0, 0), std::pair(0, 4));

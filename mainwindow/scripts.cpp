@@ -596,53 +596,8 @@ void MainWindow::importScript(const QString &projectUid)
                              tr("The file could not be read:\n%1").arg(QDir::toNativeSeparators(path)));
         return;
     }
-    QByteArray      bytes   = file.readAll();
-    Script::Reading reading = Script::read(bytes);
-    using Kind              = Script::Problem::Kind;
-
-    // A separator between two lines of text may be meant as text: the author says which.
-    QList<int>  suspects;
-    QStringList numbers;
-    for (const Script::Problem &p : reading.problems)
-        if (p.kind == Kind::SeparatorInText) {
-            suspects << p.line;
-            numbers << QString::number(p.line);
-        }
-    if (!suspects.isEmpty()) {
-        QMessageBox box(QMessageBox::Question, tr("Import Script"),
-                        tr("These lines look like separators, with text right above and below them: line %1. "
-                           "Do they divide the text, or are they part of it?")
-                            .arg(numbers.join(QStringLiteral(", "))),
-                        QMessageBox::Cancel, this);
-        QPushButton *const separators = box.addButton(tr("They divide it"), QMessageBox::AcceptRole);
-        QPushButton *const text       = box.addButton(tr("Part of the text"), QMessageBox::ActionRole);
-        box.setDefaultButton(separators);
-        box.exec();
-        if (box.clickedButton() == text) {
-            bytes   = Script::asText(bytes, suspects);
-            reading = Script::read(bytes);
-        } else if (box.clickedButton() != separators) {
-            return;
-        }
-    }
-
-    // A file with no text separators: where one text ends is the author's to say.
-    if (Script::divisible(reading.document)) {
-        QMessageBox box(QMessageBox::Question, tr("Import Script"),
-                        tr("The file does not say where one text ends and the next begins. Where do they?"),
-                        QMessageBox::Cancel, this);
-        QPushButton *const blank = box.addButton(tr("At each blank line"), QMessageBox::AcceptRole);
-        QPushButton *const line  = box.addButton(tr("At each line"), QMessageBox::ActionRole);
-        QPushButton *const whole = box.addButton(tr("Nowhere: a page is one text"), QMessageBox::ActionRole);
-        box.setDefaultButton(blank);
-        box.exec();
-        if (box.clickedButton() == blank)
-            Script::divide(reading.document, Script::Division::BlankLine);
-        else if (box.clickedButton() == line)
-            Script::divide(reading.document, Script::Division::EachLine);
-        else if (box.clickedButton() != whole)
-            return;
-    }
+    const Script::Reading reading = Script::read(file.readAll());
+    using Kind                    = Script::Problem::Kind;
 
     openScriptImport(projectUid, path, reading.document);   // even into an empty script: nothing lands unasked
     logAction(LogLevel::Info, tr("Script imported: %1").arg(QDir::toNativeSeparators(path)));
@@ -652,13 +607,10 @@ void MainWindow::importScript(const QString &projectUid)
     for (const Script::Problem &p : std::as_const(reading.problems)) {
         QString what;
         switch (p.kind) {
-        case Kind::MisplacedMetadata: what = tr("a line of another block's metadata, read as text"); break;
-        case Kind::DuplicateKey: what = tr("a key given twice: the first is read"); break;
+        case Kind::Unknown: what = tr("something a script file does not have there: left out"); break;
         case Kind::DuplicateId: what = tr("an id another text has already: this text is the script's own"); break;
-        case Kind::DuplicatePageId: what = tr("a page-id another page has already: this page is free"); break;
+        case Kind::DuplicatePageId: what = tr("an id another page has already: this page is free"); break;
         case Kind::NotAnId: what = tr("an id that is not a number in hex: this text is the script's own"); break;
-        case Kind::UnclosedComment: what = tr("a comment never closed: it ends at the next separator"); break;
-        case Kind::SeparatorInText: continue;   // asked above
         }
         told << tr("Line %1: %2").arg(p.line).arg(what);
     }

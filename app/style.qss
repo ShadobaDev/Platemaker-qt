@@ -97,9 +97,9 @@ QTreeWidget#objectStack::indicator:unchecked {
     image: url(:/icons/objectstack/hidden.svg);
 }
 
-/* Tabs: the Workspace and the chapters, and a chapter's own pages when it floats. Low, with no card: the one in front
-   is underlined in the accent, the others dimmed. */
-QMainWindow > QTabBar::tab, Project QTabWidget#tabWidget > QTabBar::tab {
+/* Tabs: the Workspace and the chapters, a chapter's own pages when it floats, and the object panel's categories. Low,
+   with no card: the one in front is underlined in the accent, the others dimmed. */
+QMainWindow > QTabBar::tab, Project QTabWidget#tabWidget > QTabBar::tab, QTabBar#categoryTabs::tab {
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
@@ -107,10 +107,12 @@ QMainWindow > QTabBar::tab, Project QTabWidget#tabWidget > QTabBar::tab {
     margin-right: 2px;
     color: palette(placeholder-text);
 }
-QMainWindow > QTabBar::tab:hover:!selected, Project QTabWidget#tabWidget > QTabBar::tab:hover:!selected {
+QMainWindow > QTabBar::tab:hover:!selected, Project QTabWidget#tabWidget > QTabBar::tab:hover:!selected,
+QTabBar#categoryTabs::tab:hover:!selected {
     color: palette(window-text);
 }
-QMainWindow > QTabBar::tab:selected, Project QTabWidget#tabWidget > QTabBar::tab:selected {
+QMainWindow > QTabBar::tab:selected, Project QTabWidget#tabWidget > QTabBar::tab:selected,
+QTabBar#categoryTabs::tab:selected {
     color: palette(window-text);
     border-bottom-color: palette(accent);
 }

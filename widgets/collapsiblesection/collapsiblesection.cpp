@@ -1,5 +1,6 @@
 #include "collapsiblesection.hpp"
 
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -46,9 +47,8 @@ void CollapsibleSection::setContent(QWidget* content)
 
 void CollapsibleSection::showState()
 {
-    const bool open = m_pinned || m_header->isChecked();
-    m_header->setArrowType(m_pinned ? Qt::NoArrow : open ? Qt::DownArrow : Qt::RightArrow);
-    m_header->setAttribute(Qt::WA_TransparentForMouseEvents, m_pinned);   // a title then, not a toggle
+    const bool open = m_header->isChecked();
+    m_header->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
     if (m_content)
         m_content->setVisible(open);
 }
@@ -58,6 +58,14 @@ void CollapsibleSection::setPinnedOpen(bool pinned)
     if (pinned == m_pinned)
         return;
     m_pinned = pinned;
+    if (pinned)
+        m_chosen = m_header->isChecked();
+    {
+        // Shown as expanded, not chosen: nothing hears it, so nothing remembers it.
+        const QSignalBlocker block(m_header);
+        m_header->setChecked(pinned || m_chosen);
+    }
+    m_header->setAttribute(Qt::WA_TransparentForMouseEvents, pinned);
     showState();
 }
 
@@ -68,10 +76,14 @@ void CollapsibleSection::setTitle(const QString& title)
 
 bool CollapsibleSection::isExpanded() const
 {
-    return m_header->isChecked();
+    return m_pinned ? m_chosen : m_header->isChecked();
 }
 
 void CollapsibleSection::setExpanded(bool expanded)
 {
+    if (m_pinned) {
+        m_chosen = expanded;   // shown when the pin goes
+        return;
+    }
     m_header->setChecked(expanded);   // the toggled() handler does the rest
 }

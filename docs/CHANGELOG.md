@@ -26,6 +26,9 @@ Requires libplatemaker **0.7.1**.
 
 ### Changed
 
+- **The object panel on tabs.** A balloon's properties sit on three thin tabs, *Shape*, *Style* and *Text*, and
+  the panel opens on the tab last used; an object with fewer kinds of property has no tabs. A shape's numbers sit
+  in its Shape section, and a picture's size and the blend above the tabs.
 - **Number boxes you can drag.** In the strip editor a number box has − and + either side of its value and a
   bar behind it; dragging along the box sets the value, and typing works as before.
 - **One tab per chapter.** The Workspace and the open chapters are tabs on top of the window. A chapter's

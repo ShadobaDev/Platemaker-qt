@@ -26,9 +26,8 @@ CategoryTabs::CategoryTabs(QString settingsKey, QWidget* parent)
     m_lay = new QVBoxLayout(this);
     m_lay->setContentsMargins(0, 0, 0, 0);
     m_bar = new QTabBar(this);
-    m_bar->setDocumentMode(true);
+    m_bar->setObjectName(QStringLiteral("categoryTabs"));   // dressed as the window's tabs (style.qss)
     m_bar->setExpanding(false);
-    m_bar->setDrawBase(true);
     m_bar->hide();
     m_lay->addWidget(m_bar);
 

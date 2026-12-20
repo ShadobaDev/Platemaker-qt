@@ -11,6 +11,7 @@
 #include "svg.hpp"
 #include "workspacefolder.hpp"
 #include "workspacelock.hpp"
+#include "editor.hpp"
 
 #include <platemaker/infrastructure/file/file_meta_data.hpp>
 #include <platemaker/models/output_profile.hpp>
@@ -748,6 +749,9 @@ void MainWindow::addToRecentWorkspaces(const QString &path)
 namespace {
 
 const QString k_layoutGroup = QStringLiteral("workspaceLayouts");
+//! What a project's front page is remembered as when it is a hosted view; its own pages go by their names.
+const QString k_frontStrip  = QStringLiteral("strip");
+const QString k_frontScript = QStringLiteral("script");
 
 //! The settings key of a workspace's layout. A path has slashes, which QSettings reads as groups, so the
 //! key is a digest of it; case-folded, as Windows paths are.
@@ -770,11 +774,29 @@ void MainWindow::rememberWorkspaceLayout()
         if (!dock->isHidden())
             projects << dock->property("projectUid").toString();
     for (const QDockWidget *dock : std::as_const(m_openStripDocks))
-        if (!dock->isHidden())
+        if (isViewOpen(dock))
             strips << dock->property("projectUid").toString();
     for (const QDockWidget *dock : std::as_const(m_openScriptDocks))
-        if (!dock->isHidden())
+        if (isViewOpen(dock))
             scripts << dock->property("projectUid").toString();
+    // Each open project's page in front: reopening its views brings each forward, so it is said apart.
+    QVariantMap fronts;
+    for (const QString &uid : std::as_const(projects)) {
+        const int      idx   = projectIndexForUid(uid);
+        const QWidget *front = projectWidget(idx) ? projectWidget(idx)->frontPage() : nullptr;
+        if (!front)
+            continue;
+        fronts[uid] = front == dockForStripEditor(idx)    ? k_frontStrip
+                    : front == dockForScriptEditor(idx)   ? k_frontScript
+                                                          : front->objectName();
+    }
+
+    // Each open strip's zoom, by project.
+    QVariantMap zooms;
+    for (const QString &uid : std::as_const(strips))
+        if (const QDockWidget *dock = dockForStripEditor(projectIndexForUid(uid)))
+            if (const auto *editor = qobject_cast<const StripEdit::Editor *>(dock->widget()))
+                zooms[uid] = editor->zoom();
 
     QSettings settings;
     settings.beginGroup(k_layoutGroup);
@@ -782,6 +804,8 @@ void MainWindow::rememberWorkspaceLayout()
     settings.setValue(QStringLiteral("projects"), projects);
     settings.setValue(QStringLiteral("strips"), strips);
     settings.setValue(QStringLiteral("scripts"), scripts);
+    settings.setValue(QStringLiteral("fronts"), fronts);
+    settings.setValue(QStringLiteral("zooms"), zooms);
     settings.setValue(QStringLiteral("state"), saveState());
     settings.endGroup();
 
@@ -809,13 +833,39 @@ void MainWindow::restoreWorkspaceLayout()
     for (const QString &uid : settings.value(QStringLiteral("strips")).toStringList())
         if (const int idx = projectIndexForUid(uid); idx >= 0)
             openStripEditorDock(idx);
+    const QVariantMap zooms = settings.value(QStringLiteral("zooms")).toMap();
+    for (auto it = zooms.cbegin(); it != zooms.cend(); ++it)
+        if (const QDockWidget *dock = dockForStripEditor(projectIndexForUid(it.key())))
+            if (auto *editor = qobject_cast<StripEdit::Editor *>(dock->widget()))
+                editor->applyZoom(it.value().toDouble());
     for (const QString &uid : settings.value(QStringLiteral("scripts")).toStringList())
         if (const int idx = projectIndexForUid(uid); idx >= 0)
             openScriptEditorDock(idx);
+    // Then each project's page in front, through the project alone: which project is in front is the state's.
+    const QVariantMap fronts = settings.value(QStringLiteral("fronts")).toMap();
+    for (auto it = fronts.cbegin(); it != fronts.cend(); ++it) {
+        const int idx = projectIndexForUid(it.key());
+        Project  *pw  = projectWidget(idx);
+        if (!pw)
+            continue;
+        const QString front = it.value().toString();
+        if (front == k_frontStrip || front == k_frontScript) {
+            if (QDockWidget *view = front == k_frontStrip ? dockForStripEditor(idx) : dockForScriptEditor(idx))
+                pw->showView(view);
+        } else {
+            pw->showOwnPage(front);
+        }
+    }
 
     const QByteArray state = settings.value(QStringLiteral("state")).toByteArray();
     if (!state.isEmpty())
         restoreState(state);
+}
+
+QString MainWindow::recentLabel(const QString &path)
+{
+    const QFileInfo file(path);
+    return tr("%1 — %2").arg(file.fileName(), file.dir().dirName());
 }
 
 void MainWindow::rebuildRecentMenu()
@@ -838,9 +888,8 @@ void MainWindow::rebuildRecentMenu()
     // allowing the user to open them or clear the list.
     int n = 1;
     for (const QString &path : list) {
-        const QString name = QFileInfo(path).fileName();
         QAction *act = m_recentMenu->addAction(
-            tr("&%1  %2").arg(QString::number(n++), name));
+            tr("&%1  %2").arg(QString::number(n++), recentLabel(path)));
         act->setData(path);
         act->setToolTip(path);
         connect(act, &QAction::triggered, this, [this, path]{

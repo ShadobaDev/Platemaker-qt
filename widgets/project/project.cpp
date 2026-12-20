@@ -26,6 +26,7 @@
 #include <QDateTime>
 #include <QDebug>         // for the optional DRAGNDROP_DEBUG_ENABLE logging
 #include <QSpinBox>
+#include <QScrollBar>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -54,6 +55,7 @@
 #include <QMimeData>
 #include <QSet>
 #include <QSettings>
+#include <QTabBar>
 #include <QToolButton>
 #include <QKeySequence>
 #include <QUrl>
@@ -74,6 +76,9 @@ namespace {
  * \brief Sort keys stored in comboBoxSortingOpt item data.
  */
 enum SortKey { SortByName = 0, SortByCreated = 1, SortByModified = 2 };
+
+//! Round a chapter's pages: a thin edge of the tab's darker ground, the same on every side.
+constexpr int k_pageMarginPx = 2;
 
 /** 
  * \brief Image extensions Platemaker accepts as inputs — the same set the Add-from-directory scan uses,
@@ -281,10 +286,15 @@ Project::Project(int projectIndex,
     , m_letteringScope(std::make_unique<LetteringScope>(*this))
 {
     ui->setupUi(this);
+    layout()->setContentsMargins(k_pageMarginPx, k_pageMarginPx, k_pageMarginPx, k_pageMarginPx);
+    connect(ui->tabWidget, &QTabWidget::currentChanged, this, [this] {
+        if (showsOwnPage())
+            emit ownPageShown();
+    });
     m_history->add(m_projectScope.get());
     m_history->add(m_letteringScope.get());
 
-    //--- Input tab ---
+    //--- Pages tab: the input side ---
     // Input files selection
     connect(ui->pushButtonAddInputsFromDir, &QPushButton::clicked,
             this, &Project::onAddFromDirectory);
@@ -294,6 +304,28 @@ Project::Project(int projectIndex,
             this, &Project::onClearInputs);
     connect(ui->listInputImageTile->model(), &QAbstractItemModel::rowsMoved,
             this, &Project::onRowsMoved);
+
+    // The first tile's ▲ and the last tile's ▼ are greyed, whatever changed the list. Queued: a row is inserted
+    // before its tile is set on it.
+    {
+        QListWidget* list   = ui->listInputImageTile;
+        const auto   ends   = [list] {
+            for (int i = 0; i < list->count(); ++i)
+                if (auto* tile = qobject_cast<ImageTile*>(list->itemWidget(list->item(i))))
+                    tile->setMoveEnabled(i > 0, i < list->count() - 1);
+        };
+        QAbstractItemModel* model = list->model();
+        connect(model, &QAbstractItemModel::rowsInserted, this, ends, Qt::QueuedConnection);
+        connect(model, &QAbstractItemModel::rowsRemoved, this, ends, Qt::QueuedConnection);
+        connect(model, &QAbstractItemModel::rowsMoved, this, ends, Qt::QueuedConnection);
+        connect(model, &QAbstractItemModel::modelReset, this, ends, Qt::QueuedConnection);
+        connect(model, &QAbstractItemModel::layoutChanged, this, ends, Qt::QueuedConnection);
+    }
+
+    // A list is never narrower than a tile, so a tile never scrolls sideways; the window's minimum takes it in.
+    const int tileWidth = ImageTile().minimumSizeHint().width();
+    for (QListWidget* list : {ui->listInputImageTile, ui->listOutputImageTile})
+        list->setMinimumWidth(tileWidth + list->verticalScrollBar()->sizeHint().width() + 2 * list->frameWidth());
 
     // Multi-select (Ctrl/Shift) for multi-drag + multi-delete; right-click menu.
     ui->listInputImageTile->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -337,10 +369,6 @@ Project::Project(int projectIndex,
     ui->lineEditPrependedRegex->setPlaceholderText(comingSoon);
     ui->lineEditAppendedRegex->setPlaceholderText(comingSoon);
 
-    // Go to output tab
-    connect(ui->pushButtonGoToOutput, &QPushButton::clicked,
-            this, &Project::onGoToOutput);
-
     // Output profile selection
     connect(ui->pushButtonAssignCanvasProfiles, &QPushButton::clicked,
             this, &Project::onAssignCanvasProfiles);
@@ -349,7 +377,7 @@ Project::Project(int projectIndex,
     connect(ui->comboBoxOutputProfile, &QComboBox::currentIndexChanged,
             this, &Project::onOutputProfileChanged);
 
-    // --- Output tab ---
+    // --- Pages tab: the output side ---
     // Output directory selection
     connect(ui->pushButtonODSelect, &QPushButton::clicked,
             this, &Project::onSelectOutputDir);
@@ -367,8 +395,6 @@ Project::Project(int projectIndex,
             this, &Project::onFormatOptionsEdited);
 
     // Render / Stop button
-    connect(ui->pushButtonJumpToInput, &QPushButton::clicked,
-            this, &Project::onJumpToInput);
     connect(ui->pushButtonRefresh, &QPushButton::clicked,
             this, &Project::onRefreshFiles);
     connect(ui->pushButtonRender, &QPushButton::clicked, this, [this]{
@@ -502,10 +528,69 @@ void Project::showStep(EditScope scope)
     case EditScope::StripEditor:     return;
     }
     // The tab first: the part is laid out, and outlined, only once its tab is in front.
-    for (QWidget* tab : {ui->tabInput, ui->tabOutput})
-        if (tab->isAncestorOf(part))
-            ui->tabWidget->setCurrentWidget(tab);
+    ui->tabWidget->setCurrentWidget(ui->tabInput);
     showPartAttention(part);
+}
+
+void Project::addView(QWidget* view, const QString& title)
+{
+    ui->tabWidget->addTab(view, title);
+    emit pagesChanged();
+}
+
+void Project::showView(QWidget* view)
+{
+    const int at = ui->tabWidget->indexOf(view);
+    ui->tabWidget->setTabVisible(at, true);
+    ui->tabWidget->setCurrentIndex(at);
+    emit pagesChanged();
+}
+
+void Project::hideView(QWidget* view)
+{
+    if (ui->tabWidget->currentWidget() == view)
+        ui->tabWidget->setCurrentIndex(0);
+    ui->tabWidget->setTabVisible(ui->tabWidget->indexOf(view), false);
+    emit pagesChanged();
+}
+
+QTabWidget* Project::pages() const
+{
+    return ui->tabWidget;
+}
+
+QList<QWidget*> Project::ownPages() const
+{
+    return {ui->tabInput, ui->tabWorkflow};
+}
+
+void Project::setPageTabsShown(bool shown)
+{
+    ui->tabWidget->tabBar()->setVisible(shown);
+}
+
+bool Project::isViewShown(const QWidget* view) const
+{
+    const int at = ui->tabWidget->indexOf(const_cast<QWidget*>(view));
+    return at >= 0 && ui->tabWidget->isTabVisible(at);
+}
+
+bool Project::showsOwnPage() const
+{
+    const QWidget* front = ui->tabWidget->currentWidget();
+    return front == ui->tabInput || front == ui->tabWorkflow;
+}
+
+QWidget* Project::frontPage() const
+{
+    return ui->tabWidget->currentWidget();
+}
+
+void Project::showOwnPage(const QString& name)
+{
+    for (QWidget* own : ownPages())
+        if (own->objectName() == name)
+            ui->tabWidget->setCurrentWidget(own);
 }
 
 namespace {
@@ -690,8 +775,7 @@ void Project::refreshWorkflowMap()
     // Stage actions. Fixed stages jump to the tab where they're configured. The optional stages carry
     // their own buttons: "+" activates in place (no navigation), Edit / double-click open the editor,
     // "−" deactivates.
-    const auto goInput    = [this]{ ui->tabWidget->setCurrentWidget(ui->tabInput); };
-    const auto goOutput   = [this]{ ui->tabWidget->setCurrentWidget(ui->tabOutput); };
+    const auto goPages    = [this]{ ui->tabWidget->setCurrentWidget(ui->tabInput); };
     // Each optional card opens the editor on the tool that makes what the card is about.
     const auto openEditor = [this](const QString& toolId) {
         return [this, toolId] { emit viewStripRequested(m_projectIndex, toolId); };
@@ -737,10 +821,10 @@ void Project::refreshWorkflowMap()
 
     // The pages, down the first column.
     int row = 0;
-    StageCard* const inputs = addFixed(tr("Inputs"), tr("%1 pages").arg(nInputs), goInput, row++, PagesColumn);
+    StageCard* const inputs = addFixed(tr("Inputs"), tr("%1 pages").arg(nInputs), goPages, row++, PagesColumn);
     gap(row++);
     const int cropRow = row;
-    StageCard* const crop = addFixed(tr("Margin crop"), tr("trim scan edges"), goInput, row++, PagesColumn);
+    StageCard* const crop = addFixed(tr("Margin crop"), tr("trim scan edges"), goPages, row++, PagesColumn);
     gap(row++);
 
     // Colour correction (optional), with exactly the grammar of Text & bubbles: greyed while there
@@ -763,9 +847,9 @@ void Project::refreshWorkflowMap()
     }
     gap(row++);
 
-    StageCard* const resize = addFixed(tr("Resize"), tr("fit canvas width"), goOutput, row++, PagesColumn);
+    StageCard* const resize = addFixed(tr("Resize"), tr("fit canvas width"), goPages, row++, PagesColumn);
     gap(row++);
-    StageCard* const slice = addFixed(tr("Slice"), tr("cut to slices"), goOutput, row++, PagesColumn);
+    StageCard* const slice = addFixed(tr("Slice"), tr("cut to slices"), goPages, row++, PagesColumn);
 
     // Text & bubbles (optional), what the strip editor makes. A bubble only exists once authored in the
     // editor, so there is no in-place "+" — Edit / click / double-click open the editor; "−" clears the
@@ -814,7 +898,7 @@ void Project::refreshWorkflowMap()
     StageCard* const overlay =
         addFixed(tr("Overlay"), tr("bubbles onto slices"), openEditor(QStringLiteral("bubble")), row++, LetteringColumn);
     gap(row++);
-    StageCard* const output = addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goOutput, row++, LetteringColumn);
+    StageCard* const output = addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goPages, row++, LetteringColumn);
     m_workflowGrid->setRowStretch(row, 1);   // the map at the top of a tall panel
 
     sheet->join(inputs, crop);
@@ -918,6 +1002,12 @@ void Project::dragEnterEvent(QDragEnterEvent* event)
     qDebug() << "[DND] Project::dragEnterEvent  hasUrls=" << hasLocalFileUrls(event->mimeData())
              << " internalReorder=" << isInternalReorder(event->mimeData());
 #endif
+    // A hosted view (the strip, the script) is not the input list: a drag it does not take itself bubbles up to
+    // here, and must not become new pages.
+    if (!showsOwnPage()) {
+        event->ignore();
+        return;
+    }
     // Accept any external drag (Copy) — NOT gated on hasUrls(), which flickers false mid-drag on Windows
     // and would let the drop be rejected. Only the list's own reorder is left to the default handler; the
     // add itself gates on hasLocalFileUrls() at Drop. Force Copy so we never signal the source to delete.

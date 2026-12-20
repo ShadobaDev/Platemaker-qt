@@ -332,6 +332,26 @@ TEST(Edits, AMaskCoversTheRightThirdAndThereIsOne)
     EXPECT_FALSE(E::addMask(picture).isNull()) << "a picture is masked as a balloon is";
 }
 
+TEST(Edits, ATailAddedGoesWhereTheFirstGoesThenOppositeTheLast)
+{
+    namespace E = StripEdit::Edits;
+    Composition a = balloonObject();
+    a.balloon->tails.clear();
+    ASSERT_EQ(E::addTail(a), 0);
+    ASSERT_EQ(a.balloon->tails.size(), 1);
+    const QPointF first = a.balloon->tails[0].tail.tip;
+    EXPECT_EQ(first, firstTailTip(sizeOf(a))) << "where a reader expects a speaker";
+
+    ASSERT_EQ(E::addTail(a), 1);
+    ASSERT_EQ(a.balloon->tails.size(), 2);
+    const QPointF second = a.balloon->tails[1].tail.tip;
+    EXPECT_NEAR(second.x(), sizeOf(a).width() - first.x(), k_tolerance) << "mirrored across the bubble";
+    EXPECT_NEAR(second.y(), first.y(), k_tolerance);
+
+    Composition picture = pictureObject("p.png");
+    EXPECT_EQ(E::addTail(picture), -1) << "nothing to grow a tail from";
+}
+
 namespace {
 
 constexpr qreal k_fit = 0.5;    //!< How near a stroke's regions keep to it, in the object's pixels.

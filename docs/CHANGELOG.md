@@ -9,7 +9,7 @@ Requires libplatemaker **0.7.1**.
 - **The chapter's script, beside the strip.** **View → Script editor** (**Ctrl+Shift+E**) or the *Script* card on
   the Workflow map opens the chapter's text, page by page, in a plain text file kept with the workspace and editable
   in any text editor; Platemaker reads it again when it changes there. *Import…* opens a file beside the script and
-  *Export a copy…* writes one. *Sync strip* (or *Script* on the strip editor's toolbar) puts the script beside the
+  *Export a copy…* writes one. *Sync strip* (or *Script* in the strip editor's tool rail) puts the script beside the
   strip, and both diffs join each pair of pages and texts across a gutter, the words that differ highlighted; *Next* and
   *Previous* (**Alt+↓**, **Alt+↑**) pick each difference in turn; the arrows (**Alt+←**, **Alt+→**) move a text
   either way, one undo step each, and make a balloon for a text only in the script, placed clear
@@ -17,9 +17,43 @@ Requires libplatemaker **0.7.1**.
   dragged from anywhere on it and moved, added or deleted from the buttons beside it; who speaks shows as a coloured
   chip and comments as notes, both edited in place; **Ctrl+Enter** adds a text, **Tab** goes to the next and **F2**
   sets the speaker.
+- **Right-click on the strip: buttons around the pointer.** *Duplicate*, *Delete* and *Send to back*, and four
+  more for the object's kind, sit around the pointer over a dimmed strip, with every other entry in a list below;
+  a click or a flick picks one. **Edit → Preferences…** chooses this or the plain menu, click or flick, the menu's
+  size and the dim. The menu's entries have icons, and a balloon's menu offers *Add tail*.
+- **Smaller strip editor icons.** The tool and bubble shape icons are a size smaller; **Edit → Preferences…** sets
+  them Large (as before), Medium or Small.
 
 ### Changed
 
+- **The object panel on tabs.** A balloon's properties sit on three thin tabs, *Shape*, *Style* and *Text*, and
+  the panel opens on the tab last used; an object with fewer kinds of property has no tabs. A shape's numbers sit
+  in its Shape section, and a picture's size and the blend above the tabs.
+- **The strip editor's view controls are in the tool rail.** The bar over the strip is gone: the zoom is a number
+  box beside the colours, with *Fit* and *100 %* under it, and *Seams* and *Render* (formerly *Render & view*) sit
+  under the colours. **−**, **+** and Ctrl+wheel change the zoom by 10 points instead of by a quarter.
+- **Number boxes you can drag.** In the strip editor a number box has − and + either side of its value and a
+  bar behind it; dragging along the box sets the value, and typing works as before.
+- **One tab per chapter.** The Workspace and the open chapters are tabs on top of the window. A chapter's
+  **Strip** and **Script** open as pages of its tab, after **Pages** and **Workflow**, instead of panels of their
+  own, and the chapter's pages are switched from the right end of the menu bar; the chapter reopens on the page it
+  was left on, its strip at the zoom it was left at. A docked panel shows only its tab.
+- **The Workspace tab shows a tile per project:** its first pages fanned out, its name, its page count and
+  script, its canvas profiles, its output profile (in amber when it has none and cannot render yet), and whether
+  it is rendered, not rendered or out of date.
+- **Input and output side by side.** The Input and Output tabs are one **Pages** tab: *Input control*, the input
+  list, the output list and *Output control*, so adding pages and rendering them need no switching.
+- **No "active profile".** The star, *Edit active profile* and *Set active* are gone: no render read them. A new
+  project starts with the workspace's first output profile, or else the first preset. A render refused for a
+  missing output profile or directory opens the Pages tab with that box outlined.
+- **One Profiles menu.** The Canvas and Output menus are one **Profiles** menu, and **Profiles → Manage
+  profiles…** opens one window with a Canvas tab and an Output tab.
+- **A new look.** Group titles are in a small-caps font that ships with the application, groups have thin rounded
+  frames, and buttons are softer, the main one in the accent. The accent is Windows' own colour: where it fills
+  behind text it is lightened or dimmed to read, with black text on a light accent. The object list shows or hides
+  an object with an eye. In a project's input and output lists the pages touch, top to bottom, as in the strip.
+- **Recent files show their folder**, so two workspaces of one name can be told apart, and bubble preset packs
+  open in the folder last used for them.
 - **Added words share their balloon.** Each new text (*Add words*, or a script's text dropped on a balloon) splits
   the balloon's text area into equal bands, top to bottom, instead of taking its lower half over the others; a
   balloon too small for its texts grows down to hold them.
@@ -31,6 +65,14 @@ Requires libplatemaker **0.7.1**.
 - **Two projects can no longer share a name.** *New Project*, *Rename* and *New Project From This* say when a
   name is taken and ask for another. A workspace that already has two projects of one name renames the later
   one when it is opened, and says so.
+- **A balloon takes a click wherever it is drawn,** a Flash balloon's spikes included, not only inside its box.
+- **Disabled buttons in the profile managers look disabled.**
+- **A polygon's panel fits its column.** *Regular polygon / star…* widened it, so its controls lost their
+  right edge and the panel scrolled sideways.
+- **Scrolling a panel no longer changes the values under the pointer.** A scroll begun over a list, a number or
+  a slider still changes it; begun anywhere else, it scrolls the panel past them.
+- **Hiding or showing a group in the object list no longer closes the application.** Toggling it a few times could
+  crash Platemaker.
 
 ## [1.5.0] — 05.12.2026
 

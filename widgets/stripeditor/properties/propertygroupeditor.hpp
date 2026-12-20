@@ -3,11 +3,13 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QPainter>
 #include <QPalette>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTimer>
 #include <QList>
 #include <QPixmap>
 #include <QPushButton>
@@ -26,22 +28,39 @@ namespace StripEdit {
  */
 inline constexpr int k_commitDebounceMs = 300;
 
+/**
+ * \brief At a commit timer's timeout: whether a mouse button is still down, in which case @p timer starts again.
+ *
+ * A drag along a number box, or a held − or +, is one history step however long the pointer rests on the way.
+ */
+inline bool commitWaitsForRelease(QTimer* timer)
+{
+    if (QGuiApplication::mouseButtons() == Qt::NoButton)
+        return false;
+    timer->start();
+    return true;
+}
+
 
 //! Side of a colour chip, in pixels. Small enough to read as a swatch rather than a picture.
 inline constexpr int k_swatchPx = 16;
 
 inline constexpr int k_textSizeMin = 6;      //!< Below this the lettering stops being lettering.
 inline constexpr int k_textSizeMax = 400;
+inline constexpr int k_textSizeBarMax = 120;      //!< Where the number box's bar ends: headings rarely pass it.
 inline constexpr int k_lineSpacingMin = 25;    //!< Percent. Below this the lines sit on each other.
 inline constexpr int k_lineSpacingMax = 400;
+inline constexpr int k_lineSpacingBarMax = 200;
 inline constexpr int k_letterSpacingMin = -500;   //!< Thousandths of an em: half an em, letters well onto each other.
 inline constexpr int k_letterSpacingMax = 1000;   //!< ...and an em between letters.
+inline constexpr int k_letterSpacingBarMax = 500;  //!< The bar's middle is the font's own spacing, 0.
 
 inline constexpr int k_strokeWidthMin = 0;    //!< A balloon with no outline at all is a legitimate look.
 inline constexpr int k_strokeWidthMax = 40;
 
 inline constexpr int k_tailWidthMinPx  = 4;     //!< Narrower than this and a tail stops reading as one.
 inline constexpr int k_tailWidthMaxPx  = 400;
+inline constexpr int k_tailWidthBarMaxPx = 120;   //!< Where the number box's bar ends; typing reaches the maximum.
 inline constexpr int k_tailBendPercent = 100;   //!< A tail bends ±this, as a percentage of its length.
 
 /**

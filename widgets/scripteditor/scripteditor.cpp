@@ -91,6 +91,8 @@ constexpr QLatin1StringView k_takeMime{"application/x-platemaker-script-take"};
 constexpr int k_dropLineWidth = 2;
 
 //! A text-box framed as selected: a pixel wider than its plain frame, and rounded as the style rounds it (by eye).
+//! The wider frame grows inward: a plain frame pads the difference, so selecting moves nothing.
+constexpr int k_plainFrameWidth    = 1;
 constexpr int k_selectedFrameWidth = 2;
 constexpr int k_frameRadius        = 4;
 
@@ -205,6 +207,27 @@ bool keptOut(const Script::Text& text)
  * On its text (watchText()), while not typed in, the press is the box's too: released without moving, it puts the
  * caret where it was, and the text is typed in from there. Once typed in, the text's mouse selects, as any text's.
  */
+//! Says when the pointer comes onto @p box (true) and leaves it (false); moving onto one of its children is still on it.
+class Hover : public QObject
+{
+public:
+    Hover(QWidget* box, std::function<void(bool)> said) : QObject(box), m_said(std::move(said))
+    {
+        box->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() == QEvent::Enter || event->type() == QEvent::Leave)
+            m_said(event->type() == QEvent::Enter);
+        return false;
+    }
+
+private:
+    std::function<void(bool)> m_said;
+};
+
 class DragStart : public QObject
 {
 public:
@@ -315,14 +338,16 @@ public:
             button->setIconSize(QSize(k_buttonIcon, k_buttonIcon));
             button->setToolTip(buttons[b].tooltip);
             button->setEnabled(buttons[b].enabled);
+            // A fixed square: no padding, or the app's button padding cuts a glyph (the ▲ ▼).
+            QString style = QStringLiteral("QPushButton { padding: 0px; }");
             const QString& icon = buttons[b].icon;
             if (icon.startsWith(QStringLiteral("add-")) || icon == QStringLiteral("delete.svg"))
-                // Only :hover is styled: at rest the button is drawn by the style, as the others.
-                button->setStyleSheet(
-                    QStringLiteral("QPushButton:hover:enabled { background-color: %1; border: 1px solid %1; "
-                                   "border-radius: %2px; }")
-                        .arg(icon == QStringLiteral("delete.svg") ? k_deleteTint : k_addTint)
-                        .arg(k_buttonRadius));
+                // Only :hover is tinted: at rest the button is drawn as the others.
+                style += QStringLiteral(" QPushButton:hover:enabled { background-color: %1; border: 1px solid %1; "
+                                        "border-radius: %2px; }")
+                             .arg(icon == QStringLiteral("delete.svg") ? k_deleteTint : k_addTint)
+                             .arg(k_buttonRadius);
+            button->setStyleSheet(style);
             connect(button, &QPushButton::clicked, this, buttons[b].act);
             row->addWidget(button);
         }
@@ -886,7 +911,12 @@ void Editor::rebuild()
             add->setFlat(true);
             connect(add, &QPushButton::clicked, this,
                     [this, set] { addNote(m_chapterNotes, m_chapterComments.size(), set); });
-            m_layout->addWidget(add, 0, Qt::AlignLeft);
+            // In from the edge as a page-box's contents are: in a diff the layout has no margin of its own.
+            auto* row = new QHBoxLayout;
+            row->setContentsMargins(style()->pixelMetric(QStyle::PM_LayoutLeftMargin), 0, 0, 0);
+            row->addWidget(add);
+            row->addStretch();
+            m_layout->addLayout(row);
         }
     }
     m_layout->addStretch();
@@ -928,17 +958,17 @@ void Editor::showSelected()
             const bool typing   = !m_readOnly && view.edit && view.edit->hasFocus();
             // A plain frame is drawn in the palette's WindowText, which its children would inherit: the colour is set
             // on the frame alone, by a style sheet, rounded as the style's frame is.
-            QString style;
-            if (selected || typing)
-                style = QStringLiteral("#%1 { border: %2; border-radius: %3px; %4}")
-                            .arg(view.box->objectName(),
-                                 selected ? QStringLiteral("%1px solid palette(highlight)").arg(k_selectedFrameWidth)
-                                          : QStringLiteral("1px solid palette(window-text)"))
-                            .arg(k_frameRadius)
-                            .arg(typing ? QStringLiteral("border-left: %1px solid palette(highlight); ")
-                                              .arg(k_typingEdgeWidth)
-                                        : QString());
-            view.box->setStyleSheet(style);
+            const int frame = selected ? k_selectedFrameWidth : k_plainFrameWidth;
+            view.box->setStyleSheet(
+                QStringLiteral("#%1 { border: %2px solid %3; border-radius: %4px; padding: %5px; %6}")
+                    .arg(view.box->objectName())
+                    .arg(frame)
+                    .arg(selected ? QStringLiteral("palette(accent)") : QStringLiteral("palette(window-text)"))
+                    .arg(k_frameRadius)
+                    .arg(k_selectedFrameWidth - frame)
+                    .arg(typing ? QStringLiteral("border-left: %1px solid palette(accent); padding-left: 0px; ")
+                                      .arg(k_typingEdgeWidth)
+                                : QString()));
         }
 }
 
@@ -1529,14 +1559,21 @@ QWidget* Editor::absentBox(int absent)
     state->setForegroundRole(QPalette::Link);
     row->addWidget(state);
     row->addStretch();
-    auto* keep = new QPushButton(tr("Keep out of the script"));
-    keep->setFlat(true);
-    keep->setToolTip(tr("Says the script leaves these words out: a sign in the art, a sound effect."));
-    connect(keep, &QPushButton::clicked, this, [this, absent] {
-        commit();
-        emit absentClicked(absent, true);
-    });
-    row->addWidget(keep);
+    // Kept out on purpose, in its menu: a click away from → would be too easy to make. *Put back* undoes it.
+    const MenuMaker menu = [this, absent](QWidget* parent) {
+        auto* m    = new QMenu(parent);
+        QAction* a = m->addAction(tr("Keep out of the script"), this, [this, absent] {
+            commit();
+            emit absentClicked(absent, true);
+        });
+        a->setToolTip(tr("Says the script leaves these words out on purpose: a credit, a translator's note. "
+                         "Put back undoes it."));
+        m->setToolTipsVisible(true);
+        return m;
+    };
+    row->addWidget(menuButton(tr("Text actions"), menu));
+    openOnRightClick(box, menu);
+    new Hover(box, [this, absent](bool on) { emit absentHovered(on ? absent : -1); });
     layout->addLayout(row);
     auto* text = new QLabel(m_absent[absent].text);
     text->setTextFormat(Qt::PlainText);
@@ -1577,6 +1614,7 @@ Editor::TextView Editor::textBox(int page, int text)
     }
     outer->addWidget(menuButton(tr("Text actions"), menu), 0, Qt::AlignTop);
     openOnRightClick(box, menu);
+    new Hover(box, [this, page, text](bool on) { emit textHovered(on ? page : -1, on ? text : -1); });
     // On the file's side of a diff, a text it may take is dragged onto the script; on the script, it is moved.
     DragStart* drag = nullptr;
     if (view.look.marked && view.look.mark.drag)
@@ -1639,8 +1677,16 @@ QWidget* Editor::badgeRow(int page, int text, const TextLook& look)
     }
     if (look.marked)
         addMark(badges, look.mark, page, text);
-    if (look.excluded)
+    if (look.excluded) {
         badges->addWidget(badge(tr("kept out of the script")));
+        if (!m_readOnly) {
+            auto* back = new QPushButton(tr("Put back"));
+            back->setFlat(true);
+            back->setToolTip(tr("The words are the strip's alone again, a difference to take or keep out."));
+            connect(back, &QPushButton::clicked, this, [this, page, text] { deleteText(page, text); });
+            badges->addWidget(back);
+        }
+    }
     if (badges->isEmpty())
         row->hide();   // nothing to say: the text stands at the top
     badges->addStretch();

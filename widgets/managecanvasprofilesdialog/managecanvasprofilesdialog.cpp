@@ -26,11 +26,8 @@ ManageCanvasProfilesDialog::ManageCanvasProfilesDialog(QWidget *parent)
     connect(ui->buttonEdit,              &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onEditClicked);
     connect(ui->buttonDuplicate,         &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onDuplicateClicked);
     connect(ui->buttonDelete,            &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onDeleteClicked);
-    connect(ui->buttonSetActive,         &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onSetActiveClicked);
     connect(ui->buttonGenerateTemplates, &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onGenerateTemplatesClicked);
 
-    // Generation acts on the selected row, not the active profile (set in code to
-    // avoid editing the .ui).
     ui->buttonGenerateTemplates->setText(tr("Generate template from selected…"));
 
     updateButtonStates();
@@ -45,11 +42,9 @@ ManageCanvasProfilesDialog::~ManageCanvasProfilesDialog()
 // Public API
 // ---------------------------------------------------------------------------
 
-void ManageCanvasProfilesDialog::setProfiles(const QList<Platemaker::Models::CanvasProfile> &profiles,
-                                              const QString &activeProfileName)
+void ManageCanvasProfilesDialog::setProfiles(const QList<Platemaker::Models::CanvasProfile> &profiles)
 {
-    m_profiles           = profiles;
-    m_activeProfileName  = activeProfileName;
+    m_profiles = profiles;
     rebuildList();
 }
 
@@ -61,6 +56,21 @@ void ManageCanvasProfilesDialog::setChangeCheck(ChangeCheck check)
 void ManageCanvasProfilesDialog::setCommit(Commit commit)
 {
     m_commit = std::move(commit);
+}
+
+void ManageCanvasProfilesDialog::embed()
+{
+    m_embedded = true;
+    setWindowFlags(Qt::Widget);
+    ui->buttonClose->hide();
+}
+
+void ManageCanvasProfilesDialog::reject()
+{
+    if (m_embedded)
+        window()->close();
+    else
+        QDialog::reject();
 }
 
 void ManageCanvasProfilesDialog::showProfile(const QString &id)
@@ -93,10 +103,7 @@ void ManageCanvasProfilesDialog::onNewClicked()
     });
     if (dlg.exec() != QDialog::Accepted) return;
 
-    const Platemaker::Models::CanvasProfile newProfile = dlg.profile();
-    if (m_profiles.isEmpty())   // the first profile is the active one
-        setActive(QString::fromStdString(newProfile.name));
-    m_commit(withProfile(palette, newProfile), tr("New canvas profile"));
+    m_commit(withProfile(palette, dlg.profile()), tr("New canvas profile"));
     ui->listWidgetProfiles->setCurrentRow(ui->listWidgetProfiles->count() - 1);   // appended
 }
 
@@ -117,10 +124,7 @@ void ManageCanvasProfilesDialog::onEditClicked()
     // CanvasProfileDialog hands back the profile it was given with its fields applied, so the id
     // (project links) and templates survive the edit. If template-affecting fields changed, the
     // fingerprint check flags the template Outdated.
-    const Platemaker::Models::CanvasProfile edited = dlg.profile();
-    if (m_activeProfileName == QString::fromStdString(m_profiles[row].name))   // a rename of the active one
-        setActive(QString::fromStdString(edited.name));
-    m_commit(withProfile(palette, edited), tr("Edit canvas profile"));
+    m_commit(withProfile(palette, dlg.profile()), tr("Edit canvas profile"));
     ui->listWidgetProfiles->setCurrentRow(row);
 }
 
@@ -153,7 +157,7 @@ void ManageCanvasProfilesDialog::onDuplicateClicked()
 
 void ManageCanvasProfilesDialog::onDeleteClicked()
 {
-    // Delete the selected profile after confirmation. If it was the active profile, switch to the first one in the list.
+    // Delete the selected profile after confirmation.
     const int row = selectedRow();
     if (row < 0) return;
 
@@ -174,18 +178,7 @@ void ManageCanvasProfilesDialog::onDeleteClicked()
     if (m_changeCheck && !m_changeCheck(this, palette, PaletteChange::Delete))
         return;
 
-    if (m_activeProfileName == name)
-        setActive(QString::fromStdString(palette.front().name));
     m_commit(std::move(palette), tr("Delete canvas profile"));
-}
-
-void ManageCanvasProfilesDialog::onSetActiveClicked()
-{
-    const int row = selectedRow();
-    if (row < 0) return;
-
-    setActive(QString::fromStdString(m_profiles[row].name));
-    rebuildList();
 }
 
 void ManageCanvasProfilesDialog::onGenerateTemplatesClicked()
@@ -205,32 +198,17 @@ std::vector<Platemaker::Models::CanvasProfile> ManageCanvasProfilesDialog::profi
     return {m_profiles.begin(), m_profiles.end()};
 }
 
-void ManageCanvasProfilesDialog::setActive(const QString &name)
-{
-    m_activeProfileName = name;
-    emit activeProfileChanged(name);
-}
-
 void ManageCanvasProfilesDialog::rebuildList()
 {
     // Preserve the current selection so we can restore it after rebuilding the list.
     const int previousRow = ui->listWidgetProfiles->currentRow();
 
-    // Rebuild the list widget with the current profiles, marking the active one with a star.
     ui->listWidgetProfiles->clear();
     for (const auto &p : std::as_const(m_profiles)) {
-        const QString name = QString::fromStdString(p.name);
-        const bool    isActive = (name == m_activeProfileName);
-        auto *item = new QListWidgetItem(isActive ? "★  " + name : "     " + name);
+        auto *item = new QListWidgetItem(QString::fromStdString(p.name));
         // A name may repeat: what sets this profile apart from its namesakes, or that it is a duplicate.
         item->setData(BadgeItemDelegate::k_badgesRole,
                       QVariant::fromValue(profileDistinctionBadges(profilePalette(), p, ui->listWidgetProfiles->palette())));
-        if (isActive) {
-            QFont f = item->font();
-            f.setBold(true);
-            item->setFont(f);
-            item->setForeground(QColor("#7ac8f5"));
-        }
         ui->listWidgetProfiles->addItem(item);
     }
 
@@ -239,24 +217,16 @@ void ManageCanvasProfilesDialog::rebuildList()
     if (ui->listWidgetProfiles->count() > 0)
         ui->listWidgetProfiles->setCurrentRow(newRow);
 
-    ui->labelActiveInfo->setText(
-        m_activeProfileName.isEmpty()
-            ? "★ Active profile: —"
-            : "★ Active profile: " + m_activeProfileName);
-
     updateButtonStates();
 }
 
 void ManageCanvasProfilesDialog::updateButtonStates()
 {
     const bool hasSelection = (selectedRow() >= 0);
-    const bool isActive     = hasSelection &&
-        (QString::fromStdString(m_profiles[selectedRow()].name) == m_activeProfileName);
 
     ui->buttonEdit->setEnabled(hasSelection);
     ui->buttonDuplicate->setEnabled(hasSelection);
     ui->buttonDelete->setEnabled(hasSelection && m_profiles.size() > 1);
-    ui->buttonSetActive->setEnabled(hasSelection && !isActive);
     ui->buttonGenerateTemplates->setEnabled(hasSelection);
 }
 

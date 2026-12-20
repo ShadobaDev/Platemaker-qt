@@ -1,4 +1,5 @@
 #include "properties/maskeditor.hpp"
+#include "numberbox.hpp"
 
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -16,6 +17,7 @@ namespace StripEdit {
 namespace {
 
 constexpr double k_edgeWidthMaxPx = 500.0;   //!< A panel's half width, about: deeper, the edge fade is the whole mask.
+constexpr double k_edgeWidthBarMaxPx = 150.0;   //!< Where the number box's bar ends; typing reaches the maximum.
 constexpr int    k_pxDecimals     = 1;
 //! How far in from the mask's box a new fade's handles lie, as a fraction of it: off the outline's nodes and "+".
 constexpr qreal k_defaultFadeInset = 0.1;
@@ -85,6 +87,7 @@ MaskEditor::MaskEditor(QWidget* parent)
 
     m_width = new QDoubleSpinBox(this);
     m_width->setRange(0.0, k_edgeWidthMaxPx);
+    m_width->setProperty(NumberBox::k_barMaxProperty, k_edgeWidthBarMaxPx);
     m_width->setDecimals(k_pxDecimals);
     m_width->setSuffix(tr(" px"));
     m_width->setToolTip(tr("How deep from the outline the mask hides wholly: shown on the outline, gradually hidden "

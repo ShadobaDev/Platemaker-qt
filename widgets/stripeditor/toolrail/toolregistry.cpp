@@ -184,6 +184,22 @@ QString toolTooltip(const Tool& t)
     return hint.isEmpty() ? toolName(t) : QStringLiteral("%1 — %2").arg(toolName(t), hint);
 }
 
+bool inBasicRail(const Tool& t)
+{
+    switch (t.kind) {
+    case ToolKind::Select:
+    case ToolKind::Pan:
+    case ToolKind::Sample:
+    case ToolKind::Apply:
+        return true;
+    case ToolKind::Create:
+    case ToolKind::Grade:
+    case ToolKind::Paint:
+        return false;
+    }
+    return false;
+}
+
 const Tool* toolById(const QString& id)
 {
     for (const Tool& t : tools())

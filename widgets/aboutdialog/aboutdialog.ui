@@ -13,54 +13,6 @@
   <property name="windowTitle">
    <string>About Platemaker</string>
   </property>
-  <property name="styleSheet">
-   <string notr="true">
-QDialog {
-    background-color: #1e1e1e;
-    color: #e0e0e0;
-}
-QLabel {
-    color: #cccccc;
-    font-size: 12px;
-}
-QTabWidget::pane {
-    border: 1px solid #3d3d3d;
-    border-radius: 4px;
-}
-QTabBar::tab {
-    background: #2d2d2d;
-    color: #cccccc;
-    padding: 6px 14px;
-    border: 1px solid #3d3d3d;
-    border-bottom: none;
-    border-top-left-radius: 3px;
-    border-top-right-radius: 3px;
-}
-QTabBar::tab:selected {
-    background: #3d3d3d;
-    color: #ffffff;
-}
-QTextBrowser {
-    background-color: #252525;
-    color: #e0e0e0;
-    border: 1px solid #333333;
-    border-radius: 3px;
-    font-size: 12px;
-}
-QPushButton {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    border-radius: 3px;
-    padding: 5px 14px;
-    font-size: 12px;
-}
-QPushButton:hover {
-    background-color: #3d3d3d;
-    border-color: #777777;
-}
-   </string>
-  </property>
   <layout class="QVBoxLayout" name="verticalLayoutMain">
    <property name="spacing">
     <number>12</number>

@@ -29,7 +29,7 @@ QMainWindow::separator {
 }
 
 QMainWindow::separator:hover {
-    background-color: #0078d7;
+    background-color: palette(accent);
 }
 
 /* PROJECT DOCK TABS: intentionally left unstyled so they render in the platform's native tab
@@ -101,6 +101,8 @@ QTabWidget QTabBar::close-button {
     </property>
     <addaction name="actionUndo"/>
     <addaction name="actionRedo"/>
+    <addaction name="separator"/>
+    <addaction name="actionPreferences"/>
    </widget>
    <widget class="QMenu" name="menuView">
     <property name="title">
@@ -112,30 +114,21 @@ QTabWidget QTabBar::close-button {
     <addaction name="actionStrip_editor"/>
     <addaction name="actionStrip_editors"/>
    </widget>
-   <widget class="QMenu" name="menuCanvas_Profile">
+   <widget class="QMenu" name="menuProfiles">
     <property name="title">
-     <string>Canvas</string>
+     <string>Profiles</string>
     </property>
     <addaction name="actionNew_canvas_profile"/>
-    <addaction name="actionEdit_active_profile"/>
+    <addaction name="actionNew_output_profile"/>
     <addaction name="actionManage_profiles"/>
     <addaction name="separator"/>
     <addaction name="actionImport_canvas_profiles"/>
     <addaction name="actionExport_canvas_profiles"/>
+    <addaction name="actionImport_output_profiles"/>
+    <addaction name="actionExport_output_profiles"/>
     <addaction name="separator"/>
     <addaction name="actionManage_templates"/>
     <addaction name="actionOpen_dir_templates"/>
-   </widget>
-   <widget class="QMenu" name="menu_Output_Settings">
-    <property name="title">
-     <string>Output</string>
-    </property>
-    <addaction name="actionNew_output_profile"/>
-    <addaction name="actionEdit_output_settings"/>
-    <addaction name="actionManage_output_profiles"/>
-    <addaction name="separator"/>
-    <addaction name="actionImport_output_profiles"/>
-    <addaction name="actionExport_output_profiles"/>
    </widget>
    <widget class="QMenu" name="menuTools">
     <property name="title">
@@ -167,8 +160,7 @@ QTabWidget QTabBar::close-button {
    <addaction name="menuPlatemaker"/>
    <addaction name="menuEdit"/>
    <addaction name="menuView"/>
-   <addaction name="menuCanvas_Profile"/>
-   <addaction name="menu_Output_Settings"/>
+   <addaction name="menuProfiles"/>
    <addaction name="menuTools"/>
    <addaction name="menu_Process"/>
    <addaction name="menu_About"/>
@@ -209,7 +201,7 @@ QTabWidget QTabBar::close-button {
              </size>
             </property>
             <property name="placeholderText">
-             <string>No job is currently done</string>
+             <string>No job running</string>
             </property>
            </widget>
           </item>
@@ -284,7 +276,7 @@ QTabWidget QTabBar::close-button {
            </size>
           </property>
           <property name="placeholderText">
-           <string>No project is loaded</string>
+           <string>Ready</string>
           </property>
          </widget>
         </item>
@@ -406,12 +398,7 @@ QTabWidget QTabBar::close-button {
   </action>
   <action name="actionNew_canvas_profile">
    <property name="text">
-    <string>New profile…</string>
-   </property>
-  </action>
-  <action name="actionEdit_active_profile">
-   <property name="text">
-    <string>Edit active profile…</string>
+    <string>New canvas profile…</string>
    </property>
   </action>
   <action name="actionManage_profiles">
@@ -419,24 +406,14 @@ QTabWidget QTabBar::close-button {
     <string>Manage profiles…</string>
    </property>
   </action>
-  <action name="actionEdit_output_settings">
-   <property name="text">
-    <string>Edit active profile…</string>
-   </property>
-  </action>
   <action name="actionNew_output_profile">
    <property name="text">
-    <string>New profile…</string>
-   </property>
-  </action>
-  <action name="actionManage_output_profiles">
-   <property name="text">
-    <string>Manage profiles…</string>
+    <string>New output profile…</string>
    </property>
   </action>
   <action name="actionImport_canvas_profiles">
    <property name="text">
-    <string>Import</string>
+    <string>Import canvas profiles</string>
    </property>
    <property name="toolTip">
     <string>Copy canvas profiles from another workspace, a profile bundle, or your library</string>
@@ -444,7 +421,7 @@ QTabWidget QTabBar::close-button {
   </action>
   <action name="actionExport_canvas_profiles">
    <property name="text">
-    <string>Export</string>
+    <string>Export canvas profiles</string>
    </property>
    <property name="toolTip">
     <string>Save canvas profiles to a bundle file or your profile library</string>
@@ -452,7 +429,7 @@ QTabWidget QTabBar::close-button {
   </action>
   <action name="actionImport_output_profiles">
    <property name="text">
-    <string>Import</string>
+    <string>Import output profiles</string>
    </property>
    <property name="toolTip">
     <string>Copy output profiles from another workspace, a profile bundle, or your library</string>
@@ -460,7 +437,7 @@ QTabWidget QTabBar::close-button {
   </action>
   <action name="actionExport_output_profiles">
    <property name="text">
-    <string>Export</string>
+    <string>Export output profiles</string>
    </property>
    <property name="toolTip">
     <string>Save output profiles to a bundle file or your profile library</string>
@@ -579,6 +556,11 @@ QTabWidget QTabBar::close-button {
   <action name="actionFonts">
    <property name="text">
     <string>Fonts…</string>
+   </property>
+  </action>
+  <action name="actionPreferences">
+   <property name="text">
+    <string>Preferences…</string>
    </property>
   </action>
  </widget>

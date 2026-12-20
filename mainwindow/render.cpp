@@ -122,6 +122,7 @@ void MainWindow::setStopEnabled(bool enabled)
 {
     ui->pushButtonStop->setEnabled(enabled);
     m_compactStop->setEnabled(enabled);
+    ui->actionStop_Esc->setEnabled(enabled);
 }
 
 void MainWindow::onRenderToggle(int projectIndex)
@@ -248,14 +249,24 @@ bool MainWindow::startRender(int projectIndex)
     const QString name = QString::fromStdString(project.name);
 
     // --- guards ---
+    // A render asked for one project goes to the box to fill in and outlines it; a batch only skips.
+    const auto showWhere = [this, projectIndex](EditScope part) {
+        if (m_batchTotal != 0)
+            return;
+        openProjectDock(projectIndex);
+        if (Project *pw = projectWidget(projectIndex))
+            pw->showStep(part);
+    };
     if (project.outputProfileId().empty()) {
         m_batchSkipReason = tr("output profile is not selected");
-        setProjectStatus(tr("Output profile is not selected."));
+        setProjectStatus(tr("Choose an output profile in the project's Pages tab."));
+        showWhere(EditScope::OutputProfile);
         return false;
     }
     if (project.getOutputDirectory().empty()) {
         m_batchSkipReason = tr("output directory is not selected");
-        setProjectStatus(tr("Output directory is not selected."));
+        setProjectStatus(tr("Choose an output directory in the project's Pages tab."));
+        showWhere(EditScope::OutputDirectory);
         return false;
     }
     if (project.getInputImages().empty()) {
@@ -949,6 +960,7 @@ void MainWindow::onRenderFinished()
     // If this project's strip editor is open, refresh it from whatever the run left on disk (a full,
     // partial or cancelled render all update the committed slices the editor shows).
     if (QDockWidget *sd = dockForStripEditor(idx)) refreshStripEditor(sd);
+    refreshProjectTiles();   // rendered, or out of date, as the run left it
     setStopEnabled(false);
 
     m_rendering          = false;

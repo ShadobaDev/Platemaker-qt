@@ -32,7 +32,7 @@ class QToolButton;
 class QGraphicsScene;
 class QGraphicsItem;
 class QGraphicsLineItem;
-class QLabel;
+class QSpinBox;
 class QEvent;
 class QResizeEvent;
 class QAction;
@@ -164,6 +164,10 @@ public:
                           const std::vector<std::string>&                       canvasProfileIds,
                           const QString&                                        cacheDir);
 
+    //! The zoom shown, 1.0 for 100%. The workspace's layout keeps it between sessions.
+    [[nodiscard]] double zoom() const { return m_zoom; }
+    void applyZoom(double z);   //!< Sets the absolute zoom factor (clamped) and updates the % label.
+
     /**
      * \brief Selects the tool with registry id @p id: rail button, options page, drag mode, cursor.
      *
@@ -212,6 +216,9 @@ public:
     //! Selects words @p words of object @p uid: alone (@p alone, one of its several), or as the object. None for an
     //! empty @p uid. Nothing scrolls.
     void selectWords(const QString& uid, ElementId words, bool alone);
+    //! Marks object @p uid on the strip as a hovered row of OBJECT STACK does; empty clears it. Selects and scrolls
+    //! nothing.
+    void hoverObject(const QString& uid);
     //! The objects picked on the strip, in pick order: not those only carrying a picked element.
     [[nodiscard]] QStringList pickedObjects() const;
     //! The words picked on their own; none otherwise.
@@ -292,7 +299,8 @@ public:
     [[nodiscard]] QAbstractScrollArea* canvas() const;
     /**
      * \brief Lays the editor out for comparing the strip with the script, or back: OBJECT STATE and OBJECT STACK on the
-     *        left, the tool rail and TOOL OPTIONS hidden, only selecting and moving. The owner calls it once the diff is
+     *        left under the common tool rail, its basic tiles only (inBasicRail()); the specialized rail and
+     *        TOOL OPTIONS hidden, *Render* disabled. The owner calls it once the diff is
      *        opened or closed (or refused), so the toggle says what is shown.
      */
     void setComparing(bool on);
@@ -383,8 +391,7 @@ signals:
 protected:
     /**
      * \brief Handles the resize event for the view.
-     * While the default zoom is still pending, re-applies it as the viewport gets its real size; also
-     * re-evaluates which pages to build.
+     * Re-evaluates which pages to build.
      * \param event The resize event.
      */
     void resizeEvent(QResizeEvent *event) override;
@@ -409,9 +416,6 @@ private:
     void rebuildScene();        //!< Lays the feed out via layoutPagesFromHeaders (header reads only) into one lazy StripItem.
     void showEmptyState();      //!< Clears the scene and shows the "no pages yet" hint.
     void addSeamItems();        //!< Adds a guide line at each slice cut (every sliceHeight down the strip).
-    void applyZoom(double z);   //!< Sets the absolute zoom factor (clamped) and updates the % label.
-    void applyDefaultZoom();    //!< 100%.
-    void userZoom(double z);    //!< A user-initiated zoom: applies it and ends the pending default-zoom follow.
     void zoomIn();              //!< Zooms in by 25% of the current zoom.
     void zoomOut();             //!< Zooms out by 25% of the current zoom.
     void resetZoom();           //!< 100%.
@@ -441,7 +445,7 @@ private:
      */
     void showSubject();
 
-    Ui::Editor *ui               = nullptr; //!< Designer form (toolbar buttons + graphics view).
+    Ui::Editor *ui               = nullptr; //!< Designer form (the splitters, the graphics view, the panels' hosts).
     QGraphicsView  *m_view       = nullptr; //!< == ui->graphicsView (cached).
     QGraphicsScene *m_scene      = nullptr; //!< The scene that holds the strip and the seam guides (owned by the view).
     PageDrop            m_pageDrop;               //!< setPageDrop().
@@ -449,10 +453,13 @@ private:
     //! Lights strip page @p page for a drag over it (-1: none).
     void lightPage(int page);
     QGraphicsItem  *m_item       = nullptr; //!< The single StripItem drawing all pages (owned by the scene).
-    QLabel         *m_zoomLabel  = nullptr; //!< == ui->labelZoom (cached).
+    QSpinBox       *m_zoomBox    = nullptr; //!< The zoom, in percent, in TOOL RAIL's view block.
+    QToolButton    *m_seams      = nullptr; //!< The *Seams* toggle.
     Diff::View     *m_diff       = nullptr; //!< Around m_view, in its place in the splitter.
     QToolButton    *m_compare    = nullptr; //!< The *Script* toggle.
-    QByteArray      m_bodyState;            //!< The splitter as the author left it, while comparing lays it out anew.
+    QToolButton    *m_render     = nullptr; //!< *Render*: disabled while comparing.
+    //! The splitters as the author left them, while comparing lays them out anew.
+    QByteArray      m_bodyState, m_columnState, m_panelState;
 
     /**
      * \brief Where every drawable page landed (those the render would skip are dropped). Indices into this
@@ -461,7 +468,6 @@ private:
     StripLayout         m_layout;
     QList<QGraphicsLineItem*> m_seamItems; //!< Slice-cut guide lines (owned by the scene).
     double m_zoom        = 1.0;              //!< Absolute zoom factor.
-    bool   m_pendingFit  = false;            //!< Re-apply the default zoom on resize until the user zooms.
     bool   m_pendingToolSplit = false;       //!< Give the tool column its default split at its first real height.
     bool   m_shown = false;                  //!< Shown at least once: its splitters have sizes to store.
 

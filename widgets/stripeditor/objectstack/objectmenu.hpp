@@ -1,7 +1,13 @@
 #ifndef STRIPEDIT_OBJECTMENU_HPP
 #define STRIPEDIT_OBJECTMENU_HPP
 
+#include "objectstack/canvasmenu.hpp"
+
 #include <QObject>
+#include <QPointer>
+
+#include <array>
+#include <optional>
 
 class QAction;
 class QGraphicsView;
@@ -18,7 +24,7 @@ class StripLayout;
 /**
  * \brief The object menu — one right-click menu, on the OBJECT STACK and on the canvas alike.
  *
- * The menu is the two widgets' own action list (Qt::ActionsContextMenu), so they cannot drift apart and
+ * The menu is the two widgets' own action list, so they cannot drift apart and
  * every entry keeps its shortcut. Sections are separators in that same list: what the object *looks
  * like*, then where it sits in the stack, then what happens to it as a whole.
  *
@@ -29,6 +35,9 @@ class StripLayout;
  *
  * **A menu entry that cannot apply is not greyed, it is absent**; one that cannot apply *now* is greyed.
  * See updateEntries().
+ *
+ * On the canvas the same entries open as a CanvasMenu — a few as buttons around the pointer, the rest as a
+ * list — or as the plain menu, as the person's preferences say (CanvasMenuSettings).
  */
 class ObjectMenu : public QObject
 {
@@ -89,6 +98,20 @@ private:
     void saveSelectionAsPreset();
     //! Asks for a picture and hands it to the objects to place; says why not when there is no page yet.
     void importPicture();
+    /**
+     * \brief The canvas menu's buttons for the selection, by CanvasMenu::Slot; none when no object is selected.
+     *
+     * Duplicate, Delete and Send to back keep their slots; the four diagonals are what the kind of object is
+     * most often asked for — a balloon, lettering, artwork, a mask object, or several objects.
+     */
+    std::optional<std::array<QAction*, CanvasMenu::SlotCount>> canvasButtons() const;
+    /**
+     * \brief Opens the canvas's menu at @p at, in the viewport's coordinates, in the form the preferences ask for.
+     *
+     * \param flicking  Opened by the right button's press, still held.
+     * \return Whether a menu opened.
+     */
+    bool openCanvasMenu(QPoint at, bool flicking);
 
     ObjectController&  m_objects;
     const StripLayout& m_layout;
@@ -129,6 +152,7 @@ private:
     QAction*           m_actFitToText    = nullptr;   //!< The box sized to the lettering — OBJECT STATE's *Fit*.
     QAction*           m_actAddWords     = nullptr;   //!< More words on a balloon or a picture — OBJECT STATE's too.
     QAction*           m_actAddBubble    = nullptr;   //!< One more bubble at the end of a balloon's chain.
+    QAction*           m_actAddTail      = nullptr;   //!< One more tail on a balloon.
     QAction*           m_actAddMask      = nullptr;   //!< A mask of the object's own, when it has none.
     QAction*           m_actHued         = nullptr;   //!< A mask object's Hued, toggled (Mask::hued).
     QAction*           m_actJoin         = nullptr;   //!< Two balloons made one, bridged where they are nearest.
@@ -143,6 +167,8 @@ private:
     QAction*           m_actSavePreset   = nullptr;   //!< Saves the selected bubble's look as a named preset.
     const ColourPair*  m_colours         = nullptr;   //!< The pair the two colour entries spend.
     QAction*           m_actImport       = nullptr;   //!< Bring in artwork drawn outside Platemaker.
+    QPointer<CanvasMenu> m_canvasMenu;                //!< The canvas menu while it is open.
+    bool               m_flickOpened     = false;     //!< The press opened the menu; the release's request is spent.
 };
 
 }  // namespace StripEdit

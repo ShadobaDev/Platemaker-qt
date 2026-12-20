@@ -209,7 +209,7 @@ void MainWindow::refreshAdvisoriesFor(int projectIndex)
                           "harder to read.").arg(name, duplicates.join(QStringLiteral(", ")));
         a.actionText = tr("Manage profiles");
         a.projectUid = uid;
-        a.action     = [this] { onManageCanvasProfiles(); };
+        a.action     = [this] { onManageProfiles(); };
         m_advisories->raise(k_duplicatesKey + uid, a);
     }
 }
@@ -322,11 +322,9 @@ int MainWindow::projectIndexForUid(const QString& projectUid) const
 bool MainWindow::isProjectOpen(int projectIndex) const
 {
     // A tab behind another is not hidden — Qt only moves it off screen — so it counts as open, as its tab
-    // on screen says it is.
-    for (const QDockWidget* dock : {dockForProject(projectIndex), dockForStripEditor(projectIndex)})
-        if (dock && !dock->isHidden())
-            return true;
-    return false;
+    // on screen says it is. The strip and the script are pages of that tab.
+    const QDockWidget* dock = dockForProject(projectIndex);
+    return dock && !dock->isHidden();
 }
 
 int MainWindow::currentProjectIndex() const

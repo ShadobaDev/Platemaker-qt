@@ -941,8 +941,8 @@ const Fields::RowSpec k_edgeRows[] = {
     // Whole pixels: the spacing is fitted to a whole number of teeth round the edge (teethOf()), so a tenth
     // of a pixel seldom changes the count, and nothing shows.
     {"edgePitch",        PM_TR("Spacing:"),      2, 200, " px",
-     PM_TR("One tooth about every this many pixels along the edge, fitted so a whole number of them goes round.")},
-    {"edgeDepth",        PM_TR("Depth:"),        0, 200, " px", PM_TR("How far in from the outline a tooth reaches. The lettering's room gives it up."), 1},
+     PM_TR("One tooth about every this many pixels along the edge, fitted so a whole number of them goes round."), 0, 0.0, 60},
+    {"edgeDepth",        PM_TR("Depth:"),        0, 200, " px", PM_TR("How far in from the outline a tooth reaches. The lettering's room gives it up."), 1, 0.0, 60},
     {"edgeIrregularity", PM_TR("Irregularity:"), 0, 100, " %",  PM_TR("How much each tooth's depth and place vary. Re-roll deals them again.")},
 };
 #undef PM_TR

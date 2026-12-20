@@ -39,6 +39,8 @@ GradeToolOptions::GradeToolOptions(QWidget* parent)
     m_commitTimer->setSingleShot(true);
     m_commitTimer->setInterval(k_commitDebounceMs);
     connect(m_commitTimer, &QTimer::timeout, this, [this] {
+        if (commitWaitsForRelease(m_commitTimer))
+            return;
         emit committed(m_cc, tr("Adjust %1").arg(colourAdjustmentName(m_lastEdited)));
     });
 

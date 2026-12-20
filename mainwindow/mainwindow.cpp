@@ -1,4 +1,6 @@
 #include "mainwindow.hpp"
+#include "preferencesdialog.hpp"
+#include "pageswitcher.hpp"
 #include "advisories.hpp"
 #include "advisorybar.hpp"
 #include "svg.hpp"
@@ -17,6 +19,7 @@
 #include "docktitlebar.hpp"
 #include "dockattention.hpp"
 #include "verticallabel.hpp"
+#include "projecttile.hpp"
 
 #include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
 
@@ -48,8 +51,10 @@
 #include <QSettings>
 #include <QStyle>
 #include <QTabBar>
+#include <QTabWidget>
 #include <QThread>
 #include <QTimer>
+#include <QSet>
 #include <QToolButton>
 #include <QUndoGroup>
 #include <QUndoStack>
@@ -83,8 +88,7 @@ MainWindow::MainWindow(QWidget *parent)
     ui->menuPlatemaker->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/workspace.svg")));
     ui->menuEdit->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/edit.svg")));
     ui->menuView->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/view.svg")));
-    ui->menuCanvas_Profile->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/canvas.svg")));
-    ui->menu_Output_Settings->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/output.svg")));
+    ui->menuProfiles->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/canvas.svg")));
     ui->menuTools->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/tools.svg")));
     ui->menu_Process->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/process.svg")));
     ui->menu_About->menuAction()->setIcon(QIcon(QStringLiteral(":/icons/menu/about.svg")));
@@ -170,6 +174,7 @@ MainWindow::MainWindow(QWidget *parent)
     // fixed-width grip content underneath — the title bar sits above it.
     installDockTitleBar(ui->dockWidgetWorkspace);
     installDockTitleBar(ui->dockWidgetAction);
+    setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);   // document tabs on top, as in an editor
 
     // Only the Action panel collapses, and it comes back the way it was left.
     auto *actionBar = qobject_cast<DockTitleBar *>(ui->dockWidgetAction->titleBarWidget());
@@ -200,6 +205,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->actionImport_bubble_presets, &QAction::triggered, this, &MainWindow::onImportBubblePresets);
     connect(ui->actionExport_bubble_presets, &QAction::triggered, this, &MainWindow::onExportBubblePresets);
     connect(ui->actionFonts, &QAction::triggered, this, &MainWindow::onFonts);
+    connect(ui->actionPreferences, &QAction::triggered, this, [this] { PreferencesDialog(this).exec(); });
     connect(ui->actionShow_workspace_panel, &QAction::triggered, this, [this]{
         ui->dockWidgetWorkspace->show();
         ui->dockWidgetWorkspace->raise();
@@ -221,6 +227,9 @@ MainWindow::MainWindow(QWidget *parent)
     ui->menuView->addAction(m_actionScriptEditor);   // after the strip editors
     connect(m_actionScriptEditor, &QAction::triggered, this, [this]{ openScriptEditorDock(currentProjectIndex()); });
     connect(ui->menuView, &QMenu::aboutToShow, this, &MainWindow::refreshProjectActions);
+    // The chapter's pages, switched from the free end of the menu bar instead of a second row of tabs.
+    m_pageSwitcher = new PageSwitcher(ui->menubar);
+    ui->menubar->setCornerWidget(m_pageSwitcher, Qt::TopRightCorner);
     connect(ui->menu_Process, &QMenu::aboutToShow, this, &MainWindow::refreshProjectActions);
 
     // "Open recent workspace" — attach a dynamic submenu to the existing action.
@@ -232,14 +241,11 @@ MainWindow::MainWindow(QWidget *parent)
     rebuildRecentMenu();
 
     // --- Canvas menu ---
-    connect(ui->actionManage_profiles,      &QAction::triggered, this, &MainWindow::onManageCanvasProfiles);
+    connect(ui->actionManage_profiles,      &QAction::triggered, this, &MainWindow::onManageProfiles);
     connect(ui->actionNew_canvas_profile,   &QAction::triggered, this, &MainWindow::onNewCanvasProfile);
-    connect(ui->actionEdit_active_profile,  &QAction::triggered, this, &MainWindow::onEditActiveCanvasProfile);
 
     // --- Output menu ---
-    connect(ui->actionManage_output_profiles, &QAction::triggered, this, &MainWindow::onManageOutputProfiles);
     connect(ui->actionNew_output_profile,     &QAction::triggered, this, &MainWindow::onNewOutputProfile);
-    connect(ui->actionEdit_output_settings,   &QAction::triggered, this, &MainWindow::onEditActiveOutputProfile);
 
     // --- Import/Export profiles: native submenus, populated on demand. Attaching a QMenu to the action
     //     makes it a real submenu (no QMenu::exec() from a triggered handler — that fragile pattern was
@@ -264,6 +270,11 @@ MainWindow::MainWindow(QWidget *parent)
     ui->listWidgetProjects->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->listWidgetProjects, &QWidget::customContextMenuRequested,
             this, &MainWindow::onProjectsContextMenu);
+    // A grid of project tiles that wraps to the tab's width, as a file browser lays out its files.
+    ui->listWidgetProjects->setViewMode(QListView::IconMode);
+    ui->listWidgetProjects->setResizeMode(QListView::Adjust);
+    ui->listWidgetProjects->setMovement(QListView::Static);
+    ui->listWidgetProjects->setSpacing(k_projectTileSpacing);
 
     // --- Action log (right-click: Copy/Select All + Save log as… / Clear) ---
     // A narrow icon column, then the message, wrapped to the panel's width.
@@ -376,8 +387,7 @@ void MainWindow::applyActionDockWidth()
     }
     // Collapsed, the column is as wide as the wider of its stacked title-bar buttons and its mirrors.
     if (m_actionCollapsed) {
-        const QWidget *bar = ui->dockWidgetAction->titleBarWidget();
-        ui->dockWidgetAction->setFixedWidth(qMax(bar->sizeHint().width(), m_actionCompact->sizeHint().width()));
+        ui->dockWidgetAction->setFixedWidth(collapsedActionWidth());
         return;
     }
     // If the window shrank below what the chosen Action width needs, shrink the panel to fit (never more
@@ -387,6 +397,17 @@ void MainWindow::applyActionDockWidth()
     const int maxW    = qMax(k_actionDockDefaultWidth, width() / 2);
     const int applied = qBound(k_actionDockDefaultWidth, m_actionDockWidth, maxW);
     ui->dockWidgetAction->setFixedWidth(applied);
+}
+
+int MainWindow::dockedActionWidth() const
+{
+    const QDockWidget *action = ui->dockWidgetAction;
+    return !action->isHidden() && !action->isFloating() ? action->minimumWidth() : 0;
+}
+
+int MainWindow::collapsedActionWidth() const
+{
+    return qMax(ui->dockWidgetAction->titleBarWidget()->sizeHint().width(), m_actionCompact->sizeHint().width());
 }
 
 void MainWindow::setActionCollapsed(bool collapsed)
@@ -445,8 +466,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 bool MainWindow::event(QEvent *event)
 {
     const bool handled = QMainWindow::event(event);
-    if (event->type() == QEvent::LayoutRequest && m_dockRoom.isValid())
-        setMinimumSize(m_dockRoom.expandedTo(layout()->totalMinimumSize()));
+    if (event->type() == QEvent::LayoutRequest && m_dockRoom.isValid()) {
+        // The Action column as it is now: collapsing it gives its width back.
+        const QSize room(m_dockRoom.width() + dockedActionWidth(), m_dockRoom.height());
+        setMinimumSize(room.expandedTo(layout()->totalMinimumSize()));
+    }
     return handled;
 }
 
@@ -538,17 +562,6 @@ void MainWindow::loadWorkspace(const QString &requested)
         m_overlayCompositions.setCompositions(QString::fromStdString(project.uid), compositions);
     }
     loadScripts();
-    m_activeCanvasProfileName = m_workspace.canvasProfiles().empty()
-        ? QString{}
-        : QString::fromStdString(m_workspace.canvasProfiles().front().name);
-    // Default the active output profile to the first user profile; if the workspace has none,
-    // fall back to a preset (always available from the catalogue) so "active" still means
-    // something and rendering has a profile to resolve. Tracked by id (names may repeat).
-    m_activeOutputProfileId = !m_workspace.outputProfiles().empty()
-        ? QString::fromStdString(m_workspace.outputProfiles().front().id)
-        : (Platemaker::Models::outputProfilePresets().empty()
-              ? QString{}
-              : QString::fromStdString(Platemaker::Models::outputProfilePresets().front().id));
     captureSnapshot();
     addToRecentWorkspaces(path);
     applyWorkspaceToUi();
@@ -604,6 +617,52 @@ void MainWindow::refreshProjectActions()
     m_actionScriptEditor->setEnabled(has);
 }
 
+void MainWindow::refreshPageSwitcher()
+{
+    // After the tab change settles: Qt shows the new tab's dock before it hides the old one's.
+    QTimer::singleShot(0, this, [this] {
+        // The docked chapter in front: its tab group's current tab. A dock behind its group's front tab still says it
+        // is visible, so isVisible() alone cannot tell; only a dock alone in its area, with no tab, is in front by being
+        // shown. With several in front side by side, the active one. A floating one keeps its own tabs.
+        QList<QDockWidget *> shown;
+        QSet<QDockWidget *>  tabbed;
+        for (QTabBar *bar : findChildren<QTabBar *>(QString{}, Qt::FindDirectChildrenOnly)) {
+            if (!bar->isVisible())
+                continue;   // a tab group no longer in use
+            for (int i = 0; i < bar->count(); ++i)
+                tabbed.insert(dockForTabBarTab(bar, i));
+            shown << dockForTabBarTab(bar, bar->currentIndex());
+        }
+        for (QDockWidget *dock : std::as_const(m_openProjectDocks))
+            if (!tabbed.contains(dock) && dock->isVisible())
+                shown << dock;
+        QDockWidget *front = nullptr;
+        for (QDockWidget *dock : std::as_const(shown))
+            if (dock && m_openProjectDocks.contains(dock) && !dock->isFloating()
+                && (!front || projectIndexOf(dock) == m_activeProjectIndex))
+                front = dock;
+        Project *project = front ? qobject_cast<Project *>(front->widget()) : nullptr;
+        if (!project) {
+            m_pageSwitcher->bind(nullptr, QString{}, {});
+            return;
+        }
+        // All four, opened or not: the strip and the script open from here as from the Workflow map.
+        const int    idx  = projectIndexOf(front);
+        QTabWidget  *tabs = project->pages();
+        QList<PageSwitcher::Page> pages;
+        for (QWidget *own : project->ownPages())
+            pages.append({tabs->tabText(tabs->indexOf(own)), own, [tabs, page = QPointer<QWidget>(own)] {
+                              if (page)
+                                  tabs->setCurrentWidget(page);
+                          }});
+        pages.append({tr("Strip"), dockForStripEditor(idx), [this, idx] { openStripEditorDock(idx); }});
+        pages.append({tr("Script"), dockForScriptEditor(idx), [this, idx] { openScriptEditorDock(idx); }});
+        // Above the window's content, not over the Action column folded at its right edge.
+        m_pageSwitcher->setEndMargin(collapsedActionWidth());
+        m_pageSwitcher->bind(tabs, front->windowTitle(), pages);
+    });
+}
+
 void MainWindow::rebuildStripEditorsMenu()
 {
     // The project list is already in natural order (Chapter 9 before Chapter 12) and carries each row's
@@ -612,12 +671,12 @@ void MainWindow::rebuildStripEditorsMenu()
     for (int row = 0; row < ui->listWidgetProjects->count(); ++row) {
         const QListWidgetItem *item = ui->listWidgetProjects->item(row);
         const int idx = item->data(Qt::UserRole).toInt();
-        QString label = item->text();
+        QString label = QString::fromStdString(m_workspace.projectItems[static_cast<std::size_t>(idx)].name);
         label.replace('&', QStringLiteral("&&"));
         QAction *act = m_stripEditorsMenu->addAction(label);
         act->setCheckable(true);
         const QDockWidget *strip = dockForStripEditor(idx);
-        act->setChecked(strip && !strip->isHidden());   // open, as isProjectOpen() reads a window
+        act->setChecked(strip && isViewOpen(strip));
         connect(act, &QAction::triggered, this, [this, idx]{ openStripEditorDock(idx); });
     }
 }
@@ -643,11 +702,12 @@ void MainWindow::applyWorkspaceToUi()
     });
 
     for (int modelIndex : order) {
-        auto* item = new QListWidgetItem(
-            QString::fromStdString(m_workspace.projectItems[static_cast<std::size_t>(modelIndex)].name));
+        auto* item = new QListWidgetItem;   // no text of its own: its tile says it
         item->setData(Qt::UserRole, modelIndex);
         ui->listWidgetProjects->addItem(item);
+        ui->listWidgetProjects->setItemWidget(item, new ProjectTile);
     }
+    refreshProjectTiles();
 
     // Every view of the workspace has just been rebuilt from the model, and the advisories are one of
     // them: this is the path a freshly opened workspace arrives by, with its conditions already true.
@@ -655,6 +715,60 @@ void MainWindow::applyWorkspaceToUi()
     refreshProjectActions();
 
     updateTitleBar();
+}
+
+void MainWindow::refreshProjectTiles()
+{
+    const QString cacheDir = workspaceCacheDir();
+    for (int row = 0; row < ui->listWidgetProjects->count(); ++row) {
+        QListWidgetItem *item = ui->listWidgetProjects->item(row);
+        auto            *tile = qobject_cast<ProjectTile *>(ui->listWidgetProjects->itemWidget(item));
+        const int        idx  = item->data(Qt::UserRole).toInt();
+        if (!tile || idx < 0 || idx >= static_cast<int>(m_workspace.projectItems.size()))
+            continue;
+        const auto   &project = m_workspace.projectItems[static_cast<std::size_t>(idx)];
+        const auto    inputs  = project.inputsInOrder();
+        const QString uid     = QString::fromStdString(project.uid);
+
+        QStringList facts;
+        QString     pages = tr("%n page(s)", nullptr, static_cast<int>(inputs.size()));
+        if (m_scripts.has(uid))
+            pages += tr(" · script");
+        facts << pages;
+
+        QStringList canvas;
+        for (const std::string &id : project.canvasProfileIds())
+            for (const auto &profile : m_workspace.canvasProfiles())
+                if (profile.id == id)
+                    canvas << QString::fromStdString(profile.name);
+        facts << (canvas.isEmpty() ? tr("Canvas: any (none selected)") : tr("Canvas: %1").arg(canvas.join(", ")));
+
+        // No output profile is why a render would refuse: said before one is tried.
+        int warnLine = -1;
+        if (const auto output = Platemaker::Models::resolveOutputProfile(m_workspace, project.outputProfileId())) {
+            facts << tr("Output: %1").arg(QString::fromStdString(output->name));
+        } else {
+            warnLine = static_cast<int>(facts.size());
+            facts << tr("No output profile");
+        }
+
+        const auto &slices = project.getOutputImages();
+        if (slices.empty())
+            facts << tr("Not rendered");
+        else if (project.inputsAllProcessed() && project.dirtyOutputNames().empty())
+            facts << tr("Rendered · %n slice(s)", nullptr, static_cast<int>(slices.size()));
+        else
+            facts << tr("Out of date");
+
+        QStringList files;
+        for (const auto &input : inputs)
+            files << QString::fromStdString(input.filePath);
+
+        tile->setName(QString::fromStdString(project.name));
+        tile->setFacts(facts, warnLine);
+        tile->setPages(files, cacheDir);
+        item->setSizeHint(tile->sizeHint());
+    }
 }
 
 void MainWindow::closeWorkspace()
@@ -723,8 +837,6 @@ void MainWindow::closeWorkspace()
     m_workspacePath.clear();
     watchScripts();   // nothing left to watch
     m_savedSnapshot.clear();
-    m_activeCanvasProfileName.clear();
-    m_activeOutputProfileId.clear();
     m_lock.reset();   // the folder is someone else's to open now
     for (const int id : std::as_const(m_workspaceFonts))
         QFontDatabase::removeApplicationFont(id);
@@ -909,23 +1021,23 @@ void MainWindow::showWorkspaceStep(const QString& from, const QString& to)
 
     // The open manager the step belongs to shows it where it is.
     if (view == View::CanvasManager && m_canvasManager) {
+        m_profileTabs->setCurrentWidget(m_canvasManager);
         m_canvasManager->showProfile(id);
         return;
     }
     if (view == View::OutputManager && m_outputManager) {
+        m_profileTabs->setCurrentWidget(m_outputManager);
         m_outputManager->showProfile(id);
         return;
     }
     // Any other closes, and the step's view opens once it has: a modal window opens only after the one
     // it replaces has left its event loop.
-    if (m_canvasManager)
-        m_canvasManager->close();
-    if (m_outputManager)
-        m_outputManager->close();
+    if (m_profileTabs)
+        m_profileTabs->window()->close();
     QTimer::singleShot(0, this, [this, view, id] {
         switch (view) {
-        case View::CanvasManager: manageCanvasProfiles(id); break;
-        case View::OutputManager: manageOutputProfiles(id); break;
+        case View::CanvasManager: manageProfiles(ProfileKind::Canvas, id); break;
+        case View::OutputManager: manageProfiles(ProfileKind::Output, id); break;
         case View::Templates:     manageTemplates(id);      break;
         case View::ProjectRow:
             showDockAttention(ui->dockWidgetWorkspace);
@@ -957,6 +1069,7 @@ void MainWindow::onWorkspaceChanged()
     // has not actually changed, so an edit that leaves a strip alone costs nothing here.
     for (QDockWidget *strip : std::as_const(m_openStripDocks))
         refreshStripEditor(strip);
+    refreshProjectTiles();   // profile names, as the tiles show them
 }
 
 void MainWindow::updateTitleBar()

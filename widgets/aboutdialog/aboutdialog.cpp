@@ -38,6 +38,7 @@ namespace {
 constexpr auto kRepoUrl    = "https://github.com/ShadobaDev/Platemaker-qt";
 constexpr auto kLibRepoUrl = "https://github.com/ShadobaDev/PlateMaker";
 constexpr auto kQtRepoUrl  = "https://github.com/qt/qtbase";
+constexpr auto kFontRepoUrl = "https://github.com/huertatipografica/Alegreya-Sans";
 constexpr auto kWikiUrl    = "https://github.com/ShadobaDev/Platemaker-qt/wiki/Manual";
 
 // Custom link scheme for "open the licence text of this component" (vs an external GitHub link).
@@ -58,6 +59,7 @@ QString licenceFileForSpdx(const QString& spdx)
     if (spdx == QLatin1String("LGPL-3.0-or-later")) return QStringLiteral("LGPL-3.0-or-later.txt");
     if (spdx == QLatin1String("LGPL-3.0-only"))     return QStringLiteral("LGPL-3.0-or-later.txt");
     if (spdx == QLatin1String("GPL-3.0-only"))      return QStringLiteral("GPL-3.0-only.txt");
+    if (spdx == QLatin1String("OFL-1.1"))           return QStringLiteral("OFL-1.1.txt");
     return QString();
 }
 } // namespace
@@ -139,7 +141,10 @@ AboutDialog::AboutDialog(Tab initial, QWidget* parent)
               orUnknown(QString::fromStdString(libBuild.version)),
               orUnknown(QString::fromStdString(libBuild.licence)))
         + row(QStringLiteral("Qt"),            QString::fromLatin1(kQtRepoUrl),  QStringLiteral(QT_VERSION_STR),
-              QStringLiteral(PLATEMAKER_QT_LICENCE));
+              QStringLiteral(PLATEMAKER_QT_LICENCE))
+        // The group titles' font, bundled as a resource.
+        + row(QStringLiteral("Alegreya Sans SC"), QString::fromLatin1(kFontRepoUrl), QStringLiteral(PLATEMAKER_FONT_VERSION),
+              QStringLiteral("OFL-1.1"));
 
     // The lib's own linked dependencies (libvips, libarchive, nlohmann/json, minipsd), reported by the lib with the
     // runtime version and a GitHub url the lib guarantees.

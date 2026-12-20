@@ -1,0 +1,219 @@
+/* Platemaker's look, laid over the platform style (windows11, or Fusion). Every colour is a palette role or
+   a tint of white or black, so the system's accent and the dark scheme stay the only sources of colour (one
+   exception: the profile lists' selection, at the end). A
+   widget's own stylesheet adds to this one; it repeats none of it. */
+
+/* Titles: groups, the inspector's sections, and the labels that name a thing (a project, a selected object, a
+   workflow step: they carry the property heading). A label keeps its own size. The lines around a group are drawn by the
+   application's style (AppStyle), which a stylesheet cannot do without a patch behind the title. */
+QGroupBox, QLabel[heading="true"], CollapsibleSection > QToolButton {
+    font-family: "Alegreya Sans SC";
+    font-weight: bold;
+}
+QGroupBox {
+    font-size: 14px;
+}
+QGroupBox QGroupBox {
+    font-size: 13px;
+}
+
+/* Separator lines: fainter than a group's lines, so a group reads as the stronger division. */
+QFrame[frameShape="4"], QFrame[frameShape="HLine"], QFrame[frameShape="5"], QFrame[frameShape="VLine"] {
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    max-height: 1px;
+}
+QFrame[frameShape="5"], QFrame[frameShape="VLine"] {
+    max-height: 16777215px;
+    max-width: 1px;
+}
+
+/* Buttons: a soft fill that tells them from the background, lighter on hover; the default one, and the one
+   marked primary (the screen's main action), wear the highlight: the accent made to read, which pulls the eye.
+   palette(accent), the system's own, only breaks the grey (a line, a frame, a mark). */
+QPushButton {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 4px;
+    padding: 4px 12px;
+}
+QPushButton:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+QPushButton:pressed, QPushButton:checked {
+    background: rgba(255, 255, 255, 0.16);
+}
+QPushButton:disabled {
+    color: palette(placeholder-text);
+    background: rgba(255, 255, 255, 0.03);
+    border-color: transparent;
+}
+QPushButton:default, QPushButton[primary="true"] {
+    background: palette(highlight);
+    color: palette(highlighted-text);
+    border-color: palette(highlight);
+}
+QPushButton:default:hover, QPushButton[primary="true"]:hover {
+    border-color: palette(highlighted-text);
+}
+
+/* The inspector's sections: titled in the title type, as large as a group's; an open one is marked by the accent on
+   its left (the title type has one weight, so bold says nothing more). */
+CollapsibleSection > QToolButton {
+    font-size: 14px;
+    border: none;
+    border-left: 3px solid transparent;
+    border-radius: 0px;
+    padding: 3px 4px;
+    background: transparent;
+}
+CollapsibleSection > QToolButton:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+CollapsibleSection > QToolButton:checked {
+    border-left-color: palette(accent);
+}
+
+/* The profile lists: a selected profile is a calm blue, whatever the system's accent (a strong accent
+   such as red is loud across a whole row), and no focus frame around it: the colour alone says which. */
+ManageCanvasProfilesDialog QListWidget, ManageOutputProfilesDialog QListWidget {
+    outline: 0;
+}
+ManageCanvasProfilesDialog QListWidget::item:selected, ManageOutputProfilesDialog QListWidget::item:selected {
+    background: #264f78;
+    color: #ffffff;   /* the text on this blue, whatever the accent's text is */
+}
+
+/* The strip editor's object list: an object is shown or hidden by an eye, as in a drawing program, not a box. */
+QTreeWidget#objectStack::indicator {
+    width: 16px;
+    height: 16px;
+}
+QTreeWidget#objectStack::indicator:checked {
+    image: url(:/icons/objectstack/shown.svg);
+}
+QTreeWidget#objectStack::indicator:unchecked {
+    image: url(:/icons/objectstack/hidden.svg);
+}
+
+/* Tabs: the Workspace and the chapters, a chapter's own pages when it floats, and the object panel's categories. Low,
+   with no card: the one in front is underlined in the accent, the others dimmed. */
+QMainWindow > QTabBar::tab, Project QTabWidget#tabWidget > QTabBar::tab, QTabBar#categoryTabs::tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 3px 12px;
+    margin-right: 2px;
+    color: palette(placeholder-text);
+}
+QMainWindow > QTabBar::tab:hover:!selected, Project QTabWidget#tabWidget > QTabBar::tab:hover:!selected,
+QTabBar#categoryTabs::tab:hover:!selected {
+    color: palette(window-text);
+}
+QMainWindow > QTabBar::tab:selected, Project QTabWidget#tabWidget > QTabBar::tab:selected,
+QTabBar#categoryTabs::tab:selected {
+    color: palette(window-text);
+    border-bottom-color: palette(accent);
+}
+/* A chapter's pages lie on the window's own ground: not in the pane the style fills and frames (lighter, its frame
+   2 points on two sides and 4 on the others). The edge left round them is the Project's margin. */
+Project QTabWidget#tabWidget::pane {
+    border: none;
+}
+
+/* The menu bar's switch of the chapter's pages (PageSwitcher): one control of segments, the page in front filled
+   with the highlight. */
+PageSwitcher QLabel {
+    color: palette(placeholder-text);
+    margin-right: 8px;
+}
+PageSwitcher QToolButton {
+    padding: 2px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-left: none;
+    border-radius: 0px;
+    background: transparent;
+    color: palette(placeholder-text);
+}
+PageSwitcher QToolButton[segment="first"], PageSwitcher QToolButton[segment="only"] {
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-left-radius: 5px;
+    border-bottom-left-radius: 5px;
+}
+PageSwitcher QToolButton[segment="last"], PageSwitcher QToolButton[segment="only"] {
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+PageSwitcher QToolButton:hover:!checked {
+    background: rgba(255, 255, 255, 0.06);
+    color: palette(window-text);
+}
+PageSwitcher QToolButton:checked {
+    background: palette(highlight);
+    border-color: palette(highlight);
+    color: palette(highlighted-text);
+}
+
+/* Joined buttons (joinButtons()), the PageSwitcher's look: in TOOL RAIL a row joined under a field (the zoom's Fit and
+   100 %), its top the field's edge, and a column (Seams, Script, Render); on the diff's bar, rows. A toggle that is on is filled with the highlight. */
+QWidget[segments="under"] > QToolButton, QWidget[segments="column"] > QToolButton,
+QWidget[segments="row"] > QToolButton {
+    padding: 2px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0px;
+    background: transparent;
+    color: palette(placeholder-text);
+}
+QWidget[segments="under"] > QToolButton {
+    padding: 1px 6px;   /* the box and the row together as tall as the colour pair */
+    border-top: none;
+    border-left: none;
+}
+QWidget[segments="under"] > QToolButton[segment="first"], QWidget[segments="under"] > QToolButton[segment="only"] {
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom-left-radius: 5px;
+}
+QWidget[segments="under"] > QToolButton[segment="last"], QWidget[segments="under"] > QToolButton[segment="only"] {
+    border-bottom-right-radius: 5px;
+}
+QWidget[segments="column"] > QToolButton {
+    border-top: none;
+}
+QWidget[segments="row"] > QToolButton {
+    padding: 2px 10px;
+    border-left: none;
+}
+QWidget[segments="row"] > QToolButton[segment="first"], QWidget[segments="row"] > QToolButton[segment="only"] {
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-left-radius: 5px;
+    border-bottom-left-radius: 5px;
+}
+QWidget[segments="row"] > QToolButton[segment="last"], QWidget[segments="row"] > QToolButton[segment="only"] {
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+QWidget[segments="column"] > QToolButton[segment="first"], QWidget[segments="column"] > QToolButton[segment="only"] {
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+}
+QWidget[segments="column"] > QToolButton[segment="last"], QWidget[segments="column"] > QToolButton[segment="only"] {
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+QWidget[segments="under"] > QToolButton:hover:!checked, QWidget[segments="column"] > QToolButton:hover:!checked,
+QWidget[segments="row"] > QToolButton:hover:!checked {
+    background: rgba(255, 255, 255, 0.06);
+    color: palette(window-text);
+}
+QWidget[segments="under"] > QToolButton:checked, QWidget[segments="column"] > QToolButton:checked,
+QWidget[segments="row"] > QToolButton:checked {
+    background: palette(highlight);
+    border-color: palette(highlight);
+    color: palette(highlighted-text);
+}
+QWidget[segments="under"] > QToolButton:disabled, QWidget[segments="column"] > QToolButton:disabled,
+QWidget[segments="row"] > QToolButton:disabled {
+    color: rgba(255, 255, 255, 0.22);   /* about half the others' grey: there, and not to be pressed now */
+}

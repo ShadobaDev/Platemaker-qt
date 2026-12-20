@@ -39,9 +39,9 @@
      </property>
      <widget class="QWidget" name="tabInput">
       <attribute name="title">
-       <string>Input</string>
+       <string>Pages</string>
       </attribute>
-      <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="3,0,3">
+      <layout class="QHBoxLayout" name="horizontalLayout_2" stretch="1,0,2,0,2,0,1">
        <item>
         <widget class="QGroupBox" name="groupInputToolbox">
          <property name="sizePolicy">
@@ -60,7 +60,7 @@
           <enum>Qt::LayoutDirection::LeftToRight</enum>
          </property>
          <property name="title">
-          <string>Toolbox</string>
+          <string>Input control</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
@@ -112,13 +112,6 @@
            </widget>
           </item>
           <item>
-           <widget class="Line" name="line">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QGroupBox" name="groupBoxCanvasProfiles">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
@@ -163,13 +156,6 @@
            </widget>
           </item>
           <item>
-           <widget class="Line" name="line_8">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QGroupBox" name="groupSortBy">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
@@ -178,7 +164,7 @@
              </sizepolicy>
             </property>
             <property name="title">
-             <string>Sort By:</string>
+             <string>Sort By</string>
             </property>
             <property name="alignment">
              <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
@@ -213,16 +199,9 @@
            </widget>
           </item>
           <item>
-           <widget class="Line" name="line_2">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QGroupBox" name="groupBoxAutosort">
             <property name="title">
-             <string>Auto-sort rules:</string>
+             <string>Auto-sort rules</string>
             </property>
             <layout class="QVBoxLayout" name="verticalLayout_7">
              <item>
@@ -278,20 +257,6 @@
             </property>
            </spacer>
           </item>
-          <item>
-           <widget class="Line" name="line_4">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="pushButtonGoToOutput">
-            <property name="text">
-             <string>Go to rendering</string>
-            </property>
-           </widget>
-          </item>
          </layout>
         </widget>
        </item>
@@ -316,14 +281,8 @@
            <verstretch>0</verstretch>
           </sizepolicy>
          </property>
-         <property name="minimumSize">
-          <size>
-           <width>300</width>
-           <height>0</height>
-          </size>
-         </property>
          <property name="title">
-          <string>Panels</string>
+          <string>Input</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
@@ -342,19 +301,53 @@
          </layout>
         </widget>
        </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="tabWorkflow">
-      <attribute name="title">
-       <string>Workflow</string>
-      </attribute>
-      <layout class="QVBoxLayout" name="workflowTabLayout"/>
-     </widget>
-     <widget class="QWidget" name="tabOutput">
-      <attribute name="title">
-       <string>Output</string>
-      </attribute>
-      <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="3,0,3">
+       <item>
+        <spacer name="horizontalSpacer">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>1</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="groupBoxOutputPanels">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="title">
+          <string>Output</string>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
+         </property>
+         <layout class="QVBoxLayout" name="verticalLayout_9">
+          <item>
+           <widget class="QListWidget" name="listOutputImageTile"/>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <spacer name="horizontalSpacer_3">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>1</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
        <item>
         <widget class="QGroupBox" name="groupOutputToolbox">
          <property name="sizePolicy">
@@ -379,7 +372,7 @@
           <enum>Qt::LayoutDirection::LeftToRight</enum>
          </property>
          <property name="title">
-          <string>Toolbox</string>
+          <string>Output control</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
@@ -401,13 +394,6 @@
               <widget class="QComboBox" name="comboBoxOutputProfile"/>
              </item>
             </layout>
-           </widget>
-          </item>
-          <item>
-           <widget class="Line" name="line_7">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
            </widget>
           </item>
           <item>
@@ -476,13 +462,6 @@
            </widget>
           </item>
           <item>
-           <widget class="Line" name="line_3">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QGroupBox" name="groupOutputImageOptions">
             <property name="title">
              <string>Image options</string>
@@ -504,27 +483,6 @@
            </spacer>
           </item>
           <item>
-           <widget class="Line" name="line_5">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="pushButtonJumpToInput">
-            <property name="text">
-             <string>Go to input settings</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="Line" name="line_6">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QPushButton" name="pushButtonRefresh">
             <property name="toolTip">
              <string>Re-scan input and output files on disk and update their status (detects deleted or externally modified outputs).</string>
@@ -536,6 +494,9 @@
           </item>
           <item>
            <widget class="QPushButton" name="pushButtonRender">
+            <property name="primary" stdset="0">
+             <bool>true</bool>
+            </property>
             <property name="text">
              <string>Render</string>
             </property>
@@ -554,47 +515,13 @@
          </layout>
         </widget>
        </item>
-       <item>
-        <spacer name="horizontalSpacer">
-         <property name="orientation">
-          <enum>Qt::Orientation::Horizontal</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>1</width>
-           <height>20</height>
-          </size>
-         </property>
-        </spacer>
-       </item>
-       <item>
-        <widget class="QGroupBox" name="groupBoxOutputPanels">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="minimumSize">
-          <size>
-           <width>250</width>
-           <height>0</height>
-          </size>
-         </property>
-         <property name="title">
-          <string>Panels</string>
-         </property>
-         <property name="alignment">
-          <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
-         </property>
-         <layout class="QVBoxLayout" name="verticalLayout_9">
-          <item>
-           <widget class="QListWidget" name="listOutputImageTile"/>
-          </item>
-         </layout>
-        </widget>
-       </item>
       </layout>
+     </widget>
+     <widget class="QWidget" name="tabWorkflow">
+      <attribute name="title">
+       <string>Workflow</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="workflowTabLayout"/>
      </widget>
     </widget>
    </item>

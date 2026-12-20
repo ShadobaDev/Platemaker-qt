@@ -3,6 +3,7 @@
 
 #include "properties/propertygroupeditor.hpp"   // showSpin(), restoreSpin(), showCombo(), showCheck()
 #include "fields.hpp"                           // Fields::RowSpec, Fields::Section; Fields::same()
+#include "numberbox.hpp"                        // NumberBox::k_barMaxProperty
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -117,6 +118,8 @@ public:
                             Fields::at(v, member) = T(qRound(x));
                     };
                 }
+                if (spec->barMax > 0.0)
+                    row.box->setProperty(NumberBox::k_barMaxProperty, spec->barMax);
                 row.box->setToolTip(QCoreApplication::translate(context, spec->tip));
                 // A check box says its title itself.
                 form->addRow(row.check ? QString() : QCoreApplication::translate(context, spec->title), row.box);

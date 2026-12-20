@@ -169,10 +169,17 @@ QIcon assetGlyph(const QPixmap& art, int px, qreal dpr)
 {
     if (art.isNull())
         return {};
+    // Fitted into a square, centred: a list row is as tall as its icon's pixmap, so a wide, flat piece of
+    // art on its own pixmap made its row shorter than the others.
     const qreal ratio  = qMax(1.0, dpr);
     QPixmap     scaled = art.scaled(QSize(px, px) * ratio, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     scaled.setDevicePixelRatio(ratio);
-    return QIcon(scaled);
+    QPixmap  pm = blank(px, dpr);
+    QPainter p(&pm);
+    const QSizeF size = scaled.deviceIndependentSize();
+    p.drawPixmap(QPointF((px - size.width()) / 2, (px - size.height()) / 2), scaled);
+    p.end();
+    return QIcon(pm);
 }
 
 QIcon tailGlyph(const QPalette& pal, int px, qreal dpr)

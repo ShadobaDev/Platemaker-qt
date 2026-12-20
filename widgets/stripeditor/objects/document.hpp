@@ -200,6 +200,11 @@ ElementId addMask(Composition& c);
 //! Removes @p c's mask. False when it has none.
 bool removeMask(Composition& c);
 /**
+ * \brief One more tail on balloon @p c, leaving body @p body (the first for none), where addedTail() puts it.
+ *        Returns its index in the balloon's tails; -1 when @p c is no balloon.
+ */
+int addTail(Composition& c, ElementId body = {});
+/**
  * \brief A stroke of the mask brush: @p area (in @p c's frame) hidden (@p hide) or shown — with Keep inside, taken
  *        from the regions or added to them. The regions it meets, with their holes and the islands in those, and the
  *        area become regions and holes, as few as lie apart (a contour inside an odd number of others a hole,

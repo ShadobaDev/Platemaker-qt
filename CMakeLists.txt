@@ -25,7 +25,9 @@ qt_add_executable(Platemaker
     # Qt resources — SVG icons (close button + menu icons), compiled by AUTORCC.
     app/resources.qrc
     # Custom style — icon + text on menu-bar items.
-    app/menubaricontextstyle/menubaricontextstyle.cpp app/menubaricontextstyle/menubaricontextstyle.hpp
+    app/appstyle/appstyle.cpp app/appstyle/appstyle.hpp
+    app/apptheme/apptheme.cpp app/apptheme/apptheme.hpp
+    app/accent/accent.cpp app/accent/accent.hpp
 
     # MainWindow — class split across per-concern .cpp (same MainWindow class).
     # Each .ui lives next to its .cpp, so AUTOUIC resolves ui_*.h by default.
@@ -47,6 +49,7 @@ qt_add_executable(Platemaker
 
     # Widgets / dialogs — each in its own folder under widgets/ (.cpp/.hpp/.ui together).
     widgets/imagetile/imagetile.cpp widgets/imagetile/imagetile.hpp widgets/imagetile/imagetile.ui
+    widgets/projecttile/projecttile.cpp widgets/projecttile/projecttile.hpp
     widgets/canvasprofiledialog/canvasprofiledialog.cpp widgets/canvasprofiledialog/canvasprofiledialog.hpp widgets/canvasprofiledialog/canvasprofiledialog.ui
     widgets/managecanvasprofilesdialog/managecanvasprofilesdialog.cpp widgets/managecanvasprofilesdialog/managecanvasprofilesdialog.hpp widgets/managecanvasprofilesdialog/managecanvasprofilesdialog.ui
     widgets/manageoutputprofilesdialog/manageoutputprofilesdialog.cpp widgets/manageoutputprofilesdialog/manageoutputprofilesdialog.hpp widgets/manageoutputprofilesdialog/manageoutputprofilesdialog.ui
@@ -56,6 +59,7 @@ qt_add_executable(Platemaker
     widgets/outputformatoptionswidget/outputformatoptionswidget.cpp widgets/outputformatoptionswidget/outputformatoptionswidget.hpp widgets/outputformatoptionswidget/outputformatoptionswidget.ui
     widgets/savednotes/savednotes.hpp
     widgets/aboutdialog/aboutdialog.cpp widgets/aboutdialog/aboutdialog.hpp widgets/aboutdialog/aboutdialog.ui
+    widgets/preferencesdialog/preferencesdialog.cpp widgets/preferencesdialog/preferencesdialog.hpp
     widgets/licencedialog/licencedialog.cpp widgets/licencedialog/licencedialog.hpp widgets/licencedialog/licencedialog.ui
     widgets/renderworker/renderworker.cpp widgets/renderworker/renderworker.hpp
 
@@ -89,10 +93,12 @@ qt_add_executable(Platemaker
     widgets/stripeditor/objectstack/rowglyph.cpp widgets/stripeditor/objectstack/rowglyph.hpp
     widgets/stripeditor/objectstack/objectstack.cpp widgets/stripeditor/objectstack/objectstack.hpp
     widgets/stripeditor/objectstack/objectmenu.cpp widgets/stripeditor/objectstack/objectmenu.hpp
+    widgets/stripeditor/objectstack/canvasmenu.cpp widgets/stripeditor/objectstack/canvasmenu.hpp
     widgets/stripeditor/presetstore.cpp widgets/stripeditor/presetstore.hpp
     widgets/stripeditor/presets/presetsdialog.cpp widgets/stripeditor/presets/presetsdialog.hpp widgets/stripeditor/presets/presetsdialog.ui
     widgets/stripeditor/scrolledpage.hpp
     widgets/stripeditor/segmented.hpp
+    widgets/stripeditor/tilesize.hpp
     widgets/stripeditor/properties/propertygroup.hpp
     widgets/stripeditor/properties/propertygroupeditor.hpp
     widgets/stripeditor/properties/fieldrows.hpp
@@ -122,6 +128,7 @@ qt_add_executable(Platemaker
     widgets/stripeditor/objectstate/objectstate.cpp widgets/stripeditor/objectstate/objectstate.hpp
     widgets/stripeditor/objectstate/stripstate.cpp widgets/stripeditor/objectstate/stripstate.hpp
     widgets/stripeditor/objectstate/objectstatestack.cpp widgets/stripeditor/objectstate/objectstatestack.hpp
+    widgets/stripeditor/objectstate/categorytabs.cpp widgets/stripeditor/objectstate/categorytabs.hpp
     widgets/collapsiblesection/collapsiblesection.cpp widgets/collapsiblesection/collapsiblesection.hpp
 
     # The object record — what a bubble IS (shape, text, styling), its SVG codec and its rasteriser.
@@ -177,7 +184,14 @@ qt_add_executable(Platemaker
 
     # Badges — the rounded chips, shared by the item-view delegates and the status bar.
     widgets/badge/badge.cpp widgets/badge/badge.hpp
+    widgets/pageswitcher/pageswitcher.cpp widgets/pageswitcher/pageswitcher.hpp
     widgets/badge/badgeitemdelegate.cpp widgets/badge/badgeitemdelegate.hpp
+    # A scroll gesture stays on what it started on.
+    widgets/wheelguard/wheelguard.cpp widgets/wheelguard/wheelguard.hpp
+    # The strip editor's number boxes: − and + either side of a bar.
+    widgets/numberbox/numberbox.hpp
+    widgets/numberbox/numberbox.cpp
+    widgets/numberbox/barvalue.hpp
     widgets/profiledistinction/profiledistinction.cpp widgets/profiledistinction/profiledistinction.hpp
     widgets/profileimpact/profileimpact.cpp widgets/profileimpact/profileimpact.hpp
 
@@ -195,11 +209,14 @@ qt_add_executable(Platemaker
 # basename includes (#include "canvasprofiledialog.hpp", "mainwindow.hpp", …) resolve
 # from any source file regardless of folder.
 target_include_directories(Platemaker PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/app/menubaricontextstyle
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/appstyle
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/apptheme
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/accent
     ${CMAKE_CURRENT_SOURCE_DIR}/mainwindow
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/project
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/history
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/imagetile
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/projecttile
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/canvasprofiledialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/managecanvasprofilesdialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/manageoutputprofilesdialog
@@ -209,6 +226,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/outputformatoptionswidget
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/savednotes
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/aboutdialog
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/preferencesdialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/licencedialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/renderworker
     # The strip editor is one include root: its files include each other by folder
@@ -224,6 +242,9 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/wheelguard
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/numberbox
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/pageswitcher
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/barbutton
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profiledistinction
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profileimpact
@@ -323,10 +344,11 @@ if(PLATEMAKER_GUI_BUILD_TESTS)
     add_test(NAME strip_editor_layers COMMAND ${PLATEMAKER_CHECK_LAYERS})
 endif()
 
-# About-dialog metadata injected as compile definitions — only the two facts this app owns:
-#   PLATEMAKER_GUI_VERSION — this app's project() version
-#   PLATEMAKER_GUI_LICENCE — the GUI's own licence
-#   PLATEMAKER_QT_LICENCE  — Qt's licence (Qt is linked directly, so the GUI legitimately knows it)
+# About-dialog metadata injected as compile definitions — only the facts this app owns:
+#   PLATEMAKER_GUI_VERSION  — this app's project() version
+#   PLATEMAKER_GUI_LICENCE  — the GUI's own licence
+#   PLATEMAKER_QT_LICENCE   — Qt's licence (Qt is linked directly, so the GUI legitimately knows it)
+#   PLATEMAKER_FONT_VERSION — the version of the bundled group-title font (fonts/), also in the SBOM
 # Keeping them here means a licence change is a one-line build-file edit, not a code hunt.
 #
 # libplatemaker, libvips and nlohmann/json are deliberately NOT here: the About dialog reads
@@ -335,11 +357,13 @@ endif()
 # SPDX identifiers (they key the licence-text files the About dialog opens).
 set(PLATEMAKER_GUI_LICENCE  "GPL-3.0-only")
 set(PLATEMAKER_QT_LICENCE   "LGPL-3.0-only")
+set(PLATEMAKER_FONT_VERSION "2.003")
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PLATEMAKER_GUI_VERSION="${PROJECT_VERSION}"
     PLATEMAKER_GUI_LICENCE="${PLATEMAKER_GUI_LICENCE}"
-    PLATEMAKER_QT_LICENCE="${PLATEMAKER_QT_LICENCE}")
+    PLATEMAKER_QT_LICENCE="${PLATEMAKER_QT_LICENCE}"
+    PLATEMAKER_FONT_VERSION="${PLATEMAKER_FONT_VERSION}")
 
 # -----------------------------------------------------------------------------
 # Product SBOM + licence texts (credits/)
@@ -373,6 +397,9 @@ file(MAKE_DIRECTORY "${_pm_app_credits}/licenses")
 file(COPY "${platemaker_CREDITS_DIR}/licenses/" DESTINATION "${_pm_app_credits}/licenses")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
                "${_pm_app_credits}/licenses/GPL-3.0-only.txt" COPYONLY)
+# The bundled group-title font: the OFL asks for its copyright notice and licence beside every copy.
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/fonts/OFL.txt"
+               "${_pm_app_credits}/licenses/OFL-1.1.txt" COPYONLY)
 
 # The lib's Windows package also ships a human THIRD-PARTY-NOTICES.txt (the full bundled DLL graph:
 # glib, libpng, libimagequant, …). Carry it into the product credits so it reaches the installed app
@@ -413,6 +440,19 @@ set(_pm_app_pkg "{
 string(JSON _pm_sbom SET "${_pm_sbom}" packages "${_pm_npkg}" "${_pm_qt_pkg}")
 math(EXPR _pm_npkg1 "${_pm_npkg}+1")
 string(JSON _pm_sbom SET "${_pm_sbom}" packages "${_pm_npkg1}" "${_pm_app_pkg}")
+set(_pm_font_pkg "{
+  \"SPDXID\": \"SPDXRef-Package-AlegreyaSansSC\",
+  \"name\": \"Alegreya Sans SC\",
+  \"versionInfo\": \"${PLATEMAKER_FONT_VERSION}\",
+  \"supplier\": \"Organization: Huerta Tipografica\",
+  \"downloadLocation\": \"https://github.com/huertatipografica/Alegreya-Sans\",
+  \"filesAnalyzed\": false,
+  \"licenseConcluded\": \"OFL-1.1\",
+  \"licenseDeclared\": \"OFL-1.1\",
+  \"copyrightText\": \"Copyright 2013 The Alegreya Sans Project Authors\"
+}")
+math(EXPR _pm_npkg2 "${_pm_npkg}+2")
+string(JSON _pm_sbom SET "${_pm_sbom}" packages "${_pm_npkg2}" "${_pm_font_pkg}")
 
 # Product relationships: KEEP the lib's graph intact — libplatemaker → libvips / nlohmann AND the
 # whole bundled-DLL closure (libvips → glib, libpng, … plus the compiler-runtime edges) that the lib
@@ -427,6 +467,9 @@ string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel}"
 math(EXPR _pm_nrel1 "${_pm_nrel}+1")
 string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel1}"
        "{ \"spdxElementId\": \"SPDXRef-Package-Platemaker\", \"relationshipType\": \"DEPENDS_ON\", \"relatedSpdxElement\": \"SPDXRef-Package-Qt\" }")
+math(EXPR _pm_nrel2 "${_pm_nrel}+2")
+string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel2}"
+       "{ \"spdxElementId\": \"SPDXRef-Package-Platemaker\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-AlegreyaSansSC\" }")
 
 string(TIMESTAMP _pm_sbom_stamp "%Y%m%d%H%M%S" UTC)
 string(JSON _pm_sbom SET "${_pm_sbom}" name "\"Platemaker-${PROJECT_VERSION}\"")
@@ -465,6 +508,14 @@ target_link_libraries(Platemaker
 if(WIN32)
     # DirectWrite: which files an installed font is made of, for the workspace package (fontfiles.cpp).
     target_link_libraries(Platemaker PRIVATE dwrite)
+endif()
+
+# A switch over an enum with no default must name every value: a table such as categoryOf() then fails to build
+# until a value added later is given its place, instead of falling through unseen.
+if(MSVC)
+    target_compile_options(Platemaker PRIVATE /we4062)
+else()
+    target_compile_options(Platemaker PRIVATE -Werror=switch)
 endif()
 
 install(TARGETS Platemaker

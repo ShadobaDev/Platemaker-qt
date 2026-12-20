@@ -683,6 +683,17 @@ ElementId addMask(Composition& c)
     return m.id;
 }
 
+int addTail(Composition& c, ElementId body)
+{
+    if (!c.balloon || c.balloon->bodies.isEmpty())
+        return -1;
+    TailsProperties tails = TailsProperties::from(c, body);
+    const Body*     own   = !body.isNull() ? bodyOf(c, body) : nullptr;
+    tails.items.append(addedTail(tails, own ? own->place.pos : QPointF(), own ? own->size : sizeOf(c)));
+    tails.applyTo(c, body);
+    return int(c.balloon->tails.size()) - 1;   // a new tail goes last (TailsProperties::applyTo())
+}
+
 bool removeMask(Composition& c)
 {
     const bool had = c.mask.has_value();

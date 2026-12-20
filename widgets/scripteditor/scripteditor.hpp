@@ -176,6 +176,10 @@ signals:
     void textDropped(int page, int text, int onto, int before);
     //! The text of text-box @p text of page-box @p page got the focus: the author is at it.
     void textFocused(int page, int text);
+    //! The pointer came onto text-box @p text of page-box @p page; both -1: it left.
+    void textHovered(int page, int text);
+    //! The pointer came onto absent text @p absent (in setMarks()' list); -1: it left.
+    void absentHovered(int absent);
     //! Its boxes were laid out again (moved or resized, the whole height the same or not): what is drawn beside them
     //! follows. Once for every burst of changes.
     void laidOut();

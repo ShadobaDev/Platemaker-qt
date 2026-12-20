@@ -9,6 +9,8 @@
 #include "toolrail/toolregistry.hpp"   // ToolSet
 
 class QButtonGroup;
+class QFrame;
+class QGridLayout;
 class QLabel;
 class QWidget;
 
@@ -40,6 +42,16 @@ public:
     //! The colour pair under the tiles. The tools that use it hold this pointer, never a colour.
     [[nodiscard]] ColourPair* colours() const { return m_colours; }
 
+    //! Where furniture from outside stands, around the colour pair.
+    enum class Furniture { BesideColours, UnderColours };
+
+    /**
+     * \brief Puts @p block @p where, around the colour pair: furniture the rail does not know.
+     *
+     * The editor's view controls live here; whoever owns them builds them, so the rail stays a rail.
+     */
+    void addFurniture(QWidget* block, Furniture where);
+
     //! How tall @p rows rows of tiles are, a fraction included: what a rail's default height is said in.
     [[nodiscard]] static int heightOfRows(qreal rows);
 
@@ -49,6 +61,12 @@ public:
     //! The specialized rail shows the tiles of @p set; none (or Common), its hint instead.
     void showSet(std::optional<ToolSet> set);
 
+    //! Shows only the common tiles inBasicRail() keeps (comparing with the script), and a rule under the furniture,
+    //! the rail no taller than they need; or all of them again.
+    void setBasic(bool basic);
+    //! Sizes the tiles at the saved tile size (savedTileSize()); the rails' heights follow.
+    void applyTileSize();
+
 signals:
     void toolPicked(const QString& id);   //!< A tile was clicked.
 
@@ -56,11 +74,19 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    //! Keeps @p tiles at least as tall as its wrapping needs at its width: every tool stays visible.
+    static void fitHeight(QWidget* tiles);
+    //! Basic: holds the rail at the height its rows need, so a splitter gives it no empty room. Else: no limit.
+    void fitBasicHeight();
+
     QWidget*      m_tiles   = nullptr;   //!< The common tiles.
     QWidget*      m_special = nullptr;   //!< The specialized tiles.
-    QLabel*       m_hint    = nullptr;   //!< What the specialized rail says with no set to show.
+    QLabel*       m_hint    = nullptr;
+    QFrame*       m_endRule = nullptr;   //!< Under the furniture: shown on the basic rail only.
+    bool          m_basic   = false;     //!< setBasic().   //!< What the specialized rail says with no set to show.
     QButtonGroup* m_group   = nullptr;   //!< A button's id is its row in tools().
     ColourPair*   m_colours = nullptr;
+    QGridLayout*  m_furniture = nullptr;   //!< The colour pair at its top left, and what stands round it.
 };
 
 }  // namespace StripEdit

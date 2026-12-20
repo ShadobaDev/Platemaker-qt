@@ -39,5 +39,41 @@
     <file alias="log/info.svg">../icons/log/info.svg</file>
     <file alias="log/warning.svg">../icons/log/warning.svg</file>
     <file alias="log/error.svg">../icons/log/error.svg</file>
+    <file alias="objectmenu/duplicate.svg">../icons/objectmenu/duplicate.svg</file>
+    <file alias="objectmenu/to-front.svg">../icons/objectmenu/to-front.svg</file>
+    <file alias="objectmenu/forward.svg">../icons/objectmenu/forward.svg</file>
+    <file alias="objectmenu/backward.svg">../icons/objectmenu/backward.svg</file>
+    <file alias="objectmenu/to-back.svg">../icons/objectmenu/to-back.svg</file>
+    <file alias="objectmenu/group.svg">../icons/objectmenu/group.svg</file>
+    <file alias="objectmenu/add-to-group.svg">../icons/objectmenu/add-to-group.svg</file>
+    <file alias="objectmenu/remove-from-group.svg">../icons/objectmenu/remove-from-group.svg</file>
+    <file alias="objectmenu/ungroup.svg">../icons/objectmenu/ungroup.svg</file>
+    <file alias="objectmenu/rename.svg">../icons/objectmenu/rename.svg</file>
+    <file alias="objectmenu/add-tail.svg">../icons/objectmenu/add-tail.svg</file>
+    <file alias="objectstack/shown.svg">../icons/objectstack/shown.svg</file>
+    <file alias="objectstack/hidden.svg">../icons/objectstack/hidden.svg</file>
+    <file alias="objectmenu/blend.svg">../icons/objectmenu/blend.svg</file>
+    <file alias="objectmenu/convert.svg">../icons/objectmenu/convert.svg</file>
+    <file alias="objectmenu/reanchor.svg">../icons/objectmenu/reanchor.svg</file>
+    <file alias="objectmenu/natural-size.svg">../icons/objectmenu/natural-size.svg</file>
+    <file alias="objectmenu/fit-strip.svg">../icons/objectmenu/fit-strip.svg</file>
+    <file alias="objectmenu/fit-text.svg">../icons/objectmenu/fit-text.svg</file>
+    <file alias="objectmenu/add-words.svg">../icons/objectmenu/add-words.svg</file>
+    <file alias="objectmenu/hued.svg">../icons/objectmenu/hued.svg</file>
+    <file alias="objectmenu/join.svg">../icons/objectmenu/join.svg</file>
+    <file alias="objectmenu/edit-shape.svg">../icons/objectmenu/edit-shape.svg</file>
+    <file alias="objectmenu/point-type.svg">../icons/objectmenu/point-type.svg</file>
+    <file alias="objectmenu/add-handles.svg">../icons/objectmenu/add-handles.svg</file>
+    <file alias="objectmenu/to-curve.svg">../icons/objectmenu/to-curve.svg</file>
+    <file alias="objectmenu/reroll.svg">../icons/objectmenu/reroll.svg</file>
+    <file alias="objectmenu/fill.svg">../icons/objectmenu/fill.svg</file>
+    <file alias="objectmenu/outline.svg">../icons/objectmenu/outline.svg</file>
+    <file alias="objectmenu/apply-preset.svg">../icons/objectmenu/apply-preset.svg</file>
+    <file alias="objectmenu/save-preset.svg">../icons/objectmenu/save-preset.svg</file>
+    <file alias="objectmenu/reset.svg">../icons/objectmenu/reset.svg</file>
+  </qresource>
+  <qresource prefix="/">
+    <file alias="style.qss">style.qss</file>
+    <file alias="fonts/AlegreyaSansSC-Bold.ttf">../fonts/AlegreyaSansSC-Bold.ttf</file>
   </qresource>
 </RCC>

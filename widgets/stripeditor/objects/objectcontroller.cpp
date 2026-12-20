@@ -1443,6 +1443,28 @@ void ObjectController::addBubble()
     selectBody(uid, added);
 }
 
+bool ObjectController::canAddTail() const
+{
+    const Object* item = m_selection.objects().size() == 1 ? m_overlayItems.value(m_selection.primary()) : nullptr;
+    if (!item || (m_selection.subject() != Subject::Overlay && m_selection.subject() != Subject::Body))
+        return false;
+    const Composition& c = item->composition();
+    return c.balloon.has_value() && !c.balloon->bodies.isEmpty() && !isCensor(c);
+}
+
+void ObjectController::addTail()
+{
+    if (!canAddTail())
+        return;
+    const QString uid   = m_selection.primary();
+    Composition   a     = m_overlayItems.value(uid)->composition();
+    const int     index = Edits::addTail(a, m_selection.body().element);
+    if (index < 0)
+        return;
+    applyComposition(uid, a, /*commit=*/true, tr("Add tail"));
+    selectTail(uid, index);
+}
+
 bool ObjectController::canAddMask() const
 {
     const Object* item = m_selection.objects().size() == 1 ? m_overlayItems.value(m_selection.primary()) : nullptr;

@@ -15,9 +15,10 @@ class QShortcut;
 class QSplitter;
 
 /**
- * \brief The diff view: a side shown alone, or two sides next to each other, each under its title, scrolled
- *        together page by page and joined by a gutter of connectors, under a bar that says what to do, moves between differences, takes them all and
- *        ends the diff (*Apply*, *Cancel*).
+ * \brief The diff view: a side shown alone, or two sides next to each other, scrolled together page by page and
+ *        joined by a gutter of connectors, under a bar of joined controls at its right end: how the sides are shown,
+ *        the differences walked (which one of how many), everything taken across, and a session's end (*Apply*,
+ *        *Cancel*).
  *
  * It knows nothing of what the sides show: each says where its pages and its differences stand (the functions it is
  * given), and what *All ←*, *Differences only*, *Apply* and *Cancel* do is the owner's. The left side is always
@@ -41,10 +42,11 @@ public:
     //! as its own content makes it, and scrolls alone.
     [[nodiscard]] bool scrollsTogether() const;
 
-    //! What a diff says: what each side is, and on the bar, what to do.
-    struct Titles
+    //! What a diff's bar says: *All ←*'s text (taking the right side's into the left), *All →*'s, and what to do, as
+    //! the bar's tooltip.
+    struct Labels
     {
-        QString left, right, hint;
+        QString allIn, allOut, hint;
     };
 
     /**
@@ -89,13 +91,15 @@ public:
 
     //! Opens a diff, none being open: @p sides' right side beside the left one, scrolled together through their pages
     //! (unless *Scroll together* is unchecked).
-    void open(const Sides& sides, const Titles& titles);
+    void open(const Sides& sides, const Labels& labels);
     //! Ends the diff, the left side shown alone. @return The right side, hidden and with no parent: the owner's.
     QWidget* close();
     //! The left side back in its column, after its owner lent it to another view's diff.
     void takeBackLeft();
     //! What the sides say has changed: the gutter is drawn again.
     void refresh();
+    //! Sizes the bar's buttons at the saved tile size (tilesize.hpp), as the tool rail's tiles.
+    void applyTileSize();
 
 protected:
     //! The left side's viewport resized: the gutter's reach over it follows.
@@ -126,20 +130,22 @@ private:
     [[nodiscard]] int reachWidth() const;
     //! Scrolls to the next difference below (@p forward) or above where the left side stands.
     void goToDifference(bool forward);
-    //! @p side under @p title, in one column of the splitter.
-    static QWidget* column(QLabel* title, QWidget* side);
+    //! @p side in one column of the splitter.
+    static QWidget* column(QWidget* side);
+    //! Which difference is current, of how many: "3 / 12", or "– / 12" before one is gone to.
+    void updateCount();
 
     QWidget*              m_left        = nullptr;
     QWidget*              m_right       = nullptr;
-    QWidget*              m_rightColumn = nullptr;   //!< The right side under its title.
+    QWidget*              m_rightColumn = nullptr;   //!< The right side's column.
     QWidget*              m_bar         = nullptr;
-    QLabel*               m_hint        = nullptr;
     QToolButton*          m_only        = nullptr;
     QToolButton*          m_together    = nullptr;   //!< *Scroll together*.
-    QLabel*               m_leftTitle   = nullptr;
-    QVBoxLayout*          m_leftColumn  = nullptr;   //!< The left side under its title.
+    QVBoxLayout*          m_leftColumn  = nullptr;   //!< The left side's column.
     QWidget*              m_ends        = nullptr;   //!< *Apply*, *Cancel*: a session's.
-    QWidget*              m_allRight    = nullptr;   //!< *All →*: a diff that goes both ways.
+    QToolButton*          m_all         = nullptr;   //!< *All ←*.
+    QToolButton*          m_allRight    = nullptr;   //!< *All →*: a diff that goes both ways.
+    QLabel*               m_count       = nullptr;   //!< updateCount().
     QSplitter*            m_sides       = nullptr;
     QWidget*              m_reach       = nullptr;   //!< The gutter drawn on, over the left side's empty room.
     QWidget*              m_map         = nullptr;   //!< The difference map, at the right edge: while a diff is open.

@@ -34,6 +34,7 @@ class QListWidgetItem;
 class QMenu;
 class QProgressBar;
 class QTabBar;
+class PageSwitcher;
 class QTreeWidgetItem;
 class QThread;
 class QToolButton;
@@ -143,15 +144,10 @@ private slots:
     void onProjectsContextMenu(const QPoint &pos);      //!< Shows a context menu for the project list (rename, remove, etc.) on right click.
     void onActionLogContextMenu(const QPoint &pos);     //!< Shows the render-log context menu (Copy/Select All + Save log as… / Clear) on right click.
 
-    // Canvas profile actions
-    void onManageCanvasProfiles();      //!< Opens the canvas profile management dialog.
+    // Profile actions
+    void onManageProfiles();            //!< Opens the profiles window on its Canvas tab.
     void onNewCanvasProfile();          //!< Prompts for a new canvas profile and adds it to the workspace.
-    void onEditActiveCanvasProfile();   //!< Opens the editor for the currently active canvas profile.
-
-    // Output profile actions
-    void onManageOutputProfiles();      //!< Opens the output profile management dialog.
     void onNewOutputProfile();          //!< Prompts for a new output profile and adds it to the workspace.
-    void onEditActiveOutputProfile();   //!< Opens the editor for the currently active output profile.
 
     // Tools
     void onImportBubblePresets();   //!< Imports a bubble-preset pack into the application's presets.
@@ -373,12 +369,14 @@ private:
     //! All rows, or only @p rows (in log order).
     [[nodiscard]] QString actionLogText(QList<QTreeWidgetItem *> rows = {}) const;
 
-    void setStopEnabled(bool enabled);      //!< Enables the Action panel's Stop, in both its full and collapsed form.
+    void setStopEnabled(bool enabled);      //!< Enables Stop: the Action panel's (both forms) and Render → Stop.
 
     //! Names the current project in the actions that act on it (View → Strip editor, Render → Render) and
     //! disables them when there is none. Run when a menu opens and when the current project changes, so a
     //! shortcut is never left disabled by a stale state.
     void refreshProjectActions();
+    //! Binds the menu bar's page switcher to the chapter in front and docked; none: hidden (soon, coalesced).
+    void refreshPageSwitcher();
     //! Fills View → Strip editors with every project, in the project list's order; ✓ marks a project whose
     //! strip editor is open.
     void rebuildStripEditorsMenu();
@@ -388,6 +386,10 @@ private:
     //! Applies the Action column's fixed width: the collapsed column's own, or the chosen width clamped to
     //! the window (see resizeEvent). Detached, it lifts the fixed width so the window resizes freely.
     void applyActionDockWidth();
+    //! The docked Action column's width when collapsed: the wider of its stacked title-bar buttons and its mirrors.
+    [[nodiscard]] int collapsedActionWidth() const;
+    //! How much of the window's width the Action column takes now: none when it is detached or closed.
+    [[nodiscard]] int dockedActionWidth() const;
 
     // --- Workspace helpers ---
     bool maybeSave();                           //!< True = safe to proceed
@@ -503,6 +505,8 @@ private:
      */
     void rewriteReissuedOverlays(const QStringList& uids);
     void applyWorkspaceToUi();                  //!< Updates the UI to reflect the current workspace model
+    //! Re-reads every project tile's facts and first pages from the model (cheap: same pages load nothing).
+    void refreshProjectTiles();
     void closeWorkspace();                      //!< Closes the current workspace, clearing the model and UI
     void setDirty(bool dirty);                  //!< Sets the dirty flag and updates the title bar. True = workspace has unsaved changes and the title bar will show '*'
     void updateTitleBar();                      //!< Updates the window title to reflect the current workspace and dirty state.
@@ -642,6 +646,8 @@ private:
 
     // --- recent workspaces (advisory list in QSettings; never required) ---
     [[nodiscard]] QStringList recentWorkspaces() const;     //!< Returns a list of recently opened workspaces.
+    //! A recent file's menu label: its name and its folder's, so files of one name in different folders differ.
+    [[nodiscard]] static QString recentLabel(const QString &path);
     void addToRecentWorkspaces(const QString &path);        //!< Adds a workspace path to the list of recent workspaces.
 
     /**
@@ -710,22 +716,26 @@ private:
      */
     void installDockTitleBar(QDockWidget *dock);
 
-    //! Closes @p dock the way its kind expects: the Workspace and strip docks hide (reopened via their
-    //! menu / View strip); a project dock is removed and destroyed. Shared by the tab close and the
-    //! custom title bar's close button.
+    //! Closes @p dock the way its kind expects: the Workspace and Action docks hide (reopened via their
+    //! menu); a project dock hides too (reopened from the project list). Shared by the tab close and
+    //! the custom title bar's close button.
     void closeDock(QDockWidget *dock);
+
+    //! A strip or script view, hosted in its project's tab: brought forward (the project's tab first),
+    //! its tab hidden, or asked whether its tab is shown in a project tab that is open.
+    void showView(QDockWidget *view);
+    void hideView(QDockWidget *view);
+    [[nodiscard]] bool isViewOpen(const QDockWidget *view) const;
 
     // --- strip editor dock (per-project) ---
 
     /**
-     * \brief Opens (or raises + refreshes) the continuous strip editor for the project at @p projectIndex.
+     * \brief Opens (or brings forward + refreshes) the continuous strip editor for the project at
+     *        @p projectIndex: a page of the project's tab, after Pages and Workflow.
      *
-     * A dedicated per-project dock, opened as a tab beside the Workspace; allowed Left/Top/Bottom but never
-     * the Action column. It carries a **custom title bar** whose buttons dock it (minimise),
-     * fill the screen (maximise ⇄ restore) or close it — a floating QDockWidget otherwise shows only a
-     * close button, and native min/max on a dock misbehave. Fed the project's committed output slices; a
-     * render's finish hook refreshes an open one. Raise-if-open, tracked in m_openStripDocks,
-     * closed with the project.
+     * Still a QDockWidget, the handle the rest of the window keys by its "projectUid" property, but one
+     * with no dock features and no title row, hosted by the Project. Fed the project's inputs; a render's
+     * finish hook refreshes an open one. Tracked in m_openStripDocks, closed with the project.
      */
     void openStripEditorDock(int projectIndex);
 
@@ -733,18 +743,21 @@ private:
     //! workspace history: the main window's shortcuts do not reach past a modal window.
     void bindWorkspaceHistory(QWidget& window);
 
-    //! The managers and *Templates*, opened on the profile of id @p showId (its row selected and
-    //! outlined) when given: the slots open them on nothing, showWorkspaceStep() on a step's profile.
-    void manageCanvasProfiles(const QString& showId);
-    void manageOutputProfiles(const QString& showId);
+    //! The profiles window on its @p tab, and *Templates*, opened on the profile of id @p showId (its row
+    //! selected and outlined) when given: the slots open them on nothing, showWorkspaceStep() on a step's profile.
+    enum class ProfileKind { Canvas, Output };
+    void manageProfiles(ProfileKind tab, const QString& showId);
     void manageTemplates(const QString& showId);
+    //! Wires a manager, a page of the profiles window, to the workspace: what it shows, where its changes go.
+    void setUpCanvasManager(ManageCanvasProfilesDialog& dlg);
+    void setUpOutputManager(ManageOutputProfilesDialog& dlg);
 
     /**
      * \brief Reserves in the window's minimum the room a project and its strip editor take, tabbed as
      *        they open (m_dockRoom).
      *
-     * Measured, not configured: a scratch project dock and strip dock are tabbed beside the Workspace, the
-     * window's minimum is read off the layout, and both are removed. Called once, before the window shows,
+     * Measured, not configured: a scratch project dock, its strip editor a page of it, is tabbed beside the
+     * Workspace, the window's minimum is read off the layout, and it is removed. Called once, before the window shows,
      * so opening a project never has to grow the window (which showed the new part unpainted while the
      * docks were built). Docks set side by side may need more, and still grow it (event()).
      */
@@ -762,6 +775,8 @@ private:
     static constexpr int k_maxRenderLogs       = 10;     //!< Maximum number of timestamped render logs kept in the workspace cache.
     static constexpr int k_actionDockDefaultWidth = 350; //!< Startup width of the Action right column (also its minimum); changed only by dragging its grip.
     static constexpr int k_actionGripWidth        = 6;   //!< Width of the Action column's left-edge drag handle.
+    static constexpr int k_dockedTitleGap         = 2;   //!< A docked dock's gap under its tab.
+    static constexpr int k_projectTileSpacing     = 8;   //!< Space around each project tile in the Workspace tab.
     static constexpr int k_compactProgressMaxLength = 200; //!< Longest the collapsed Action column's vertical progress bar grows.
     //! How long a notice stays in the status bar. Long enough to read a sentence, short enough that it is
     //! gone before it becomes furniture — a message that never expires is a badge, and an event is not a
@@ -772,7 +787,8 @@ private:
     QList<QDockWidget *> m_openProjectDocks;    //!< Every project dock created this session, open or closed (hidden) — see isProjectOpen().
     QPointer<ManageCanvasProfilesDialog> m_canvasManager;   //!< The canvas profile manager while it is open.
     QPointer<ManageOutputProfilesDialog> m_outputManager;   //!< The output profile manager while it is open.
-    QSize m_dockRoom;                           //!< The window's least minimum: a project and a strip editor, tabbed (reserveRoomForDocks()).
+    QPointer<QTabWidget>                 m_profileTabs;     //!< The profiles window's tabs while it is open.
+    QSize m_dockRoom;                           //!< The window's least minimum, the Action column aside: a project and a strip editor, tabbed (reserveRoomForDocks()).
     QList<QDockWidget *> m_openStripDocks;      //!< Every strip-editor dock created (one per project), open or closed, keyed by the "projectUid" property.
     QWidget *m_actionGrip         = nullptr;    //!< Left-edge drag handle of the fixed-width Action column.
     bool     m_actionGripDragging = false;      //!< True while the Action grip is being dragged.
@@ -905,8 +921,9 @@ private:
 
     QList<QDockWidget *> m_openScriptDocks;   //!< Every script-editor dock created (one per project), keyed as strip docks are.
     QAction *m_actionScriptEditor = nullptr;  //!< View → Script editor: the current project's.
-    //! Opens the project's script editor as a tab beside the Workspace, or raises it; a comparison of the strip with
-    //! the script, which has the editor, ends first.
+    PageSwitcher *m_pageSwitcher = nullptr;   //!< The menu bar's switch of the chapter's pages (refreshPageSwitcher()).
+    //! Opens the project's script editor as a page of the project's tab, or brings it forward; a comparison of the
+    //! strip with the script, which has the editor, ends first.
     void openScriptEditorDock(int projectIndex);
     [[nodiscard]] QDockWidget *dockForScriptEditor(int modelIndex) const;
     //! Shows the project's script in @p dock, made to follow the strip's pages.
@@ -931,6 +948,16 @@ private:
     //! Beside the strip: the author at text-box @p text of page-box @p page selects its words on the strip, or nothing
     //! for a text-box with none. Nothing scrolls.
     void pickOnStrip(const QString &projectUid, int page, int text);
+    /**
+     * \brief Beside the strip: the pointer on text-box @p text of page-box @p page, or (@p page -1) on absent text
+     *        @p absent, marks on the strip the object the gutter joins it to, in step or not; all -1, nothing.
+     */
+    void hoverOnStrip(const QString &projectUid, int page, int text, int absent);
+    /**
+     * \brief Beside the strip: which of @p strip's words text-box @p text of page-box @p page carries,
+     *        or (@p page -1) absent text @p absent stands for; -1 for none. @p strip is set to the strip compared.
+     */
+    int stripWordsAt(const QString &projectUid, int page, int text, int absent, Script::Strip &strip);
     //! Words @p words of @p strip selected on @p stripEditor: alone when their object has several, else the object.
     static void selectOnStrip(StripEdit::Editor &stripEditor, const Script::Strip &strip, int words);
     //! Beside the strip: the text-boxes of what is picked on the strip are marked.
@@ -991,11 +1018,6 @@ private:
     QString m_workspacePath;                    //!< Path of the currently loaded workspace file (empty if none).
     bool    m_dirty = false;                    //!< Eager flag driving the title-bar asterisk (*)
     QString m_savedSnapshot;                    //!< Serialized workspace at last load/save, used to detect unsaved changes (dirty state). Empty if no workspace is loaded.
-
-    // UI-only selection state (not persisted in the workspace model since v2).
-    // Shouldn't be used per project, or even per input file?
-    QString m_activeCanvasProfileName;  //!< Name of the canvas profile currently selected in the UI (may not exist in the workspace model).
-    QString m_activeOutputProfileId;    //!< Id of the output profile currently selected in the UI. Tracked by id, not name: a preset and a user copy can share a name, and the id may point at a preset (resolved from the catalogue, not the workspace).
 
     // --- render state (one render at a time, owned here) ---
     Platemaker::Infrastructure::CancellationToken m_cancelToken;    //<! Cancellation token for the current render operation, if any.

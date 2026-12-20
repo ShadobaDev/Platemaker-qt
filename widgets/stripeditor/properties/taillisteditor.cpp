@@ -24,19 +24,7 @@ TailListEditor::TailListEditor(QWidget* parent)
     row->addWidget(m_add);
 
     connect(m_add, &QPushButton::clicked, this, [this] {
-        Tail t;
-        t.look = m_values.nextLook;   // the look picked last on this balloon
-        if (m_values.items.isEmpty()) {
-            t.tip = m_origin + firstTailTip(m_box);
-        } else {
-            // Opposite the last tail, so it is visible rather than stacked on it, and shaped like it —
-            // a starting value only; the new tail is edited on its own from here.
-            const Tail& last = m_values.items.last();
-            t.baseWidth = last.baseWidth;
-            t.bend      = last.bend;
-            t.tip       = QPointF(2 * m_origin.x() + m_box.width() - last.tip.x(), last.tip.y());
-        }
-        m_values.items.append(t);
+        m_values.items.append(addedTail(m_values, m_origin, m_box));
         refresh();
         emit changed();
     });

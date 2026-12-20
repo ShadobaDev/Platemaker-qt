@@ -561,6 +561,10 @@ public:
     void addBubble();
     //! Whether *Add mask to object* applies: one object selected, or an element of it, with no mask of its own yet.
     [[nodiscard]] bool canAddMask() const;
+    //! Whether *Add tail* applies: one balloon selected, or a bubble of it; not a censor, which speaks for no one.
+    [[nodiscard]] bool canAddTail() const;
+    //! *Add tail*: one more tail on the selected balloon, from the picked bubble (Edits::addTail()); picked.
+    void addTail();
     //! *Add mask to object*: a mask of the selected object's own (Edits::addMask()); picked.
     void addMask();
     //! The one mask object selected: whether it is Hued (Mask::hued). None for any other selection.

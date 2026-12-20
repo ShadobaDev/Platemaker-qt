@@ -15,87 +15,37 @@
   </property>
   <property name="styleSheet">
    <string notr="true">
-QDialog {
-    background-color: #1e1e1e;
-    color: #e0e0e0;
-}
-QGroupBox {
-    color: #aaaaaa;
-    border: 1px solid #3d3d3d;
-    border-radius: 4px;
-    margin-top: 8px;
-    padding-top: 8px;
-    font-size: 11px;
-}
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 8px;
-    padding: 0 4px;
-}
-QLabel {
-    color: #cccccc;
-    font-size: 12px;
-}
-QListWidget {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #3d3d3d;
-    border-radius: 3px;
-    font-size: 12px;
-    outline: none;
-}
 QListWidget::item {
     padding: 6px 10px;
     border-bottom: 1px solid #333333;
 }
-QListWidget::item:selected {
-    background-color: #0d3a5c;
-    color: #ffffff;
-}
 QListWidget::item:hover:!selected {
-    background-color: #383838;
+    background: rgba(255, 255, 255, 0.06);
 }
 QPushButton {
-    background-color: #2d2d2d;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    border-radius: 3px;
-    padding: 5px 14px;
-    font-size: 12px;
     min-width: 80px;
 }
-QPushButton:hover {
-    background-color: #3d3d3d;
-    border-color: #0078d7;
-}
-QPushButton:disabled {
-    color: #555555;
-    border-color: #3a3a3a;
-}
 QPushButton#buttonNew {
-    background-color: #0078d7;
-    color: #ffffff;
-    border: none;
+    background: palette(highlight);
+    color: palette(highlighted-text);
+    border-color: palette(highlight);
 }
-QPushButton#buttonNew:hover {
-    background-color: #1a8fe8;
-}
-QPushButton#buttonDelete {
+QPushButton#buttonDelete:enabled {
     color: #e06060;
 }
-QPushButton#buttonDelete:hover {
+QPushButton#buttonDelete:enabled:hover {
     border-color: #e06060;
     background-color: #3a2020;
 }
-QPushButton#buttonGenerateTemplates {
+QPushButton#buttonGenerateTemplates:enabled {
     background-color: #2d3a2d;
     color: #7aba7a;
     border-color: #4a7a4a;
 }
-QPushButton#buttonGenerateTemplates:hover {
+QPushButton#buttonGenerateTemplates:enabled:hover {
     background-color: #3a4a3a;
 }
-   </string>
+</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayoutMain">
    <property name="spacing">
@@ -125,9 +75,6 @@ QPushButton#buttonGenerateTemplates:hover {
          <horstretch>0</horstretch>
          <verstretch>0</verstretch>
         </sizepolicy>
-       </property>
-       <property name="toolTip">
-        <string>★ marks the active profile used for rendering and template generation</string>
        </property>
       </widget>
      </item>
@@ -177,32 +124,6 @@ QPushButton#buttonGenerateTemplates:hover {
         </widget>
        </item>
        <item>
-        <widget class="QPushButton" name="buttonSetActive">
-         <property name="enabled">
-          <bool>false</bool>
-         </property>
-         <property name="toolTip">
-          <string>Make this profile active for rendering and template generation</string>
-         </property>
-         <property name="text">
-          <string>Set active</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QFrame" name="frame_2">
-         <property name="styleSheet">
-          <string>color: #3d3d3d;</string>
-         </property>
-         <property name="frameShape">
-          <enum>QFrame::Shape::HLine</enum>
-         </property>
-         <property name="frameShadow">
-          <enum>QFrame::Shadow::Sunken</enum>
-         </property>
-        </widget>
-       </item>
-       <item>
         <widget class="QPushButton" name="buttonDelete">
          <property name="enabled">
           <bool>false</bool>
@@ -228,16 +149,6 @@ QPushButton#buttonGenerateTemplates:hover {
       </layout>
      </item>
     </layout>
-   </item>
-   <item>
-    <widget class="QLabel" name="labelActiveInfo">
-     <property name="styleSheet">
-      <string>color: #888888; font-size: 11px;</string>
-     </property>
-     <property name="text">
-      <string>★ Active profile: —</string>
-     </property>
-    </widget>
    </item>
    <item>
     <widget class="QFrame" name="frame">

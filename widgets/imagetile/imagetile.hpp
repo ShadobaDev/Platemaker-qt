@@ -25,6 +25,9 @@ public:
     explicit ImageTile(QWidget *parent = nullptr);  //!< Constructs the image tile widget and initializes the UI.
     ~ImageTile();                                   //!< Destroys the image tile widget and cleans up resources.
 
+    //! The tile's minimum: a list row asks no more, so the tile fits its list and stretches with it.
+    QSize sizeHint() const override { return minimumSizeHint(); }
+
     /**
      * \brief Sets the file information for the image tile.
      * \param filePath The path to the image file.
@@ -49,6 +52,9 @@ public:
      * \param visible false to hide the move-button column and reclaim its space.
      */
     void setMoveControlsVisible(bool visible);
+
+    //! Greys ▲ on the first tile of a list and ▼ on the last: there is nowhere to move them.
+    void setMoveEnabled(bool up, bool down);
 
     /**
      * \brief Updates only the status label + colour, leaving the thumbnail untouched.

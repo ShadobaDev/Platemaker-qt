@@ -1,4 +1,6 @@
 #include "objectstate/objectstate.hpp"
+#include "objectstate/categorytabs.hpp"
+#include "numberbox.hpp"
 #include "chain.hpp"
 
 #include <QComboBox>
@@ -37,6 +39,7 @@ namespace {
 
 constexpr double k_minPercent = 1.0;      //!< Below this a picture is a dot nobody can grab back.
 constexpr double k_maxPercent = 2000.0;   //!< A sound effect ten times the strip's width is still work.
+constexpr double k_barMaxPercent = 400.0;   //!< Where the number box's bar ends: 100 % a quarter along it.
 
 
 //! Where an expanded section is remembered — a working preference, so it follows the artist.
@@ -60,6 +63,42 @@ QString subjectName(const Composition& c)
          : isCensor(c)  ? ObjectState::tr("Censor")
          : c.balloon    ? ObjectState::tr("Bubble")
                         : ObjectState::tr("Text");
+}
+
+/**
+ * \brief Where a part of the panel sits: above the tabs, for every object that has it, or on one tab.
+ *
+ * A tab answers one question about the object: its form, its paint, its words.
+ */
+enum class Category { Shape, Style, Text, Object };
+
+/**
+ * \brief The one table placing every group. No `default`: a group added later does not build until it has a
+ *        place (an unhandled enumerator is an error in this build).
+ */
+Category categoryOf(PropertyGroup g)
+{
+    switch (g) {
+    case PropertyGroup::Shape:
+    case PropertyGroup::Tail:
+    case PropertyGroup::TailItem:
+    case PropertyGroup::Mask:
+        return Category::Shape;
+    case PropertyGroup::Skin:
+    case PropertyGroup::Style:
+    case PropertyGroup::Texture:
+    case PropertyGroup::Effects:
+    case PropertyGroup::Censor:
+        return Category::Style;
+    case PropertyGroup::Text:
+        return Category::Text;
+    // Every object has these, so they never make a tab: a picture's size and the blend, above the tabs.
+    case PropertyGroup::Placement:
+    case PropertyGroup::Size:
+    case PropertyGroup::Compositing:
+        return Category::Object;
+    }
+    return Category::Object;
 }
 
 QString sectionTitle(PropertyGroup g)
@@ -110,6 +149,17 @@ void followVisibility(QWidget* follower, const QList<QWidget*>& watched)
     f->sync();
 }
 
+//! The Shape section's content: the tiles, and under them the kind's parameter rows, as TOOL OPTIONS lays them.
+QWidget* withShapeParameters(ShapeEditor* shape)
+{
+    auto* content = new QWidget;
+    auto* lay     = new QVBoxLayout(content);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->addWidget(shape);
+    lay->addWidget(shape->parameters());
+    return content;
+}
+
 /**
  * Widens the labels of every form in @p panel to the widest one's, less the indent of a form inside a
  * section, so the forms stacked one under another read as one column: every field starts at one place,
@@ -155,6 +205,7 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     QFont subjectFont = m_subject->font();
     subjectFont.setBold(true);
     m_subject->setFont(subjectFont);
+    m_subject->setProperty("heading", true);   // the app's title type (style.qss)
     m_header = new QHBoxLayout;
     m_header->addWidget(m_subject);
     m_header->addStretch(1);
@@ -198,6 +249,13 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     m_emptyHint->setEnabled(false);      // reads as inactive without a hardcoded colour
     lay->addWidget(m_emptyHint);
 
+    // The sections on thin tabs, one per category; Size and Blend go above them (inserted below, before the tabs).
+    auto* tabs = new CategoryTabs(QStringLiteral("stripEditor/objectState/tab/"), this);
+    tabs->addCategory(tr("Shape"));
+    tabs->addCategory(tr("Style"));
+    tabs->setPreferred(tabs->addCategory(tr("Text")));   // lettering is what is edited most
+    lay->addWidget(tabs);
+
     // The look's four, then a balloon's tails as a list, then one tail — the last shown only when a tail
     // is the subject.
     m_tailList = new TailListEditor(this);
@@ -211,8 +269,8 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     // where it was and the panel does not shuffle under the cursor.
     for (PropertyGroupEditor* e : editors) {
         auto* section = new CollapsibleSection(sectionTitle(e->group()), this);
-        section->setContent(e);
-        lay->addWidget(section);
+        section->setContent(e == m_groups.shape() ? withShapeParameters(m_groups.shape()) : e);
+        tabs->addPart(int(categoryOf(e->group())), section);
         m_sections.insert(int(e->group()), section);
 
         connect(section, &CollapsibleSection::expandedChanged, this, [g = e->group()](bool on) {
@@ -228,15 +286,8 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     lay->addWidget(rule);
     followVisibility(rule, QList<QWidget*>(m_sections.cbegin(), m_sections.cend()));
 
-    // The shape's parameters under the sections: its tiles stay in its section at the top, and the rows
-    // show with it.
-    QWidget* shapeParameters = m_groups.shape()->parameters();
-    lay->addWidget(shapeParameters);
-    followVisibility(shapeParameters, {m_sections.value(int(PropertyGroup::Shape))});
-
-    // Under the sections and above the actions: what the object *is* composited as. It is not one of
-    // the groups — it belongs to the overlay, not to the composition — so it sits outside them, and it is
-    // the only row a picture and a balloon both have.
+    // Above the tabs: what the object *is* composited as (categoryOf(): Size, Compositing). Not one of the
+    // groups — it belongs to the overlay, not to the composition — and every kind has it, so it makes no tab.
     // A picture's size, in its own terms. Above blend because it is the bigger question about a
     // picture, and both are the overlay's rather than the drawing's — which is why neither is a group.
     m_scaleRow      = new QWidget(this);
@@ -244,13 +295,14 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     scaleForm->setContentsMargins(0, 0, 0, 0);
     m_scale = new QDoubleSpinBox(m_scaleRow);
     m_scale->setRange(k_minPercent, k_maxPercent);
+    m_scale->setProperty(NumberBox::k_barMaxProperty, k_barMaxPercent);
     m_scale->setDecimals(1);
     m_scale->setSuffix(tr(" %"));
     m_scale->setSingleStep(5.0);
     m_scale->setToolTip(tr("How big the picture is drawn, as a percentage of its own pixels. 100% is "
                            "one image pixel per strip pixel — the size it was drawn at."));
     scaleForm->addRow(tr("Size"), m_scale);
-    lay->addWidget(m_scaleRow);
+    lay->insertWidget(lay->indexOf(tabs), m_scaleRow);
     // Live while it moves, settled when it settles — the contract every control in OBJECT STATE follows.
     connect(m_scale, &QDoubleSpinBox::valueChanged, this, [this](double v) {
         if (!m_populating)
@@ -262,7 +314,7 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     });
 
     m_blend = new BlendEditor(this);
-    lay->addWidget(m_blend);
+    lay->insertWidget(lay->indexOf(tabs), m_blend);
     connect(m_blend, &BlendEditor::blendPicked, this, &ObjectState::blendPicked);
 
     // Fit and Delete act on the selection, so they live with the selection.
@@ -288,6 +340,8 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     m_commitTimer->setSingleShot(true);
     m_commitTimer->setInterval(k_commitDebounceMs);
     connect(m_commitTimer, &QTimer::timeout, this, [this] {
+        if (commitWaitsForRelease(m_commitTimer))
+            return;
         if (!m_subjects.isEmpty())
             emit committedMany(m_subjects);
         else if (m_hasComposition)

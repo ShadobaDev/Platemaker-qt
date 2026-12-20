@@ -148,13 +148,17 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 
 - [ ] **Auto-save** on pipeline finish (optional setting)
 
-- [ ] **App looks flat/colorless on Linux vs Windows** — no explicit style is set in `main.cpp`, so Qt
-  falls back to native per-platform styling: Windows gets `windows11`/`windowsvista` (dark-mode aware,
-  styled GroupBox borders, accent colors); Linux falls back to a much plainer default. (We deliberately
-  keep the native windows11 look on Windows — see the light-mode fix — rather than force Fusion, so this
-  cross-platform-consistency item is still open.) If uniformity matters, consider
-  `QApplication::setStyle("Fusion")` plus a shared custom `QPalette`/QSS, accepting that it trades the
-  native windows11 look for consistency.
+- [ ] **A project with no output profile: one answer.** The render guard refuses a project whose output
+  profile id is empty ("Choose an output profile"), while `resolveOutputProfileFor()` falls back for it (the
+  first workspace profile, else a preset), and the preview and the staleness signature use that fallback, as
+  the library treats an empty id as the workspace's default. Not harmful: a new project always gets a profile,
+  so only an old workspace has an empty id. Pick one: refuse (the fallback then serves only a stale id) or
+  render with the fallback (the guard goes).
+
+- [ ] **Check the look on Linux.** `AppTheme` gives every platform the dark scheme, `AppStyle` over the
+  platform's default style and the application stylesheet; Windows 10 gets Fusion with an explicit dark
+  palette, Windows 11 its native windows11 style. Linux keeps its default style with no palette of ours,
+  which has not been looked at: if it renders light or plain, give it the Fusion path's palette as Windows 10.
 
 - [ ] **Adopt an imported drawing as a balloon** — a hand-drawn silhouette (someone's own SVG) becomes a
   real parametric object: recolourable, styleable, and able to grow tails. Today an import is artwork
@@ -319,6 +323,18 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   during a slider drag first).
 
 ---
+
+- [ ] **An MCP server: Platemaker for an AI assistant.** Two uses, one server.
+  - *Working on a chapter with an assistant:* read and change the script, the balloons and their words, tails and
+    styles, the strip order; render a page or a slice and look at it. The workspace is already files (the
+    workspace JSON, the script text file, each balloon's SVG composition), and the library keeps no state
+    between calls, so the server can be a separate process over libplatemaker that edits those files; the GUI
+    already reloads a script changed outside it, and would need the same for compositions and the workspace.
+  - *Screenshots for the manual:* a view of the GUI drawn to an image (`QWidget::grab()`, offscreen platform)
+    for a named screen and state, so the manual's pictures are regenerated, not retaken by hand. This part
+    needs the GUI itself, so it is a mode of the application (or a test that writes the images) rather than the
+    library server; it can be done first and on its own.
+  Open: whether the server edits files under a running GUI (locking: `workspacelock`) or talks to it.
 
 ## MAJOR — next: 2.0.0
 

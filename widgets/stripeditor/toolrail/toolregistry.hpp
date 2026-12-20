@@ -133,6 +133,10 @@ struct Tool
 //! The rail button's tooltip: the name, and the sentence after it when there is one.
 [[nodiscard]] QString toolTooltip(const Tool& t);
 
+//! Whether @p t stays on the rail while the strip is compared with the script: what reads or paints the strip, never
+//! what creates, grades or draws a mask.
+[[nodiscard]] bool inBasicRail(const Tool& t);
+
 //! The tool with @p id, or nullptr if there is none.
 [[nodiscard]] const Tool* toolById(const QString& id);
 

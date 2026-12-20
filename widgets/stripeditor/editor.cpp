@@ -1,7 +1,6 @@
 #include "editor.hpp"
 #include "ui_editor.h"
 #include "advisorybar.hpp"
-#include "barbutton.hpp"
 #include "numberbox.hpp"
 #include "properties/colouradjustment.hpp"
 #include "toolrail/colourpair.hpp"
@@ -66,6 +65,7 @@
 #include <QStyle>
 #include <QStackedWidget>
 #include <QTimer>
+#include <QSpinBox>
 #include <QToolButton>
 #include <QTransform>
 #include <QVBoxLayout>
@@ -91,6 +91,13 @@ constexpr QLatin1String k_picturePage{"artwork"};
 /**
  * \brief How wide a splitter's grab area is. Wider than the default 1 point, which was as hard to hit as it sounds.
  */
+//! The zoom, in percent of the strip's own pixels: its bounds, where its box's bar ends, and what − and + add.
+constexpr int    k_minZoomPercent    = 2;
+constexpr int    k_maxZoomPercent    = 800;
+constexpr int    k_zoomBarMaxPercent = 400;   //!< 100 % a quarter along the bar; typing and + reach the maximum.
+constexpr int    k_zoomStepPercent   = 10;
+constexpr double k_percent           = 100.0;
+
 constexpr int k_splitterHandlePx = 4;
 
 /**
@@ -188,11 +195,10 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
             m_objects->refreshCensors();   // a censor over it read its proxy
     });
 
-    // Toolbar buttons + the graphics view come from the Designer form; the runtime wiring is here.
+    // The splitters, the graphics view and the panels' hosts come from the Designer form; the wiring is here.
     ui->setupUi(this);
     setProperty(NumberBox::k_scopeProperty, true);   // its number boxes, and its dialogs', have a bar
     m_view      = ui->graphicsView;
-    m_zoomLabel = ui->labelZoom;
 
     m_scene = new QGraphicsScene(this);
     m_view->setScene(m_scene);
@@ -214,25 +220,65 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     connect(m_view->verticalScrollBar(),   &QScrollBar::valueChanged, this, &Editor::updateVisiblePages);
     connect(m_view->horizontalScrollBar(), &QScrollBar::valueChanged, this, &Editor::updateVisiblePages);
 
-    connect(ui->buttonZoomOut,   &QToolButton::clicked, this, &Editor::zoomOut);
-    connect(ui->buttonZoomIn,    &QToolButton::clicked, this, &Editor::zoomIn);
-    connect(ui->buttonFitWidth,  &QToolButton::clicked, this, &Editor::fitWidth);
-    connect(ui->buttonZoomReset, &QToolButton::clicked, this, &Editor::resetZoom);
-    connect(ui->buttonSeams, &QToolButton::toggled, this, [this](bool on) {
+    // How the strip is looked at — the zoom, the seams, the script beside it — and *Render*: TOOL RAIL's furniture,
+    // built here, where it is wired, and handed to the rail below. Each group is one control of joined buttons.
+    const auto barButton = [](const QString& text, const QString& tip) {
+        auto* button = new QToolButton;
+        button->setText(text);
+        button->setToolTip(tip);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        return button;
+    };
+    // @p buttons joined as one control (style.qss): in a row under a field, or in a column.
+    const auto joined = [](const QList<QToolButton*>& buttons, const char* shape) {
+        auto* control = new QWidget;
+        control->setProperty("segments", shape);
+        QBoxLayout* lay = qstrcmp(shape, "column") == 0 ? static_cast<QBoxLayout*>(new QVBoxLayout(control))
+                                                         : new QHBoxLayout(control);
+        lay->setContentsMargins(0, 0, 0, 0);
+        lay->setSpacing(0);   // the buttons touch, their shared borders drawn once
+        for (int i = 0; i < buttons.size(); ++i) {
+            buttons[i]->setProperty("segment", buttons.size() == 1   ? "only"
+                                               : i == 0               ? "first"
+                                               : i == buttons.size() - 1 ? "last"
+                                                                        : "middle");
+            lay->addWidget(buttons[i]);
+        }
+        return control;
+    };
+    m_zoomBox = new QSpinBox;
+    m_zoomBox->setRange(k_minZoomPercent, k_maxZoomPercent);
+    m_zoomBox->setSingleStep(k_zoomStepPercent);
+    m_zoomBox->setSuffix(tr(" %"));
+    m_zoomBox->setProperty(NumberBox::k_barMaxProperty, k_zoomBarMaxPercent);
+    m_zoomBox->setKeyboardTracking(false);   // a typed zoom applies on Enter, not at each digit
+    m_zoomBox->setToolTip(tr("How large the strip is shown: 100 % is one strip pixel per screen pixel."));
+    connect(m_zoomBox, &QSpinBox::valueChanged, this, [this](int percent) { applyZoom(percent / k_percent); });
+    auto* fit = barButton(tr("Fit"), tr("Shows the strip as wide as the view."));
+    connect(fit, &QToolButton::clicked, this, &Editor::fitWidth);
+    auto* actual = barButton(tr("100 %"), tr("One strip pixel per screen pixel."));
+    connect(actual, &QToolButton::clicked, this, &Editor::resetZoom);
+    m_seams = barButton(tr("Seams"), tr("Show a guide line at each slice boundary."));
+    m_seams->setCheckable(true);
+    connect(m_seams, &QToolButton::toggled, this, [this](bool on) {
         for (QGraphicsLineItem *seam : std::as_const(m_seamItems))
             seam->setVisible(on);
     });
-    connect(ui->buttonRenderView, &QToolButton::clicked, this, [this] { emit renderAndViewRequested(); });
     // Comparing with the script: the canvas becomes the left side of a diff, the owner gives the right.
-    m_compare = new QToolButton;
-    m_compare->setText(tr("Script"));
+    m_compare = barButton(tr("Script"), tr("Compares the strip with the chapter's script, side by side."));
     m_compare->setCheckable(true);
-    m_compare->setToolTip(tr("Compares the strip with the chapter's script, side by side."));
-    ui->toolLayout->insertWidget(ui->toolLayout->indexOf(ui->buttonRenderView) + 1, m_compare);
-    for (QToolButton* button : {ui->buttonZoomOut, ui->buttonZoomIn, ui->buttonFitWidth, ui->buttonZoomReset,
-                                ui->buttonSeams, ui->buttonRenderView, m_compare})
-        fitBarButton(button);   // the size of the diff's bar beside it
     connect(m_compare, &QToolButton::toggled, this, &Editor::comparingRequested);
+    m_render = barButton(tr("Render"), tr("Renders the chapter and shows its output."));
+    connect(m_render, &QToolButton::clicked, this, [this] { emit renderAndViewRequested(); });
+
+    // The zoom: the box, and *Fit* and *100 %* joined under it, one control.
+    auto* zoom     = new QWidget;
+    auto* zoomRows = new QVBoxLayout(zoom);
+    zoomRows->setContentsMargins(0, 0, 0, 0);
+    zoomRows->setSpacing(0);
+    zoomRows->addWidget(m_zoomBox);
+    zoomRows->addWidget(joined({fit, actual}, "under"));
+    QWidget* strip = joined({m_seams, m_compare, m_render}, "column");
     m_diff = new Diff::View(m_view);
     ui->editorBody->insertWidget(1, m_diff);   // where the canvas was: the view takes it in
 
@@ -245,6 +291,8 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         // TOOL RAIL: the tiles, one per row of the registry, and the colour pair under them.
         m_rail    = new ToolRail(ui->toolRail, ui->specializedRail);
         m_colours = m_rail->colours();
+        m_rail->addFurniture(zoom, ToolRail::Furniture::BesideColours);
+        m_rail->addFurniture(strip, ToolRail::Furniture::UnderColours);
 
         // TOOL OPTIONS: a page per options-page key, plus the hint page for a tool that has none. The
         // pages are built and wired here; the stack only holds them and knows which one a tool shows.
@@ -795,16 +843,28 @@ void Editor::setComparing(bool on)
     if (on == ui->toolColumn->isHidden())   // already laid out so
         return;
     if (on) {
-        m_bodyState = ui->editorBody->saveState();
-        setTool(QStringLiteral("select"));   // the rail is hidden: nothing else can be armed
+        m_bodyState   = ui->editorBody->saveState();
+        m_columnState = ui->toolColumn->saveState();
+        m_panelState  = ui->rightPanel->saveState();
+        if (const Tool* armed = toolById(m_tool); !armed || !inBasicRail(*armed))
+            setTool(QStringLiteral("select"));   // its tile is hidden
+        m_rail->setBasic(true);
+        m_render->setEnabled(false);
         ui->toolColumn->hide();
+        ui->rightPanel->insertWidget(0, ui->toolRail);   // the basic rail over the panels
+        ui->rightPanel->setStretchFactor(0, 0);
         ui->editorBody->insertWidget(0, ui->rightPanel);   // the panels on the left, the script on the right
         // The strip has half the room it had: all of its width in view, once the diff beside it is laid out.
         QTimer::singleShot(0, this, &Editor::fitWidth);
     } else {
         ui->editorBody->insertWidget(2, ui->rightPanel);
+        ui->toolColumn->insertWidget(0, ui->toolRail);
+        m_rail->setBasic(false);
+        m_render->setEnabled(true);
         ui->toolColumn->show();
         ui->editorBody->restoreState(m_bodyState);
+        ui->toolColumn->restoreState(m_columnState);
+        ui->rightPanel->restoreState(m_panelState);
     }
 }
 
@@ -861,8 +921,10 @@ void Editor::storeSplitterState() const
     st.setValue(splitterKey(QStringLiteral("editorBody")),
                 m_compare->isChecked() ? m_bodyState : ui->editorBody->saveState());
     if (!m_pendingToolSplit)
-        st.setValue(splitterKey(QStringLiteral("toolRails")), ui->toolColumn->saveState());
-    st.setValue(splitterKey(QStringLiteral("rightPanel")), ui->rightPanel->saveState());
+        st.setValue(splitterKey(QStringLiteral("toolRails")),
+                    m_compare->isChecked() ? m_columnState : ui->toolColumn->saveState());
+    st.setValue(splitterKey(QStringLiteral("rightPanel")),
+                m_compare->isChecked() ? m_panelState : ui->rightPanel->saveState());
 }
 
 void Editor::setPreviewSource(const std::vector<Platemaker::Models::InputFile>&     inputs,
@@ -942,7 +1004,7 @@ void Editor::addSeamItems()
     pen.setCosmetic(true);      // stays 1px regardless of zoom
     for (int top = step; top < m_layout.stripHeight(); top += step) {
         auto *seam = m_scene->addLine(0, top, m_layout.stripWidth(), top, pen);
-        seam->setVisible(ui->buttonSeams->isChecked());
+        seam->setVisible(m_seams->isChecked());
         seam->setZValue(1);     // above the strip item
         m_seamItems.append(seam);
     }
@@ -1008,11 +1070,14 @@ void Editor::updateVisiblePages()
 
 void Editor::applyZoom(double z)
 {
-    m_zoom = qBound(0.02, z, 8.0);
+    m_zoom = qBound(k_minZoomPercent / k_percent, z, k_maxZoomPercent / k_percent);
     QTransform t;
     t.scale(m_zoom, m_zoom);
     m_view->setTransform(t);
-    m_zoomLabel->setText(QStringLiteral("%1%").arg(qRound(m_zoom * 100.0)));
+    {
+        const QSignalBlocker quiet(m_zoomBox);   // shown, not asked for
+        m_zoomBox->setValue(qRound(m_zoom * k_percent));
+    }
     if (m_objects)
         m_objects->refreshChrome();   // the grips are a fixed size on screen, so their extent changes
     updateVisiblePages();       // zoom changes how many pages are on screen
@@ -1021,8 +1086,8 @@ void Editor::applyZoom(double z)
     emit zoomChanged();
 }
 
-void Editor::zoomIn()  { applyZoom(m_zoom * 1.25); }
-void Editor::zoomOut() { applyZoom(m_zoom / 1.25); }
+void Editor::zoomIn()  { applyZoom(m_zoom + k_zoomStepPercent / k_percent); }
+void Editor::zoomOut() { applyZoom(m_zoom - k_zoomStepPercent / k_percent); }
 void Editor::resetZoom() { applyZoom(1.0); }
 
 void Editor::fitWidth()

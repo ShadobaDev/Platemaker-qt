@@ -32,7 +32,7 @@ class QToolButton;
 class QGraphicsScene;
 class QGraphicsItem;
 class QGraphicsLineItem;
-class QLabel;
+class QSpinBox;
 class QEvent;
 class QResizeEvent;
 class QAction;
@@ -296,7 +296,8 @@ public:
     [[nodiscard]] QAbstractScrollArea* canvas() const;
     /**
      * \brief Lays the editor out for comparing the strip with the script, or back: OBJECT STATE and OBJECT STACK on the
-     *        left, the tool rail and TOOL OPTIONS hidden, only selecting and moving. The owner calls it once the diff is
+     *        left under the common tool rail, its basic tiles only (inBasicRail()); the specialized rail and
+     *        TOOL OPTIONS hidden, *Render* disabled. The owner calls it once the diff is
      *        opened or closed (or refused), so the toggle says what is shown.
      */
     void setComparing(bool on);
@@ -441,7 +442,7 @@ private:
      */
     void showSubject();
 
-    Ui::Editor *ui               = nullptr; //!< Designer form (toolbar buttons + graphics view).
+    Ui::Editor *ui               = nullptr; //!< Designer form (the splitters, the graphics view, the panels' hosts).
     QGraphicsView  *m_view       = nullptr; //!< == ui->graphicsView (cached).
     QGraphicsScene *m_scene      = nullptr; //!< The scene that holds the strip and the seam guides (owned by the view).
     PageDrop            m_pageDrop;               //!< setPageDrop().
@@ -449,10 +450,13 @@ private:
     //! Lights strip page @p page for a drag over it (-1: none).
     void lightPage(int page);
     QGraphicsItem  *m_item       = nullptr; //!< The single StripItem drawing all pages (owned by the scene).
-    QLabel         *m_zoomLabel  = nullptr; //!< == ui->labelZoom (cached).
+    QSpinBox       *m_zoomBox    = nullptr; //!< The zoom, in percent, in TOOL RAIL's view block.
+    QToolButton    *m_seams      = nullptr; //!< The *Seams* toggle.
     Diff::View     *m_diff       = nullptr; //!< Around m_view, in its place in the splitter.
     QToolButton    *m_compare    = nullptr; //!< The *Script* toggle.
-    QByteArray      m_bodyState;            //!< The splitter as the author left it, while comparing lays it out anew.
+    QToolButton    *m_render     = nullptr; //!< *Render*: disabled while comparing.
+    //! The splitters as the author left them, while comparing lays them out anew.
+    QByteArray      m_bodyState, m_columnState, m_panelState;
 
     /**
      * \brief Where every drawable page landed (those the render would skip are dropped). Indices into this

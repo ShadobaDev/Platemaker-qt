@@ -117,6 +117,8 @@ struct RowSpec
     //! What an arrow adds, for a decimal spin; 0 is one unit of the last place. A number whose effect is
     //! in proportion to it wants steps that show at its usual size, and typing keeps every place.
     double      step = 0.0;
+    //! Where the number box's bar ends, for a range that reaches far past the values in use; 0 is the maximum.
+    double      barMax = 0.0;
     //! A bool's two entries, true first: it is a combo. A bool without them is a check box, `title` its text.
     const char* on  = nullptr;
     const char* off = nullptr;

@@ -1,4 +1,5 @@
 #include "properties/texteditor.hpp"
+#include "numberbox.hpp"
 #include "geometry.hpp"
 #include "typedtext.hpp"
 
@@ -206,6 +207,7 @@ TextEditor::TextEditor(QWidget* parent)
 
     m_size = new MixedSpinBox(this);
     m_size->setRange(k_textSizeMin, k_textSizeMax);
+    m_size->setProperty(NumberBox::k_barMaxProperty, k_textSizeBarMax);
     m_size->setSuffix(tr(" px"));
     // Strip-scale pixels: the same number the render uses, so a size chosen here means the same thing
     // in the output. It is not a point size and does not follow the screen's DPI.
@@ -220,6 +222,7 @@ TextEditor::TextEditor(QWidget* parent)
 
     m_lineSpacing = new QSpinBox(this);
     m_lineSpacing->setRange(k_lineSpacingMin, k_lineSpacingMax);
+    m_lineSpacing->setProperty(NumberBox::k_barMaxProperty, k_lineSpacingBarMax);
     m_lineSpacing->setSingleStep(5);
     m_lineSpacing->setSuffix(tr(" %"));
     m_lineSpacing->setToolTip(tr("Distance between lines, as a percentage of the font's own."));
@@ -227,6 +230,7 @@ TextEditor::TextEditor(QWidget* parent)
 
     m_letterSpacing = new QSpinBox(this);
     m_letterSpacing->setRange(k_letterSpacingMin, k_letterSpacingMax);
+    m_letterSpacing->setProperty(NumberBox::k_barMaxProperty, k_letterSpacingBarMax);
     m_letterSpacing->setSingleStep(10);
     m_letterSpacing->setSuffix(tr(" \u2030"));
     m_letterSpacing->setToolTip(tr("Room between letters, in thousandths of the font size: 0 is the font's own,\n"

@@ -1,4 +1,5 @@
 #include "tooloptions/masktooloptions.hpp"
+#include "numberbox.hpp"
 
 #include "segmented.hpp"
 
@@ -20,6 +21,7 @@ const auto k_growKey      = QStringLiteral("stripEditor/maskWand/grow");
 
 constexpr int k_defaultSizePx    = 40;     //!< About a letter's height on a page.
 constexpr int k_maxSizePx        = 1000;   //!< A panel's width, about: past it a mask is drawn by its nodes.
+constexpr int k_sizeBarMaxPx     = 300;    //!< Where the number box's bar ends; typing reaches the maximum.
 constexpr int k_maxTolerance     = 255;    //!< A channel's whole range: every colour.
 constexpr int k_defaultTolerance = 32;     //!< Photoshop's: a flat colour's grain, not the line beside it.
 constexpr int k_maxGrowPx        = 100;    //!< Past a frame's line, about; a wider margin is the brush's.
@@ -37,6 +39,7 @@ MaskToolOptions::MaskToolOptions(QWidget* parent)
 
     m_size = new QSpinBox(this);
     m_size->setRange(1, k_maxSizePx);
+    m_size->setProperty(NumberBox::k_barMaxProperty, k_sizeBarMaxPx);
     m_size->setSuffix(tr(" px"));
     m_size->setToolTip(tr("The brush's diameter on the strip, whatever the zoom."));
     form->addRow(tr("Size"), m_size);

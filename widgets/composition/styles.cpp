@@ -1390,10 +1390,10 @@ qreal dryInkUnworn(const StyleProperties& s)
 // The sections' rows: what the Line panel calls each number, and what its spin offers. Lengths in strip pixels.
 #define PM_TR(s) QT_TRANSLATE_NOOP("QObject", s)
 const Fields::RowSpec k_flashRows[] = {
-    {"flashOuterPitch",        PM_TR("Outer spacing:"),  1, 100, " px", PM_TR("One stroke every this many pixels along the outside of the edge.")},
-    {"flashInnerPitch",        PM_TR("Inner spacing:"),  1, 100, " px", PM_TR("One stroke every this many pixels along the inside of the edge.")},
-    {"flashOuterLength",       PM_TR("Outer length:"),   0, 200, " px", PM_TR("How far an outer stroke reaches out from the edge.")},
-    {"flashInnerLength",       PM_TR("Inner length:"),   0, 200, " px", PM_TR("How far an inner stroke reaches in from the edge.")},
+    {"flashOuterPitch",        PM_TR("Outer spacing:"),  1, 100, " px", PM_TR("One stroke every this many pixels along the outside of the edge."), 0, 0.0, 50},
+    {"flashInnerPitch",        PM_TR("Inner spacing:"),  1, 100, " px", PM_TR("One stroke every this many pixels along the inside of the edge."), 0, 0.0, 50},
+    {"flashOuterLength",       PM_TR("Outer length:"),   0, 200, " px", PM_TR("How far an outer stroke reaches out from the edge."), 0, 0.0, 80},
+    {"flashInnerLength",       PM_TR("Inner length:"),   0, 200, " px", PM_TR("How far an inner stroke reaches in from the edge."), 0, 0.0, 80},
     {"flashOuterBase",         PM_TR("Outer width:"),    0, 50,  " px", PM_TR("An outer stroke's width where it leaves the edge.")},
     {"flashInnerBase",         PM_TR("Inner width:"),    0, 50,  " px", PM_TR("An inner stroke's width where it leaves the edge.")},
     {"flashOuterPitchJitter",  PM_TR("Outer scatter:"),  0, 100, " %",  PM_TR("How much each outer stroke's place varies, as a share of the spacing.")},
@@ -1424,14 +1424,14 @@ const Fields::RowSpec k_drybrushRows[] = {
 
 //! The dashed line's numbers. Its width is the line's own.
 const Fields::RowSpec k_dashRows[] = {
-    {"dashLength", PM_TR("Dash:"), 1, 200, " px", PM_TR("How long a dash is along the edge.")},
-    {"dashGap",    PM_TR("Gap:"),  0, 200, " px", PM_TR("The gap between two dashes. It is stretched or squeezed a little so whole dashes go round; 0 draws a whole line.")},
+    {"dashLength", PM_TR("Dash:"), 1, 200, " px", PM_TR("How long a dash is along the edge."), 0, 0.0, 60},
+    {"dashGap",    PM_TR("Gap:"),  0, 200, " px", PM_TR("The gap between two dashes. It is stretched or squeezed a little so whole dashes go round; 0 draws a whole line."), 0, 0.0, 60},
 };
 
 //! The multi-line's numbers. The outline's width is the line's own.
 const Fields::RowSpec k_multiRows[] = {
     {"multiLines", PM_TR("Lines:"),       2, 10,  "",    PM_TR("How many lines, the outline among them.")},
-    {"multiGap",   PM_TR("Gap:"),         0, 100, " px", PM_TR("The space between one line and the next.")},
+    {"multiGap",   PM_TR("Gap:"),         0, 100, " px", PM_TR("The space between one line and the next."), 0, 0.0, 40},
     {"multiWidth", PM_TR("Inner width:"), 0, 50,  " px", PM_TR("How wide each line inside the outline is. The outline's width is the Width above.")},
 };
 
@@ -1439,14 +1439,14 @@ const Fields::RowSpec k_multiRows[] = {
 const Fields::RowSpec k_sketchRows[] = {
     {"sketchCore",        PM_TR("Outline:"),       0, 100, " %",  PM_TR("How wide the whole thin line under the strokes is, as a share of the width. It keeps the fill closed off whatever the strokes do; 0 leaves only the strokes.")},
     {"sketchStrokeWidth", PM_TR("Stroke width:"),  1, 100, " %",  PM_TR("How wide a pen stroke is at its widest, as a share of the width.")},
-    {"sketchLength",      PM_TR("Stroke length:"), 5, 1000, " px", PM_TR("How long a pen stroke is, a lap at most. Each varies a little about it. Short is a pen's hatching; long, loose strokes going round.")},
+    {"sketchLength",      PM_TR("Stroke length:"), 5, 1000, " px", PM_TR("How long a pen stroke is, a lap at most. Each varies a little about it. Short is a pen's hatching; long, loose strokes going round."), 0, 0.0, 400},
     {"sketchLayers",      PM_TR("Layers:"),        1, 12,  "",    PM_TR("How many strokes lie over any place of the outline: more makes the line denser.")},
     {"sketchStiffness",   PM_TR("Stiffness:"),     0, 100, " %",  PM_TR("How straight a stroke stays where the outline curves. 0 % follows the outline; more draws it straighter, so both its ends leave a curve. Each stroke varies a little about it.")},
     {"sketchSpread",      PM_TR("Spread:"),        0, 20,  " px", PM_TR("How far in or out a stroke lies from the outline. Each goes from one place to another within it, so neighbours cross."), 1},
     {"sketchEntry",       PM_TR("Taper in:"),      0, 100, " %",  PM_TR("How much of a stroke, at its start, narrows as the pen lands.")},
     {"sketchExit",        PM_TR("Taper out:"),     0, 100, " %",  PM_TR("How much of a stroke, at its end, narrows as the pen lifts off.")},
     {"sketchClockwise",   PM_TR("Direction:"),     0, 1,   "",    PM_TR("Which way round the pen goes: each stroke lands at its start and lifts off at its end."),
-     0, 0.0, PM_TR("Clockwise"), PM_TR("Counter-clockwise")},
+     0, 0.0, 0.0, PM_TR("Clockwise"), PM_TR("Counter-clockwise")},
     {"sketchBlots",       PM_TR("Blots:"),         0, 100, " %",  PM_TR("Ink spilt along the line: round spots and short strokes with round ends, here and there. Re-roll deals them again.")},
 };
 
@@ -1467,7 +1467,7 @@ const Fields::RowSpec k_roughRows[] = {
     // at the Marker's 0.03 is a wave 3 % shorter, nothing the eye sees.
     {"roughFrequency",    PM_TR("Grain:"),        0.001, 0.5, "",
      PM_TR("How fine the wobble is: about one wave every 1 / grain pixels, so 0.03 is a wave every 33 px "
-           "and 0.07 one every 14 px. Higher gives smaller, closer waves."), 3, 0.005},
+           "and 0.07 one every 14 px. Higher gives smaller, closer waves."), 3, 0.005, 0.15},
     {"roughOctaves",      PM_TR("Detail:"),       1,     8,   "",    PM_TR("How many finer wobbles ride on the first.")},
     {"roughDisplacement", PM_TR("Displacement:"), 0,     50,  " px", PM_TR("How far the outline wanders off its line."), 1},
     {"roughBlur",         PM_TR("Blur:"),         0,     10,  " px", PM_TR("How much the balloon softens after the wobble, as ink bleeding into paper. 0 keeps it sharp."), 1},
@@ -1702,10 +1702,10 @@ const Fields::RowSpec k_breakRows[] = {
     {"breaks",    PM_TR("Breaks:"),     0, BreakParams::k_maxBreaks, "",
      PM_TR("How many sharp turns the tail takes on its way, a zigzag. 0 is a plain tail.")},
     {"jog",       PM_TR("Jog:"),        0, BreakParams::k_maxJog,    " %",
-     PM_TR("How far each turn steps aside, against the tail's length."), 0, 0.0, nullptr, nullptr, "breaks"},
+     PM_TR("How far each turn steps aside, against the tail's length."), 0, 0.0, 0.0, nullptr, nullptr, "breaks"},
     {"clockwise", PM_TR("First turn:"), 0, 1,                        "",
      PM_TR("Which way the first turn goes, as the tail runs from the balloon; the next goes the other way. "
-           "Mirrors the zigzag."), 0, 0.0, PM_TR("Clockwise"), PM_TR("Counter-clockwise"), "breaks"},
+           "Mirrors the zigzag."), 0, 0.0, 0.0, PM_TR("Clockwise"), PM_TR("Counter-clockwise"), "breaks"},
 };
 const Fields::RowSpec k_circlesRows[] = {
     {"circles", PM_TR("Number:"),          1,    12,  "",

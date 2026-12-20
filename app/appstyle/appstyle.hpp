@@ -13,6 +13,8 @@
  * - **A group box's frame:** a thin rounded box broken by the title (the caller clips the title out), fainter for a
  *   group inside another. A stylesheet can only fake that break with a patch of background behind the title, which
  *   shows wherever the background is not exactly the palette's.
+ * - **Number boxes with a bar** (NumberBox::isBarBox()): − on the left, + on the right, and behind the text a fill
+ *   for the value between the minimum and the maximum. The box keeps the platform's size and frame.
  *
  * Every other control is delegated unchanged to the underlying platform style.
  */
@@ -63,7 +65,11 @@ public:
     void drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,
                        const QWidget *widget) const override;
 
-    //! Moves a group box's title in from its left line.
+    //! A number box with a bar: its frame from the platform, then the bar, − and +.
+    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *opt, QPainter *p,
+                            const QWidget *widget = nullptr) const override;
+
+    //! Moves a group box's title in from its left line; lays out a number box's −, field and +.
     QRect subControlRect(ComplexControl control, const QStyleOptionComplex *opt, SubControl sc,
                          const QWidget *widget) const override;
 
@@ -76,6 +82,11 @@ private:
     static constexpr double kNestedLineAlpha = 0.18;   //!< ...and a group's inside another, fainter.
     static constexpr double kHalfPixel       = 0.5;    //!< Lines drawn this far inside the frame, not on its edge.
     static constexpr double kFrameRadius     = 4.0;    //!< A group frame's corners.
+    static constexpr int    kStepZone        = 16;     //!< The width a number box gives its − and its +.
+    static constexpr int    kBarInset        = 3;      //!< From a number box's frame to its bar, above and below.
+    static constexpr double kBarAlpha        = 0.33;   //!< The bar: the accent, this opaque.
+    static constexpr double kStepHoverAlpha  = 0.10;   //!< A hovered − or +: the text's colour, this opaque.
+    static constexpr double kStepPressAlpha  = 0.20;   //!< ...and pressed.
 };
 
 #endif // APPSTYLE_HPP

@@ -1,6 +1,7 @@
 #include "mainwindow.hpp"
 #include "apptheme.hpp"
 #include "wheelguard.hpp"
+#include "numberbox.hpp"
 
 #include <QApplication>
 #include <QSettings>
@@ -111,6 +112,7 @@ int main(int argc, char *argv[])
     // carries all sizes, so the taskbar/window and the 64px About pixmap both come from one asset.
     a.setWindowIcon(QIcon(QStringLiteral(":/icons/app")));
     a.installEventFilter(new WheelGuard(&a));   // a scroll gesture stays on what it started on
+    a.installEventFilter(new NumberBox::Filter(&a));   // a strip-editor number box: text centred, a drag sets it
     MainWindow w;
     w.show();
     return QApplication::exec();

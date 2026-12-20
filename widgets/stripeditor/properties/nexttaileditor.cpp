@@ -1,4 +1,5 @@
 #include "properties/nexttaileditor.hpp"
+#include "numberbox.hpp"
 
 #include <QCheckBox>
 #include <QFormLayout>
@@ -23,6 +24,7 @@ NextTailEditor::NextTailEditor(QWidget* parent)
     // Aiming is a drag on the strip; these are the two things a drag cannot say.
     m_width = new QSpinBox(this);
     m_width->setRange(k_tailWidthMinPx, k_tailWidthMaxPx);
+    m_width->setProperty(NumberBox::k_barMaxProperty, k_tailWidthBarMaxPx);
     m_width->setSuffix(tr(" px"));
     m_width->setToolTip(tr("How wide the tail is where it leaves the bubble."));
     form->addRow(tr("Tail width:"), m_width);

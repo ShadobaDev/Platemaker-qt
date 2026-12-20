@@ -2,6 +2,7 @@
 #include "ui_editor.h"
 #include "advisorybar.hpp"
 #include "barbutton.hpp"
+#include "numberbox.hpp"
 #include "properties/colouradjustment.hpp"
 #include "toolrail/colourpair.hpp"
 #include "toolrail/cursors.hpp"
@@ -189,6 +190,7 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
 
     // Toolbar buttons + the graphics view come from the Designer form; the runtime wiring is here.
     ui->setupUi(this);
+    setProperty(NumberBox::k_scopeProperty, true);   // its number boxes, and its dialogs', have a bar
     m_view      = ui->graphicsView;
     m_zoomLabel = ui->labelZoom;
 

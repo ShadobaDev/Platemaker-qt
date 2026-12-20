@@ -26,6 +26,8 @@ Requires libplatemaker **0.7.1**.
 
 ### Changed
 
+- **Number boxes you can drag.** In the strip editor a number box has − and + either side of its value and a
+  bar behind it; dragging along the box sets the value, and typing works as before.
 - **One tab per chapter.** The Workspace and the open chapters are tabs on top of the window. A chapter's
   **Strip** and **Script** open as pages of its tab, after **Pages** and **Workflow**, instead of panels of their
   own, and the chapter's pages are switched from the right end of the menu bar; the chapter reopens on the page it
@@ -59,6 +61,8 @@ Requires libplatemaker **0.7.1**.
   one when it is opened, and says so.
 - **A balloon takes a click wherever it is drawn,** a Flash balloon's spikes included, not only inside its box.
 - **Disabled buttons in the profile managers look disabled.**
+- **A polygon's panel fits its column.** *Regular polygon / star…* widened it, so its controls lost their
+  right edge and the panel scrolled sideways.
 - **Scrolling a panel no longer changes the values under the pointer.** A scroll begun over a list, a number or
   a slider still changes it; begun anywhere else, it scrolls the panel past them.
 - **Hiding or showing a group in the object list no longer closes the application.** Toggling it a few times could

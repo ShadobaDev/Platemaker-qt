@@ -187,6 +187,10 @@ qt_add_executable(Platemaker
     widgets/badge/badgeitemdelegate.cpp widgets/badge/badgeitemdelegate.hpp
     # A scroll gesture stays on what it started on.
     widgets/wheelguard/wheelguard.cpp widgets/wheelguard/wheelguard.hpp
+    # The strip editor's number boxes: − and + either side of a bar.
+    widgets/numberbox/numberbox.hpp
+    widgets/numberbox/numberbox.cpp
+    widgets/numberbox/barvalue.hpp
     widgets/profiledistinction/profiledistinction.cpp widgets/profiledistinction/profiledistinction.hpp
     widgets/profileimpact/profileimpact.cpp widgets/profileimpact/profileimpact.hpp
 
@@ -238,6 +242,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/wheelguard
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/numberbox
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/pageswitcher
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/barbutton
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profiledistinction

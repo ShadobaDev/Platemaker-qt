@@ -1,4 +1,5 @@
 #include "objectstate/objectstate.hpp"
+#include "numberbox.hpp"
 #include "chain.hpp"
 
 #include <QComboBox>
@@ -37,6 +38,7 @@ namespace {
 
 constexpr double k_minPercent = 1.0;      //!< Below this a picture is a dot nobody can grab back.
 constexpr double k_maxPercent = 2000.0;   //!< A sound effect ten times the strip's width is still work.
+constexpr double k_barMaxPercent = 400.0;   //!< Where the number box's bar ends: 100 % a quarter along it.
 
 
 //! Where an expanded section is remembered — a working preference, so it follows the artist.
@@ -245,6 +247,7 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     scaleForm->setContentsMargins(0, 0, 0, 0);
     m_scale = new QDoubleSpinBox(m_scaleRow);
     m_scale->setRange(k_minPercent, k_maxPercent);
+    m_scale->setProperty(NumberBox::k_barMaxProperty, k_barMaxPercent);
     m_scale->setDecimals(1);
     m_scale->setSuffix(tr(" %"));
     m_scale->setSingleStep(5.0);
@@ -289,6 +292,8 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     m_commitTimer->setSingleShot(true);
     m_commitTimer->setInterval(k_commitDebounceMs);
     connect(m_commitTimer, &QTimer::timeout, this, [this] {
+        if (commitWaitsForRelease(m_commitTimer))
+            return;
         if (!m_subjects.isEmpty())
             emit committedMany(m_subjects);
         else if (m_hasComposition)

@@ -1,4 +1,5 @@
 #include "properties/taileditor.hpp"
+#include "numberbox.hpp"
 #include "styles.hpp"
 
 #include <QComboBox>
@@ -17,6 +18,7 @@ TailEditor::TailEditor(QWidget* parent)
 
     m_width = new QSpinBox(this);
     m_width->setRange(k_tailWidthMinPx, k_tailWidthMaxPx);
+    m_width->setProperty(NumberBox::k_barMaxProperty, k_tailWidthBarMaxPx);
     m_width->setSuffix(tr(" px"));
     m_width->setToolTip(tr("How wide this tail is where it leaves the balloon."));
     form->addRow(tr("Width:"), m_width);

@@ -1,4 +1,6 @@
 #include "appstyle.hpp"
+#include "barvalue.hpp"
+#include "numberbox.hpp"
 
 #include <QGroupBox>
 #include <QIcon>
@@ -84,6 +86,20 @@ QRect AppStyle::subControlRect(ComplexControl control, const QStyleOptionComplex
                                           SubControl sc, const QWidget *widget) const
 {
     QRect r = QProxyStyle::subControlRect(control, opt, sc, widget);
+    if (control == CC_SpinBox && NumberBox::isBarBox(widget)) {
+        // − and + at the two ends, the text between: the same box, its arrows' room shared out.
+        const QRect frame = opt->rect;
+        switch (sc) {
+        case SC_SpinBoxDown:
+            return {frame.left(), frame.top(), kStepZone, frame.height()};
+        case SC_SpinBoxUp:
+            return {frame.right() + 1 - kStepZone, frame.top(), kStepZone, frame.height()};
+        case SC_SpinBoxEditField:
+            return {frame.left() + kStepZone, r.top(), frame.width() - 2 * kStepZone, r.height()};
+        default:
+            return r;
+        }
+    }
     if (control != CC_GroupBox)
         return r;
     const auto *box = qstyleoption_cast<const QStyleOptionGroupBox *>(opt);
@@ -95,6 +111,44 @@ QRect AppStyle::subControlRect(ComplexControl control, const QStyleOptionComplex
     if (sc == SC_GroupBoxLabel)
         r.moveLeft(left + kTitleInset);
     return r;
+}
+
+void AppStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *opt, QPainter *p,
+                                  const QWidget *widget) const
+{
+    const auto *box = qstyleoption_cast<const QStyleOptionSpinBox *>(opt);
+    if (control != CC_SpinBox || !box || !NumberBox::isBarBox(widget)) {
+        QProxyStyle::drawComplexControl(control, opt, p, widget);
+        return;
+    }
+    QStyleOptionSpinBox frame = *box;
+    frame.subControls         = SC_SpinBoxFrame;   // the platform's field, without its arrows
+    QProxyStyle::drawComplexControl(control, &frame, p, widget);
+
+    p->save();
+    if (const std::optional<NumberBox::Bar> b = NumberBox::bar(widget); b && !b->mixed) {
+        QRect bar = subControlRect(control, opt, SC_SpinBoxEditField, widget);
+        bar.setTop(opt->rect.top() + kBarInset);
+        bar.setBottom(opt->rect.bottom() - kBarInset);
+        bar.setWidth(qRound(bar.width() * NumberBox::barFraction(b->value, b->low, b->high)));
+        QColor fill = opt->palette.color(QPalette::Accent);
+        fill.setAlphaF(kBarAlpha);
+        p->fillRect(bar, fill);
+    }
+    const bool enabled = opt->state & State_Enabled;
+    const auto step    = [&](SubControl sc, bool can, const QString &glyph) {
+        const QRect zone = subControlRect(control, opt, sc, widget);
+        if (enabled && can && (box->activeSubControls & sc)) {
+            QColor tint = opt->palette.color(QPalette::Text);
+            tint.setAlphaF((opt->state & State_Sunken) ? kStepPressAlpha : kStepHoverAlpha);
+            p->fillRect(zone, tint);
+        }
+        p->setPen(opt->palette.color(enabled && can ? QPalette::Active : QPalette::Disabled, QPalette::Text));
+        p->drawText(zone, Qt::AlignCenter, glyph);
+    };
+    step(SC_SpinBoxDown, box->stepEnabled & QAbstractSpinBox::StepDownEnabled, QString(QChar(0x2212)));
+    step(SC_SpinBoxUp, box->stepEnabled & QAbstractSpinBox::StepUpEnabled, QStringLiteral("+"));
+    p->restore();
 }
 
 void AppStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,

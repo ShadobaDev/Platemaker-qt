@@ -51,6 +51,7 @@ add_executable(platemaker-gui-tests
     test_script.cpp
     test_script_engine.cpp
     test_accent.cpp
+    test_numberbox.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/names.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/composition.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/elementid.cpp
@@ -103,6 +104,8 @@ add_executable(platemaker-gui-tests
 target_include_directories(platemaker-gui-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/widgets/composition
     ${CMAKE_SOURCE_DIR}/app/accent
+    # A number box's bar as numbers: header-only, no Qt.
+    ${CMAKE_SOURCE_DIR}/widgets/numberbox
     # One root, as in the app: includes name their folder, e.g. "properties/propertygroup.hpp" for
     # carriesGroup(), which is header-only and QWidget-free so the rule can be tested.
     ${CMAKE_SOURCE_DIR}/widgets/stripeditor

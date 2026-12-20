@@ -70,7 +70,7 @@ public:
 
     /**
      * \brief The kind's parameter rows (the corner, the lobes, the edge), apart from the tiles: the panel
-     *        lays them out where it wants them (ObjectState: under the sections). Not in this widget's layout.
+     *        lays them out where it wants them (OBJECT STATE and TOOL OPTIONS: under the tiles). Not in this widget's layout.
      */
     [[nodiscard]] QWidget* parameters() const { return m_parameters; }
 

@@ -112,6 +112,17 @@ void followVisibility(QWidget* follower, const QList<QWidget*>& watched)
     f->sync();
 }
 
+//! The Shape section's content: the tiles, and under them the kind's parameter rows, as TOOL OPTIONS lays them.
+QWidget* withShapeParameters(ShapeEditor* shape)
+{
+    auto* content = new QWidget;
+    auto* lay     = new QVBoxLayout(content);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->addWidget(shape);
+    lay->addWidget(shape->parameters());
+    return content;
+}
+
 /**
  * Widens the labels of every form in @p panel to the widest one's, less the indent of a form inside a
  * section, so the forms stacked one under another read as one column: every field starts at one place,
@@ -214,7 +225,7 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     // where it was and the panel does not shuffle under the cursor.
     for (PropertyGroupEditor* e : editors) {
         auto* section = new CollapsibleSection(sectionTitle(e->group()), this);
-        section->setContent(e);
+        section->setContent(e == m_groups.shape() ? withShapeParameters(m_groups.shape()) : e);
         lay->addWidget(section);
         m_sections.insert(int(e->group()), section);
 
@@ -230,12 +241,6 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     rule->setFrameShadow(QFrame::Sunken);
     lay->addWidget(rule);
     followVisibility(rule, QList<QWidget*>(m_sections.cbegin(), m_sections.cend()));
-
-    // The shape's parameters under the sections: its tiles stay in its section at the top, and the rows
-    // show with it.
-    QWidget* shapeParameters = m_groups.shape()->parameters();
-    lay->addWidget(shapeParameters);
-    followVisibility(shapeParameters, {m_sections.value(int(PropertyGroup::Shape))});
 
     // Under the sections and above the actions: what the object *is* composited as. It is not one of
     // the groups — it belongs to the overlay, not to the composition — so it sits outside them, and it is

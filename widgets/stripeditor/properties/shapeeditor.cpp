@@ -122,7 +122,8 @@ ShapeEditor::ShapeEditor(QWidget* parent)
     m_regular = new QPushButton(tr("Regular polygon / star…"), this);
     m_regular->setToolTip(tr("Replaces the points with a regular polygon or a star, irregular if you like. "
                              "They stay free to move afterwards."));
-    m_form->addRow(QString(), m_regular);
+    // An action, not a field: the row's whole width, so its text never widens the panel past its column.
+    m_form->addRow(m_regular);
     connect(m_regular, &QPushButton::clicked, this, &ShapeEditor::makeRegular);
 
     // The edge: laid over whichever outline.

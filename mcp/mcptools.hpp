@@ -16,7 +16,8 @@
  * changes registers it). Answers `initialize`, `ping`, `tools/list` and `tools/call`; any other request is
  * "method not found", and a notification (a message without an id) is answered by nothing.
  *
- * A tool is marked as one that writes or not: while read-only, the writing ones are neither listed nor run.
+ * A tool reads, writes, or controls the session writing needs (take and release control). While read-only,
+ * only the reading ones are listed and run; a writing one runs only when the write gate lets it.
  */
 class McpTools
 {
@@ -24,34 +25,57 @@ public:
     //! The protocol revision this server implements (MCP specification, by its date).
     static constexpr char k_protocolVersion[] = "2025-06-18";
 
+    //! One connection, as the tools see it.
+    struct Peer
+    {
+        int     id = 0;
+        QString client;   //!< What `initialize` said it is (clientInfo.name), e.g. "claude-code"; empty before.
+    };
+
+    enum class Kind
+    {
+        Read,      //!< Changes nothing: runs any time.
+        Write,     //!< Changes the document: only through the write gate (a session held by this peer).
+        Control,   //!< Starts or ends a session: hidden, like writes, while read-only.
+    };
+
     struct Tool
     {
         QString     name;
-        QString     description;
+        QString     title;         //!< For people: what the window says the assistant did ("changed the script").
+        QString     description;   //!< For the assistant.
         QJsonObject inputSchema;   //!< A JSON Schema of the arguments; an object with no properties if none.
-        bool        writes = false;
-        //! Runs the tool on its arguments; answers a `tools/call` result (see text()).
-        std::function<QJsonObject(const QJsonObject& arguments)> run;
+        Kind        kind = Kind::Read;
+        //! Runs the tool on its arguments, for @p peer; answers a `tools/call` result (see text()).
+        std::function<QJsonObject(const QJsonObject& arguments, const Peer& peer)> run;
     };
 
     void add(Tool tool) { m_tools.push_back(std::move(tool)); }
     void setReadOnly(bool readOnly) { m_readOnly = readOnly; }
     [[nodiscard]] bool readOnly() const { return m_readOnly; }
 
+    //! Why @p peer may not write now; empty if it may. Without a gate nothing may write.
+    void setWriteGate(std::function<QString(const Peer& peer)> gate) { m_writeGate = std::move(gate); }
+    //! Told of every tool about to run, before it runs.
+    void setObserver(std::function<void(const Peer& peer, const Tool& tool)> observer) { m_observer = std::move(observer); }
+
     /**
-     * \brief Answers one message: a JSON-RPC request as UTF-8 JSON, without its line break.
+     * \brief Answers one message from @p peer: a JSON-RPC request as UTF-8 JSON, without its line break.
      * \return The answer, compact JSON on one line without a line break; empty for a notification.
      */
-    [[nodiscard]] QByteArray handle(const QByteArray& message) const;
+    [[nodiscard]] QByteArray handle(const QByteArray& message, Peer& peer) const;
 
     //! A `tools/call` result holding @p text; @p error marks a tool that failed (the assistant reads why).
     [[nodiscard]] static QJsonObject text(const QString& text, bool error = false);
 
 private:
     [[nodiscard]] const Tool* find(const QString& name) const;
+    [[nodiscard]] bool        listed(const Tool& tool) const { return !(m_readOnly && tool.kind != Kind::Read); }
 
-    std::vector<Tool> m_tools;
-    bool              m_readOnly = false;
+    std::vector<Tool>                                m_tools;
+    bool                                             m_readOnly = false;
+    std::function<QString(const Peer&)>              m_writeGate;
+    std::function<void(const Peer&, const Tool&)>    m_observer;
 };
 
 #endif // MCPTOOLS_HPP

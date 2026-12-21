@@ -43,7 +43,7 @@ const McpTools::Tool* McpTools::find(const QString& name) const
     return nullptr;
 }
 
-QByteArray McpTools::handle(const QByteArray& message) const
+QByteArray McpTools::handle(const QByteArray& message, Peer& peer) const
 {
     QJsonParseError    parse{};
     const QJsonDocument doc = QJsonDocument::fromJson(message, &parse);
@@ -61,6 +61,7 @@ QByteArray McpTools::handle(const QByteArray& message) const
 
     if (method == QLatin1String("initialize")) {
         const QJsonObject client = params.value("clientInfo").toObject();
+        peer.client              = client.value("name").toString();
         qInfo("AI assistant: %s %s connected.", qPrintable(client.value("name").toString()),
               qPrintable(client.value("version").toString()));
         return answer(id, {{"protocolVersion", k_protocolVersion},
@@ -69,15 +70,19 @@ QByteArray McpTools::handle(const QByteArray& message) const
                                                       {"version", QCoreApplication::applicationVersion()}}},
                            {"instructions", QStringLiteral(
                                 "Platemaker is a comic-lettering application open on the author's screen. "
-                                "Everything you change is drawn at once and can be undone by the author.")}});
+                                "Reading needs nothing. To change anything, first call take_control with a short "
+                                "label of the job, make the changes (the author watches them drawn), then call "
+                                "release_control. Meanwhile the author cannot use Platemaker, so release it as soon "
+                                "as the job is done; the author may stop you at any moment. Every job you finish is "
+                                "one step the author can undo.")}});
     }
     if (method == QLatin1String("ping"))
         return answer(id, {});
     if (method == QLatin1String("tools/list")) {
         QJsonArray tools;
         for (const Tool& t : m_tools)
-            if (!(t.writes && m_readOnly))
-                tools.append(QJsonObject{{"name", t.name}, {"description", t.description},
+            if (listed(t))
+                tools.append(QJsonObject{{"name", t.name}, {"title", t.title}, {"description", t.description},
                                          {"inputSchema", t.inputSchema}});
         return answer(id, {{"tools", tools}});
     }
@@ -85,10 +90,17 @@ QByteArray McpTools::handle(const QByteArray& message) const
         const Tool* tool = find(params.value("name").toString());
         if (!tool)
             return failure(id, k_invalidParams, QStringLiteral("Unknown tool: %1").arg(params.value("name").toString()));
-        if (tool->writes && m_readOnly)
-            return answer(id, text(QStringLiteral("The author lets the assistant read only: %1 changes the "
-                                                  "document, so it was not run.").arg(tool->name), true));
-        return answer(id, tool->run(params.value("arguments").toObject()));
+        if (!listed(*tool))
+            return answer(id, text(QStringLiteral("The author lets the assistant read only: %1 was not run.")
+                                       .arg(tool->name), true));
+        if (tool->kind == Kind::Write) {
+            const QString refused = m_writeGate ? m_writeGate(peer) : QStringLiteral("Nothing may change now.");
+            if (!refused.isEmpty())
+                return answer(id, text(refused, true));
+        }
+        if (m_observer)
+            m_observer(peer, *tool);
+        return answer(id, tool->run(params.value("arguments").toObject(), peer));
     }
     return failure(id, k_methodNotFound, QStringLiteral("Method not found: %1").arg(method));
 }

@@ -66,11 +66,15 @@ void McpServer::listen()
 void McpServer::serve(LocalPipe::Connection* connection)
 {
     auto pending = std::make_shared<QByteArray>();   // a line may arrive in pieces
+    auto peer    = std::make_shared<McpTools::Peer>();
+    peer->id     = ++m_lastPeer;
+    // Gone however it goes: the client left, or access was turned off and took its connections along.
+    connect(connection, &QObject::destroyed, this, [this, id = peer->id] { emit peerGone(id); });
     connect(connection, &LocalPipe::Connection::closed, connection, &QObject::deleteLater);
-    connect(connection, &LocalPipe::Connection::received, this, [this, connection, pending](const QByteArray& bytes) {
+    connect(connection, &LocalPipe::Connection::received, this, [this, connection, pending, peer](const QByteArray& bytes) {
         pending->append(bytes);
         for (const QByteArray& line : LocalPipe::takeLines(*pending)) {
-            const QByteArray reply = m_tools.handle(line);
+            const QByteArray reply = m_tools.handle(line, *peer);
             if (!reply.isEmpty())
                 connection->write(reply + '\n');
         }

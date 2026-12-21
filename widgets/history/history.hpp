@@ -118,6 +118,17 @@ public:
      */
     bool edit(const QString& label, std::initializer_list<Touch> touched, const std::function<void()>& mutate);
 
+    /**
+     * \brief Gathers the steps recorded from now on into one, labelled @p label: an AI assistant's whole job is
+     *        one Ctrl+Z.
+     *
+     * The step opens with the first edit that records one, so a timeline nothing touched gains no empty step,
+     * and holds any number of edits whatever k_depth says.
+     */
+    void beginGroup(const QString& label);
+    //! Closes the group; answers whether it holds a step (which is then the last one on the stack).
+    bool endGroup();
+
     //! What is called with a message when an edit changed a scope it did not declare.
     void setUndeclaredHandler(std::function<void(const QString&)> handler) { m_undeclared = std::move(handler); }
 
@@ -142,6 +153,8 @@ private:
     QUndoStack*                         m_stack = nullptr;
     QHash<QString, HistoryScope*>       m_scopes;
     std::optional<Open>                 m_open;   //!< The edit being run, while one is.
+    std::optional<QString>              m_group;  //!< beginGroup()'s label, until endGroup().
+    bool                                m_grouping = false;   //!< The group's step is open on the stack.
     std::function<void(const QString&)> m_undeclared;
 };
 

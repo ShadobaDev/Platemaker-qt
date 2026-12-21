@@ -3,6 +3,7 @@
 #include "pageswitcher.hpp"
 #include "advisories.hpp"
 #include "advisorybar.hpp"
+#include "mcpcontrol.hpp"
 #include "mcpserver.hpp"
 #include "badge.hpp"
 #include "svg.hpp"
@@ -340,6 +341,13 @@ MainWindow::MainWindow(QWidget *parent)
         statusBar()->addPermanentWidget(m_assistantBadge);
     });
     m_assistant->apply(McpSettings::load());
+    // What a session may touch: the workspace's timeline and every project's, made now if not yet.
+    new McpControl(*m_assistant, *this, [this] {
+        QList<History*> timelines{m_workspaceHistory};
+        for (int i = 0; i < int(m_workspace.projectItems.size()); ++i)
+            timelines << historyFor(i);
+        return timelines;
+    }, this);
 
     // Coming back to this window is when a takeover from another computer is worth hearing about — before
     // any more work goes into a workspace that can no longer be saved where it is.

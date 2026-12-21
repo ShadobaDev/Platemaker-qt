@@ -53,6 +53,7 @@ qt_add_executable(Platemaker
     mcp/mcptools.cpp mcp/mcptools.hpp
     mcp/mcpserver.cpp mcp/mcpserver.hpp
     mcp/mcpbridge.cpp mcp/mcpbridge.hpp
+    mcp/mcpcontrol.cpp mcp/mcpcontrol.hpp
 
     # Widgets / dialogs — each in its own folder under widgets/ (.cpp/.hpp/.ui together).
     widgets/imagetile/imagetile.cpp widgets/imagetile/imagetile.hpp widgets/imagetile/imagetile.ui

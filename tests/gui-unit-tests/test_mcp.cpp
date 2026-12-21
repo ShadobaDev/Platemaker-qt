@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -52,70 +53,104 @@ QString testSocketName()
     return QStringLiteral("platemaker-assistant-test-") + QUuid::createUuid().toString(QUuid::Id128);
 }
 
-McpTools withTwoTools()
+//! Answers @p message as from the peer numbered @p peerId.
+QByteArray ask(const McpTools& tools, const QByteArray& message, int peerId = 1)
 {
-    McpTools tools;
-    tools.add({"look", "Reads.", QJsonObject{{"type", "object"}}, false,
-               [](const QJsonObject& a) { return McpTools::text("seen " + a.value("what").toString()); }});
-    tools.add({"change", "Writes.", QJsonObject{{"type", "object"}}, true,
-               [](const QJsonObject&) { return McpTools::text("changed"); }});
+    McpTools::Peer peer{peerId, {}};
+    return tools.handle(message, peer);
+}
+
+QJsonObject called(const McpTools& tools, const QString& name, int peerId = 1)
+{
+    return parsed(ask(tools, request("tools/call", {{"name", name}}), peerId)).value("result").toObject();
+}
+
+McpTools withThreeTools()
+{
+    const QJsonObject any{{"type", "object"}};
+    McpTools          tools;
+    tools.add({"look", "looked", "Reads.", any, McpTools::Kind::Read,
+               [](const QJsonObject& a, const McpTools::Peer&) { return McpTools::text("seen " + a.value("what").toString()); }});
+    tools.add({"change", "changed", "Writes.", any, McpTools::Kind::Write,
+               [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("changed"); }});
+    tools.add({"take", "took", "Takes control.", any, McpTools::Kind::Control,
+               [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("taken"); }});
     return tools;
 }
 
 QStringList listed(const McpTools& tools)
 {
     QStringList names;
-    for (const QJsonValue& t : parsed(tools.handle(request("tools/list"))).value("result").toObject().value("tools").toArray())
+    for (const QJsonValue& t : parsed(ask(tools, request("tools/list"))).value("result").toObject().value("tools").toArray())
         names << t.toObject().value("name").toString();
     return names;
 }
 
 } // namespace
 
-TEST(McpTools, InitializeSaysWhoAndWhichRevision)
+TEST(McpTools, InitializeSaysWhoAndWhichRevisionAndLearnsWhoAsks)
 {
-    const QJsonObject answer = parsed(McpTools{}.handle(request(
-        "initialize", {{"protocolVersion", "2025-06-18"}, {"clientInfo", QJsonObject{{"name", "test"}}}}, 7)));
+    McpTools::Peer    peer{1, {}};
+    const QJsonObject answer = parsed(McpTools{}.handle(
+        request("initialize", {{"protocolVersion", "2025-06-18"}, {"clientInfo", QJsonObject{{"name", "claude-code"}}}}, 7),
+        peer));
     EXPECT_EQ(answer.value("id").toInt(), 7);
     const QJsonObject result = answer.value("result").toObject();
     EXPECT_EQ(result.value("protocolVersion").toString(), QLatin1String(McpTools::k_protocolVersion));
     EXPECT_EQ(result.value("serverInfo").toObject().value("name").toString(), "Platemaker");
     EXPECT_TRUE(result.value("capabilities").toObject().contains("tools"));
+    EXPECT_EQ(peer.client, "claude-code");
 }
 
 TEST(McpTools, ANotificationIsNotAnswered)
 {
-    EXPECT_TRUE(McpTools{}.handle(R"({"jsonrpc":"2.0","method":"notifications/initialized"})").isEmpty());
+    EXPECT_TRUE(ask(McpTools{}, R"({"jsonrpc":"2.0","method":"notifications/initialized"})").isEmpty());
 }
 
 TEST(McpTools, WhatIsNotARequestIsAnError)
 {
     const McpTools tools;
-    EXPECT_EQ(parsed(tools.handle("{not json")).value("error").toObject().value("code").toInt(), -32700);
-    EXPECT_EQ(parsed(tools.handle(request("resources/list"))).value("error").toObject().value("code").toInt(), -32601);
-    EXPECT_EQ(parsed(tools.handle(request("tools/call", {{"name", "nothing"}}))).value("error").toObject().value("code").toInt(),
+    EXPECT_EQ(parsed(ask(tools, "{not json")).value("error").toObject().value("code").toInt(), -32700);
+    EXPECT_EQ(parsed(ask(tools, request("resources/list"))).value("error").toObject().value("code").toInt(), -32601);
+    EXPECT_EQ(parsed(ask(tools, request("tools/call", {{"name", "nothing"}}))).value("error").toObject().value("code").toInt(),
               -32602);
-    EXPECT_TRUE(parsed(tools.handle(request("ping"))).contains("result"));
+    EXPECT_TRUE(parsed(ask(tools, request("ping"))).contains("result"));
 }
 
 TEST(McpTools, AToolRunsOnItsArguments)
 {
-    const QJsonObject result = parsed(withTwoTools().handle(
+    const QJsonObject result = parsed(ask(withThreeTools(),
         request("tools/call", {{"name", "look"}, {"arguments", QJsonObject{{"what", "zażółć"}}}}))).value("result").toObject();
     EXPECT_FALSE(result.value("isError").toBool());
     EXPECT_EQ(result.value("content").toArray().first().toObject().value("text").toString(), QStringLiteral("seen zażółć"));
 }
 
-TEST(McpTools, ReadOnlyHidesAndRefusesWhatWrites)
+TEST(McpTools, ReadOnlyHidesAndRefusesAllButReading)
 {
-    McpTools tools = withTwoTools();
-    EXPECT_EQ(listed(tools), (QStringList{"look", "change"}));
+    McpTools tools = withThreeTools();
+    tools.setWriteGate([](const McpTools::Peer&) { return QString(); });
+    EXPECT_EQ(listed(tools), (QStringList{"look", "change", "take"}));
 
     tools.setReadOnly(true);
     EXPECT_EQ(listed(tools), QStringList{"look"});
-    const QJsonObject refused =
-        parsed(tools.handle(request("tools/call", {{"name", "change"}}))).value("result").toObject();
+    EXPECT_TRUE(called(tools, "change").value("isError").toBool());
+    EXPECT_TRUE(called(tools, "take").value("isError").toBool());
+}
+
+TEST(McpTools, AWriteRunsOnlyWhereTheGateLetsIt)
+{
+    McpTools tools = withThreeTools();
+    EXPECT_TRUE(called(tools, "change").value("isError").toBool()) << "without a gate, nothing may write";
+
+    QStringList ran;
+    tools.setObserver([&](const McpTools::Peer& p, const McpTools::Tool& t) { ran << QStringLiteral("%1:%2").arg(p.id).arg(t.title); });
+    tools.setWriteGate([](const McpTools::Peer& p) { return p.id == 1 ? QString() : QStringLiteral("not you"); });
+    EXPECT_FALSE(called(tools, "change", 1).value("isError").toBool());
+    const QJsonObject refused = called(tools, "change", 2);
     EXPECT_TRUE(refused.value("isError").toBool());
+    EXPECT_EQ(refused.value("content").toArray().first().toObject().value("text").toString(), "not you");
+    EXPECT_FALSE(called(tools, "take", 2).value("isError").toBool()) << "control is not a write: the gate is not asked";
+    EXPECT_EQ(ran, (QStringList{"1:changed", "2:took"})) << "told of what runs, not of what is refused";
 }
 
 TEST(McpServer, AnswersALineSentInPiecesOverTheLocalSocket)
@@ -164,12 +199,30 @@ TEST(McpServer, ASecondListenerUnderTheSameNameIsRefused)
     EXPECT_FALSE(second.isListening());
 }
 
-TEST(McpBridge, ForwardsWhileTheApplicationListensAndAnswersForItWhileNot)
+TEST(McpBridge, AnswersForTheApplicationItCannotReachAndIsGone)
 {
-    const QString name = testSocketName();
-    QByteArrayList lines;
-    std::mutex     lock;
-    const auto     got = [&] {
+    QByteArrayList   lines;
+    std::atomic<int> gone{0};
+    McpBridge        bridge([&](const QByteArray& line) { lines << line; }, [&] { ++gone; }, testSocketName());
+
+    bridge.forward(R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
+    EXPECT_TRUE(lines.isEmpty()) << "a notification is not answered, not even with an error";
+    bridge.forward(request("ping", {}, 1));
+    ASSERT_EQ(lines.size(), 1);
+    EXPECT_EQ(parsed(lines.first()).value("error").toObject().value("message").toString(),
+              QLatin1String(McpBridge::k_unreachable));
+    EXPECT_GE(gone.load(), 1);
+}
+
+TEST(McpBridge, ForwardsWhileTheApplicationListensAndIsGoneWhenItStops)
+{
+    const QString    name = testSocketName();
+    McpServer        server(nullptr, name);
+    server.apply({true, false});
+    QByteArrayList   lines;
+    std::mutex       lock;
+    std::atomic<int> gone{0};
+    const auto       got = [&] {
         const std::lock_guard l(lock);
         return lines;
     };
@@ -178,24 +231,14 @@ TEST(McpBridge, ForwardsWhileTheApplicationListensAndAnswersForItWhileNot)
             const std::lock_guard l(lock);
             lines << line;
         },
-        name);
+        [&] { ++gone; }, name);
 
-    bridge.forward(request("ping", {}, 1));
-    bridge.forward(R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
-    ASSERT_EQ(got().size(), 1);   // the notification is not answered, not even with an error
-    EXPECT_EQ(parsed(got().first()).value("error").toObject().value("message").toString(),
-              QLatin1String(McpBridge::k_unreachable));
-
-    McpServer server(nullptr, name);   // the author turns access on: the same bridge now gets through
-    server.apply({true, false});
     bridge.forward(request("ping", {}, 2));
-    ASSERT_TRUE(until([&] { return got().size() == 2; }));
+    ASSERT_TRUE(until([&] { return got().size() == 1; }));
     EXPECT_EQ(parsed(got().last()).value("id").toInt(), 2);
     EXPECT_TRUE(parsed(got().last()).contains("result"));
+    EXPECT_EQ(gone.load(), 0);
 
-    server.apply({false, false});   // and off again: the bridge answers for it once more
-    EXPECT_TRUE(until([&] {
-        bridge.forward(request("ping", {}, 3));
-        return got().size() >= 3 && parsed(got().last()).contains("error");
-    }));
+    server.apply({false, false});   // the author turns access off, or closes Platemaker: the bridge goes too
+    EXPECT_TRUE(until([&] { return gone.load() > 0; }));
 }

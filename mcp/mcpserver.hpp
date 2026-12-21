@@ -47,6 +47,8 @@ public:
 signals:
     //! After apply(): whether it listens, or whether it is read-only, may have changed.
     void changed();
+    //! The connection known to the tools as McpTools::Peer::id @p peer is gone.
+    void peerGone(int peer);
 
 private:
     void listen();
@@ -56,6 +58,7 @@ private:
     QString       m_name;
     McpTools      m_tools;
     LocalPipe::Listener* m_listener = nullptr;
+    int                  m_lastPeer = 0;   //!< Connections are numbered from 1, never reused.
 };
 
 #endif // MCPSERVER_HPP

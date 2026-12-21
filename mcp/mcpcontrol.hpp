@@ -89,6 +89,8 @@ private:
     [[nodiscard]] QJsonObject take(const QJsonObject& arguments, const McpTools::Peer& peer);
     [[nodiscard]] QJsonObject release(const McpTools::Peer& peer);
     [[nodiscard]] QString     refusal(const McpTools::Peer& peer) const;
+    //! The `screenshot` tool: a window as on screen, without the frame and the banner, in logical pixels.
+    [[nodiscard]] QJsonObject screenshot(const QJsonObject& arguments);
     void                      halt();
     //! Ends the session and lifts the lock; answers the timelines that hold a step of it.
     QList<History*> end();

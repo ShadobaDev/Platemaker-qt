@@ -3,11 +3,13 @@
 #include "mcpserver.hpp"
 
 #include <QApplication>
+#include <QBuffer>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 #include <QTimer>
 #include <QUndoStack>
@@ -56,6 +58,19 @@ const KnownAgent* known(const QString& said)
 QJsonObject schema(const char* json)
 {
     return QJsonDocument::fromJson(json).object();
+}
+
+//! The application's windows on screen: a window, a dialog, a floating dock (a tool window); not a menu or a
+//! tooltip. By type: Qt::Popup's flag holds Qt::Window's bit, so a mask test would turn every window away.
+QList<QWidget*> windowsOnScreen()
+{
+    QList<QWidget*> windows;
+    for (QWidget* w : QApplication::topLevelWidgets()) {
+        const Qt::WindowType type = w->windowType();
+        if (w->isVisible() && (type == Qt::Window || type == Qt::Dialog || type == Qt::Tool))
+            windows << w;
+    }
+    return windows;
 }
 
 //! The frame drawn around a window while an assistant is in control; clicks go through it to nothing (the lock).
@@ -144,6 +159,13 @@ McpControl::McpControl(McpServer& server, QWidget& window, std::function<QList<H
                               "since take_control becomes one step the author can undo."),
                schema(R"({"type":"object","properties":{}})"), McpTools::Kind::Control,
                [this](const QJsonObject&, const McpTools::Peer& p) { return release(p); }});
+    tools.add({QStringLiteral("screenshot"), tr("looked at the window"),
+               QStringLiteral("A picture of a Platemaker window as it is on screen now, in its logical pixels: the main "
+                              "window, or another open window (a dialog, a floating panel) named by its title. It "
+                              "shows what the author sees; it does not open or switch anything."),
+               schema(R"({"type":"object","properties":{
+                   "window":{"type":"string","description":"Optional: the title of the window to picture; the main window if left out."}}})"),
+               McpTools::Kind::Read, [this](const QJsonObject& a, const McpTools::Peer&) { return screenshot(a); }});
     tools.setWriteGate([this](const McpTools::Peer& p) { return refusal(p); });
     tools.setObserver([this](const McpTools::Peer& p, const McpTools::Tool& tool) {
         if (m_session && m_session->peer == p.id) {
@@ -248,16 +270,53 @@ void McpControl::halt()
             h->stack()->undo();
 }
 
+QJsonObject McpControl::screenshot(const QJsonObject& arguments)
+{
+    QWidget*      target = &m_window;
+    const QString title  = arguments.value("window").toString();
+    if (!title.isEmpty()) {
+        target = nullptr;
+        QStringList titles;
+        for (QWidget* w : windowsOnScreen()) {
+            titles << w->windowTitle();
+            if (w->windowTitle() == title)
+                target = w;
+        }
+        if (!target)
+            return McpTools::text(QStringLiteral("No window \"%1\". The windows: %2.")
+                                      .arg(title, titles.join(QStringLiteral(", "))),
+                                  true);
+    }
+
+    // The frame and the banner are not part of the window: hidden for the grab, shown again before the screen
+    // is painted, so the author sees at most a flicker.
+    const auto hud = [this](bool visible) {
+        for (const QPointer<QWidget>& f : std::as_const(m_frames))
+            if (f)
+                f->setVisible(visible);
+        if (m_banner)
+            m_banner->setVisible(visible);
+    };
+    hud(false);
+    const QPixmap grabbed = target->grab();
+    hud(true);
+
+    // In logical pixels, the layout as Qt lays it out: a model scales a larger picture down anyway.
+    QImage picture = grabbed.toImage();
+    if (picture.size() != target->size())
+        picture = picture.scaled(target->size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    QByteArray png;
+    QBuffer    buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    picture.save(&buffer, "PNG");
+    return McpTools::image(png);
+}
+
 void McpControl::showHud()
 {
     const QColor colour = m_session->agent.colour;
-    for (QWidget* w : QApplication::topLevelWidgets()) {
-        // A window, a dialog, a floating dock (a tool window); not a menu or a tooltip. By type: Qt::Popup's
-        // flag holds Qt::Window's bit, so a mask test would turn every window away.
-        const Qt::WindowType type = w->windowType();
-        if (w->isVisible() && (type == Qt::Window || type == Qt::Dialog || type == Qt::Tool))
-            m_frames << new Frame(w, colour);
-    }
+    for (QWidget* w : windowsOnScreen())
+        m_frames << new Frame(w, colour);
 
     m_banner = new QWidget(&m_window);
     m_banner->setAutoFillBackground(true);

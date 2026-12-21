@@ -35,6 +35,13 @@ QJsonObject McpTools::text(const QString& text, bool error)
     return {{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}}, {"isError", error}};
 }
 
+QJsonObject McpTools::image(const QByteArray& png)
+{
+    return {{"content", QJsonArray{QJsonObject{{"type", "image"},
+                                               {"data", QString::fromLatin1(png.toBase64())},
+                                               {"mimeType", "image/png"}}}}};
+}
+
 const McpTools::Tool* McpTools::find(const QString& name) const
 {
     for (const Tool& t : m_tools)

@@ -71,6 +71,8 @@ public:
 
     //! A `tools/call` result holding @p text; @p error marks a tool that failed (the assistant reads why).
     [[nodiscard]] static QJsonObject text(const QString& text, bool error = false);
+    //! A `tools/call` result holding a picture: @p png, the bytes of a PNG file.
+    [[nodiscard]] static QJsonObject image(const QByteArray& png);
 
 private:
     [[nodiscard]] const Tool* find(const QString& name) const;

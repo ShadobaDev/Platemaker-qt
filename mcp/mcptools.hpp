@@ -4,6 +4,7 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 #include <vector>
@@ -15,6 +16,10 @@
  * Knows nothing of sockets (McpServer carries the lines) nor of the application (whoever owns what a tool
  * changes registers it). Answers `initialize`, `ping`, `tools/list` and `tools/call`; any other request is
  * "method not found", and a notification (a message without an id) is answered by nothing.
+ *
+ * What the assistant is told — the instructions, and each tool's name, description and arguments — is declared by
+ * a manifest (mcp/tools.json); the work of each tool is bound to its name by whoever owns what it touches. A tool
+ * declared with no work bound is neither listed nor run.
  *
  * A tool reads, writes, or controls the session writing needs (take and release control). While read-only,
  * only the reading ones are listed and run; a writing one runs only when the write gate lets it.
@@ -43,6 +48,9 @@ public:
         Control,   //!< Starts or ends a session: hidden, like writes, while read-only.
     };
 
+    //! Runs a tool on its arguments, for @p peer; answers a `tools/call` result (see text()).
+    using Run = std::function<QJsonObject(const QJsonObject& arguments, const Peer& peer)>;
+
     struct Tool
     {
         QString     name;
@@ -50,11 +58,20 @@ public:
         QString     description;   //!< For the assistant.
         QJsonObject inputSchema;   //!< A JSON Schema of the arguments; an object with no properties if none.
         Kind        kind = Kind::Read;
-        //! Runs the tool on its arguments, for @p peer; answers a `tools/call` result (see text()).
-        std::function<QJsonObject(const QJsonObject& arguments, const Peer& peer)> run;
+        Run         run;           //!< Empty until bound.
     };
 
-    void add(Tool tool) { m_tools.push_back(std::move(tool)); }
+    /**
+     * \brief Declares the instructions and the tools @p manifest lists, in its order: UTF-8 JSON in the form of
+     *        mcp/tools.json.
+     * \return What is wrong with it; empty if nothing. A manifest with anything wrong declares nothing.
+     */
+    [[nodiscard]] QString declare(const QByteArray& manifest);
+    //! Gives the declared tool named @p name its work.
+    void bind(const QString& name, Run run);
+    //! Where the manifest and the code disagree: a tool declared with no work bound, or work bound to a name the
+    //! manifest does not declare. Empty once the application is wired.
+    [[nodiscard]] QStringList mismatches() const;
     void setReadOnly(bool readOnly) { m_readOnly = readOnly; }
     [[nodiscard]] bool readOnly() const { return m_readOnly; }
 
@@ -76,9 +93,11 @@ public:
 
 private:
     [[nodiscard]] const Tool* find(const QString& name) const;
-    [[nodiscard]] bool        listed(const Tool& tool) const { return !(m_readOnly && tool.kind != Kind::Read); }
+    [[nodiscard]] bool listed(const Tool& tool) const { return tool.run && !(m_readOnly && tool.kind != Kind::Read); }
 
+    QString                                          m_instructions;
     std::vector<Tool>                                m_tools;
+    QStringList                                      m_unknown;   //!< Names bound but not declared.
     bool                                             m_readOnly = false;
     std::function<QString(const Peer&)>              m_writeGate;
     std::function<void(const Peer&, const Tool&)>    m_observer;

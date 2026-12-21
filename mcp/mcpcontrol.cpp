@@ -5,7 +5,6 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QHBoxLayout>
-#include <QJsonDocument>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPainter>
@@ -53,11 +52,6 @@ const KnownAgent* known(const QString& said)
             if (w && s.contains(QLatin1String(w)))
                 return &a;
     return nullptr;
-}
-
-QJsonObject schema(const char* json)
-{
-    return QJsonDocument::fromJson(json).object();
 }
 
 //! The application's windows on screen: a window, a dialog, a floating dock (a tool window); not a menu or a
@@ -146,26 +140,9 @@ McpControl::McpControl(McpServer& server, QWidget& window, std::function<QList<H
     : QObject(parent), m_window(window), m_timelines(std::move(timelines)), m_tick(new QTimer(this))
 {
     McpTools& tools = server.tools();
-    tools.add({QStringLiteral("take_control"), tr("took control"),
-               QStringLiteral("Take control of Platemaker before changing anything. The author watches your changes "
-                              "drawn and cannot use the application until you call release_control, so take it "
-                              "only when you are about to change something, and release it as soon as you are done."),
-               schema(R"({"type":"object","properties":{
-                   "application":{"type":"string","description":"Optional, a courtesy: the application you run in (Claude Code, Hermes, Gemini CLI…). The window takes its colour from it."},
-                   "model":{"type":"string","description":"Optional, a courtesy: the model you are, e.g. claude-opus-5-5 or Qwen3-27B. The author sees it, and so does another assistant told that you are in control."}}})"),
-               McpTools::Kind::Control, [this](const QJsonObject& a, const McpTools::Peer& p) { return take(a, p); }});
-    tools.add({QStringLiteral("release_control"), tr("released control"),
-               QStringLiteral("Give Platemaker back to the author once your changes are done. Everything you changed "
-                              "since take_control becomes one step the author can undo."),
-               schema(R"({"type":"object","properties":{}})"), McpTools::Kind::Control,
-               [this](const QJsonObject&, const McpTools::Peer& p) { return release(p); }});
-    tools.add({QStringLiteral("screenshot"), tr("looked at the window"),
-               QStringLiteral("A picture of a Platemaker window as it is on screen now, in its logical pixels: the main "
-                              "window, or another open window (a dialog, a floating panel) named by its title. It "
-                              "shows what the author sees; it does not open or switch anything."),
-               schema(R"({"type":"object","properties":{
-                   "window":{"type":"string","description":"Optional: the title of the window to picture; the main window if left out."}}})"),
-               McpTools::Kind::Read, [this](const QJsonObject& a, const McpTools::Peer&) { return screenshot(a); }});
+    tools.bind(QStringLiteral("take_control"), [this](const QJsonObject& a, const McpTools::Peer& p) { return take(a, p); });
+    tools.bind(QStringLiteral("release_control"), [this](const QJsonObject&, const McpTools::Peer& p) { return release(p); });
+    tools.bind(QStringLiteral("screenshot"), [this](const QJsonObject& a, const McpTools::Peer&) { return screenshot(a); });
     tools.setWriteGate([this](const McpTools::Peer& p) { return refusal(p); });
     tools.setObserver([this](const McpTools::Peer& p, const McpTools::Tool& tool) {
         if (m_session && m_session->peer == p.id) {

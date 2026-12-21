@@ -127,10 +127,11 @@ target_include_directories(platemaker-gui-tests PRIVATE
 )
 
 # The golden files a test compares against, in the source tree so a regenerated one shows in git diff; and the
-# documentation's own example files, which must stay readable as written.
+# documentation's own example files, which must stay readable as written; and the AI assistant's tool manifest.
 target_compile_definitions(platemaker-gui-tests PRIVATE
     PLATEMAKER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
-    PLATEMAKER_DOCS_DIR="${CMAKE_SOURCE_DIR}/docs")
+    PLATEMAKER_DOCS_DIR="${CMAKE_SOURCE_DIR}/docs"
+    PLATEMAKER_MCP_MANIFEST="${CMAKE_SOURCE_DIR}/mcp/tools.json")
 
 target_link_libraries(platemaker-gui-tests PRIVATE
     Qt6::Gui

@@ -1,9 +1,11 @@
 #include "mcptools.hpp"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QSet>
 
 namespace {
 
@@ -42,10 +44,60 @@ QJsonObject McpTools::image(const QByteArray& png)
                                                {"mimeType", "image/png"}}}}};
 }
 
+QString McpTools::declare(const QByteArray& manifest)
+{
+    static const QHash<QString, Kind> kinds{{"read", Kind::Read}, {"write", Kind::Write}, {"control", Kind::Control}};
+    QJsonParseError    parse{};
+    const QJsonObject  root = QJsonDocument::fromJson(manifest, &parse).object();
+    if (parse.error != QJsonParseError::NoError)
+        return QStringLiteral("Not JSON: %1.").arg(parse.errorString());
+    std::vector<Tool> tools;
+    QSet<QString>     names;
+    for (const QJsonValue& v : root.value("tools").toArray()) {
+        const QJsonObject o = v.toObject();
+        Tool t{o.value("name").toString(), o.value("title").toString(), o.value("description").toString(),
+               o.value("inputSchema").toObject(), kinds.value(o.value("kind").toString(), Kind::Read), {}};
+        if (t.name.isEmpty() || t.title.isEmpty() || t.description.isEmpty() || !o.value("inputSchema").isObject()
+            || !kinds.contains(o.value("kind").toString()))
+            return QStringLiteral("Tool %1 lacks a name, title, description, inputSchema or kind (read, write, control).")
+                .arg(tools.size() + 1);
+        if (names.contains(t.name))
+            return QStringLiteral("Tool %1 is declared twice.").arg(t.name);
+        names.insert(t.name);
+        tools.push_back(std::move(t));
+    }
+    if (tools.empty())
+        return QStringLiteral("No tools.");
+    m_instructions = root.value("instructions").toString();
+    m_tools        = std::move(tools);
+    return {};
+}
+
+void McpTools::bind(const QString& name, Run run)
+{
+    for (Tool& t : m_tools)
+        if (t.name == name) {
+            t.run = std::move(run);
+            return;
+        }
+    m_unknown << name;
+}
+
+QStringList McpTools::mismatches() const
+{
+    QStringList wrong;
+    for (const Tool& t : m_tools)
+        if (!t.run)
+            wrong << QStringLiteral("%1 is declared but does nothing.").arg(t.name);
+    for (const QString& name : m_unknown)
+        wrong << QStringLiteral("%1 does something but is not declared.").arg(name);
+    return wrong;
+}
+
 const McpTools::Tool* McpTools::find(const QString& name) const
 {
     for (const Tool& t : m_tools)
-        if (t.name == name)
+        if (t.name == name && t.run)
             return &t;
     return nullptr;
 }
@@ -76,12 +128,7 @@ QByteArray McpTools::handle(const QByteArray& message, Peer& peer) const
                            {"capabilities", QJsonObject{{"tools", QJsonObject{}}}},
                            {"serverInfo", QJsonObject{{"name", "Platemaker"},
                                                       {"version", QCoreApplication::applicationVersion()}}},
-                           {"instructions", QStringLiteral(
-                                "Platemaker is a comic-lettering application open on the author's screen. "
-                                "Reading needs nothing. To change anything, first call take_control, make the "
-                                "changes (the author watches them drawn), then call release_control. Meanwhile the author cannot use Platemaker, so release it as soon "
-                                "as the job is done; the author may stop you at any moment. Every job you finish is "
-                                "one step the author can undo.")}});
+                           {"instructions", m_instructions}});
     }
     if (method == QLatin1String("ping"))
         return answer(id, {});

@@ -10,6 +10,7 @@
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -65,16 +66,19 @@ QJsonObject called(const McpTools& tools, const QString& name, int peerId = 1)
     return parsed(ask(tools, request("tools/call", {{"name", name}}), peerId)).value("result").toObject();
 }
 
+//! A manifest of three tools, one of each kind.
+constexpr char k_threeTools[] = R"({"instructions": "Be kind.", "tools": [
+    {"name": "look", "title": "looked", "kind": "read", "description": "Reads.", "inputSchema": {"type": "object"}},
+    {"name": "change", "title": "changed", "kind": "write", "description": "Writes.", "inputSchema": {"type": "object"}},
+    {"name": "take", "title": "took", "kind": "control", "description": "Takes control.", "inputSchema": {"type": "object"}}]})";
+
 McpTools withThreeTools()
 {
-    const QJsonObject any{{"type", "object"}};
-    McpTools          tools;
-    tools.add({"look", "looked", "Reads.", any, McpTools::Kind::Read,
-               [](const QJsonObject& a, const McpTools::Peer&) { return McpTools::text("seen " + a.value("what").toString()); }});
-    tools.add({"change", "changed", "Writes.", any, McpTools::Kind::Write,
-               [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("changed"); }});
-    tools.add({"take", "took", "Takes control.", any, McpTools::Kind::Control,
-               [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("taken"); }});
+    McpTools tools;
+    EXPECT_TRUE(tools.declare(k_threeTools).isEmpty());
+    tools.bind("look", [](const QJsonObject& a, const McpTools::Peer&) { return McpTools::text("seen " + a.value("what").toString()); });
+    tools.bind("change", [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("changed"); });
+    tools.bind("take", [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("taken"); });
     return tools;
 }
 
@@ -100,6 +104,37 @@ TEST(McpTools, InitializeSaysWhoAndWhichRevisionAndLearnsWhoAsks)
     EXPECT_EQ(result.value("serverInfo").toObject().value("name").toString(), "Platemaker");
     EXPECT_TRUE(result.value("capabilities").toObject().contains("tools"));
     EXPECT_EQ(peer.client, "claude-code");
+}
+
+TEST(McpTools, TheManifestIsWhatTheAssistantIsTold)
+{
+    QFile file(QStringLiteral(PLATEMAKER_MCP_MANIFEST));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    McpTools tools;
+    EXPECT_EQ(tools.declare(file.readAll()), QString()) << "mcp/tools.json, as the application reads it";
+
+    McpTools::Peer peer{1, {}};
+    EXPECT_EQ(parsed(withThreeTools().handle(request("initialize"), peer)).value("result").toObject()
+                  .value("instructions").toString(), "Be kind.");
+}
+
+TEST(McpTools, AToolDeclaredAndAToolBoundMustMatch)
+{
+    McpTools tools;
+    ASSERT_TRUE(tools.declare(k_threeTools).isEmpty());
+    tools.bind("look", [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("seen"); });
+    tools.bind("ghost", [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("boo"); });
+    EXPECT_EQ(tools.mismatches(), (QStringList{"change is declared but does nothing.", "take is declared but does nothing.",
+                                               "ghost does something but is not declared."}));
+    EXPECT_EQ(listed(tools), QStringList{"look"}) << "a tool with no work is not offered";
+    EXPECT_EQ(parsed(ask(tools, request("tools/call", {{"name", "change"}}))).value("error").toObject().value("code").toInt(),
+              -32602);
+
+    EXPECT_FALSE(McpTools().declare(R"({"tools": [{"name": "x", "title": "x", "kind": "maybe", "description": "x",
+                                       "inputSchema": {}}]})").isEmpty()) << "an unknown kind";
+    const QByteArray twice = R"({"tools": [{"name": "x", "title": "x", "kind": "read", "description": "x", "inputSchema": {}},
+                                           {"name": "x", "title": "x", "kind": "read", "description": "x", "inputSchema": {}}]})";
+    EXPECT_EQ(McpTools().declare(twice), "Tool x is declared twice.");
 }
 
 TEST(McpTools, ANotificationIsNotAnswered)

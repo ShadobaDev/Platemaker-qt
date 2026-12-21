@@ -38,6 +38,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -329,6 +330,9 @@ MainWindow::MainWindow(QWidget *parent)
 
     // An AI assistant's way in, open only while Preferences say so; a chip in the status bar says when it is.
     m_assistant = new McpServer(this);
+    QFile manifest(QStringLiteral(":/mcp/tools.json"));   // what the assistant is told it may call
+    QStringList wiring{manifest.open(QIODevice::ReadOnly) ? m_assistant->tools().declare(manifest.readAll())
+                                                          : QStringLiteral("mcp/tools.json is missing.")};
     connect(m_assistant, &McpServer::changed, this, [this] {
         delete m_assistantBadge;
         m_assistantBadge = nullptr;
@@ -349,6 +353,12 @@ MainWindow::MainWindow(QWidget *parent)
         return timelines;
     }, this);
     registerAssistantTools();
+    // The manifest and the code must name the same tools: a slip shows on the first run.
+    wiring += m_assistant->tools().mismatches();
+    wiring.removeAll(QString());
+    for (const QString& wrong : std::as_const(wiring))
+        qCritical("AI assistant's tools: %s", qPrintable(wrong));
+    Q_ASSERT_X(wiring.isEmpty(), "MainWindow", "mcp/tools.json and the tools' work disagree");
 
     // Coming back to this window is when a takeover from another computer is worth hearing about — before
     // any more work goes into a workspace that can no longer be saved where it is.

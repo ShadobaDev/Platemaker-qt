@@ -76,6 +76,9 @@
     <file alias="script.xsd">../docs/script.xsd</file>
     <file alias="script-format.pmscript.xml">../docs/script-format.pmscript.xml</file>
   </qresource>
+  <qresource prefix="/mcp">
+    <file alias="tools.json">../mcp/tools.json</file>
+  </qresource>
   <qresource prefix="/">
     <file alias="style.qss">style.qss</file>
     <file alias="fonts/AlegreyaSansSC-Bold.ttf">../fonts/AlegreyaSansSC-Bold.ttf</file>

@@ -1,0 +1,191 @@
+{
+  "instructions": "Platemaker is a comic-lettering application open on the author's screen. Reading needs nothing. To change anything, first call take_control, make the changes (the author watches them drawn), then call release_control. Meanwhile the author cannot use Platemaker, so release it as soon as the job is done; the author may stop you at any moment. Every job you finish is one step the author can undo.",
+  "tools": [
+    {
+      "name": "take_control",
+      "title": "took control",
+      "kind": "control",
+      "description": "Take control of Platemaker before changing anything. The author watches your changes drawn and cannot use the application until you call release_control, so take it only when you are about to change something, and release it as soon as you are done.",
+      "inputSchema": {"type": "object", "properties": {
+        "application": {"type": "string", "description": "Optional, a courtesy: the application you run in (Claude Code, Hermes, Gemini CLI…). The window takes its colour from it."},
+        "model": {"type": "string", "description": "Optional, a courtesy: the model you are, e.g. claude-opus-5-5 or Qwen3-27B. The author sees it, and so does another assistant told that you are in control."}
+      }}
+    },
+    {
+      "name": "release_control",
+      "title": "released control",
+      "kind": "control",
+      "description": "Give Platemaker back to the author once your changes are done. Everything you changed since take_control becomes one step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "screenshot",
+      "title": "looked at the window",
+      "kind": "read",
+      "description": "A picture of a Platemaker window as it is on screen now, in its logical pixels: the main window, or another open window (a dialog, a floating panel) named by its title. It shows what the author sees; it does not open or switch anything.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: the title of the window to picture; the main window if left out."}
+      }}
+    },
+    {
+      "name": "workspace",
+      "title": "read the workspace",
+      "kind": "read",
+      "description": "The open workspace as Platemaker holds it now, unsaved changes included: its file, its projects (uid, name, pages, objects on the strip) and its canvas and output profiles. Start here: the other tools name a project as this one lists it.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "project",
+      "title": "read a project",
+      "kind": "read",
+      "description": "One project's outline: its pages in strip order, each with how many objects are on it and those objects in drawing order (uid, kind, place as fractions of the strip's width, the text of its words); objects on no page come last. The object tool gives one object whole.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "object",
+      "title": "read an object",
+      "kind": "read",
+      "description": "One object of a project whole, as the workspace file keeps it: its placement and its content (a balloon's shapes, tails and style, its words with their lettering, a picture, a mask's regions). The project tool lists the objects' uids.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
+        "object": {"type": "string", "description": "The object's uid, as the project tool lists it."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "script_read",
+      "title": "read the script",
+      "kind": "read",
+      "description": "A project's script (its manuscript: pages, who says what) as Platemaker's XML; script_schema gives the schema it follows, script_write replaces it.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "script_write",
+      "title": "wrote the script",
+      "kind": "write",
+      "description": "Replaces a project's script with the XML given, in script_schema's form: what script_read gives, changed. One step the author can undo. A text you add has no id: an id binds a text to a balloon's words, and only Platemaker writes it. Lines the format does not have are left out and named in the answer; XML that is no script changes nothing.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
+        "script": {"type": "string", "description": "The whole script, as XML."}
+      }, "required": ["project", "script"]}
+    },
+    {
+      "name": "view",
+      "title": "looked where the author is",
+      "kind": "read",
+      "description": "Where the author is: the open chapters, the one in front and its page in front (pages, workflow, strip or script), and the objects selected on its strip. Ask it when the author says \"this balloon\" or \"this page\".",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "show",
+      "title": "showed a view",
+      "kind": "write",
+      "description": "Brings a chapter's page to the front for the author: pages, workflow, strip or script. Objects named by uid are shown on the strip, scrolled to, lit up and framed in your colour; the author's selection is left as it is. The frame stays until the author clicks or types (until_click), so one call is enough to point at something: use it whenever you talk about particular objects. Only while you are in control.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
+        "view": {"type": "string", "enum": ["pages", "workflow", "strip", "script"], "description": "The page to show; the strip when objects are given, else pages."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "Optional: uids of objects to show on the strip, as the project tool lists them."},
+        "until_click": {"type": "boolean", "description": "Keep their frame until the author clicks or types (default true); false: for the time the author set in Preferences."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "strip_from_script",
+      "title": "gave the script to the strip",
+      "kind": "write",
+      "description": "Letters the strip from the script, as Sync strip's All ← does: every balloon's words become what the script says, and each text of a page bound to the strip that has no balloon gets one, fitted to it and placed clear of the others. The script stands beside the strip, and what changed lights up. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "script_from_strip",
+      "title": "took the strip into the script",
+      "kind": "write",
+      "description": "Brings the script up to the strip, as Sync strip's All → does: every text takes what its balloon says, and words on the strip the script lacks are added on their page. The script stands beside the strip, and what changed lights up. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "balloon_add",
+      "title": "added a balloon",
+      "kind": "write",
+      "description": "Adds a balloon saying the text on a page, as the Balloon tool makes it: fitted to its words and placed clear of what the page has. level: how far down the page, 0 its top to 1 its bottom. preset: a preset's name (the presets tool lists them) for its look. Move it after with object_move if it must stand elsewhere.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "page": {"type": "string", "description": "The page: its uid or its file name, as the project tool lists it."},
+        "text": {"type": "string", "description": "What the balloon says; lines separated by a newline."},
+        "level": {"type": "number", "description": "How far down the page, 0 (top, the default) to 1 (bottom)."},
+        "preset": {"type": "string", "description": "Optional: the name of a preset to give it."}
+      }, "required": ["project", "page", "text"]}
+    },
+    {
+      "name": "object_move",
+      "title": "moved objects",
+      "kind": "write",
+      "description": "Moves objects: x and y set where an object's top-left stands, dx and dy move it by so much; all in fractions of the strip's width, measured from its page's top-left, as the project tool gives them. page moves it onto another page, at the same place there.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "dx": {"type": "number"},
+        "dy": {"type": "number"},
+        "page": {"type": "string", "description": "Optional: the page to move them onto, its uid or file name."}
+      }, "required": ["project", "objects"]}
+    },
+    {
+      "name": "text_set",
+      "title": "changed a text",
+      "kind": "write",
+      "description": "Gives an object's words a new text, their lettering kept where its characters are. words: which of the object's texts, counted from 0 as the project tool lists them.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The object's uid."},
+        "text": {"type": "string", "description": "The new text; lines separated by a newline."},
+        "words": {"type": "integer", "description": "Which of its texts, from 0 (the default)."}
+      }, "required": ["project", "object", "text"]}
+    },
+    {
+      "name": "object_delete",
+      "title": "deleted objects",
+      "kind": "write",
+      "description": "Deletes objects from the strip. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."}
+      }, "required": ["project", "objects"]}
+    },
+    {
+      "name": "object_order",
+      "title": "reordered an object",
+      "kind": "write",
+      "description": "Changes where an object is drawn among the others: front (over all), back (under all), up or down (past the next one).",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The object's uid."},
+        "to": {"type": "string", "enum": ["front", "back", "up", "down"]}
+      }, "required": ["project", "object", "to"]}
+    },
+    {
+      "name": "object_write",
+      "title": "wrote an object",
+      "kind": "write",
+      "description": "Writes an object whole, in the form the object tool reads: change what object gave and write it back (a tail's angle, a body's shape, a style). Placement keys left out keep their value. Without a uid it is a new object, and content is needed. For the everyday, balloon_add, object_move and text_set are simpler.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "object", "description": "The object as the object tool gives it: uid, anchorInputUid, xFrac, yFrac, wFrac, enabled, content."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "script_schema",
+      "title": "read the script's schema",
+      "kind": "read",
+      "description": "The XML Schema (XSD) a script follows: what script_read gives, and what a script must be to be written.",
+      "inputSchema": {"type": "object", "properties": {}}
+    }
+  ]
+}

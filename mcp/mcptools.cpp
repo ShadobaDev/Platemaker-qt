@@ -62,6 +62,7 @@ QByteArray McpTools::handle(const QByteArray& message, Peer& peer) const
     if (method == QLatin1String("initialize")) {
         const QJsonObject client = params.value("clientInfo").toObject();
         peer.client              = client.value("name").toString();
+        peer.version             = client.value("version").toString();
         qInfo("AI assistant: %s %s connected.", qPrintable(client.value("name").toString()),
               qPrintable(client.value("version").toString()));
         return answer(id, {{"protocolVersion", k_protocolVersion},
@@ -70,9 +71,8 @@ QByteArray McpTools::handle(const QByteArray& message, Peer& peer) const
                                                       {"version", QCoreApplication::applicationVersion()}}},
                            {"instructions", QStringLiteral(
                                 "Platemaker is a comic-lettering application open on the author's screen. "
-                                "Reading needs nothing. To change anything, first call take_control with a short "
-                                "label of the job, make the changes (the author watches them drawn), then call "
-                                "release_control. Meanwhile the author cannot use Platemaker, so release it as soon "
+                                "Reading needs nothing. To change anything, first call take_control, make the "
+                                "changes (the author watches them drawn), then call release_control. Meanwhile the author cannot use Platemaker, so release it as soon "
                                 "as the job is done; the author may stop you at any moment. Every job you finish is "
                                 "one step the author can undo.")}});
     }

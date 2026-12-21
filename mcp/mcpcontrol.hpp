@@ -23,13 +23,13 @@ class QWidget;
  * \brief An AI assistant in control of the application: the session its changes need, and what the author sees
  *        and can do meanwhile.
  *
- * The assistant calls `take_control` (with a label of the job), changes what it was asked to, and calls
+ * The assistant calls `take_control`, changes what it was asked to, and calls
  * `release_control`. Between the two:
  * - **the author cannot act**: every mouse, key, wheel, drop and close event in the application is swallowed,
  *   except on the HALT button;
  * - **the window says so**, like a game's HUD: a frame around each window in the agent's colour, and a banner
- *   naming the agent, the job and the last thing it did (and how long ago — a model thinks between calls);
- * - **every timeline gathers its changes into one step**, "AI: <the label>" (History::beginGroup()).
+ *   naming the agent and the last thing it did (and how long ago — a model thinks between calls);
+ * - **every timeline gathers its changes into one step**, "AI: <the agent>" (History::beginGroup()).
  *
  * HALT, or the assistant's connection dropping, ends the session at once and lifts the lock; then the author is
  * asked whether to keep what the assistant changed or undo it. A writing tool is refused outside a session, in
@@ -55,11 +55,23 @@ public:
     //! Who an agent is, as far as the window can tell, and its colour.
     struct Agent
     {
-        QString name;
+        QString name;      //!< The application the author runs (Hermes), else the model, else "An AI assistant".
         QColor  colour;
+        QString version;   //!< The application's version, when it said it (clientInfo).
+        QString model;     //!< The model it said it is, in take_control; may be empty.
+        qint64  process = 0;   //!< The bridge's process: ending it disconnects the assistant.
+
+        //! "Hermes 0.4 — Qwen3-27B, PID 125044": what is known of it, for the author and for other assistants.
+        [[nodiscard]] QString describe() const;
     };
-    //! From what the assistant declared in take_control, else the client's name; else an unnamed assistant.
-    [[nodiscard]] static Agent agentFor(const QString& declared, const QString& client);
+    /**
+     * \brief Recognises the agent of @p peer by what it tells, its application first — what the author sees and
+     *        chose (Hermes running Qwen is Hermes): the client's name, else the @p application and then the
+     *        @p model the assistant gave take_control, both optional; else an unnamed assistant, in violet.
+     *
+     * Only what the connection and the assistant tell: no other process is looked at. The colour is a courtesy.
+     */
+    [[nodiscard]] static Agent agentFor(const McpTools::Peer& peer, const QString& application, const QString& model);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -68,7 +80,6 @@ private:
     struct Session
     {
         int                       peer = 0;
-        QString                   label;
         Agent                     agent;
         QList<QPointer<History>>  timelines;
         QString                   lastTitle;

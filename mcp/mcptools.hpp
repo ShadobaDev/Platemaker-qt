@@ -29,7 +29,11 @@ public:
     struct Peer
     {
         int     id = 0;
-        QString client;   //!< What `initialize` said it is (clientInfo.name), e.g. "claude-code"; empty before.
+        QString client;    //!< What `initialize` said it is (clientInfo.name), e.g. "claude-code"; empty before.
+        QString version;   //!< …and its version (clientInfo.version).
+        //! The bridge's process (`Platemaker mcp`), as the connection tells it; 0 if it cannot. Ending it
+        //! disconnects the assistant, as HALT does.
+        qint64  process = 0;
     };
 
     enum class Kind

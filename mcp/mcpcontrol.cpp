@@ -29,7 +29,7 @@ struct KnownAgent
     std::array<const char*, 4>  words;
 };
 
-const std::array<KnownAgent, 7> k_agents{{
+const std::array<KnownAgent, 8> k_agents{{
     {"Claude", 0xD97757, {"claude", "anthropic"}},          // orange
     {"Gemini", 0x4796E3, {"gemini"}},                       // light blue
     {"ChatGPT", 0x10A37F, {"chatgpt", "openai", "codex", "gpt"}},   // green
@@ -37,6 +37,7 @@ const std::array<KnownAgent, 7> k_agents{{
     {"Copilot", 0x00B7C3, {"copilot"}},                     // cyan
     {"Perplexity", 0x20808D, {"perplexity"}},               // sea green
     {"Grok", 0x4B4F54, {"grok"}},                           // graphite
+    {"Hermes", 0x4A84FE, {"hermes"}},                       // blue
 }};
 
 //! An assistant the window does not know: violet, a colour none of the known ones uses.
@@ -86,15 +87,43 @@ private:
 
 } // namespace
 
-McpControl::Agent McpControl::agentFor(const QString& declared, const QString& client)
+McpControl::Agent McpControl::agentFor(const McpTools::Peer& peer, const QString& application, const QString& model)
 {
-    for (const QString& said : {declared, client})
-        if (const KnownAgent* a = known(said))
-            return {QLatin1String(a->name), QColor(a->colour)};
-    const QString name = !declared.trimmed().isEmpty() ? declared.trimmed()
-                       : !client.isEmpty()            ? client
-                                                       : tr("An AI assistant");
-    return {name, QColor(k_unknownColour)};
+    Agent a;
+    a.model   = model.trimmed();
+    a.process = peer.process;
+
+    // What the client says it is, then what the assistant said, if it was so kind: its application, its model.
+    const QString     said = application.trimmed();
+    const KnownAgent* k    = known(peer.client);
+    if (k)
+        a.version = peer.version;
+    if (!k)
+        k = known(said);
+    if (!k)
+        k = known(a.model);
+
+    if (k) {
+        a.name = QLatin1String(k->name);
+    } else if (!peer.client.isEmpty()) {
+        a.name    = peer.client;
+        a.version = peer.version;
+    } else {
+        a.name = !said.isEmpty() ? said : !a.model.isEmpty() ? a.model : tr("An AI assistant");
+    }
+    a.colour = QColor(k ? k->colour : k_unknownColour);
+    return a;
+}
+
+QString McpControl::Agent::describe() const
+{
+    QString who = version.isEmpty() ? name : name + QLatin1Char(' ') + version;
+    QStringList more;
+    if (!model.isEmpty() && model != name)
+        more << model;
+    if (process)
+        more << QStringLiteral("PID %1").arg(process);
+    return more.isEmpty() ? who : who + QStringLiteral(" \u2014 ") + more.join(QStringLiteral(", "));
 }
 
 McpControl::McpControl(McpServer& server, QWidget& window, std::function<QList<History*>()> timelines,
@@ -107,9 +136,8 @@ McpControl::McpControl(McpServer& server, QWidget& window, std::function<QList<H
                               "drawn and cannot use the application until you call release_control, so take it "
                               "only when you are about to change something, and release it as soon as you are done."),
                schema(R"({"type":"object","properties":{
-                   "label":{"type":"string","description":"What you are about to do, in a few words: the author reads it while you work, and it names the undo step of the whole job."},
-                   "agent":{"type":"string","description":"Who you are: claude, gemini, chatgpt, deepseek, copilot, perplexity, grok, or your own name."}},
-                   "required":["label"]})"),
+                   "application":{"type":"string","description":"Optional, a courtesy: the application you run in (Claude Code, Hermes, Gemini CLI…). The window takes its colour from it."},
+                   "model":{"type":"string","description":"Optional, a courtesy: the model you are, e.g. claude-opus-5-5 or Qwen3-27B. The author sees it, and so does another assistant told that you are in control."}}})"),
                McpTools::Kind::Control, [this](const QJsonObject& a, const McpTools::Peer& p) { return take(a, p); }});
     tools.add({QStringLiteral("release_control"), tr("released control"),
                QStringLiteral("Give Platemaker back to the author once your changes are done. Everything you changed "
@@ -144,7 +172,7 @@ QString McpControl::refusal(const McpTools::Peer& peer) const
     if (!m_session)
         return QStringLiteral("Call take_control first: the author must see that you are in control.");
     if (m_session->peer != peer.id)
-        return QStringLiteral("Another assistant is in control of Platemaker.");
+        return QStringLiteral("Another assistant (%1) is in control of Platemaker.").arg(m_session->agent.describe());
     if (QApplication::activeModalWidget())
         return QStringLiteral("Platemaker is busy: a dialog is open.");
     return {};
@@ -154,23 +182,20 @@ QJsonObject McpControl::take(const QJsonObject& arguments, const McpTools::Peer&
 {
     if (m_session)
         return McpTools::text(m_session->peer == peer.id ? QStringLiteral("You are already in control.")
-                                                         : QStringLiteral("Another assistant is in control of Platemaker."),
+                                                         : QStringLiteral("Another assistant (%1) is in control of Platemaker.")
+                                                               .arg(m_session->agent.describe()),
                               m_session->peer != peer.id);
     if (QApplication::activeModalWidget())
         return McpTools::text(QStringLiteral("Platemaker is busy: a dialog is open. Try again once the author has "
                                              "closed it."), true);
-    const QString label = arguments.value("label").toString().trimmed();
-    if (label.isEmpty())
-        return McpTools::text(QStringLiteral("Give take_control a label: what you are about to do."), true);
 
     Session s;
     s.peer      = peer.id;
-    s.label     = label;
-    s.agent     = agentFor(arguments.value("agent").toString(), peer.client);
+    s.agent     = agentFor(peer, arguments.value("application").toString(), arguments.value("model").toString());
     s.lastTitle = tr("took control");
     s.sinceLast.start();
     for (History* h : m_timelines()) {
-        h->beginGroup(tr("AI: %1").arg(label));
+        h->beginGroup(tr("AI: %1").arg(s.agent.name));
         s.timelines << h;
     }
     m_session = std::move(s);
@@ -183,11 +208,11 @@ QJsonObject McpControl::release(const McpTools::Peer& peer)
 {
     if (!m_session || m_session->peer != peer.id)
         return McpTools::text(QStringLiteral("You are not in control."), true);
-    const QString label = m_session->label;
+    const QString step = tr("AI: %1").arg(m_session->agent.name);
     return McpTools::text(end().isEmpty()
                               ? QStringLiteral("Released. Nothing was changed.")
-                              : QStringLiteral("Released. The author can undo the whole job in one step, \"AI: %1\".")
-                                    .arg(label));
+                              : QStringLiteral("Released. The author can undo the whole job in one step, \"%1\".")
+                                    .arg(step));
 }
 
 QList<History*> McpControl::end()
@@ -270,9 +295,8 @@ void McpControl::updateBanner()
     if (!m_session || !m_banner)
         return;
     const qint64 seconds = m_session->sinceLast.elapsed() / k_tickMs;
-    m_bannerText->setText(tr("<b>%1</b> is controlling Platemaker: %2 — last %3, %n s ago", "", int(seconds))
-                              .arg(m_session->agent.name.toHtmlEscaped(), m_session->label.toHtmlEscaped(),
-                                   m_session->lastTitle));
+    m_bannerText->setText(tr("<b>%1</b> is controlling Platemaker — last %2, %n s ago", "", int(seconds))
+                              .arg(m_session->agent.describe().toHtmlEscaped(), m_session->lastTitle));
     m_banner->adjustSize();
     m_banner->move((m_window.width() - m_banner->width()) / 2, k_frame);
 }

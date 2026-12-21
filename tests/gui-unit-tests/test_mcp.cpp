@@ -188,6 +188,22 @@ TEST(McpServer, AnswersALineSentInPiecesOverTheLocalSocket)
     client.close();
 }
 
+TEST(LocalPipe, TheListenerKnowsWhichProcessConnected)
+{
+    LocalPipe::Listener    listener;
+    QString                error;
+    LocalPipe::Connection* accepted = nullptr;
+    const QString          name     = testSocketName();
+    ASSERT_TRUE(listener.listen(name, error)) << error.toStdString();
+    QObject::connect(&listener, &LocalPipe::Listener::accepted, [&](LocalPipe::Connection* c) { accepted = c; });
+
+    LocalPipe::Client client;
+    ASSERT_TRUE(client.connect(name, k_waitMs));
+    ASSERT_TRUE(until([&] { return accepted != nullptr; }));
+    EXPECT_EQ(accepted->peerProcess(), QCoreApplication::applicationPid()) << "the client is this test";
+    client.close();
+}
+
 TEST(McpServer, ASecondListenerUnderTheSameNameIsRefused)
 {
     const QString name = testSocketName();

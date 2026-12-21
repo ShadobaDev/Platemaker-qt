@@ -36,6 +36,9 @@ public:
     //! Writes @p bytes, waiting until the other side has room for them all.
     void write(const QByteArray& bytes);
 
+    //! The process on the other side, as the system says; 0 where it cannot tell.
+    [[nodiscard]] qint64 peerProcess() const;
+
 signals:
     void received(const QByteArray& bytes);
     //! The other side is gone; nothing more will be received. Delete it (later) after this.

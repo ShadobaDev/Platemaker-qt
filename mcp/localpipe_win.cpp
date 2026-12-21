@@ -122,6 +122,12 @@ void Connection::write(const QByteArray& bytes)
     writeAll(d->pipe, bytes);
 }
 
+qint64 Connection::peerProcess() const
+{
+    ULONG pid = 0;
+    return GetNamedPipeClientProcessId(d->pipe, &pid) ? qint64(pid) : 0;
+}
+
 Connection::~Connection()
 {
     d->notifier->setEnabled(false);

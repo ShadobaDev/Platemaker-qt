@@ -15,15 +15,18 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QFontDatabase>
+#include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollBar>
 #include <QSlider>
 #include <QTabWidget>
+#include <QTextDocument>
 #include <QVBoxLayout>
 #include <QDir>
 
@@ -31,19 +34,40 @@ using StripEdit::CanvasMenuSettings;
 
 namespace {
 
-//! How one MCP client is told to start Platemaker: where it goes, and what goes there.
+//! The lines a command box shows, and a configuration box.
+constexpr int k_commandLines = 2;
+constexpr int k_configLines  = 9;
+
+//! A command to type, or why there is none.
+struct Command
+{
+    QString text;
+    bool    offered = true;
+};
+
+Command none(const QString& why)
+{
+    return {why, false};
+}
+
+//! How one MCP client is told to start Platemaker: in PowerShell, in Bash, or in its configuration file.
 struct AssistantSetup
 {
     QString name;
-    QString where;
-    QString text;
+    QString note;          //!< What to know first; may be empty.
+    Command powershell;
+    Command bash;
+    QString configFile;    //!< Where the snippet goes.
+    QString config;
 };
 
 /**
  * \brief Each client's own way, as its documentation gives it (checked 2026-12-21), for the program at @p exe.
  *
- * The program is written as each format reads it: doubled backslashes in JSON, a literal (single-quoted) string
- * in TOML and YAML, double quotes on a command line.
+ * The program is written as each place reads it: double quotes on a command line, doubled backslashes in JSON, a
+ * literal (single-quoted) string in TOML. PowerShell drops a bare `--` before a script (`codex.ps1`) sees it, so
+ * there it is quoted; and Windows PowerShell 5.1 cannot hand JSON to a program intact (it drops the quotes, or
+ * `cmd` splits it at a space), so no command that takes JSON is offered for it.
  */
 QList<AssistantSetup> assistantSetups(const QString& exe)
 {
@@ -52,25 +76,41 @@ QList<AssistantSetup> assistantSetups(const QString& exe)
     json.replace(QLatin1Char('\\'), QLatin1String("\\\\"));
     const QString mcpServers = QStringLiteral("{\n  \"mcpServers\": {\n    \"platemaker\": {\n%1"
                                               "      \"command\": \"%2\",\n      \"args\": [\"%3\"]\n    }\n  }\n}");
+    const QString stdioType  = QStringLiteral("      \"type\": \"stdio\",\n");
+    const Command noCommand  = none(PreferencesDialog::tr("No command: edit its configuration file."));
+    const QString claude     = QStringLiteral("claude mcp add --scope user platemaker \"%1\" %2").arg(exe, word);
+    const QString gemini     = QStringLiteral("gemini mcp add --scope user platemaker \"%1\" %2").arg(exe, word);
+    const QString hermes     = QStringLiteral("hermes mcp add platemaker --command \"%1\" --args %2").arg(exe, word);
     return {
-        {QStringLiteral("Claude Code"), PreferencesDialog::tr("Run in a terminal:"),
-         QStringLiteral("claude mcp add --scope user platemaker \"%1\" %2").arg(exe, word)},
-        {QStringLiteral("Claude Desktop"),
-         PreferencesDialog::tr("Add to %APPDATA%\\Claude\\claude_desktop_config.json, then restart Claude Desktop:"),
+        {QStringLiteral("Claude Code"), {}, {claude}, {claude},
+         PreferencesDialog::tr(".mcp.json in a project's folder (that project only):"),
+         mcpServers.arg(stdioType, json, word)},
+        {QStringLiteral("Claude Desktop"), PreferencesDialog::tr("Restart Claude Desktop after editing its file."),
+         noCommand, noCommand, QStringLiteral("%APPDATA%\\Claude\\claude_desktop_config.json:"),
          mcpServers.arg(QString(), json, word)},
-        {QStringLiteral("GitHub Copilot (VS Code)"),
-         PreferencesDialog::tr("Add to the MCP configuration: ~/.copilot/mcp-config.json, or .mcp.json in the workspace:"),
-         mcpServers.arg(QStringLiteral("      \"type\": \"stdio\",\n"), json, word)},
-        {QStringLiteral("OpenAI Codex CLI"), PreferencesDialog::tr("Add to ~/.codex/config.toml:"),
+        {QStringLiteral("GitHub Copilot (VS Code)"), {},
+         none(PreferencesDialog::tr("Windows PowerShell cannot pass this command's JSON intact: use Bash, or the file.")),
+         {QStringLiteral("code --add-mcp '{\"name\":\"platemaker\",\"type\":\"stdio\",\"command\":\"%1\",\"args\":[\"%2\"]}'")
+              .arg(json, word)},
+         PreferencesDialog::tr("~/.copilot/mcp-config.json, or .mcp.json in a workspace:"),
+         mcpServers.arg(stdioType, json, word)},
+        {QStringLiteral("OpenAI Codex CLI"), {},
+         {QStringLiteral("codex mcp add platemaker '--' \"%1\" %2").arg(exe, word)},
+         {QStringLiteral("codex mcp add platemaker -- \"%1\" %2").arg(exe, word)},
+         QStringLiteral("~/.codex/config.toml:"),
          QStringLiteral("[mcp_servers.platemaker]\ncommand = '%1'\nargs = [\"%2\"]").arg(exe, word)},
-        {QStringLiteral("Gemini CLI"), PreferencesDialog::tr("Run in a terminal:"),
-         QStringLiteral("gemini mcp add --scope user platemaker \"%1\" %2").arg(exe, word)},
-        {QStringLiteral("Hermes Agent"), PreferencesDialog::tr("Add to ~/.hermes/config.yaml, then /reload mcp:"),
+        {QStringLiteral("Gemini CLI"), {}, {gemini}, {gemini}, QStringLiteral("~/.gemini/settings.json:"),
+         mcpServers.arg(QString(), json, word)},
+        {QStringLiteral("Hermes Agent"),
+         PreferencesDialog::tr("Hermes connects to list the tools before it saves the server: run its command while "
+                               "Platemaker is open with access on. After editing the file instead, /reload mcp."),
+         {hermes}, {hermes}, QStringLiteral("~/.hermes/config.yaml:"),
          QStringLiteral("mcp_servers:\n  platemaker:\n    command: '%1'\n    args: [\"%2\"]").arg(exe, word)},
         {PreferencesDialog::tr("Another MCP client"),
          PreferencesDialog::tr("Any client that starts a local (stdio) MCP server: give it this program and argument. "
                                "Ollama runs models and starts no server itself: use it through one of the clients "
                                "above."),
+         noCommand, noCommand, PreferencesDialog::tr("The client's own settings:"),
          PreferencesDialog::tr("Program:   %1\nArgument:  %2").arg(exe, word)},
     };
 }
@@ -98,34 +138,57 @@ QWidget* PreferencesDialog::assistantPage()
     auto* client = new QComboBox(page);
     for (const AssistantSetup& s : setups)
         client->addItem(s.name);
-    auto* where = new QLabel(page);
-    where->setWordWrap(true);
-    auto* text = new QPlainTextEdit(page);
-    text->setReadOnly(true);
-    text->setLineWrapMode(QPlainTextEdit::NoWrap);
-    text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    const auto show = [setups, where, text](int i) {
-        where->setText(setups.at(i).where);
-        text->setPlainText(setups.at(i).text);
+    auto* note = new QLabel(page);
+    note->setWordWrap(true);
+
+    // One way to set it up: a title, the text, and Copy beside it; a way there is none of says why, greyed.
+    auto*      ways = new QGridLayout;
+    const auto way  = [this, page, ways](int lines) {
+        auto* title = new QLabel(page);
+        auto* text  = new QPlainTextEdit(page);
+        text->setReadOnly(true);
+        text->setLineWrapMode(QPlainTextEdit::NoWrap);
+        text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        text->setFixedHeight(text->fontMetrics().lineSpacing() * lines + 2 * text->frameWidth()
+                             + int(2 * text->document()->documentMargin()) + text->horizontalScrollBar()->sizeHint().height());
+        auto* copy = new QPushButton(tr("Copy"), page);
+        connect(copy, &QPushButton::clicked, this, [text] { QApplication::clipboard()->setText(text->toPlainText()); });
+        const int row = ways->rowCount();
+        ways->addWidget(title, row, 0, 1, 2);
+        ways->addWidget(text, row + 1, 0);
+        ways->addWidget(copy, row + 1, 1, Qt::AlignTop);
+        return [title, text, copy](const QString& heading, const QString& content, bool offered) {
+            title->setText(heading);
+            text->setPlainText(offered ? content : QString());
+            text->setPlaceholderText(offered ? QString() : content);
+            copy->setEnabled(offered);
+        };
+    };
+    const auto powershell = way(k_commandLines);
+    const auto bash       = way(k_commandLines);
+    const auto config     = way(k_configLines);
+
+    const auto show = [setups, note, powershell, bash, config](int i) {
+        const AssistantSetup& s = setups.at(i);
+        note->setText(s.note);
+        note->setVisible(!s.note.isEmpty());
+        powershell(tr("PowerShell:"), s.powershell.text, s.powershell.offered);
+        bash(tr("Bash:"), s.bash.text, s.bash.offered);
+        config(tr("Configuration file, %1").arg(s.configFile), s.config, true);
     };
     connect(client, &QComboBox::currentIndexChanged, this, show);
     show(0);
-    auto* copy = new QPushButton(tr("Copy"), page);
-    connect(copy, &QPushButton::clicked, this, [text] { QApplication::clipboard()->setText(text->toPlainText()); });
 
     auto* clientRow = new QFormLayout;
     clientRow->addRow(tr("Assistant:"), client);
-    auto* copyRow = new QHBoxLayout;
-    copyRow->addStretch();
-    copyRow->addWidget(copy);
 
     box->addWidget(m_assistant);
     box->addWidget(m_readOnly);
     box->addWidget(local);
     box->addLayout(clientRow);
-    box->addWidget(where);
-    box->addWidget(text, 1);
-    box->addLayout(copyRow);
+    box->addWidget(note);
+    box->addLayout(ways);
+    box->addStretch();
     return page;
 }
 

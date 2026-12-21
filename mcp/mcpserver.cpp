@@ -67,7 +67,8 @@ void McpServer::serve(LocalPipe::Connection* connection)
 {
     auto pending = std::make_shared<QByteArray>();   // a line may arrive in pieces
     auto peer    = std::make_shared<McpTools::Peer>();
-    peer->id     = ++m_lastPeer;
+    peer->id      = ++m_lastPeer;
+    peer->process = connection->peerProcess();   // the bridge: what the connection itself tells
     // Gone however it goes: the client left, or access was turned off and took its connections along.
     connect(connection, &QObject::destroyed, this, [this, id = peer->id] { emit peerGone(id); });
     connect(connection, &LocalPipe::Connection::closed, connection, &QObject::deleteLater);

@@ -106,6 +106,21 @@ void Connection::write(const QByteArray& bytes)
     sendAll(d->fd, bytes);
 }
 
+qint64 Connection::peerProcess() const
+{
+#if defined(SO_PEERCRED)   // Linux
+    ucred     peer{};
+    socklen_t size = sizeof peer;
+    return ::getsockopt(d->fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) == 0 ? qint64(peer.pid) : 0;
+#elif defined(LOCAL_PEERPID)   // macOS
+    pid_t     pid  = 0;
+    socklen_t size = sizeof pid;
+    return ::getsockopt(d->fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 ? qint64(pid) : 0;
+#else
+    return 0;
+#endif
+}
+
 Connection::~Connection()
 {
     d->notifier->setEnabled(false);

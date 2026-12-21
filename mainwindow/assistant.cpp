@@ -5,6 +5,9 @@
 #include "mainwindow.hpp"
 #include "mcpcontrol.hpp"
 #include "mcpserver.hpp"
+#include "project.hpp"
+#include "editor.hpp"
+#include "flash.hpp"
 #include "scriptfile.hpp"
 #include "stripdiff.hpp"
 
@@ -13,6 +16,7 @@
 
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
 
+#include <QDockWidget>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -76,6 +80,12 @@ QJsonObject outlineOf(const Platemaker::Models::StripOverlay& o, const Compositi
         j.insert("text", text);
     }
     return j;
+}
+
+//! How long a change stays framed, as the author set it (Preferences → AI assistant).
+int markMs()
+{
+    return int(std::chrono::milliseconds(std::chrono::seconds(McpSettings::load().markSeconds)).count());
 }
 
 } // namespace
@@ -266,8 +276,7 @@ void MainWindow::registerAssistantTools()
                            if (c.project[p][t].isNull())
                                removed << QStringLiteral("page %1: \"%2\"").arg(p + 1).arg(before.pages[p].texts[t].text);
                    if (!changed.isEmpty())
-                       showScriptChange(i, changed, m_assistantControl->sessionColour(),
-                                        int(std::chrono::milliseconds(std::chrono::seconds(McpSettings::load().markSeconds)).count()));
+                       showScriptChange(i, changed, m_assistantControl->sessionColour(), markMs());
 
                    QString answer = QStringLiteral("The script was written: %1 text(s) added or changed, %2 removed.")
                                         .arg(changed.size())
@@ -278,6 +287,80 @@ void MainWindow::registerAssistantTools()
                        answer += QStringLiteral("\nSome lines may not say what was meant:\n")
                                + problems.join(QLatin1Char('\n'));
                    return McpTools::text(answer);
+               }});
+
+    tools.add({QStringLiteral("view"), tr("looked where the author is"),
+               QStringLiteral("Where the author is: the open chapters, the one in front and its page in front (pages, "
+                              "workflow, strip or script), and the objects selected on its strip. Ask it when the "
+                              "author says \"this balloon\" or \"this page\"."),
+               noArguments(), McpTools::Kind::Read, [this](const QJsonObject&, const McpTools::Peer&) {
+                   if (m_workspacePath.isEmpty())
+                       return McpTools::text(QStringLiteral("No workspace is open."));
+                   QJsonArray open;
+                   for (int p = 0; p < int(m_workspace.projectItems.size()); ++p)
+                       if (isProjectOpen(p))
+                           open.append(QString::fromStdString(m_workspace.projectItems[std::size_t(p)].name));
+                   QJsonObject where{{"open", open}};
+                   const int     i  = currentProjectIndex();
+                   const Project* pw = projectWidget(i);
+                   if (i < 0 || !pw || !pw->isVisible()) {   // its tab behind another: the Workspace's
+                       where.insert("front", QStringLiteral("workspace"));
+                       return McpTools::text(compact(where));
+                   }
+                   where.insert("front", QString::fromStdString(m_workspace.projectItems[std::size_t(i)].name));
+                   where.insert("view", frontViewName(i));
+                   const QDockWidget* dock = dockForStripEditor(i);
+                   if (const auto* strip = dock ? qobject_cast<StripEdit::Editor*>(dock->widget()) : nullptr)
+                       where.insert("selected", QJsonArray::fromStringList(strip->pickedObjects()));
+                   return McpTools::text(compact(where));
+               }});
+
+    tools.add({QStringLiteral("show"), tr("showed a view"),
+               QStringLiteral("Brings a chapter's page to the front for the author: pages, workflow, strip or script. "
+                              "Objects named by uid are shown on the strip, scrolled to, lit up and framed in your "
+                              "colour; the author's selection is left as it is. The frame stays until the author "
+                              "clicks or types (until_click), so one call is enough to point at something: use it "
+                              "whenever you talk about particular objects. Only while you are in control."),
+               QJsonDocument::fromJson(R"({"type":"object","properties":{
+                   "project":{"type":"string","description":"The project: its name, as the workspace tool lists it, or its uid."},
+                   "view":{"type":"string","enum":["pages","workflow","strip","script"],"description":"The page to show; the strip when objects are given, else pages."},
+                   "objects":{"type":"array","items":{"type":"string"},"description":"Optional: uids of objects to show on the strip, as the project tool lists them."},
+                   "until_click":{"type":"boolean","description":"Keep their frame until the author clicks or types (default true); false: for the time the author set in Preferences."}},
+                   "required":["project"]})").object(),
+               McpTools::Kind::Write,   // not Control: only in a session, as every change of the author's screen (C8)
+               [this, unknown](const QJsonObject& a, const McpTools::Peer&) {
+                   const QString asked = a.value("project").toString();
+                   const int     i     = projectIndexForAssistant(asked);
+                   if (i < 0)
+                       return unknown(asked);
+                   const QColor colour = m_assistantControl->sessionColour();
+                   QStringList  uids;
+                   for (const QJsonValue& v : a.value("objects").toArray())
+                       uids << v.toString();
+                   QStringList missing = uids;
+                   for (const auto& o : m_workspace.projectItems[std::size_t(i)].getStripOverlays())
+                       missing.removeAll(QString::fromStdString(o.uid));
+                   if (!missing.isEmpty())
+                       return McpTools::text(QStringLiteral("No object %1 in this project; the project tool lists them.")
+                                                 .arg(missing.join(QStringLiteral(", "))),
+                                             true);
+
+                   const QString view = a.value("view").toString(uids.isEmpty() ? QStringLiteral("pages")
+                                                                                : QStringLiteral("strip"));
+                   const int frame = a.value("until_click").toBool(true) ? Flash::k_untilInput : markMs();
+                   if (view == QLatin1String("strip"))
+                       showStripChange(i, uids, colour, frame);
+                   else if (view == QLatin1String("script"))
+                       showScriptChange(i, {}, colour, markMs());
+                   else if (view == QLatin1String("pages") || view == QLatin1String("workflow")) {
+                       openProjectDock(i);
+                       const QList<QWidget*> own = projectWidget(i)->ownPages();   // Pages, Workflow
+                       projectWidget(i)->showOwnPage(own.value(view == QLatin1String("pages") ? 0 : 1)->objectName());
+                   } else
+                       return McpTools::text(QStringLiteral("No view \"%1\": pages, workflow, strip or script.").arg(view),
+                                             true);
+                   return McpTools::text(QStringLiteral("Shown: %1, %2.")
+                                             .arg(QString::fromStdString(m_workspace.projectItems[std::size_t(i)].name), view));
                }});
 
     tools.add({QStringLiteral("script_schema"), tr("read the script's schema"),

@@ -221,6 +221,9 @@ public:
     void hoverObject(const QString& uid);
     //! The objects picked on the strip, in pick order: not those only carrying a picked element.
     [[nodiscard]] QStringList pickedObjects() const;
+    //! Objects @p uids light up in @p colour and fade, framed for @p frameMs (Flash); the first is brought into
+    //! view. What changed, shown as it happens (an assistant's write); the selection is left as it is.
+    void flash(const QStringList& uids, const QColor& colour, int frameMs);
     //! The words picked on their own; none otherwise.
     [[nodiscard]] ElementRef pickedWords() const;
 

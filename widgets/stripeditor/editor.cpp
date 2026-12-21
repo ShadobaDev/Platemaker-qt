@@ -2,6 +2,7 @@
 #include "ui_editor.h"
 #include "advisorybar.hpp"
 #include "barbutton.hpp"
+#include "flash.hpp"
 #include "numberbox.hpp"
 #include "properties/colouradjustment.hpp"
 #include "toolrail/colourpair.hpp"
@@ -1163,6 +1164,23 @@ void Editor::selectWords(const QString& uid, ElementId words, bool alone)
 QStringList Editor::pickedObjects() const
 {
     return m_objects->pickedSubjects();
+}
+
+void Editor::flash(const QStringList& uids, const QColor& colour, int frameMs)
+{
+    // Next turn: an edit just applied feeds the strip its objects anew first.
+    QTimer::singleShot(0, this, [this, uids, colour, frameMs] {
+        bool first = true;
+        for (const QString& uid : uids) {
+            const Object* object = m_objects ? m_objects->object(uid) : nullptr;
+            if (!object || !object->isVisible())
+                continue;
+            const QRectF rect = object->sceneBoundingRect();
+            if (std::exchange(first, false))
+                m_view->ensureVisible(rect);
+            Flash::inScene(m_scene, rect, colour, frameMs);
+        }
+    });
 }
 
 ElementRef Editor::pickedWords() const

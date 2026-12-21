@@ -4,6 +4,7 @@
 #include "scrollsync.hpp"
 #include "typedtext.hpp"
 #include "barbutton.hpp"
+#include "flash.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
@@ -26,7 +27,6 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
-#include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -36,7 +36,6 @@
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolButton>
-#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -53,65 +52,6 @@ namespace {
 
 //! A pause this long in typing says what was typed, so an undo step is a train of thought, not a keystroke.
 constexpr int k_typingPauseMs = 800;
-//! How long a text-box flash() lights up takes to fade out, and how opaque its colour starts.
-constexpr int    k_flashMs      = 1000;
-constexpr double k_flashOpacity = 0.5;
-//! The width of the frame flash() leaves around a text-box, in pixels.
-constexpr int k_markFrame = 3;
-
-//! A colour laid over a widget that fades out, and a frame in it that stays a while; clicks go through both.
-class Flash : public QWidget
-{
-public:
-    Flash(QWidget* over, const QColor& colour, int frameMs)
-        : QWidget(over), m_colour(colour), m_framed(frameMs > 0)
-    {
-        setAttribute(Qt::WA_TransparentForMouseEvents);
-        setGeometry(over->rect());
-        over->installEventFilter(this);   // its box grows as its text is laid out: so does this
-        auto* fade = new QVariantAnimation(this);
-        fade->setStartValue(k_flashOpacity);
-        fade->setEndValue(0.0);
-        fade->setDuration(k_flashMs);
-        connect(fade, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
-            m_opacity = v.toDouble();
-            update();
-        });
-        QTimer::singleShot(frameMs, this, [this] {
-            m_framed = false;
-            update();
-        });
-        QTimer::singleShot(std::max(k_flashMs, frameMs), this, &QObject::deleteLater);
-        raise();
-        show();
-        fade->start();
-    }
-
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override
-    {
-        if (event->type() == QEvent::Resize)
-            setGeometry(static_cast<QWidget*>(watched)->rect());
-        return false;
-    }
-
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter p(this);
-        QColor   fill = m_colour;
-        fill.setAlphaF(float(m_opacity));
-        p.fillRect(rect(), fill);
-        if (m_framed) {
-            p.setPen(QPen(m_colour, k_markFrame));
-            p.drawRect(rect().adjusted(k_markFrame / 2, k_markFrame / 2, -(k_markFrame + 1) / 2, -(k_markFrame + 1) / 2));
-        }
-    }
-
-private:
-    QColor m_colour;
-    double m_opacity = k_flashOpacity;
-    bool   m_framed;
-};
 
 //! How much of a page-box's first line a menu shows.
 constexpr int k_commentPreview = 40;
@@ -1013,7 +953,7 @@ void Editor::flash(const QList<std::pair<int, int>>& texts, const QColor& colour
             QWidget* box = m_pages[p].texts[t].box;
             if (std::exchange(first, false))
                 m_scroll->ensureWidgetVisible(box);
-            new Flash(box, colour, frameMs);
+            Flash::overWidget(box, colour, frameMs);
         }
     });
 }

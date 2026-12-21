@@ -593,6 +593,28 @@ void MainWindow::closeDock(QDockWidget *dock)
 // Strip editor dock (per-project, floating, custom title bar)
 // ---------------------------------------------------------------------------
 
+void MainWindow::showStripChange(int projectIndex, const QStringList &uids, const QColor &colour, int frameMs)
+{
+    openStripEditorDock(projectIndex);   // opened, or brought forward
+    const QDockWidget *dock = dockForStripEditor(projectIndex);
+    if (auto *strip = dock ? qobject_cast<StripEdit::Editor *>(dock->widget()) : nullptr)
+        strip->flash(uids, colour, frameMs);
+}
+
+QString MainWindow::frontViewName(int projectIndex) const
+{
+    const Project *pw    = projectWidget(projectIndex);
+    const QWidget *front = pw ? pw->frontPage() : nullptr;
+    if (!front)
+        return {};
+    if (front == dockForStripEditor(projectIndex))
+        return QStringLiteral("strip");
+    if (front == dockForScriptEditor(projectIndex))
+        return QStringLiteral("script");
+    const QList<QWidget *> own = pw->ownPages();   // Pages, Workflow
+    return front == own.value(0) ? QStringLiteral("pages") : QStringLiteral("workflow");
+}
+
 QDockWidget *MainWindow::dockForStripEditor(int modelIndex) const
 {
     const QString uid = projectUidAt(modelIndex);

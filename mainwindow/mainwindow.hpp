@@ -1009,6 +1009,11 @@ private:
     //! make, shown as it happens.
     void showScriptChange(int projectIndex, const QList<std::pair<int, int>> &texts, const QColor &colour,
                           int frameMs);
+    //! Brings the project's strip into view and lights up its objects @p uids in @p colour, framed for @p frameMs:
+    //! a change the author did not make, shown as it happens. The selection is left as it is.
+    void showStripChange(int projectIndex, const QStringList &uids, const QColor &colour, int frameMs);
+    //! The project's page in front, as an assistant names it: "pages", "workflow", "strip" or "script".
+    [[nodiscard]] QString frontViewName(int projectIndex) const;
     //! Writes the project's script, with its page numbers and files, to a file the author picks.
     void exportScript(const QString &projectUid);
     //! A dock's title for the project @p name.

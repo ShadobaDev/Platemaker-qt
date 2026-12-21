@@ -192,6 +192,7 @@ qt_add_executable(Platemaker
 
     # Badges — the rounded chips, shared by the item-view delegates and the status bar.
     widgets/badge/badge.cpp widgets/badge/badge.hpp
+    widgets/flash/flash.cpp widgets/flash/flash.hpp
     widgets/pageswitcher/pageswitcher.cpp widgets/pageswitcher/pageswitcher.hpp
     widgets/badge/badgeitemdelegate.cpp widgets/badge/badgeitemdelegate.hpp
     # A scroll gesture stays on what it started on.
@@ -251,6 +252,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/flash
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/wheelguard
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/numberbox
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/pageswitcher

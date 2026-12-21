@@ -976,7 +976,8 @@ private:
     //! The strip's words shown absent from the script, @p absent in their list: added to the script, or kept out of it.
     void stripAbsent(const QString &projectUid, int absent, bool keepOut);
     //! *All →* (@p right): the script takes everything the strip says; *All ←*: the strip takes the script's texts.
-    void allWithStrip(const QString &projectUid, bool right);
+    //! Answers how many texts went across; 0: there was nothing to take, and nothing changed.
+    int allWithStrip(const QString &projectUid, bool right);
     /**
      * \brief The project's strip given @p changes (texts through their lettering, pages) and a balloon for each text-box
      *        of @p balloons (page-box, text-box, as the script beside @p strip shows them) that has no words: saying

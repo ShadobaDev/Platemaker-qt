@@ -16,6 +16,8 @@
 #include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
 
 #include <QCloseEvent>
+#include <QCursor>
+#include <QToolTip>
 #include <QCollator>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -725,7 +727,13 @@ void MainWindow::openStripEditorDock(int projectIndex)
             [this, projectUid](bool on) { compareWithScript(projectUid, on); });
     connect(editor, &StripEdit::Editor::selectionChanged, this, [this, projectUid] { markStripPicked(projectUid); });
     connect(editor->diff(), &Diff::View::allRequested, this,
-            [this, projectUid](bool right) { allWithStrip(projectUid, right); });
+            [this, projectUid](bool right) {
+        if (allWithStrip(projectUid, right) == 0)
+            QToolTip::showText(QCursor::pos(),
+                               right ? tr("Nothing to take: the script says what the strip says.")
+                                     : tr("Nothing to give: the strip says what the script says, but for the texts of "
+                                          "page-boxes bound to no page."));
+    });
     connect(editor->diff(), &Diff::View::sidesChanged, this, [this, projectUid] {
         refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
     });

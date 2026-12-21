@@ -363,6 +363,91 @@ void MainWindow::registerAssistantTools()
                                              .arg(QString::fromStdString(m_workspace.projectItems[std::size_t(i)].name), view));
                }});
 
+    // The script beside the strip (Sync strip, as the Workflow map opens it), so the author sees both sides; an
+    // empty answer when it is, else why not.
+    const auto besideStrip = [this](int i) -> QString {
+        const QString uid = QString::fromStdString(m_workspace.projectItems[std::size_t(i)].uid);
+        if (m_scriptImports.contains(uid))
+            return QStringLiteral("The author is reviewing an import into this script: finish that first.");
+        if (!m_scripts.has(uid))
+            return QStringLiteral("This project has no script yet: write one with script_write.");
+        openStripEditorDock(i);
+        compareWithScript(uid, true);
+        return stripDiffOf(i) ? QString() : QStringLiteral("The strip and the script could not be put side by side.");
+    };
+
+    tools.add({QStringLiteral("strip_from_script"), tr("gave the script to the strip"),
+               QStringLiteral("Letters the strip from the script, as Sync strip's All \u2190 does: every balloon's "
+                              "words become what the script says, and each text of a page bound to the strip that "
+                              "has no balloon gets one, fitted to it and placed clear of the others. The script "
+                              "stands beside the strip, and what changed lights up. One step the author can undo."),
+               projectArgument(), McpTools::Kind::Write, [this, unknown, besideStrip](const QJsonObject& a, const McpTools::Peer&) {
+                   const QString asked = a.value("project").toString();
+                   const int     i     = projectIndexForAssistant(asked);
+                   if (i < 0)
+                       return unknown(asked);
+                   if (const QString why = besideStrip(i); !why.isEmpty())
+                       return McpTools::text(why, true);
+                   const auto&            item   = m_workspace.projectItems[std::size_t(i)];
+                   const QString          uid    = QString::fromStdString(item.uid);
+                   const Composition::Map before = m_overlayCompositions.compositions(uid);
+                   QHash<QString, std::string> pageBefore;
+                   for (const auto& o : item.getStripOverlays())
+                       pageBefore.insert(QString::fromStdString(o.uid), o.anchorInputUid);
+
+                   const int texts = allWithStrip(uid, false);
+                   if (texts == 0)
+                       return McpTools::text(QStringLiteral("Nothing to give: the strip already says what the script "
+                                                            "says, but for texts on pages bound to no page."));
+                   const Composition::Map after = m_overlayCompositions.compositions(uid);
+                   QStringList changed;   // made, or saying or standing otherwise
+                   for (const auto& o : item.getStripOverlays()) {
+                       const QString u = QString::fromStdString(o.uid);
+                       if (!pageBefore.contains(u) || pageBefore.value(u) != o.anchorInputUid
+                           || before.value(u) != after.value(u))
+                           changed << u;
+                   }
+                   showStripChange(i, changed, m_assistantControl->sessionColour(), markMs());
+                   return McpTools::text(QStringLiteral("%1 text(s) given to the strip; objects made or changed: %2.")
+                                             .arg(texts)
+                                             .arg(changed.isEmpty() ? QStringLiteral("none (the workspace may need "
+                                                                                     "saving first)")
+                                                                    : changed.join(QStringLiteral(", "))));
+               }});
+
+    tools.add({QStringLiteral("script_from_strip"), tr("took the strip into the script"),
+               QStringLiteral("Brings the script up to the strip, as Sync strip's All \u2192 does: every text takes "
+                              "what its balloon says, and words on the strip the script lacks are added on their "
+                              "page. The script stands beside the strip, and what changed lights up. One step the "
+                              "author can undo."),
+               projectArgument(), McpTools::Kind::Write, [this, unknown, besideStrip](const QJsonObject& a, const McpTools::Peer&) {
+                   const QString asked = a.value("project").toString();
+                   const int     i     = projectIndexForAssistant(asked);
+                   if (i < 0)
+                       return unknown(asked);
+                   if (const QString why = besideStrip(i); !why.isEmpty())
+                       return McpTools::text(why, true);
+                   const QString       uid   = QString::fromStdString(m_workspace.projectItems[std::size_t(i)].uid);
+                   const Script::Strip strip = scriptStripOf(i, nullptr, true);
+                   Script::Document    before = m_scripts.document(uid);
+                   Script::follow(before, strip);   // as the editor shows it: its indexes
+
+                   const int texts = allWithStrip(uid, true);
+                   if (texts == 0)
+                       return McpTools::text(QStringLiteral("Nothing to take: the script already says what the strip says."));
+                   Script::Document after = m_scripts.document(uid);
+                   Script::follow(after, strip);
+                   const Script::ImportComparison c = Script::compareImport(before, after);
+                   QList<std::pair<int, int>>     changed;
+                   for (int p = 0; p < c.texts.size(); ++p)
+                       for (int t = 0; t < c.texts[p].size(); ++t)
+                           if (const Script::ImportPair& pair = c.texts[p][t];
+                               pair.project.isNull() || pair.textDiffers || pair.pageDiffers)
+                               changed.append({p, t});
+                   showScriptChange(i, changed, m_assistantControl->sessionColour(), markMs());
+                   return McpTools::text(QStringLiteral("%1 text(s) taken into the script.").arg(texts));
+               }});
+
     tools.add({QStringLiteral("script_schema"), tr("read the script's schema"),
                QStringLiteral("The XML Schema (XSD) a script follows: what script_read gives, and what a script must "
                               "be to be written."),

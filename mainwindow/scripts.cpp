@@ -1480,7 +1480,7 @@ void MainWindow::stripAbsent(const QString &projectUid, int absent, bool keepOut
     });
 }
 
-void MainWindow::allWithStrip(const QString &projectUid, bool right)
+int MainWindow::allWithStrip(const QString &projectUid, bool right)
 {
     const int           idx   = projectIndexForUid(projectUid);
     const Script::Strip strip = scriptStripOf(idx, nullptr, true);
@@ -1495,23 +1495,17 @@ void MainWindow::allWithStrip(const QString &projectUid, bool right)
                 if (Script::balloonPage(after, strip, p, t))   // none on a free page-box: it waits for its page
                     balloons.append({p, t});
         const int count = int(changes.size() + balloons.size());
-        if (count == 0) {
-            QToolTip::showText(QCursor::pos(), tr("Nothing to give: the strip says what the script says, but for the "
-                                                  "texts of page-boxes bound to no page."));
-            return;
-        }
-        giveToStrip(idx, strip, changes, tr("Give all to the strip (%n texts)", nullptr, count), balloons);
-        return;
+        if (count > 0)
+            giveToStrip(idx, strip, changes, tr("Give all to the strip (%n texts)", nullptr, count), balloons);
+        return count;
     }
 
     // All →: counted first, so the step says how many.
     const int changed = Script::allToScript(after, strip);
-    if (changed == 0) {
-        QToolTip::showText(QCursor::pos(), tr("Nothing to take: the script says what the strip says."));
-        return;
-    }
-    editShownScript(projectUid, tr("Take all from the strip (%n texts)", nullptr, changed),
-                    [&](Script::Document &shown) { shown = after; });
+    if (changed > 0)
+        editShownScript(projectUid, tr("Take all from the strip (%n texts)", nullptr, changed),
+                        [&](Script::Document &shown) { shown = after; });
+    return changed;
 }
 
 void MainWindow::giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,

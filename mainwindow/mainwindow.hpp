@@ -576,6 +576,10 @@ private:
     [[nodiscard]] RenderGate askRenderGate(int projectIndex);
 
     [[nodiscard]] int     projectIndexForUid(const QString& projectUid) const;   //!< -1 when it is gone.
+    //! The project an assistant names, by uid or by name; -1 if none (assistant.cpp).
+    [[nodiscard]] int     projectIndexForAssistant(const QString& uidOrName) const;
+    //! The tools an AI assistant may call on this window (assistant.cpp).
+    void registerAssistantTools();
     //! A project is **open** while one of its windows (project dock or strip editor) is: shown, floating, or a
     //! tab in a dock group, in front or behind. A closed one is hidden, not destroyed (closeDock), so the
     //! docks' hidden flag *is* the state — read here, never copied.

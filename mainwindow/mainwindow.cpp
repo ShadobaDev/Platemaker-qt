@@ -348,6 +348,7 @@ MainWindow::MainWindow(QWidget *parent)
             timelines << historyFor(i);
         return timelines;
     }, this);
+    registerAssistantTools();
 
     // Coming back to this window is when a takeover from another computer is worth hearing about — before
     // any more work goes into a workspace that can no longer be saved where it is.

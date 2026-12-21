@@ -374,7 +374,9 @@ bool McpControl::eventFilter(QObject* watched, QEvent* event)
             updateBanner();
         return false;
     case QEvent::Close:
-        if (widget && widget->isWindow()) {   // closing a window stops the assistant first, and closes nothing
+        // The author closing a window (its X, Alt+F4: from the system) stops the assistant first, and closes nothing.
+        // The application closing one of its own (a tooltip, a page made a dock) is no one's HALT.
+        if (widget && widget->isWindow() && event->spontaneous()) {
             event->ignore();
             QTimer::singleShot(0, this, &McpControl::halt);
             return true;

@@ -64,6 +64,10 @@ public:
         //! "Hermes 0.4 — Qwen3-27B, PID 125044": what is known of it, for the author and for other assistants.
         [[nodiscard]] QString describe() const;
     };
+
+    //! The colour of the agent in control, for what its writes light up; invalid outside a session.
+    [[nodiscard]] QColor sessionColour() const { return m_session ? m_session->agent.colour : QColor(); }
+
     /**
      * \brief Recognises the agent of @p peer by what it tells, its application first — what the author sees and
      *        chose (Hermes running Qwen is Hermes): the client's name, else the @p application and then the

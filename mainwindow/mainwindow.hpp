@@ -47,6 +47,7 @@ class Advisories;
 class ManageCanvasProfilesDialog;
 class ManageOutputProfilesDialog;
 class AdvisoryBar;
+class McpControl;
 class McpServer;
 class Project;
 class RenderWorker;
@@ -675,7 +676,7 @@ private:
     void removeProject(int modelIndex);     //!< Removes the project at the given model index from the workspace.
     [[nodiscard]] class QDockWidget *dockForProject(int modelIndex) const;  //!< Returns the QDockWidget for the project at the given model index, or nullptr if not found.
     [[nodiscard]] QString projectUidAt(int modelIndex) const;              //!< The uid of the project at @p modelIndex; empty when there is none.
-    [[nodiscard]] int projectIndexOf(const QDockWidget *dock) const;       //!< The model index of the project @p dock shows (by its "projectUid" property); -1 when it is gone.
+    [[nodiscard]] int projectIndexOf(const QDockWidget *dock) const;       //!< The model index of the project @p dock shows (by its "projectUid" property); -1 when it is gone, or for no dock.
 
     // --- project dock management ---
     /**
@@ -995,12 +996,19 @@ private:
      *        is told with its line.
      */
     void importScript(const QString &projectUid);
+    //! What is wrong in a script that was read all the same, one line each: "Line 12: …".
+    [[nodiscard]] static QStringList scriptProblems(const QList<Script::Problem> &problems);
     //! Tells the author that @p path is no script (@p error at @p line, in the Action panel) and what follows.
     void warnScriptNotRead(const QString &path, const QString &error, int line, const QString &consequence);
     //! Help → Save the Script Schema and an Example…: the built-in schema and example, into a folder chosen.
     void saveScriptSchema();
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.
     void replaceScript(const QString &projectUid, Script::Document script, const QString &undoText);
+    //! Brings the project's script into view (beside the strip, if the strip shows it there) and lights up its
+    //! text-boxes @p texts (page-box, text-box) in @p colour, framed for @p frameMs: a change the author did not
+    //! make, shown as it happens.
+    void showScriptChange(int projectIndex, const QList<std::pair<int, int>> &texts, const QColor &colour,
+                          int frameMs);
     //! Writes the project's script, with its page numbers and files, to a file the author picks.
     void exportScript(const QString &projectUid);
     //! A dock's title for the project @p name.
@@ -1024,6 +1032,7 @@ private:
      */
     AdvisoryBar* m_statusAdvisories = nullptr;
     McpServer*   m_assistant        = nullptr;   //!< Where an AI assistant connects (Preferences → AI assistant).
+    McpControl*  m_assistantControl = nullptr;   //!< The assistant in control, if any: its colour lights its writes.
     QWidget*     m_assistantBadge   = nullptr;   //!< "MCP enabled" in the status bar, while it listens.
 
     QString m_workspacePath;                    //!< Path of the currently loaded workspace file (empty if none).

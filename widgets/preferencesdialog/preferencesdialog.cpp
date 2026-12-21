@@ -15,6 +15,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QSpinBox>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -33,6 +34,9 @@
 using StripEdit::CanvasMenuSettings;
 
 namespace {
+
+//! The longest the assistant's frame may be asked to stay, in seconds.
+constexpr int k_maxMarkSeconds = 60;
 
 //! The lines a command box shows, and a configuration box.
 constexpr int k_commandLines = 2;
@@ -127,6 +131,12 @@ QWidget* PreferencesDialog::assistantPage()
     m_assistant->setChecked(now.enabled);
     m_readOnly = new QCheckBox(tr("Read only: it may look, not change"), page);
     m_readOnly->setChecked(now.readOnly);
+    m_markSeconds = new QSpinBox(page);
+    m_markSeconds->setRange(0, k_maxMarkSeconds);
+    m_markSeconds->setSuffix(tr(" s"));
+    m_markSeconds->setSpecialValueText(tr("None"));
+    m_markSeconds->setValue(now.markSeconds);
+    m_markSeconds->setToolTip(tr("How long a frame in the assistant's colour stays around what it changed."));
     auto* local = new QLabel(tr("Local only: Platemaker opens no network connection. The assistant's MCP client "
                                 "starts Platemaker with the word \u201c%1\u201d, and that reaches this window.")
                                  .arg(QLatin1String(McpBridge::k_option)),
@@ -181,9 +191,12 @@ QWidget* PreferencesDialog::assistantPage()
 
     auto* clientRow = new QFormLayout;
     clientRow->addRow(tr("Assistant:"), client);
+    auto* markRow = new QFormLayout;
+    markRow->addRow(tr("Frame around its changes:"), m_markSeconds);
 
     box->addWidget(m_assistant);
     box->addWidget(m_readOnly);
+    box->addLayout(markRow);
     box->addWidget(local);
     box->addLayout(clientRow);
     box->addWidget(note);
@@ -294,7 +307,7 @@ void PreferencesDialog::accept()
             diff->applyTileSize();
     }
 
-    const McpSettings assistant{m_assistant->isChecked(), m_readOnly->isChecked()};
+    const McpSettings assistant{m_assistant->isChecked(), m_readOnly->isChecked(), m_markSeconds->value()};
     assistant.save();
     for (QWidget* window : QApplication::topLevelWidgets())
         if (auto* server = window->findChild<McpServer*>())

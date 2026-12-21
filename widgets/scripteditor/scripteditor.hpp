@@ -128,6 +128,10 @@ public:
     //! Page-box @p page's height as its texts make it at its width now, whatever setLevels() asks of it.
     [[nodiscard]] int naturalHeight(int page) const;
 
+    //! Text-boxes @p texts (page-box, text-box) light up in @p colour and fade out, framed in it for @p frameMs (0:
+    //! no frame); the first is brought into view. What changed, shown to the author as it happens (an assistant's write).
+    void flash(const QList<std::pair<int, int>>& texts, const QColor& colour, int frameMs);
+
     //! Marks text-boxes @p texts (page-box, text-box) as selected: what is selected on the strip is theirs. Kept until
     //! the next call, as many as the script then has.
     void setSelected(const QList<std::pair<int, int>>& texts);

@@ -1,11 +1,15 @@
 // MainWindow — what an AI assistant may call: the tools on m_assistant that reach this window's state. The
 // protocol, the socket and the control session live in mcp/; these are the application's side of it.
 
+#include "importdiff.hpp"
 #include "mainwindow.hpp"
+#include "mcpcontrol.hpp"
 #include "mcpserver.hpp"
 #include "scriptfile.hpp"
+#include "stripdiff.hpp"
 
 #include <algorithm>
+#include <chrono>
 
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
 
@@ -103,7 +107,7 @@ void MainWindow::registerAssistantTools()
     };
 
     tools.add({QStringLiteral("workspace"), tr("read the workspace"),
-               QStringLiteral("The open workspace: its file, its projects (uid, name, pages, objects on the strip) and "
+               QStringLiteral("The open workspace as Platemaker holds it now, unsaved changes included: its file, its projects (uid, name, pages, objects on the strip) and "
                               "its canvas and output profiles. Start here: the other tools name a project as this "
                               "one lists it."),
                noArguments(), McpTools::Kind::Read, [this](const QJsonObject&, const McpTools::Peer&) {
@@ -201,7 +205,7 @@ void MainWindow::registerAssistantTools()
 
     tools.add({QStringLiteral("script_read"), tr("read the script"),
                QStringLiteral("A project's script (its manuscript: pages, who says what) as Platemaker's XML; "
-                              "script_schema gives the schema it follows."),
+                              "script_schema gives the schema it follows, script_write replaces it."),
                projectArgument(), McpTools::Kind::Read,
                [this, unknown](const QJsonObject& a, const McpTools::Peer&) {
                    const QString asked = a.value("project").toString();
@@ -210,6 +214,70 @@ void MainWindow::registerAssistantTools()
                        return unknown(asked);
                    const QString uid = QString::fromStdString(m_workspace.projectItems[std::size_t(i)].uid);
                    return McpTools::text(QString::fromUtf8(Script::write(m_scripts.document(uid))));
+               }});
+
+    tools.add({QStringLiteral("script_write"), tr("wrote the script"),
+               QStringLiteral("Replaces a project's script with the XML given, in script_schema's form: what "
+                              "script_read gives, changed. One step the author can undo. A text you add has no id: an "
+                              "id binds a text to a balloon's words, and only Platemaker writes it. Lines the format "
+                              "does not have are left out and named in the answer; XML that is no script changes "
+                              "nothing."),
+               QJsonDocument::fromJson(R"({"type":"object","properties":{
+                   "project":{"type":"string","description":"The project: its name, as the workspace tool lists it, or its uid."},
+                   "script":{"type":"string","description":"The whole script, as XML."}},
+                   "required":["project","script"]})").object(),
+               McpTools::Kind::Write, [this, unknown](const QJsonObject& a, const McpTools::Peer&) {
+                   const QString asked = a.value("project").toString();
+                   const int     i     = projectIndexForAssistant(asked);
+                   if (i < 0)
+                       return unknown(asked);
+                   const QString uid = QString::fromStdString(m_workspace.projectItems[std::size_t(i)].uid);
+                   // Written past an open import, it would land under the author's review of the import.
+                   if (m_scriptImports.contains(uid))
+                       return McpTools::text(QStringLiteral("The author is reviewing an import into this script: it "
+                                                            "is written once that review is closed."),
+                                             true);
+                   const Script::Reading reading = Script::read(a.value("script").toString().toUtf8());
+                   if (!reading.error.isEmpty()) {
+                       QString why = reading.error;   // the XML reader's own words, most with their full stop
+                       if (!why.endsWith(QLatin1Char('.')))
+                           why += QLatin1Char('.');
+                       return McpTools::text(QStringLiteral("Not a script, at line %1: %2 Nothing was written.")
+                                                 .arg(reading.errorLine)
+                                                 .arg(why),
+                                             true);
+                   }
+                   // Before and after as the editor shows them (following the strip), to tell what changed.
+                   Script::Document before = m_scripts.document(uid);
+                   Script::follow(before, scriptStripOf(i));
+                   replaceScript(uid, reading.document, tr("Script written by the AI assistant"));
+                   const Script::Document       after = m_scripts.document(uid);
+                   const Script::ImportComparison c     = Script::compareImport(before, after);
+
+                   QList<std::pair<int, int>> changed;   // added, changed or moved: lit up (C29)
+                   for (int p = 0; p < c.texts.size(); ++p)
+                       for (int t = 0; t < c.texts[p].size(); ++t)
+                           if (const Script::ImportPair& pair = c.texts[p][t];
+                               pair.project.isNull() || pair.textDiffers || pair.pageDiffers)
+                               changed.append({p, t});
+                   QStringList removed;   // gone: nothing left to light up, so named
+                   for (int p = 0; p < c.project.size(); ++p)
+                       for (int t = 0; t < c.project[p].size(); ++t)
+                           if (c.project[p][t].isNull())
+                               removed << QStringLiteral("page %1: \"%2\"").arg(p + 1).arg(before.pages[p].texts[t].text);
+                   if (!changed.isEmpty())
+                       showScriptChange(i, changed, m_assistantControl->sessionColour(),
+                                        int(std::chrono::milliseconds(std::chrono::seconds(McpSettings::load().markSeconds)).count()));
+
+                   QString answer = QStringLiteral("The script was written: %1 text(s) added or changed, %2 removed.")
+                                        .arg(changed.size())
+                                        .arg(removed.size());
+                   if (!removed.isEmpty())
+                       answer += QStringLiteral("\nRemoved:\n") + removed.join(QLatin1Char('\n'));
+                   if (const QStringList problems = scriptProblems(reading.problems); !problems.isEmpty())
+                       answer += QStringLiteral("\nSome lines may not say what was meant:\n")
+                               + problems.join(QLatin1Char('\n'));
+                   return McpTools::text(answer);
                }});
 
     tools.add({QStringLiteral("script_schema"), tr("read the script's schema"),

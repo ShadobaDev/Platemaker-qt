@@ -7,6 +7,7 @@ class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QSlider;
+class QSpinBox;
 
 /**
  * \brief *Edit → Preferences…*: how this person likes the application to work.
@@ -38,6 +39,7 @@ private:
     QComboBox*    m_tiles = nullptr;   //!< The strip editor's tile size: Large, Medium, Small.
     QCheckBox*    m_assistant = nullptr;   //!< An AI assistant may connect (McpSettings::enabled).
     QCheckBox*    m_readOnly  = nullptr;   //!< …but not change anything (McpSettings::readOnly).
+    QSpinBox*     m_markSeconds = nullptr; //!< How long its changes stay framed (McpSettings::markSeconds).
 };
 
 #endif // PREFERENCESDIALOG_HPP

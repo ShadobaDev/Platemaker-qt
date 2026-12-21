@@ -10,8 +10,12 @@
 //! Whether an AI assistant may connect, and whether it may change anything: *Preferences → AI assistant*.
 struct McpSettings
 {
-    bool enabled  = false;
-    bool readOnly = false;
+    //! How long a frame in the assistant's colour stays around what it changed, by default; 0 for none.
+    static constexpr int k_defaultMarkSeconds = 5;
+
+    bool enabled     = false;
+    bool readOnly    = false;
+    int  markSeconds = k_defaultMarkSeconds;   //!< How long that frame stays.
 
     [[nodiscard]] static McpSettings load();
     void save() const;

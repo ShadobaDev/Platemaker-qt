@@ -342,7 +342,7 @@ MainWindow::MainWindow(QWidget *parent)
     });
     m_assistant->apply(McpSettings::load());
     // What a session may touch: the workspace's timeline and every project's, made now if not yet.
-    new McpControl(*m_assistant, *this, [this] {
+    m_assistantControl = new McpControl(*m_assistant, *this, [this] {
         QList<History*> timelines{m_workspaceHistory};
         for (int i = 0; i < int(m_workspace.projectItems.size()); ++i)
             timelines << historyFor(i);

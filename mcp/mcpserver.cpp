@@ -8,12 +8,14 @@
 namespace {
 constexpr char k_enabledKey[]  = "assistant/enabled";
 constexpr char k_readOnlyKey[] = "assistant/readOnly";
+constexpr char k_markKey[]     = "assistant/markSeconds";
 } // namespace
 
 McpSettings McpSettings::load()
 {
     const QSettings s;
-    return {s.value(k_enabledKey, false).toBool(), s.value(k_readOnlyKey, false).toBool()};
+    return {s.value(k_enabledKey, false).toBool(), s.value(k_readOnlyKey, false).toBool(),
+            s.value(k_markKey, k_defaultMarkSeconds).toInt()};
 }
 
 void McpSettings::save() const
@@ -21,6 +23,7 @@ void McpSettings::save() const
     QSettings s;
     s.setValue(k_enabledKey, enabled);
     s.setValue(k_readOnlyKey, readOnly);
+    s.setValue(k_markKey, markSeconds);
 }
 
 QString McpServer::socketName()

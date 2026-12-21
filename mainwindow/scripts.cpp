@@ -585,6 +585,17 @@ void MainWindow::replaceScript(const QString &projectUid, Script::Document scrip
     refreshScriptEditor(dockForScriptEditor(idx));
 }
 
+void MainWindow::showScriptChange(int projectIndex, const QList<std::pair<int, int>> &texts, const QColor &colour,
+                                  int frameMs)
+{
+    if (stripDiffOf(projectIndex))   // the script stands beside the strip: it stays there
+        showView(dockForStripEditor(projectIndex));
+    else
+        openScriptEditorDock(projectIndex);
+    if (auto *editor = editorOf(dockForScriptEditor(projectIndex)))
+        editor->flash(texts, colour, frameMs);
+}
+
 void MainWindow::importScript(const QString &projectUid)
 {
     const QString path = QFileDialog::getOpenFileName(this, tr("Import Script"), defaultDialogDir(),
@@ -598,7 +609,6 @@ void MainWindow::importScript(const QString &projectUid)
         return;
     }
     const Script::Reading reading = Script::read(file.readAll());
-    using Kind                    = Script::Problem::Kind;
     if (!reading.error.isEmpty()) {
         warnScriptNotRead(path, reading.error, reading.errorLine, tr("Nothing was imported."));
         return;
@@ -608,8 +618,21 @@ void MainWindow::importScript(const QString &projectUid)
     logAction(LogLevel::Info, tr("Script imported: %1").arg(QDir::toNativeSeparators(path)));
 
     // What else the file has wrong is read all the same, and told with its line.
+    const QStringList told = scriptProblems(reading.problems);
+    if (!told.isEmpty()) {
+        QMessageBox box(QMessageBox::Information, tr("Import Script"),
+                        tr("The script was imported. Some lines of the file may not say what was meant."),
+                        QMessageBox::Ok, this);
+        box.setDetailedText(told.join(QLatin1Char('\n')));
+        box.exec();
+    }
+}
+
+QStringList MainWindow::scriptProblems(const QList<Script::Problem> &problems)
+{
+    using Kind = Script::Problem::Kind;
     QStringList told;
-    for (const Script::Problem &p : std::as_const(reading.problems)) {
+    for (const Script::Problem &p : problems) {
         QString what;
         switch (p.kind) {
         case Kind::Unknown: what = tr("something a script file does not have there: left out"); break;
@@ -619,13 +642,7 @@ void MainWindow::importScript(const QString &projectUid)
         }
         told << tr("Line %1: %2").arg(p.line).arg(what);
     }
-    if (!told.isEmpty()) {
-        QMessageBox box(QMessageBox::Information, tr("Import Script"),
-                        tr("The script was imported. Some lines of the file may not say what was meant."),
-                        QMessageBox::Ok, this);
-        box.setDetailedText(told.join(QLatin1Char('\n')));
-        box.exec();
-    }
+    return told;
 }
 
 void MainWindow::warnScriptNotRead(const QString &path, const QString &error, int line, const QString &consequence)

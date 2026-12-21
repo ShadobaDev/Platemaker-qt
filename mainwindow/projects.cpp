@@ -269,7 +269,8 @@ QString MainWindow::projectUidAt(int modelIndex) const
 
 int MainWindow::projectIndexOf(const QDockWidget *dock) const
 {
-    return projectIndexForUid(dock->property("projectUid").toString());
+    // No dock, no project: a view not opened yet (dockForScriptEditor() before the Script view was ever shown).
+    return dock ? projectIndexForUid(dock->property("projectUid").toString()) : -1;
 }
 
 // ---------------------------------------------------------------------------

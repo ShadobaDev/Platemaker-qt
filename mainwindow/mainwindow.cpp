@@ -3,6 +3,8 @@
 #include "pageswitcher.hpp"
 #include "advisories.hpp"
 #include "advisorybar.hpp"
+#include "mcpserver.hpp"
+#include "badge.hpp"
 #include "svg.hpp"
 #include "ui_mainwindow.h"
 #include "project.hpp"
@@ -323,6 +325,21 @@ MainWindow::MainWindow(QWidget *parent)
     m_advisories = new Advisories(this);
     m_statusAdvisories = new AdvisoryBar(m_advisories, statusBar());
     statusBar()->addPermanentWidget(m_statusAdvisories);
+
+    // An AI assistant's way in, open only while Preferences say so; a chip in the status bar says when it is.
+    m_assistant = new McpServer(this);
+    connect(m_assistant, &McpServer::changed, this, [this] {
+        delete m_assistantBadge;
+        m_assistantBadge = nullptr;
+        if (!m_assistant->isListening())
+            return;
+        const QString detail = m_assistant->tools().readOnly()
+            ? tr("An AI assistant can connect and read the workspace, without changing it.")
+            : tr("An AI assistant can connect and take control of the workspace.");
+        m_assistantBadge = makeBadge(toneBadge(BadgeTone::Neutral, tr("MCP enabled"), detail, palette()), statusBar());
+        statusBar()->addPermanentWidget(m_assistantBadge);
+    });
+    m_assistant->apply(McpSettings::load());
 
     // Coming back to this window is when a takeover from another computer is worth hearing about — before
     // any more work goes into a workspace that can no longer be saved where it is.

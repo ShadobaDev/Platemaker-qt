@@ -1,5 +1,7 @@
 #include "preferencesdialog.hpp"
 #include "diffview.hpp"
+#include "mcpbridge.hpp"
+#include "mcpserver.hpp"
 
 #include "objectstack/canvasmenu.hpp"
 #include "properties/shapeeditor.hpp"
@@ -8,17 +10,124 @@
 
 #include <QApplication>
 #include <QButtonGroup>
+#include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QFontDatabase>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QRadioButton>
 #include <QSlider>
+#include <QTabWidget>
 #include <QVBoxLayout>
+#include <QDir>
 
 using StripEdit::CanvasMenuSettings;
+
+namespace {
+
+//! How one MCP client is told to start Platemaker: where it goes, and what goes there.
+struct AssistantSetup
+{
+    QString name;
+    QString where;
+    QString text;
+};
+
+/**
+ * \brief Each client's own way, as its documentation gives it (checked 2026-12-21), for the program at @p exe.
+ *
+ * The program is written as each format reads it: doubled backslashes in JSON, a literal (single-quoted) string
+ * in TOML and YAML, double quotes on a command line.
+ */
+QList<AssistantSetup> assistantSetups(const QString& exe)
+{
+    const QString word = QLatin1String(McpBridge::k_option);
+    QString       json = exe;
+    json.replace(QLatin1Char('\\'), QLatin1String("\\\\"));
+    const QString mcpServers = QStringLiteral("{\n  \"mcpServers\": {\n    \"platemaker\": {\n%1"
+                                              "      \"command\": \"%2\",\n      \"args\": [\"%3\"]\n    }\n  }\n}");
+    return {
+        {QStringLiteral("Claude Code"), PreferencesDialog::tr("Run in a terminal:"),
+         QStringLiteral("claude mcp add --scope user platemaker \"%1\" %2").arg(exe, word)},
+        {QStringLiteral("Claude Desktop"),
+         PreferencesDialog::tr("Add to %APPDATA%\\Claude\\claude_desktop_config.json, then restart Claude Desktop:"),
+         mcpServers.arg(QString(), json, word)},
+        {QStringLiteral("GitHub Copilot (VS Code)"),
+         PreferencesDialog::tr("Add to the MCP configuration: ~/.copilot/mcp-config.json, or .mcp.json in the workspace:"),
+         mcpServers.arg(QStringLiteral("      \"type\": \"stdio\",\n"), json, word)},
+        {QStringLiteral("OpenAI Codex CLI"), PreferencesDialog::tr("Add to ~/.codex/config.toml:"),
+         QStringLiteral("[mcp_servers.platemaker]\ncommand = '%1'\nargs = [\"%2\"]").arg(exe, word)},
+        {QStringLiteral("Gemini CLI"), PreferencesDialog::tr("Run in a terminal:"),
+         QStringLiteral("gemini mcp add --scope user platemaker \"%1\" %2").arg(exe, word)},
+        {QStringLiteral("Hermes Agent"), PreferencesDialog::tr("Add to ~/.hermes/config.yaml, then /reload mcp:"),
+         QStringLiteral("mcp_servers:\n  platemaker:\n    command: '%1'\n    args: [\"%2\"]").arg(exe, word)},
+        {PreferencesDialog::tr("Another MCP client"),
+         PreferencesDialog::tr("Any client that starts a local (stdio) MCP server: give it this program and argument. "
+                               "Ollama runs models and starts no server itself: use it through one of the clients "
+                               "above."),
+         PreferencesDialog::tr("Program:   %1\nArgument:  %2").arg(exe, word)},
+    };
+}
+
+} // namespace
+
+QWidget* PreferencesDialog::assistantPage()
+{
+    const McpSettings now  = McpSettings::load();
+    auto*             page = new QWidget(this);
+    auto*             box  = new QVBoxLayout(page);
+
+    m_assistant = new QCheckBox(tr("Let an AI assistant on this computer connect to Platemaker"), page);
+    m_assistant->setChecked(now.enabled);
+    m_readOnly = new QCheckBox(tr("Read only: it may look, not change"), page);
+    m_readOnly->setChecked(now.readOnly);
+    auto* local = new QLabel(tr("Local only: Platemaker opens no network connection. The assistant's MCP client "
+                                "starts Platemaker with the word \u201c%1\u201d, and that reaches this window.")
+                                 .arg(QLatin1String(McpBridge::k_option)),
+                             page);
+    local->setWordWrap(true);
+
+    const QList<AssistantSetup> setups =
+        assistantSetups(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
+    auto* client = new QComboBox(page);
+    for (const AssistantSetup& s : setups)
+        client->addItem(s.name);
+    auto* where = new QLabel(page);
+    where->setWordWrap(true);
+    auto* text = new QPlainTextEdit(page);
+    text->setReadOnly(true);
+    text->setLineWrapMode(QPlainTextEdit::NoWrap);
+    text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    const auto show = [setups, where, text](int i) {
+        where->setText(setups.at(i).where);
+        text->setPlainText(setups.at(i).text);
+    };
+    connect(client, &QComboBox::currentIndexChanged, this, show);
+    show(0);
+    auto* copy = new QPushButton(tr("Copy"), page);
+    connect(copy, &QPushButton::clicked, this, [text] { QApplication::clipboard()->setText(text->toPlainText()); });
+
+    auto* clientRow = new QFormLayout;
+    clientRow->addRow(tr("Assistant:"), client);
+    auto* copyRow = new QHBoxLayout;
+    copyRow->addStretch();
+    copyRow->addWidget(copy);
+
+    box->addWidget(m_assistant);
+    box->addWidget(m_readOnly);
+    box->addWidget(local);
+    box->addLayout(clientRow);
+    box->addWidget(where);
+    box->addWidget(text, 1);
+    box->addLayout(copyRow);
+    return page;
+}
 
 PreferencesDialog::PreferencesDialog(QWidget* parent)
     : QDialog(parent)
@@ -87,9 +196,18 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     m_tiles->setCurrentIndex(static_cast<int>(StripEdit::savedTileSize()));
     editorForm->addRow(tr("Tool and shape icons:"), m_tiles);
 
+    auto* strip    = new QWidget(this);
+    auto* stripBox = new QVBoxLayout(strip);
+    stripBox->addWidget(menu);
+    stripBox->addWidget(editor);
+    stripBox->addStretch();
+
+    auto* tabs = new QTabWidget(this);
+    tabs->addTab(strip, tr("Strip"));
+    tabs->addTab(assistantPage(), tr("AI assistant"));
+
     auto* page = new QVBoxLayout(this);
-    page->addWidget(menu);
-    page->addWidget(editor);
+    page->addWidget(tabs);
     page->addWidget(buttons);
 }
 
@@ -112,5 +230,11 @@ void PreferencesDialog::accept()
         for (Diff::View* diff : window->findChildren<Diff::View*>())
             diff->applyTileSize();
     }
+
+    const McpSettings assistant{m_assistant->isChecked(), m_readOnly->isChecked()};
+    assistant.save();
+    for (QWidget* window : QApplication::topLevelWidgets())
+        if (auto* server = window->findChild<McpServer*>())
+            server->apply(assistant);
     QDialog::accept();
 }

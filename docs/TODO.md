@@ -59,9 +59,6 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
     positive after undoing back to the saved state; harmless because the save prompt uses the
     authoritative check.
 
-
-- [ ] **ImageTile** rework to be more eye-appealing
-
 - [ ] **The mouse wheel does nothing during a drag (Windows).** Holding a script box, a Project input
   tile or an object-stack row and turning the wheel does not scroll the view, unless the mouse also
   moves. Only the script editor has a way around it: held near its top or bottom edge, a drag scrolls

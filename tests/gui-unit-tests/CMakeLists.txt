@@ -52,6 +52,7 @@ add_executable(platemaker-gui-tests
     test_script_engine.cpp
     test_accent.cpp
     test_numberbox.cpp
+    test_mcp.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/names.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/composition.cpp
     ${CMAKE_SOURCE_DIR}/widgets/composition/elementid.cpp
@@ -99,6 +100,11 @@ add_executable(platemaker-gui-tests
     ${CMAKE_SOURCE_DIR}/widgets/script/stripdiff.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/importdiff.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/scriptstore.cpp
+    # The AI assistant's protocol, local socket and bridge: QtCore and the system's own pipes.
+    ${CMAKE_SOURCE_DIR}/mcp/localpipe.hpp   # no localpipe.cpp: listed, so moc sees its signals
+    ${CMAKE_SOURCE_DIR}/mcp/mcptools.cpp
+    ${CMAKE_SOURCE_DIR}/mcp/mcpserver.cpp
+    ${CMAKE_SOURCE_DIR}/mcp/mcpbridge.cpp
 )
 
 target_include_directories(platemaker-gui-tests PRIVATE
@@ -112,6 +118,7 @@ target_include_directories(platemaker-gui-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder
     ${CMAKE_SOURCE_DIR}/widgets/history
     ${CMAKE_SOURCE_DIR}/widgets/script
+    ${CMAKE_SOURCE_DIR}/mcp
     ${CMAKE_SOURCE_DIR}/widgets/diffview
     # The colour adjustments read libplatemaker's ColourCorrection, which is header-only. Its include path
     # and not its target: linking the target would make every test run need the library's DLL on PATH,
@@ -131,6 +138,10 @@ target_link_libraries(platemaker-gui-tests PRIVATE
 )
 if(WIN32)
     target_link_libraries(platemaker-gui-tests PRIVATE dwrite)
+    target_sources(platemaker-gui-tests PRIVATE ${CMAKE_SOURCE_DIR}/mcp/localpipe_win.cpp)
+    target_link_libraries(platemaker-gui-tests PRIVATE advapi32)
+else()
+    target_sources(platemaker-gui-tests PRIVATE ${CMAKE_SOURCE_DIR}/mcp/localpipe_unix.cpp)
 endif()
 
 include(GoogleTest)

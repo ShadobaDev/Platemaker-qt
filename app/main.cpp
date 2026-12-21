@@ -2,6 +2,7 @@
 #include "apptheme.hpp"
 #include "wheelguard.hpp"
 #include "numberbox.hpp"
+#include "mcpbridge.hpp"
 
 #include <QApplication>
 #include <QSettings>
@@ -10,6 +11,7 @@
 #include <QDebug>
 
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 
 #ifdef _WIN32
@@ -80,6 +82,10 @@ int main(int argc, char *argv[])
         }
         std::abort();
     });
+
+    // Started by an AI assistant's MCP client: a bridge to the open application, with no window of its own.
+    if (argc > 1 && std::strcmp(argv[1], McpBridge::k_option) == 0)
+        return runMcpBridge();
 
     QApplication a(argc, argv);
 

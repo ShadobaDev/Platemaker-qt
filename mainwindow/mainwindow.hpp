@@ -47,6 +47,7 @@ class Advisories;
 class ManageCanvasProfilesDialog;
 class ManageOutputProfilesDialog;
 class AdvisoryBar;
+class McpServer;
 class Project;
 class RenderWorker;
 class VerticalLabel;
@@ -1018,6 +1019,8 @@ private:
      * bottom edge: the registry always allowed more than one subscriber, and this is the surface.
      */
     AdvisoryBar* m_statusAdvisories = nullptr;
+    McpServer*   m_assistant        = nullptr;   //!< Where an AI assistant connects (Preferences → AI assistant).
+    QWidget*     m_assistantBadge   = nullptr;   //!< "MCP enabled" in the status bar, while it listens.
 
     QString m_workspacePath;                    //!< Path of the currently loaded workspace file (empty if none).
     bool    m_dirty = false;                    //!< Eager flag driving the title-bar asterisk (*)

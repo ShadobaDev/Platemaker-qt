@@ -47,6 +47,13 @@ qt_add_executable(Platemaker
     # The undo history: one timeline, its scopes, one kind of step (QtGui only, so the unit tests build it).
     widgets/history/history.cpp widgets/history/history.hpp
 
+    # The AI assistant's way in: MCP over a local socket (never a network one), and the bridge its client starts.
+    # The socket is ours (localpipe), not Qt Network's: the application links no network library.
+    mcp/localpipe.hpp
+    mcp/mcptools.cpp mcp/mcptools.hpp
+    mcp/mcpserver.cpp mcp/mcpserver.hpp
+    mcp/mcpbridge.cpp mcp/mcpbridge.hpp
+
     # Widgets / dialogs — each in its own folder under widgets/ (.cpp/.hpp/.ui together).
     widgets/imagetile/imagetile.cpp widgets/imagetile/imagetile.hpp widgets/imagetile/imagetile.ui
     widgets/projecttile/projecttile.cpp widgets/projecttile/projecttile.hpp
@@ -215,6 +222,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/mainwindow
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/project
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/history
+    ${CMAKE_CURRENT_SOURCE_DIR}/mcp
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/imagetile
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/projecttile
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/canvasprofiledialog
@@ -508,6 +516,13 @@ target_link_libraries(Platemaker
 if(WIN32)
     # DirectWrite: which files an installed font is made of, for the workspace package (fontfiles.cpp).
     target_link_libraries(Platemaker PRIVATE dwrite)
+endif()
+# The AI assistant's local socket, per system: a named pipe (advapi32 for its DACL) or a Unix-domain socket.
+if(WIN32)
+    target_sources(Platemaker PRIVATE mcp/localpipe_win.cpp)
+    target_link_libraries(Platemaker PRIVATE advapi32)
+else()
+    target_sources(Platemaker PRIVATE mcp/localpipe_unix.cpp)
 endif()
 
 # A switch over an enum with no default must name every value: a table such as categoryOf() then fails to build

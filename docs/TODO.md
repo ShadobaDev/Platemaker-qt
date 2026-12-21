@@ -86,7 +86,7 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
 
 ---
 
-## MINOR — next: 1.6.0
+## MINOR — next: 1.7.0
 
 New, backward-compatible features. Several are gated on a lib version, noted in the item body.
 (The `[x]` items below shipped/ready to ship; the open ones re-derive to the next MINOR.)

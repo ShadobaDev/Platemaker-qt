@@ -153,7 +153,9 @@ Platemaker/
 ├── app/                           — main.cpp, resources.qrc, app.rc (manifest, icon, version)
 ├── mainwindow/                    — the application shell, one .cpp per concern
 │                                    (workspace, projects, render, profiles, templates,
-│                                     fonts, package, advisories, about)
+│                                     fonts, package, advisories, assistant, about)
+├── mcp/                           — the AI assistant's way in: bridge, local pipe, tools,
+│                                    control session (the wiki's AI assistant page)
 ├── widgets/                       — one folder per widget, its .cpp/.hpp/.ui together
 │   ├── project/                   — a chapter: inputs, outputs and its undo history
 │   ├── stripeditor/               — the strip editor, one folder per screen region

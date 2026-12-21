@@ -23,6 +23,7 @@ How to contribute — what a change must include, commit messages, `.ui` files �
 | touch the strip editor | `Development-Strip-Editor.md`, then `Development-Strip-Editor-Code-Map.md` |
 | add a tool, a balloon shape or a kind of object | `docs/SPECIFICATION.md` § Extending the strip editor |
 | touch what the workspace folder holds | `Development-Workspace-Ownership.md` |
+| touch the AI assistant's server or add a tool | `Development-AI-Assistant.md` |
 | build, or link a new library version | `Development-Building.md` |
 | write the CHANGELOG or release | `Development-Releasing.md` |
 | need what a library call does | the library's wiki (ShadobaDev/PlateMaker) |

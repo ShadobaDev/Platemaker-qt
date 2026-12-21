@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.0]
+
+### Added
+
+- **An AI assistant can work in the open Platemaker.** Turned on in **Edit → Preferences… → AI assistant**, an
+  assistant on this computer that speaks MCP (Claude Code, Gemini CLI, Codex, Copilot, Hermes…) reads the workspace,
+  a chapter's pages and objects and its script, looks at a window, and writes the script; the tab gives the command
+  to connect each one. Before changing anything it takes control: the window is framed in its colour, you cannot
+  use Platemaker until it is done, and **HALT** stops it, asking whether to keep or undo what it did. What it
+  changes comes into view, lit up and framed for a few seconds, and is one undo step. Platemaker still opens no
+  network connection: the assistant reaches it through a local pipe only your account can open.
+
 ## [1.6.0] — 21.12.2026
 
 Requires libplatemaker **0.7.1**.

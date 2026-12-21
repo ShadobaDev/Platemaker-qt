@@ -321,20 +321,29 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 
 ---
 
-- [ ] **An MCP server: an AI assistant drives the open Platemaker.** The author watches the assistant work in
-  the running GUI: workspaces, projects, canvas and output profiles, templates, the script, and the strip's
-  objects (balloons, their words, tails and styles, shapes, pictures, masks).
-  - *Inside the GUI, not beside it.* Every tool calls the action a menu or a button calls, so it is drawn at
-    once and is one undo step the author can take back. A separate process editing the workspace's files
-    would need every panel to reload what changed under it, and its edits would bypass the undo stack. The
-    CLI keeps its place for what needs no window (batch processing, CI); an assistant may call it as well.
-  - *Transport:* the GUI listens on localhost only, with a token, and only while the author has turned it on.
-    Either the GUI serves MCP over HTTP itself, or a small stdio bridge forwards to it through a local socket
-    (`QLocalServer`); which one depends on what the MCP clients the author uses accept (not verified yet).
-  - *Order:* first reading (the open workspace, its projects, a strip's objects, the script) and a picture of
-    a page or the strip, so the assistant sees what it changed; then the script and balloons; then the rest.
-  - *Screenshots for the manual:* a view of the GUI drawn to an image (`QWidget::grab()`) for a named screen
-    and state, so the manual's pictures are regenerated, not retaken by hand. The same server can serve it.
+- [x] **An MCP server: an AI assistant works in the open Platemaker.** Shipped for 1.7.0: reading (the
+  workspace, a project's outline, one object, the script and its schema), a picture of a window, writing the
+  script, and the control session (frame, banner, HALT, one undo step, keep or undo after a halt). Local pipe
+  only, no network library. The wiki's *AI assistant* pages describe it.
+
+- [ ] **The assistant: more it can do.** Each tool calls what a hand edit calls, is one step of the session's
+  undo, and shows its change as `script_write` does (its view forward, lit up and framed in the agent's colour).
+  - *Balloons and the strip's objects:* add, move, resize and delete a balloon; its words, speaker and tails;
+    shapes, pictures, masks. The format it writes in is decided first: the `object` JSON, or a smaller one of its
+    own. On the strip, what changed is selected or framed the way a text-box is in the script.
+  - *Styling balloons:* fill, line, effects and lettering (font, size, spacing) of a balloon or of many at once,
+    e.g. "every shout in this chapter jagged and bold".
+  - *Presets:* list them, apply one to balloons, make one from a balloon, edit and delete; *preset packs*: export
+    a set and import one.
+  - *Fonts:* list the workspace's fonts and the system's, bring a font into the workspace, and say which
+    balloons use a font that is missing.
+  - *Pages, profiles and templates:* add, reorder and remove a project's pages; canvas and output profiles;
+    generate a template; start a render and report its progress.
+  - *Where the author is:* a read tool for the open project, page and selection, so "this balloon" means
+    something; and a Control tool that switches the view (the `screenshot` tool never does).
+  - *Screenshots for the manual:* named screens in named states drawn to images, so the manual's pictures are
+    regenerated rather than retaken by hand.
+  - *Linux and macOS:* the Unix-socket side of the local pipe is written but has never run.
 
 - [ ] **Sketch templates from a description.** An assistant builds a page's rough from the author's
   description: the panel layout, stick figures in their poses, a background in perspective. The pages stay
@@ -343,7 +352,8 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   - A background drawn from a 3D scene: a tool driven by a script (Blender has a Python API and renders
     lines, not shading, through *Line Art* and *Freestyle*) builds the room or the street from the
     description, places the camera to the panel and renders its lines as an image placed on the page.
-  - Needs the MCP server first, and the investigation under *To establish / test*.
+  - Needs the assistant to write the strip's objects (above) first, and the investigation under *To establish /
+    test*.
 
 ## MAJOR — next: 2.0.0
 

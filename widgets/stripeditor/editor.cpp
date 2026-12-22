@@ -1223,15 +1223,6 @@ std::optional<QPointF> Editor::pagePoint(const QString& pageUid, const QPointF& 
     return r.topLeft() + QPointF(fraction.x() * r.width(), fraction.y() * r.height());
 }
 
-std::optional<QRectF> Editor::pageArea(const QString& pageUid) const
-{
-    const int page = m_layout.pageForAnchor(pageUid);
-    if (page < 0 || m_layout.targetWidth() <= 0)
-        return std::nullopt;
-    const QRectF r = m_layout.pageRect(page);
-    return QRectF(m_layout.fraction(r.left()), 0.0, m_layout.fraction(r.width()), m_layout.fraction(r.height()));
-}
-
 ElementRef Editor::pickedWords() const
 {
     return m_objects->selectedWords();

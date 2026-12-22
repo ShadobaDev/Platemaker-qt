@@ -58,10 +58,19 @@ constexpr int    k_pageGridSteps   = 10;
 constexpr int    k_pageGridLabel   = 14;
 const QColor     k_pageGridColour{0xd0, 0x20, 0xd0};
 
-QJsonObject outlineOf(const Platemaker::Models::StripOverlay& o, const Composition* c)
+//! One object of the project tool: its place in fractions of @p page (its page's area, assistantPageAreas()), the
+//! drawing's top-left, width and height; with no page, in the strip's own fractions as stored.
+QJsonObject outlineOf(const Platemaker::Models::StripOverlay& o, const Composition* c, const QRectF* page)
 {
-    QJsonObject j{{"uid", QString::fromStdString(o.uid)}, {"kind", kindOf(o, c)},
-                  {"x", o.xFrac}, {"y", o.yFrac}, {"w", o.wFrac}};
+    const QRectF in = page ? *page : QRectF(0.0, 0.0, 1.0, 1.0);
+    QJsonObject  j{{"uid", QString::fromStdString(o.uid)}, {"kind", kindOf(o, c)},
+                  {"x", (o.xFrac - in.left()) / in.width()}, {"y", (o.yFrac - in.top()) / in.height()},
+                  {"w", o.wFrac / in.width()}};
+    if (c) {
+        const QRectF drawn = Geometry::bounds(*c);
+        if (drawn.width() > 0.0 && o.wFrac > 0.0)
+            j.insert("h", drawn.height() / drawn.width() * o.wFrac / in.height());
+    }
     if (!o.enabled)
         j.insert("enabled", false);
     if (!o.groupUid.empty())
@@ -128,6 +137,30 @@ QString MainWindow::assistantPage(int projectIndex, const QString& asked) const
         if (QString::fromStdString(f.uid) == asked || QFileInfo(QString::fromStdString(f.filePath)).fileName() == asked)
             return QString::fromStdString(f.uid);
     return {};
+}
+
+QHash<QString, QRectF> MainWindow::assistantPageAreas(int projectIndex) const
+{
+    const auto& project = m_workspace.projectItems[std::size_t(projectIndex)];
+    std::vector<Platemaker::Core::PagePreviewGeometry> pages;
+    try {
+        pages = Platemaker::Core::ProcessingPipeline::layoutPagesFromHeaders(
+            project.inputsInOrder(), resolveOutputProfileFor(project), m_workspace.canvasProfiles(),
+            project.canvasProfileIds());
+    } catch (const std::exception&) {
+        return {};
+    }
+    // As the strip stacks them (StripLayout::build()): from its left edge, it as wide as its widest page.
+    int width = 0;
+    for (const auto& g : pages)
+        if (g.readable)
+            width = std::max(width, g.width);
+    QHash<QString, QRectF> out;
+    for (const auto& g : pages)
+        if (g.readable && g.width > 0 && g.height > 0 && width > 0)
+            out.insert(QString::fromStdString(g.inputUid), QRectF(0.0, 0.0, double(g.width) / width,
+                                                                  double(g.height) / width));
+    return out;
 }
 
 QStringList MainWindow::assistantMissing(int projectIndex, QStringList uids) const
@@ -233,11 +266,14 @@ void MainWindow::registerAssistantTools()
             inputs.push_back(&f);
         std::ranges::sort(inputs, {}, &Platemaker::Models::InputFile::order);
 
+        const QHash<QString, QRectF> areas = assistantPageAreas(i);
         QHash<QString, QJsonArray> onPage;   // page uid → its objects; "" for none of the pages
         for (const auto& o : p.getStripOverlays()) {
-            const auto it = compositions.constFind(QString::fromStdString(o.uid));
-            onPage[QString::fromStdString(o.anchorInputUid)].append(
-                outlineOf(o, it == compositions.cend() ? nullptr : &*it));
+            const QString page = QString::fromStdString(o.anchorInputUid);
+            const auto    it   = compositions.constFind(QString::fromStdString(o.uid));
+            const auto    area = areas.constFind(page);
+            onPage[page].append(outlineOf(o, it == compositions.cend() ? nullptr : &*it,
+                                          area == areas.cend() ? nullptr : &*area));
         }
         QJsonArray pages;
         for (const auto* f : inputs) {

@@ -84,16 +84,31 @@ void MainWindow::registerAssistantObjectTools()
         QString page;
         if (a.contains("page") && (page = assistantPage(i, a.value("page").toString())).isEmpty())
             return McpTools::text(QStringLiteral("No page \"%1\".").arg(a.value("page").toString()), true);
+        // In fractions of the page each object is on (its new one, given page): into the strip's, as placed.
+        const QHash<QString, QRectF> areas = assistantPageAreas(i);
+        QStringList                  nowhere;
         assistantEdit(i, tr("Move objects"), [&](auto& overlays, auto&) {
             for (auto& o : overlays) {
                 if (!uids.contains(QString::fromStdString(o.uid)))
                     continue;
                 if (!page.isEmpty())
                     o.anchorInputUid = page.toStdString();
-                o.xFrac = a.value("x").toDouble(o.xFrac) + a.value("dx").toDouble(0.0);
-                o.yFrac = a.value("y").toDouble(o.yFrac) + a.value("dy").toDouble(0.0);
+                const auto area = areas.constFind(QString::fromStdString(o.anchorInputUid));
+                if (area == areas.cend()) {
+                    nowhere << QString::fromStdString(o.uid);
+                    continue;
+                }
+                if (a.contains("x"))
+                    o.xFrac = area->left() + a.value("x").toDouble() * area->width();
+                if (a.contains("y"))
+                    o.yFrac = a.value("y").toDouble() * area->height();
+                o.xFrac += a.value("dx").toDouble(0.0) * area->width();
+                o.yFrac += a.value("dy").toDouble(0.0) * area->height();
             }
         }, uids);
+        if (!nowhere.isEmpty())
+            return McpTools::text(QStringLiteral("Not moved, on no page of the strip: %1. Give them a page.")
+                                      .arg(nowhere.join(QStringLiteral(", "))), true);
         return McpTools::text(QStringLiteral("Moved %1.").arg(uids.join(QStringLiteral(", "))));
     });
 
@@ -339,12 +354,11 @@ void MainWindow::registerAssistantObjectTools()
         // Where it points: from its page's fractions (page_picture's grid) to the strip-width fractions the balloon is
         // placed in, then into the balloon's own pixels: the drawing's top-left (its bounds) is where the overlay
         // stands, wFrac of the strip wide.
-        openStripEditorDock(i);
-        const QDockWidget* dock  = dockForStripEditor(i);
-        const auto*        strip = dock ? qobject_cast<StripEdit::Editor*>(dock->widget()) : nullptr;
-        const auto area = strip ? strip->pageArea(QString::fromStdString(overlay->anchorInputUid)) : std::nullopt;
-        const QRectF bounds = Geometry::bounds(c);
-        if (!area || overlay->wFrac <= 0.0 || bounds.width() <= 0.0)
+        openStripEditorDock(i);   // the author sees it drawn
+        const QHash<QString, QRectF> areas  = assistantPageAreas(i);
+        const auto                   area   = areas.constFind(QString::fromStdString(overlay->anchorInputUid));
+        const QRectF                 bounds = Geometry::bounds(c);
+        if (area == areas.cend() || overlay->wFrac <= 0.0 || bounds.width() <= 0.0)
             return McpTools::text(QStringLiteral("%1 is on no page of the strip.").arg(uid), true);
         const QPointF onStrip(area->left() + a.value("x").toDouble() * area->width(),
                               a.value("y").toDouble() * area->height());

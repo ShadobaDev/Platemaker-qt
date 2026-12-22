@@ -14,6 +14,8 @@ import mcptest  # noqa: E402
 PROJECT = "Chapter 01"
 #! Placements are fractions of the strip's width, written back through doubles: equal within this.
 PLACE_EPSILON = 1e-6
+#! A balloon made centred on a point is centred by its bubble, its drawing a stroke's width larger: within this.
+CENTRE_TOLERANCE = 0.02
 failures = []
 #! A script written ahead of the art: one page, its texts bound to nothing yet.
 SCRIPT = ('<?xml version="1.0" encoding="UTF-8"?>\n<script xmlns="https://github.com/ShadobaDev/Platemaker-qt/script">'
@@ -105,6 +107,13 @@ def main():
         said = text.split()[1] if not error else ""
         check(not error and objects(b).get(said, {}).get("text") == ["Hey!"], "script_place makes a balloon saying it",
               text)
+        placed = objects(b)[said]
+        check(abs(placed["x"] + placed["w"] / 2 - 0.5) <= CENTRE_TOLERANCE
+              and abs(placed["y"] + placed["h"] / 2 - 0.1) <= CENTRE_TOLERANCE,
+              "project gives the place in fractions of the page that script_place was given", placed)
+        b.call("object_move", {"project": PROJECT, "objects": [said], "x": 0.2, "y": 0.3})
+        moved_to = objects(b)[said]
+        check(close(moved_to["x"], 0.2) and close(moved_to["y"], 0.3), "object_move places in fractions of the page")
         text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
         check(error and "already" in text, "script_place refuses a text already on the strip", text)
         b.call("script_place", {"project": PROJECT, "page": 0, "text": 1, "balloon": said})

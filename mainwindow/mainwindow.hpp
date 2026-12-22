@@ -639,6 +639,13 @@ private:
     [[nodiscard]] QString assistantPage(int projectIndex, const QString &asked) const;
     //! The uids of @p uids that the project does not have.
     [[nodiscard]] QStringList assistantMissing(int projectIndex, QStringList uids) const;
+    /**
+     * Each page's box on the strip, by its uid, in the fractions of the strip's width an object is placed in (x from
+     * the strip's left, y from the page's own top): what turns a place in fractions of a page, the assistant's unit,
+     * into an object's placement and back. The render's sizes (layoutPagesFromHeaders(), headers only), as the strip
+     * editor is fed, so no strip needs to be open; a page the render would skip has none.
+     */
+    [[nodiscard]] QHash<QString, QRectF> assistantPageAreas(int projectIndex) const;
     using ObjectsChange = std::function<void(std::vector<Platemaker::Models::StripOverlay> &, Composition::Map &)>;
     //! Changes the project's objects as @p change says, on copies, then applies them as one undo step named
     //! @p undoText, as a hand edit, and lights up @p shown.

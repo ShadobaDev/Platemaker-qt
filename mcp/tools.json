@@ -48,7 +48,7 @@
       "name": "project",
       "title": "read a project",
       "kind": "read",
-      "description": "One project's outline: its pages in strip order, each with how many objects are on it and those objects in drawing order (uid, kind, place as fractions of the strip's width, the text of its words); objects on no page come last. The object tool gives one object whole.",
+      "description": "One project's outline: its pages in strip order, each with how many objects are on it and those objects in drawing order (uid, kind, x and y: the top-left of what it draws, w and h: its size, all as fractions of its page, 0 to 1 across and down it as page_picture's grid shows; the text of its words); objects on no page come last, placed in fractions of the strip's width. The object tool gives one object whole.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
       }, "required": ["project"]}
@@ -57,7 +57,7 @@
       "name": "object",
       "title": "read an object",
       "kind": "read",
-      "description": "One object of a project whole, as the workspace file keeps it: its placement and its content (a balloon's shapes, tails and style, its words with their lettering, a picture, a mask's regions). The project tool lists the objects' uids.",
+      "description": "One object of a project whole, as the workspace file keeps it: its placement (in fractions of the strip's width, the file's own unit: the other tools use fractions of the page) and its content (a balloon's shapes, tails and style, its words with their lettering, a picture, a mask's regions). The project tool lists the objects' uids.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
         "object": {"type": "string", "description": "The object's uid, as the project tool lists it."}
@@ -172,14 +172,14 @@
       "name": "object_move",
       "title": "moved objects",
       "kind": "write",
-      "description": "Moves objects: x and y set where an object's top-left stands, dx and dy move it by so much; all in fractions of the strip's width, measured from its page's top-left, as the project tool gives them. page moves it onto another page, at the same place there.",
+      "description": "Moves objects: x and y set where an object's top-left stands, dx and dy move it by so much; all in fractions of its page (0 to 1 across and down it), as the project tool gives places and page_picture's grid shows. page moves it onto another page, at the same place there, or at x and y of that page.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name or uid."},
         "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."},
-        "x": {"type": "number"},
-        "y": {"type": "number"},
-        "dx": {"type": "number"},
-        "dy": {"type": "number"},
+        "x": {"type": "number", "description": "Where its top-left goes, across its page: 0 left, 1 right."},
+        "y": {"type": "number", "description": "Where its top-left goes, down its page: 0 top, 1 bottom."},
+        "dx": {"type": "number", "description": "By how much it moves across, a fraction of its page's width."},
+        "dy": {"type": "number", "description": "By how much it moves down, a fraction of its page's height."},
         "page": {"type": "string", "description": "Optional: the page to move them onto, its uid or file name."}
       }, "required": ["project", "objects"]}
     },

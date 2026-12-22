@@ -231,9 +231,6 @@ public:
     //! Page @p pageUid as the strip shows it, with its objects and nothing of the editor's own (selection, seams,
     //! marks), @p longest pixels on its longer side; null when the page is not on the strip.
     [[nodiscard]] QImage pagePicture(const QString& pageUid, int longest) const;
-    //! Page @p pageUid's box in the fractions of the strip's width an object is placed in: x from the strip's left,
-    //! y from the page's own top (its top is 0); none when the page is not on the strip.
-    [[nodiscard]] std::optional<QRectF> pageArea(const QString& pageUid) const;
     //! The point of page @p pageUid at @p fraction of its width and height (0 to 1 each), in the strip's scene; none
     //! when the page is not on the strip.
     [[nodiscard]] std::optional<QPointF> pagePoint(const QString& pageUid, const QPointF& fraction) const;

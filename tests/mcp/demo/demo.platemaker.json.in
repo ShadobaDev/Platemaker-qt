@@ -1,0 +1,107 @@
+{
+  "canvasProfiles": [
+    {
+      "backgroundColour": {
+        "a": 0,
+        "b": 0,
+        "g": 0,
+        "r": 0
+      },
+      "canvasSize": {
+        "height": 5720,
+        "width": 2200
+      },
+      "dpi": 300.0,
+      "hintUserSafeAreaSelect": true,
+      "id": "cp-9018ff4931817b628cdffa2e60ad0c94",
+      "margins": {
+        "bottom": 300,
+        "left": 300,
+        "right": 300,
+        "top": 300
+      },
+      "name": "webtoon-2pages",
+      "templateSettings": {
+        "emptyLayer": true,
+        "format": "PSD"
+      },
+      "visualColour": {
+        "a": 128,
+        "b": 180,
+        "g": 105,
+        "r": 255
+      }
+    }
+  ],
+  "outputDirectory": "",
+  "outputProfiles": [],
+  "projectItems": [
+    {
+      "uid": "proj-942403c6540371eba75e988c2898f134",
+      "name": "Chapter 01",
+      "canvasProfileIds": [
+        "cp-9018ff4931817b628cdffa2e60ad0c94"
+      ],
+      "colourCorrection": {
+        "brightness": 0.0,
+        "contrast": 1.0,
+        "curves": {
+          "b": [],
+          "g": [],
+          "master": [],
+          "r": []
+        },
+        "excludedInputUids": [],
+        "saturation": 1.0
+      },
+      "inputDirectory": "{demo}/pages",
+      "inputFiles": [
+        {
+          "uid": "file-689d16cbda3009d64be9ebda598ed650",
+          "filePath": "{demo}/pages/001.png",
+          "order": 0,
+          "width": 2200,
+          "height": 5720,
+          "canvasProfileId": "cp-9018ff4931817b628cdffa2e60ad0c94",
+          "sha256": "",
+          "thumbnailPath": "",
+          "status": "Pending",
+          "lastProcessed": "",
+          "contributesTo": []
+        },
+        {
+          "uid": "file-f460da1f7d1d6206e8d27a70d783604a",
+          "filePath": "{demo}/pages/002.png",
+          "order": 1,
+          "width": 2200,
+          "height": 5720,
+          "canvasProfileId": "cp-9018ff4931817b628cdffa2e60ad0c94",
+          "sha256": "",
+          "thumbnailPath": "",
+          "status": "Pending",
+          "lastProcessed": "",
+          "contributesTo": []
+        },
+        {
+          "uid": "file-3cb9c00c3b8321a87d86ee47358f8a7b",
+          "filePath": "{demo}/pages/003.png",
+          "order": 2,
+          "width": 2200,
+          "height": 5720,
+          "canvasProfileId": "cp-9018ff4931817b628cdffa2e60ad0c94",
+          "sha256": "",
+          "thumbnailPath": "",
+          "status": "Pending",
+          "lastProcessed": "",
+          "contributesTo": []
+        }
+      ],
+      "outputDirectory": "{demo}/out",
+      "outputFiles": [],
+      "outputProfileId": "op-preset-tapas",
+      "stripOverlays": []
+    }
+  ],
+  "stripDirty": false,
+  "version": 3
+}

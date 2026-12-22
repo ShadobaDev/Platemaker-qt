@@ -6,3 +6,6 @@ graphify-out
 .qtcreator
 .claude
 CMakeLists.txt.user
+
+# Python bytecode (tests/mcp imports its helper module)
+__pycache__/

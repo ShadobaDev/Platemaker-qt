@@ -131,6 +131,10 @@ QWidget* PreferencesDialog::assistantPage()
     m_assistant->setChecked(now.enabled);
     m_readOnly = new QCheckBox(tr("Read only: it may look, not change"), page);
     m_readOnly->setChecked(now.readOnly);
+    m_writeAnywhere = new QCheckBox(tr("Let it write files outside the workspace folder"), page);
+    m_writeAnywhere->setChecked(now.writeAnywhere);
+    m_writeAnywhere->setToolTip(tr("A preset pack it exports, say. Off, it writes only inside the folder the "
+                                   "workspace file is in; it reads from anywhere either way."));
     m_markSeconds = new QSpinBox(page);
     m_markSeconds->setRange(0, k_maxMarkSeconds);
     m_markSeconds->setSuffix(tr(" s"));
@@ -196,6 +200,7 @@ QWidget* PreferencesDialog::assistantPage()
 
     box->addWidget(m_assistant);
     box->addWidget(m_readOnly);
+    box->addWidget(m_writeAnywhere);
     box->addLayout(markRow);
     box->addWidget(local);
     box->addLayout(clientRow);
@@ -307,7 +312,8 @@ void PreferencesDialog::accept()
             diff->applyTileSize();
     }
 
-    const McpSettings assistant{m_assistant->isChecked(), m_readOnly->isChecked(), m_markSeconds->value()};
+    const McpSettings assistant{m_assistant->isChecked(), m_readOnly->isChecked(), m_markSeconds->value(),
+                                m_writeAnywhere->isChecked()};
     assistant.save();
     for (QWidget* window : QApplication::topLevelWidgets())
         if (auto* server = window->findChild<McpServer*>())

@@ -7,6 +7,8 @@
 #include <QObject>
 #include <QString>
 
+#include <chrono>
+
 //! Whether an AI assistant may connect, and whether it may change anything: *Preferences → AI assistant*.
 struct McpSettings
 {
@@ -16,6 +18,14 @@ struct McpSettings
     bool enabled     = false;
     bool readOnly    = false;
     int  markSeconds = k_defaultMarkSeconds;   //!< How long that frame stays.
+    //! Whether it may write a file outside the workspace's folder (a preset pack, a font); off by default.
+    bool writeAnywhere = false;
+
+    //! markSeconds in milliseconds, as a timer takes it.
+    [[nodiscard]] int markMs() const
+    {
+        return int(std::chrono::milliseconds(std::chrono::seconds(markSeconds)).count());
+    }
 
     [[nodiscard]] static McpSettings load();
     void save() const;

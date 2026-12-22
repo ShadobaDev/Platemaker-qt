@@ -119,6 +119,8 @@ target_include_directories(platemaker-gui-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/widgets/history
     ${CMAKE_SOURCE_DIR}/widgets/script
     ${CMAKE_SOURCE_DIR}/mcp
+    # The assistant's tools' window-free helpers (assistant.hpp): header only.
+    ${CMAKE_SOURCE_DIR}/mainwindow
     ${CMAKE_SOURCE_DIR}/widgets/diffview
     # The colour adjustments read libplatemaker's ColourCorrection, which is header-only. Its include path
     # and not its target: linking the target would make every test run need the library's DLL on PATH,

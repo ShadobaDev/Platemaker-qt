@@ -1,9 +1,12 @@
 /**
  * \file test_mcp.cpp
  * \brief The AI assistant's way in: the protocol (mcptools.hpp), the local socket (localpipe.hpp, mcpserver.hpp)
- *        and the bridge an MCP client starts (mcpbridge.hpp).
+ *        and the bridge an MCP client starts (mcpbridge.hpp); and how a tool lays part of a look over an object's
+ *        (assistant.hpp).
  */
 
+#include "assistant.hpp"
+#include "composition.hpp"
 #include "mcpbridge.hpp"
 #include "mcpserver.hpp"
 #include "mcptools.hpp"
@@ -135,6 +138,17 @@ TEST(McpTools, AToolDeclaredAndAToolBoundMustMatch)
     const QByteArray twice = R"({"tools": [{"name": "x", "title": "x", "kind": "read", "description": "x", "inputSchema": {}},
                                            {"name": "x", "title": "x", "kind": "read", "description": "x", "inputSchema": {}}]})";
     EXPECT_EQ(McpTools().declare(twice), "Tool x is declared twice.");
+}
+
+TEST(Assistant, PartOfAStyleIsMergedAndWhatDidNotTakeIsNamed)
+{
+    const QJsonObject before = toJson(BalloonStyle{});
+    const QJsonObject part   = QJsonDocument::fromJson(R"({"line": {"strokeWidth": 7, "width": 4}})").object();
+    const QJsonObject after  = toJson(balloonStyleFromJson(Assistant::merged(before, part)));
+
+    EXPECT_EQ(after.value("line").toObject().value("strokeWidth").toInt(), 7);
+    EXPECT_EQ(after.value("fill"), before.value("fill")) << "what is not given stays";
+    EXPECT_EQ(Assistant::untaken(part, after, "style"), QStringList{"style.line.width"}) << "no such key";
 }
 
 TEST(McpTools, ANotificationIsNotAnswered)

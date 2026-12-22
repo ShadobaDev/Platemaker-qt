@@ -35,7 +35,8 @@ qt_add_executable(Platemaker
     mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp mainwindow/scripts.cpp
     mainwindow/renderbatch.cpp
     mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/fonts.cpp mainwindow/package.cpp
-    mainwindow/advisories.cpp mainwindow/assistant.cpp
+    mainwindow/advisories.cpp mainwindow/assistant.cpp mainwindow/assistant_script.cpp mainwindow/assistant_objects.cpp
+    mainwindow/assistant_styles.cpp mainwindow/assistant.hpp
     mainwindow/mainwindow.ui
 
     # Project — class split across per-concern .cpp (same Project class).

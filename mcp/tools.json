@@ -181,6 +181,88 @@
       }, "required": ["project", "object"]}
     },
     {
+      "name": "style_set",
+      "title": "changed a style",
+      "kind": "write",
+      "description": "Sets part of a look on many objects at once, merged into each: only the keys given change. The keys are the object tool's: style as content.balloon.style, shape as a body's shape (every body of a balloon), lettering as a words' text (every words of an object; text and runs are left alone, text_set changes words). One step the author can undo. The answer names objects that had nothing to take it and keys that did not come out as given.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."},
+        "style": {"type": "object", "description": "Part of a balloon's style, e.g. {\"line\": {\"strokeWidth\": 4}}."},
+        "shape": {"type": "object", "description": "Part of a balloon's shape, as its bodies have it."},
+        "lettering": {"type": "object", "description": "Part of the words' lettering, e.g. {\"fontSize\": 36, \"bold\": true}."}
+      }, "required": ["project", "objects"]}
+    },
+    {
+      "name": "presets",
+      "title": "read the presets",
+      "kind": "read",
+      "description": "The presets, named looks the author picks: each one's name, kind (balloon, or text: lettering only) and whether it is the author's own or built in. Given a preset's name, that preset's look in the object tool's keys: its balloon's shape and style, its lettering. Presets are the application's, shared by every workspace.",
+      "inputSchema": {"type": "object", "properties": {
+        "preset": {"type": "string", "description": "Optional: a preset's name, for its look."}
+      }}
+    },
+    {
+      "name": "preset_apply",
+      "title": "applied a preset",
+      "kind": "write",
+      "description": "Gives objects a preset's look, as the object menu's Apply preset does: a balloon takes its shape and style, every object its lettering; the words, sizes and tails stay. Pictures and masks are left out. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."},
+        "preset": {"type": "string", "description": "The preset's name, as the presets tool lists it."}
+      }, "required": ["project", "objects", "preset"]}
+    },
+    {
+      "name": "preset_save",
+      "title": "saved a preset",
+      "kind": "write",
+      "description": "Saves an object's look as one of the author's presets, as the object menu's Save as preset does. Presets are the application's, not the workspace's: undoing your job does not take it back, so say what you saved.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The uid of the balloon or text object whose look it is."},
+        "name": {"type": "string", "description": "The preset's name."},
+        "replace": {"type": "boolean", "description": "Overwrite a preset of the author's of that name (default false: refused)."}
+      }, "required": ["project", "object", "name"]}
+    },
+    {
+      "name": "preset_delete",
+      "title": "deleted a preset",
+      "kind": "write",
+      "description": "Deletes one of the author's own presets; built-in ones stay. Objects that wear it keep their look. Not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "preset": {"type": "string", "description": "The preset's name."}
+      }, "required": ["preset"]}
+    },
+    {
+      "name": "preset_rename",
+      "title": "renamed a preset",
+      "kind": "write",
+      "description": "Renames one of the author's own presets; objects that wear it follow. Not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "preset": {"type": "string", "description": "The preset's name now."},
+        "to": {"type": "string", "description": "Its new name."}
+      }, "required": ["preset", "to"]}
+    },
+    {
+      "name": "preset_pack_import",
+      "title": "imported presets",
+      "kind": "write",
+      "description": "Adds the presets of a pack file (the JSON preset_pack_export writes) to the author's; one named as one of theirs replaces it. Read from anywhere; a relative path is from the workspace's folder. Not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "path": {"type": "string", "description": "The pack file."}
+      }, "required": ["path"]}
+    },
+    {
+      "name": "preset_pack_export",
+      "title": "exported presets",
+      "kind": "write",
+      "description": "Writes the author's own presets to a pack file, to share or keep. Only inside the workspace's folder, unless the author allowed writing elsewhere in Preferences; a relative path is from that folder, and .json is added when the name has no extension.",
+      "inputSchema": {"type": "object", "properties": {
+        "path": {"type": "string", "description": "The file to write."}
+      }, "required": ["path"]}
+    },
+    {
       "name": "script_schema",
       "title": "read the script's schema",
       "kind": "read",

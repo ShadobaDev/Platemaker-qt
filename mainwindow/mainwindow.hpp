@@ -5,6 +5,7 @@
 #include <QFutureWatcher>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QJsonObject>
 #include <QList>
 #include <QPointer>
 #include <QStringList>
@@ -579,8 +580,29 @@ private:
     [[nodiscard]] int     projectIndexForUid(const QString& projectUid) const;   //!< -1 when it is gone.
     //! The project an assistant names, by uid or by name; -1 if none (assistant.cpp).
     [[nodiscard]] int     projectIndexForAssistant(const QString& uidOrName) const;
-    //! The tools an AI assistant may call on this window (assistant.cpp).
+    //! The tools an AI assistant may call on this window, by group (assistant*.cpp).
     void registerAssistantTools();
+    void registerAssistantScriptTools();
+    void registerAssistantObjectTools();
+    void registerAssistantStyleTools();
+    //! What the assistant's tools share (assistant.cpp). The answer for a project not found: what there is.
+    [[nodiscard]] QJsonObject assistantUnknown(const QString &asked) const;
+    //! Why no object may be written now; empty when it may. Asked first: the project's doors would raise a
+    //! dialog instead, which the author cannot answer while a session's lock holds.
+    [[nodiscard]] QString assistantUnwritable() const;
+    //! The project's widget, the door to its objects, opened if it is not.
+    Project *assistantDoor(int projectIndex);
+    //! The uids of @p uids that the project does not have.
+    [[nodiscard]] QStringList assistantMissing(int projectIndex, QStringList uids) const;
+    using ObjectsChange = std::function<void(std::vector<Platemaker::Models::StripOverlay> &, Composition::Map &)>;
+    //! Changes the project's objects as @p change says, on copies, then applies them as one undo step named
+    //! @p undoText, as a hand edit, and lights up @p shown.
+    void assistantEdit(int projectIndex, const QString &undoText, const ObjectsChange &change,
+                       const QStringList &shown);
+    //! @p asked as a file's path, a relative one from the workspace's folder. To be written (@p writing), it must be
+    //! inside that folder unless the author lets the assistant write anywhere (McpSettings::writeAnywhere); empty,
+    //! with why in @p why, when it may not be written there (assistant_styles.cpp).
+    [[nodiscard]] QString assistantPath(const QString &asked, bool writing, QString *why) const;
     //! A project is **open** while one of its windows (project dock or strip editor) is: shown, floating, or a
     //! tab in a dock group, in front or behind. A closed one is hidden, not destroyed (closeDock), so the
     //! docks' hidden flag *is* the state — read here, never copied.

@@ -40,6 +40,7 @@ private:
     QCheckBox*    m_assistant = nullptr;   //!< An AI assistant may connect (McpSettings::enabled).
     QCheckBox*    m_readOnly  = nullptr;   //!< …but not change anything (McpSettings::readOnly).
     QSpinBox*     m_markSeconds = nullptr; //!< How long its changes stay framed (McpSettings::markSeconds).
+    QCheckBox*    m_writeAnywhere = nullptr;   //!< It may write files outside the workspace's folder.
 };
 
 #endif // PREFERENCESDIALOG_HPP

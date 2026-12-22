@@ -1,0 +1,59 @@
+#ifndef MAINWINDOW_ASSISTANT_HPP
+#define MAINWINDOW_ASSISTANT_HPP
+
+// What the AI assistant's tools (mainwindow/assistant*.cpp) share that needs no window.
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLatin1StringView>
+#include <QStringList>
+
+namespace Assistant {
+
+//! Said after an object or a page not found.
+inline constexpr QLatin1StringView k_objectsHint("; the project tool lists them.");
+
+//! @p o as one line of JSON: what a tool answers with.
+inline QString compact(const QJsonObject& o)
+{
+    return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
+}
+
+//! The strings of the array @p v: the uids a tool is given.
+inline QStringList uidsOf(const QJsonValue& v)
+{
+    QStringList uids;
+    for (const QJsonValue& u : v.toArray())
+        uids << u.toString();
+    return uids;
+}
+
+//! @p into with @p part laid over it: an object in both is merged, anything else in @p part replaces.
+inline QJsonObject merged(QJsonObject into, const QJsonObject& part)
+{
+    for (auto it = part.begin(); it != part.end(); ++it)
+        into.insert(it.key(), it->isObject() && into.value(it.key()).isObject()
+                                  ? QJsonValue(merged(into.value(it.key()).toObject(), it->toObject()))
+                                  : QJsonValue(*it));
+    return into;
+}
+
+//! The keys of @p part, as `a.b`, that @p result does not hold as given: unknown, a value it cannot take, or a
+//! section's default, which the content's form leaves out.
+inline QStringList untaken(const QJsonObject& part, const QJsonObject& result, const QString& at = {})
+{
+    QStringList keys;
+    for (auto it = part.begin(); it != part.end(); ++it) {
+        const QString key = at.isEmpty() ? it.key() : at + QLatin1Char('.') + it.key();
+        if (it->isObject() && result.value(it.key()).isObject())
+            keys << untaken(it->toObject(), result.value(it.key()).toObject(), key);
+        else if (result.value(it.key()) != *it)
+            keys << key;
+    }
+    return keys;
+}
+
+} // namespace Assistant
+
+#endif // MAINWINDOW_ASSISTANT_HPP

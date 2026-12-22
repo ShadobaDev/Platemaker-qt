@@ -32,7 +32,8 @@ OutputProfileDialog::OutputProfileDialog(QWidget *parent)
     connect(ui->spinBoxDpi, &QDoubleSpinBox::valueChanged, this, &OutputProfileDialog::refreshSaved);
     for (QRadioButton* radio : {ui->radioButtonKeepAsIs, ui->radioButtonPadWhite, ui->radioButtonCrop})
         connect(radio, &QRadioButton::toggled, this, &OutputProfileDialog::refreshSaved);
-    refreshSaved();
+    // A new profile starts from the library's defaults, not from what the empty fields hold (their least values).
+    setProfile({}, ProfileSource::Unsaved);
 }
 
 OutputProfileDialog::~OutputProfileDialog()

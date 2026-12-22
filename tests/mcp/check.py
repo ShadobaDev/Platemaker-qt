@@ -16,6 +16,9 @@ PROJECT = "Chapter 01"
 PLACE_EPSILON = 1e-6
 #! A balloon made centred on a point is centred by its bubble, its drawing a stroke's width larger: within this.
 CENTRE_TOLERANCE = 0.02
+#! What the library gives a new output profile (JpegOptions, PngOptions, WebpOptions), as its editor shows it.
+NEW_PROFILE = {"spinBoxJpegQuality": "90", "spinBoxPngCompression": "6", "spinBoxWebpQuality": "80",
+               "spinBoxWebpEffort": "4", "spinBoxTargetWidth": "800", "spinBoxSliceHeight": "1280"}
 failures = []
 #! A script written ahead of the art: one page, its texts bound to nothing yet.
 SCRIPT = ('<?xml version="1.0" encoding="UTF-8"?>\n<script xmlns="https://github.com/ShadobaDev/Platemaker-qt/script">'
@@ -96,6 +99,11 @@ def check_reaching(b):
         check(window in opened and "menuProfiles" not in opened, f"go_to opens {window}", list(opened))
         if window in opened:
             check_names(b, window)
+        if window == "OutputProfileDialog":
+            starts = {p.get("name"): p.get("value") for p in
+                      walk(json.loads(b.call("places", {"window": window, "hidden": True})[0]))}
+            check({name: starts.get(name) for name in NEW_PROFILE} == NEW_PROFILE,
+                  "a new output profile starts from the formats' defaults", starts)
         text, error, _ = b.call("go_to", {"window": "MainWindow", "place": "menuEdit"})
         check(error and "waits for an answer" in text, f"{window} waits: the main window is out of reach", text)
         b.call("window", {"window": window, "close": True})

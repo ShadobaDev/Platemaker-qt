@@ -15,6 +15,12 @@
   to follow them), and is one undo step. Platemaker still opens no network connection: the assistant reaches it
   through a local pipe only your account can open.
 
+### Fixed
+
+- **A new output profile starts with sensible format options**: JPEG quality 90, WebP quality 80 and effort 4, PNG
+  compression 6. They all started at their lowest value, so a JPEG profile saved without touching them gave slices
+  of quality 1. Check the profiles you made with **New…**; editing and duplicating were not affected.
+
 ## [1.6.0] — 21.12.2026
 
 Requires libplatemaker **0.7.1**.

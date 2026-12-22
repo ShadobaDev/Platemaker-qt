@@ -4,6 +4,7 @@
 // picture's whole box.
 
 #include "geometry.hpp"
+#include "lengthof.hpp"
 #include "bezier.hpp"
 #include "shapes.hpp"
 #include "styles.hpp"   // shadowOf(): the lettering's shadow is the balloon's kind
@@ -507,7 +508,7 @@ QPointF normalOf(const QPointF& v)
 
 QPointF unit(const QPointF& v)
 {
-    const qreal l = std::hypot(v.x(), v.y());
+    const qreal l = Geometry::lengthOf(v);
     return l > 0.0 ? v / l : QPointF();
 }
 
@@ -531,7 +532,7 @@ public:
         m_lengths.append(0.0);
         for (qsizetype i = 1; i < m_points.size(); ++i) {
             const QPointF step = m_points[i] - m_points[i - 1];
-            m_lengths.append(m_lengths.last() + std::hypot(step.x(), step.y()));
+            m_lengths.append(m_lengths.last() + Geometry::lengthOf(step));
         }
         // A point's way is its two steps' together, so the normal turns smoothly through it; an end's is its step's.
         for (qsizetype i = 0; i < m_points.size(); ++i) {
@@ -585,7 +586,7 @@ QPainterPath bentPath(const QPainterPath& path, const Warp& warp)
         for (qsizetype i = 0; i < ring.size(); ++i) {
             if (i > 0) {
                 const QPointF a    = ring[i - 1], b = ring[i];
-                const int     cuts = qCeil(std::hypot(b.x() - a.x(), b.y() - a.y()) / k_warpStep);
+                const int     cuts = qCeil(Geometry::lengthOf(b.x() - a.x(), b.y() - a.y()) / k_warpStep);
                 for (int k = 1; k < cuts; ++k)
                     bent.append(warp.map(a + (b - a) * (qreal(k) / cuts)));
             }

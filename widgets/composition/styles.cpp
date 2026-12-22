@@ -2,6 +2,7 @@
 // geometry.
 
 #include "styles.hpp"
+#include "lengthof.hpp"
 #include "edgewalk.hpp"
 #include "geometry.hpp"
 #include "shapes.hpp"
@@ -83,7 +84,7 @@ const QRectF& coreFor(const QList<FlashCore>& cores, const QPointF& p)
     const auto away = [&p](const QRectF& r) {
         const qreal dx = qMax(qMax(r.left() - p.x(), 0.0), p.x() - r.right());
         const qreal dy = qMax(qMax(r.top() - p.y(), 0.0), p.y() - r.bottom());
-        return std::hypot(dx, dy);
+        return Geometry::lengthOf(dx, dy);
     };
     const FlashCore* best = &cores.first();
     for (const FlashCore& c : cores)
@@ -127,10 +128,10 @@ void addRing(QPainterPath& out, const QList<OutlineRing>& edges, const QList<Fla
             const QPointF near(qBound(core.left(), p.x(), core.right()),
                                qBound(core.top(), p.y(), core.bottom()));
             QPointF ray = p - near;
-            qreal   d   = std::hypot(ray.x(), ray.y());
+            qreal   d   = Geometry::lengthOf(ray);
             if (d < k_minRay) {
                 ray = p - core.center();
-                d   = std::hypot(ray.x(), ray.y());
+                d   = Geometry::lengthOf(ray);
             }
             if (d < k_minRay)
                 continue;
@@ -319,7 +320,7 @@ QPolygonF ribbon(const OutlineRing& ring, qreal from, qreal to, quint32 seed, co
         for (qreal at = c.at + std::ceil((first - c.at) / length) * length; at < last; at += length)
             if (at > first)
                 turns.push_back({at, &c});
-    std::sort(turns.begin(), turns.end(), [](const Turn& a, const Turn& b) { return a.at < b.at; });
+    std::stable_sort(turns.begin(), turns.end(), [](const Turn& a, const Turn& b) { return a.at < b.at; });
 
     // A side @p offset off a turn's corner: its mitre point, or the two points of its bevel; and how far either way
     // the side's own points are left out, the mitre lying past them.
@@ -913,7 +914,7 @@ QPainterPath drybrushInk(const StyleProperties& s, const OutlineModel& outline, 
                 // How much of a hair is left at @p p by a root's other side: none at its core, whole a little
                 // before it. Only near the corner.
                 const auto stop = [&](const Root& r, const QPointF& p) {
-                    if (r.along < 0.0 || QLineF(p, r.at).length() > k_rootReach * half)
+                    if (r.along < 0.0 || Geometry::lengthOf(r.at - p) > k_rootReach * half)
                         return 1.0;
                     return qBound(0.0, (QPointF::dotProduct(p - r.at, r.n) - core) / rootTaper, 1.0);
                 };
@@ -1211,7 +1212,7 @@ QPainterPath sketchInk(const StyleProperties& s, const OutlineModel& outline, qu
             QPolygonF left, right;
             for (int i = 0; i <= samples; ++i) {
                 const QPointF d = centre.at(qMin(i + 1, samples)) - centre.at(qMax(i - 1, 0));
-                const qreal   l = std::hypot(d.x(), d.y());
+                const qreal   l = Geometry::lengthOf(d);
                 const QPointF n = l > 0.0 ? QPointF(-d.y(), d.x()) / l : QPointF();
                 left << centre.at(i) + n * widths[size_t(i)];
                 right.prepend(centre.at(i) - n * widths[size_t(i)]);
@@ -1837,7 +1838,7 @@ QPainterPath zigzagAlong(const QLineF& line, qreal from, qreal to, const QRectF&
 {
     const QPointF most  = from >= to ? line.p1() : line.p2();
     const QPointF least = from >= to ? line.p2() : line.p1();
-    const qreal   depth = QLineF(most, least).length();
+    const qreal   depth = Geometry::lengthOf(least - most);
     if (depth <= 0.0)
         return {};
     const QPointF in = (most - least) / depth;   // towards where it hides more
@@ -1895,7 +1896,7 @@ QPainterPath tornAlong(const QLineF& line, qreal from, qreal to, const QRectF& b
 {
     const QPointF most  = from >= to ? line.p1() : line.p2();
     const QPointF least = from >= to ? line.p2() : line.p1();
-    const qreal   depth = QLineF(most, least).length();
+    const qreal   depth = Geometry::lengthOf(least - most);
     if (depth <= 0.0)
         return {};
     const QPointF in = (most - least) / depth;
@@ -1950,7 +1951,7 @@ qreal distanceToRings(const QList<QPolygonF>& rings, const QPointF& at)
             const QPointF ab   = ring[(i + 1) % ring.size()] - a;
             const qreal   len2 = QPointF::dotProduct(ab, ab);
             const qreal   t    = len2 > 0.0 ? std::clamp(QPointF::dotProduct(at - a, ab) / len2, 0.0, 1.0) : 0.0;
-            nearest            = qMin(nearest, QLineF(at, a + ab * t).length());
+            nearest            = qMin(nearest, Geometry::lengthOf(a + ab * t - at));
         }
     return nearest;
 }
@@ -2025,8 +2026,8 @@ MaskMarks maskMarks(const Mask& mask, quint32 seed)
         const QPointF along  = (fade->p2() - fade->p1()) / length;
         const QPointF across(-along.y(), along.x());
         const QRectF  bounds = region.boundingRect();
-        const qreal   reach  = std::hypot(bounds.width(), bounds.height()) + length
-                            + QLineF(bounds.center(), fade->p2()).length();
+        const qreal   reach  = Geometry::lengthOf(bounds.width(), bounds.height()) + length
+                            + Geometry::lengthOf(fade->p2() - bounds.center());
         QPainterPath before;
         before.addPolygon(QPolygonF{fade->p2() + across * reach, fade->p2() - across * reach,
                                     fade->p2() - across * reach - along * reach,
@@ -2220,7 +2221,7 @@ qreal ellipseReach(qreal a, qreal b, const QPointF& c)
  */
 qreal fadedRound(const Paint& p, const FadeArm& h, const FadeArm& v, qreal reachX, qreal reachY, const QPointF& d)
 {
-    const qreal r = std::hypot(d.x(), d.y());
+    const qreal r = Geometry::lengthOf(d);
     if (r <= 0.0)
         return 0.0;
     const auto half = [&p](const FadeArm& arm, qreal Paint::* end, qreal reach) {
@@ -2256,7 +2257,7 @@ QPainterPath fadeExtent(const Paint& p, const QRectF& body, bool ends)
     const QPointF centre = fadeCentre(p, body);
     // Past anything drawn: an arm that does not fade reaches it. Far enough that a quarter ellipse this tall is
     // straight across the body to well below a pixel.
-    const qreal far   = k_fadeExtentFar * (std::hypot(body.width(), body.height()) + 1.0);
+    const qreal far   = k_fadeExtentFar * (Geometry::lengthOf(body.width(), body.height()) + 1.0);
     const auto  reach = [&](const FadeArm& arm) {
         if (p.*arm.from >= 100.0)
             return far;
@@ -2368,7 +2369,7 @@ QList<MaskShade> maskShades(const Mask& mask, quint32 seed)
     // Quarter by quarter round the cross's centre, each the region within its quarter.
     const QRectF  box = maskBox(mask);
     const QPointF c    = fadeCentre(cross, box);
-    const qreal   far  = k_fadeExtentFar * (std::hypot(box.width(), box.height()) + 1.0);
+    const qreal   far  = k_fadeExtentFar * (Geometry::lengthOf(box.width(), box.height()) + 1.0);
     const qreal   from = cross.fadeReversed ? 0.0 : 1.0;   // hidden at the centre, or, turned over, past the ends
     for (const QPoint q : {QPoint(1, -1), QPoint(-1, -1), QPoint(-1, 1), QPoint(1, 1)}) {
         QPainterPath quarter;

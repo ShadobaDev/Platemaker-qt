@@ -157,6 +157,7 @@ qt_add_executable(Platemaker
     widgets/composition/bezier.cpp widgets/composition/bezier.hpp
     widgets/composition/styles.cpp widgets/composition/styles.hpp
     widgets/composition/edgewalk.cpp widgets/composition/edgewalk.hpp
+    widgets/composition/lengthof.hpp
     widgets/composition/outline.cpp widgets/composition/outline.hpp
     widgets/composition/silhouette.cpp widgets/composition/lettering.cpp
     widgets/composition/painter.cpp widgets/composition/painter.hpp

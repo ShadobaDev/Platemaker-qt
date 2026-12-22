@@ -1,4 +1,5 @@
 #include "edgewalk.hpp"
+#include "lengthof.hpp"
 
 #include <QLineF>
 
@@ -18,7 +19,7 @@ EdgeWalk::EdgeWalk(QPolygonF edge)
         m_edge << m_edge.first();
     m_at.assign(size_t(m_edge.size()), 0.0);
     for (int i = 1; i < m_edge.size(); ++i)
-        m_at[size_t(i)] = m_at[size_t(i - 1)] + QLineF(m_edge[i - 1], m_edge[i]).length();
+        m_at[size_t(i)] = m_at[size_t(i - 1)] + Geometry::lengthOf(m_edge[i] - m_edge[i - 1]);
 }
 
 EdgeWalk::Point EdgeWalk::at(qreal s) const
@@ -44,7 +45,7 @@ EdgeWalk::Place EdgeWalk::locate(const QPointF& p) const
         const QPointF d   = m_edge[int(k) + 1] - a;
         const qreal   len = QPointF::dotProduct(d, d);
         const qreal   t   = len > 0.0 ? qBound(0.0, QPointF::dotProduct(p - a, d) / len, 1.0) : 0.0;
-        const qreal   off = QLineF(p, a + d * t).length();
+        const qreal   off = Geometry::lengthOf(a + d * t - p);
         if (off < best.off)
             best = {m_at[k] + (m_at[k + 1] - m_at[k]) * t, off};
     }

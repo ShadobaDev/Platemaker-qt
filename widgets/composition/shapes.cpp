@@ -1,4 +1,5 @@
 #include "shapes.hpp"
+#include "lengthof.hpp"
 #include "bezier.hpp"
 #include "edgewalk.hpp"
 #include "geometry.hpp"   // partAt(): what a click on the mask lands on
@@ -132,7 +133,7 @@ constexpr Bezier::Rules k_outlineRules{3, true};
 
 qreal length(const QPointF& v)
 {
-    return std::hypot(v.x(), v.y());
+    return Geometry::lengthOf(v);
 }
 
 //! A Polygon's vertices in @p r.
@@ -190,7 +191,7 @@ QPainterPath polygonPath(const ShapeProperties& shape, const QRectF& r)
     const auto edgeTo = [&](int edge, const QPointF& to) {
         const QPointF from = p.currentPosition();
         const QPointF d    = to - from;
-        const qreal   l    = std::hypot(d.x(), d.y());
+        const qreal   l    = Geometry::lengthOf(d);
         if (bow <= 0.0 || l <= 0.0) {
             p.lineTo(to);
             return;
@@ -206,8 +207,8 @@ QPainterPath polygonPath(const ShapeProperties& shape, const QRectF& r)
         const QPointF v  = pts[i];
         const QPointF a  = pts[(i + n - 1) % n] - v;   // towards the previous vertex
         const QPointF b  = pts[(i + 1) % n] - v;       // towards the next one
-        const qreal   la = std::hypot(a.x(), a.y());
-        const qreal   lb = std::hypot(b.x(), b.y());
+        const qreal   la = Geometry::lengthOf(a);
+        const qreal   lb = Geometry::lengthOf(b);
 
         // How far the arc's ends sit from the vertex: r / tan(θ/2) for a corner of angle θ, no further
         // than half the shorter edge. Nothing to round at a zero-length edge or a hairpin.
@@ -274,12 +275,12 @@ Corner cornerAt(const QPointF& prev, const QPointF& vertex, const QPointF& next)
     Corner        c{vertex};
     const QPointF a  = prev - vertex;
     const QPointF b  = next - vertex;
-    const qreal   la = std::hypot(a.x(), a.y());
-    const qreal   lb = std::hypot(b.x(), b.y());
+    const qreal   la = Geometry::lengthOf(a);
+    const qreal   lb = Geometry::lengthOf(b);
     if (la <= 0.0 || lb <= 0.0)
         return c;
     const QPointF sum = a / la + b / lb;
-    const qreal   ls  = std::hypot(sum.x(), sum.y());
+    const qreal   ls  = Geometry::lengthOf(sum);
     const qreal   half = std::acos(qBound(-1.0, (a.x() * b.x() + a.y() * b.y()) / (la * lb), 1.0)) / 2.0;
     if (ls <= k_hairpinCorner || std::sin(half) <= k_hairpinCorner)
         return c;   // a straight run or a hairpin: no arc to put a dot on
@@ -706,7 +707,8 @@ QPolygonF pushedIn(const EdgeWalk& walk, bool clockwise, const std::vector<qreal
         at.push_back({s, false});
     for (size_t i = 0; i + 1 < corners.size(); ++i)   // the last is the first again
         at.push_back({corners[i], true});
-    std::sort(at.begin(), at.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    // Stable: a station and a corner at one distance keep the order they were given in, on every system.
+    std::stable_sort(at.begin(), at.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
 
     QPolygonF poly;
     poly.reserve(qsizetype(at.size()));
@@ -715,7 +717,7 @@ QPolygonF pushedIn(const EdgeWalk& walk, bool clockwise, const std::vector<qreal
         QPointF               n = inwards(p, clockwise);
         if (corner) {
             const QPointF both = n + inwards(before(s), clockwise);
-            if (const qreal l = std::hypot(both.x(), both.y()); l > k_hairpinCorner)
+            if (const qreal l = Geometry::lengthOf(both); l > k_hairpinCorner)
                 n = both / l;
         }
         poly << p.at + n * qMin(depthAt(s), depth) * fade(s);

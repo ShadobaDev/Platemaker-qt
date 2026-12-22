@@ -26,9 +26,10 @@ class QWidget;
  * The assistant calls `take_control`, changes what it was asked to, and calls
  * `release_control`. Between the two:
  * - **the author cannot act**: every mouse, key, wheel, drop and close event in the application is swallowed,
- *   except on the HALT button;
- * - **the window says so**, like a game's HUD: a frame around each window in the agent's colour, and a banner
- *   naming the agent and the last thing it did (and how long ago — a model thinks between calls);
+ *   except on a bar's ✕, which is HALT;
+ * - **the window says so**, like a game's HUD: a frame around each window in the agent's colour, and a bar over its
+ *   title bar naming the agent; the main window's also names the last thing it did (and how long ago — a model
+ *   thinks between calls);
  * - **every timeline gathers its changes into one step**, "AI: <the agent>" (History::beginGroup()).
  *
  * HALT, or the assistant's connection dropping, ends the session at once and lifts the lock; then the author is
@@ -99,26 +100,28 @@ private:
     [[nodiscard]] QJsonObject take(const QJsonObject& arguments, const McpTools::Peer& peer);
     [[nodiscard]] QJsonObject release(const McpTools::Peer& peer);
     [[nodiscard]] QString     refusal(const McpTools::Peer& peer) const;
-    //! The `screenshot` tool: a window as on screen, without the frame and the banner, in logical pixels.
+    //! The `screenshot` tool: a window as on screen, without the frame and the bar, in logical pixels.
     [[nodiscard]] QJsonObject screenshot(const QJsonObject& arguments);
     void                      halt();
     //! Ends the session and lifts the lock; answers the timelines that hold a step of it.
     QList<History*> end();
     void            showHud();
     void            hideHud();
-    //! Frames @p window, and gives it the bar unless it is the main window (which has the banner): on every window
-    //! on screen when the session starts, and on each one shown during it.
+    //! Frames @p window and lays a bar over its title bar: on every window on screen when the session starts, and on
+    //! each one shown during it.
     void            dress(QWidget* window);
+    //! Lays @p bar over its window's title bar, or across the window's top when it has none.
+    static void     placeBar(QWidget* bar);
     void            updateBanner();
 
     QWidget&                          m_window;
     std::function<QList<History*>()>  m_timelines;
     std::optional<Session>            m_session;
-    QWidget*                          m_banner = nullptr;
+    //! The main window's bar's text, which says what the assistant did last.
     QLabel*                           m_bannerText = nullptr;
     QList<QPointer<QWidget>>          m_frames;
-    //! A thin bar along the top of every window but the main one: who is in control, and a ✕ that is HALT, so it is in
-    //! reach from whichever window is in front.
+    //! A bar over every window's title bar: who is in control, and a ✕ that is HALT, so it is in reach from whichever
+    //! window is in front.
     QList<QPointer<QWidget>>          m_bars;
     QTimer*                           m_tick = nullptr;
 };

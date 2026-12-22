@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScreen>
 #include <QToolButton>
 #include <QTimer>
 #include <QUndoStack>
@@ -18,7 +19,7 @@
 
 namespace {
 
-//! How often the banner's "… s ago" moves on.
+//! How often the main window's bar's "… s ago" moves on.
 constexpr int k_tickMs = 1000;
 //! A colour lighter than this takes black text; darker, white.
 constexpr double k_lightText = 0.6;
@@ -84,11 +85,13 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override
     {
-        QPainter p(this);
-        p.setPen(QPen(m_colour, McpControl::k_frame));
+        // Both sides and the bottom: the top is the bar's, over the title bar, which the sides run up to square.
+        QPainter     p(this);
+        const double h = McpControl::k_frame / 2.0;
+        const QRectF r = QRectF(rect()).adjusted(h, 0, -h, -h);
+        p.setPen(QPen(m_colour, McpControl::k_frame, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
         p.setBrush(Qt::NoBrush);
-        p.drawRect(rect().adjusted(McpControl::k_frame / 2, McpControl::k_frame / 2, -McpControl::k_frame / 2,
-                                   -McpControl::k_frame / 2));
+        p.drawPolyline(QPolygonF{r.topLeft(), r.bottomLeft(), r.bottomRight(), r.topRight()});
     }
 
 private:
@@ -267,15 +270,13 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
                                   true);
     }
 
-    // The frame and the banner are not part of the window: hidden for the grab, shown again before the screen
+    // The frame and the bars are not part of the window: hidden for the grab, shown again before the screen
     // is painted, so the author sees at most a flicker.
     const auto hud = [this](bool visible) {
         for (const auto* list : {&m_frames, &m_bars})
             for (const QPointer<QWidget>& w : *list)
                 if (w)
                     w->setVisible(visible);
-        if (m_banner)
-            m_banner->setVisible(visible);
     };
     hud(false);
     const QPixmap grabbed = target->grab();
@@ -305,96 +306,121 @@ void inColour(QWidget* w, const QColor& colour)
     w->setPalette(p);
 }
 
-//! A bar's height above its text's, and its text's distance from the window's edges.
-constexpr int k_barPadding = 2;
-//! Where a window keeps its own contents margins while its bar takes room above them.
-constexpr char k_marginsBefore[] = "platemakerMarginsBeforeBar";
+//! A bar's text's distance from its ends.
+constexpr int k_barPadding = 6;
+//! The room either side of a bar's ✕, and of the main window's HALT, which must catch the eye first.
+constexpr int k_stopPadding = 10;
+constexpr int k_haltPadding = 16;
+//! The buttons' distance from the bar's edges, so they sit in it as buttons rather than as patches of it.
+constexpr int k_stopInset = 3;
+//! How strongly the bar's text colour tints the ✕ under the pointer.
+constexpr double k_stopTint = 0.25;
+//! HALT under the pointer: red, whatever the agent's colour.
+constexpr QColor k_haltHover{0xc6, 0x28, 0x28};
+
+//! @p c with the opacity @p alpha, as a style sheet's rgba().
+QString rgba(const QColor& c, double alpha)
+{
+    return QStringLiteral("rgba(%1, %2, %3, %4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(alpha);
+}
+//! A window's title bar lower than this is no title bar (a window the system draws no frame for): the bar then lies
+//! across the top of the window itself.
+constexpr int k_minTitleBar = 12;
+//! Marks a bar's own window, so it is not dressed in turn.
+constexpr char k_isBar[] = "platemakerAssistantBar";
 
 } // namespace
 
+void McpControl::placeBar(QWidget* bar)
+{
+    // Over the window's title bar, which the system draws and no widget can: the bar is a window of its own, owned by
+    // the window, so it stays above it, and moves with it (eventFilter()). The system's buttons under it are of no
+    // use in a session anyway: input is locked, and a close would only halt, as the bar's ✕ does.
+    const QWidget* owner = bar->parentWidget();
+    const QRect    inner = owner->geometry();
+    const int      title = inner.top() - owner->frameGeometry().top();
+    // A maximised window's frame starts above its screen (Windows pushes its border off it): the bar keeps to the
+    // part of the title bar that shows.
+    bar->setGeometry((title >= k_minTitleBar ? QRect(inner.left(), inner.top() - title, inner.width(), title)
+                                              : QRect(inner.topLeft(), QSize(inner.width(), bar->sizeHint().height())))
+                     & owner->screen()->geometry());
+}
+
 void McpControl::dress(QWidget* window)
 {
+    if (window->property(k_isBar).toBool())
+        return;
     for (const QPointer<QWidget>& f : std::as_const(m_frames))
         if (f && f->parentWidget() == window)
             return;   // dressed already
     const QColor colour = m_session->agent.colour;
     m_frames << new Frame(window, colour);
-    if (window == &m_window)
-        return;
-    auto* bar = new QWidget(window);
+
+    auto* bar = new QWidget(window, Qt::Tool | Qt::FramelessWindowHint);
+    bar->setProperty(k_isBar, true);
+    bar->setAttribute(Qt::WA_ShowWithoutActivating);
     inColour(bar, colour);
     auto* row = new QHBoxLayout(bar);
-    row->setContentsMargins(k_frame + k_barPadding, k_barPadding, k_frame, k_barPadding);
-    auto* who  = new QLabel(tr("<b>%1</b> is in control").arg(m_session->agent.describe().toHtmlEscaped()), bar);
-    auto* stop = new QToolButton(bar);
-    stop->setText(QStringLiteral("\u2715"));
-    stop->setAutoRaise(true);
+    row->setContentsMargins(k_barPadding, k_stopInset, k_stopInset, k_stopInset);
+    auto* text = new QLabel(tr("<b>%1</b> is in control").arg(m_session->agent.describe().toHtmlEscaped()), bar);
+    // A ✕ tinted under the pointer; on the main window a HALT that stands out from the start, a rounded button in
+    // the bar's colours inverted, turning red under the pointer. Full height, so it is easy to hit.
+    const bool   main = window == &m_window;
+    const QColor ink  = bar->palette().color(QPalette::WindowText);
+    auto*        stop = new QToolButton(bar);
+    stop->setText(main ? tr("\u2715  HALT") : QStringLiteral("\u2715"));
+    stop->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    stop->setCursor(Qt::PointingHandCursor);
+    stop->setStyleSheet(
+        main ? QStringLiteral("QToolButton { border: none; border-radius: 4px; padding: 0 %1px; font-weight: bold;"
+                              " background: %2; color: %3; }"
+                              "QToolButton:hover { background: %4; color: white; }")
+                   .arg(k_haltPadding)
+                   .arg(ink.name(), colour.name(), k_haltHover.name())
+             : QStringLiteral("QToolButton { border: none; border-radius: 4px; padding: 0 %1px; background: transparent;"
+                              " color: %2; }"
+                              "QToolButton:hover { background: %3; }")
+                   .arg(k_stopPadding)
+                   .arg(ink.name(), rgba(ink, k_stopTint)));
     stop->setToolTip(tr("HALT: stop the assistant now and take Platemaker back."));
     // Queued: halt() deletes the bar, and with it the button still inside its click.
     connect(stop, &QToolButton::clicked, this, &McpControl::halt, Qt::QueuedConnection);
-    row->addWidget(who, 1);
+    row->addWidget(text, 1);
     row->addWidget(stop);
-    // Above the window's content, not over it: the content moves down by the bar's height while it is there.
-    const int height = bar->sizeHint().height();
-    window->setProperty(k_marginsBefore, QVariant::fromValue(window->contentsMargins()));
-    window->setContentsMargins(window->contentsMargins() + QMargins(0, height, 0, 0));
-    bar->setGeometry(0, 0, window->width(), height);
-    bar->show();
-    bar->raise();
     m_bars << bar;
+    if (main) {   // the main window's says what the assistant did last, and when
+        m_bannerText = text;
+        updateBanner();
+    }
+    placeBar(bar);
+    bar->show();
 }
 
 void McpControl::showHud()
 {
-    const QColor colour = m_session->agent.colour;
     for (QWidget* w : windowsOnScreen())
         dress(w);
-
-    m_banner = new QWidget(&m_window);
-    inColour(m_banner, colour);
-    auto* row    = new QHBoxLayout(m_banner);
-    m_bannerText = new QLabel(m_banner);
-    auto* stop   = new QPushButton(tr("HALT"), m_banner);
-    stop->setToolTip(tr("Stop the assistant now and take Platemaker back."));
-    // Queued: halt() deletes the banner, and with it the button still inside its click.
-    connect(stop, &QPushButton::clicked, this, &McpControl::halt, Qt::QueuedConnection);
-    row->addWidget(m_bannerText);
-    row->addWidget(stop);
-    updateBanner();
-    m_banner->show();
-    m_banner->raise();
     m_tick->start();
 }
 
 void McpControl::hideHud()
 {
     m_tick->stop();
-    for (const QPointer<QWidget>& f : std::as_const(m_frames))
-        delete f;
+    for (const auto* list : {&m_frames, &m_bars})
+        for (const QPointer<QWidget>& w : *list)
+            delete w;
     m_frames.clear();
-    for (const QPointer<QWidget>& b : std::as_const(m_bars)) {
-        if (!b)
-            continue;
-        QWidget* window = b->parentWidget();
-        window->setContentsMargins(window->property(k_marginsBefore).value<QMargins>());
-        window->setProperty(k_marginsBefore, QVariant());
-        delete b;
-    }
     m_bars.clear();
-    delete m_banner;
-    m_banner     = nullptr;
     m_bannerText = nullptr;
 }
 
 void McpControl::updateBanner()
 {
-    if (!m_session || !m_banner)
+    if (!m_session || !m_bannerText)
         return;
     const qint64 seconds = m_session->sinceLast.elapsed() / k_tickMs;
     m_bannerText->setText(tr("<b>%1</b> is controlling Platemaker — last %2, %n s ago", "", int(seconds))
                               .arg(m_session->agent.describe().toHtmlEscaped(), m_session->lastTitle));
-    m_banner->adjustSize();
-    m_banner->move((m_window.width() - m_banner->width()) / 2, k_frame);
 }
 
 bool McpControl::eventFilter(QObject* watched, QEvent* event)
@@ -407,11 +433,11 @@ bool McpControl::eventFilter(QObject* watched, QEvent* event)
         for (const QPointer<QWidget>& f : std::as_const(m_frames))
             if (f && f->parentWidget() == watched)
                 f->setGeometry(widget->rect());
+        [[fallthrough]];
+    case QEvent::Move:
         for (const QPointer<QWidget>& b : std::as_const(m_bars))
             if (b && b->parentWidget() == watched)
-                b->setGeometry(0, 0, widget->width(), b->height());
-        if (watched == &m_window)
-            updateBanner();
+                placeBar(b);
         return false;
     case QEvent::Show:
         // A window shown during the session — one the assistant opened, or a dialog a tool raised — is dressed
@@ -454,12 +480,10 @@ bool McpControl::eventFilter(QObject* watched, QEvent* event)
     case QEvent::TouchBegin:
     case QEvent::TouchUpdate:
     case QEvent::TouchEnd:
-        // Everything the author could act with is swallowed, except on the banner: HALT stays in reach. The
+        // Everything the author could act with is swallowed, except on a bar: HALT stays in reach. The
         // window's own copy of an event (a QWindow, no widget) passes: it is handed to the widget it is for,
         // and judged there.
         if (!widget)
-            return false;
-        if (m_banner && (widget == m_banner || m_banner->isAncestorOf(widget)))
             return false;
         for (const QPointer<QWidget>& b : std::as_const(m_bars))
             if (b && (widget == b || b->isAncestorOf(widget)))

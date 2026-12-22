@@ -104,6 +104,11 @@ public:
      * \param workspaceDir The workspace's directory, used to resolve the template's stored relative path.
      * \return true to proceed; always true when there is nothing to overwrite.
      */
+    //! The file a generation of @p cp's template writes, in @p workspaceDir's templates folder.
+    [[nodiscard]] static QString templatePath(const std::vector<Platemaker::Models::CanvasProfile>& palette,
+                                              const Platemaker::Models::CanvasProfile& cp,
+                                              const QString& workspaceDir);
+
     static bool confirmOverwrite(QWidget* parent,
                                  const std::vector<Platemaker::Models::CanvasProfile>& palette,
                                  const Platemaker::Models::CanvasProfile& cp,

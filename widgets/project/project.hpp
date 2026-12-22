@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <optional>
 #include <vector>
 
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
@@ -143,6 +144,14 @@ public:
     //! Puts the pages in the order of @p uids, every page's once, as a drag does: one undo step. False, and nothing
     //! changed, when @p uids is not every page's.
     bool reorderPages(const std::vector<std::string>& uids);
+    /**
+     * \brief Sets the project's profiles with no dialog: its canvas profiles to exactly @p canvasIds and its output
+     *        profile to @p outputId (empty: the workspace's default), each only when given; one undo step.
+     * \return What could not be set, one line each: a canvas profile of the same size as one linked, an id that
+     *         names no profile.
+     */
+    QStringList assignProfiles(const std::optional<std::vector<std::string>>& canvasIds,
+                               const std::optional<std::string>& outputId);
     //! Lights up the tiles of the pages @p uids in @p colour, framed for @p frameMs (Flash), scrolled to the first.
     void flashPages(const QStringList& uids, const QColor& colour, int frameMs);
 

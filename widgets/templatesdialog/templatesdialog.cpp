@@ -187,6 +187,12 @@ QString TemplatesDialog::stateText(const TemplateState& state)
         : text;
 }
 
+QString TemplatesDialog::templatePath(const std::vector<CanvasProfile>& palette, const CanvasProfile& cp,
+                                     const QString& workspaceDir)
+{
+    return QDir(templatesDirFor(workspaceDir)).filePath(templateFileName(palette, cp));
+}
+
 bool TemplatesDialog::confirmOverwrite(QWidget* parent,
                                        const std::vector<CanvasProfile>& palette,
                                        const CanvasProfile& cp,
@@ -194,7 +200,7 @@ bool TemplatesDialog::confirmOverwrite(QWidget* parent,
 {
     // Only the file this generation writes can be overwritten. A template in the other format, or
     // under a name set apart from a namesake, is written beside — with none at this path, nothing to ask.
-    const QString target = QDir(templatesDirFor(workspaceDir)).filePath(templateFileName(palette, cp));
+    const QString target = templatePath(palette, cp, workspaceDir);
     if (!QFileInfo::exists(target))
         return true;
 

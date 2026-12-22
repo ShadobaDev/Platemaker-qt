@@ -613,6 +613,7 @@ private:
     void registerAssistantObjectTools();
     void registerAssistantStyleTools();
     void registerAssistantPageTools();
+    void registerAssistantProfileTools();
     //! What the assistant's tools share (assistant.cpp). The answer for a project not found: what there is.
     [[nodiscard]] QJsonObject assistantUnknown(const QString &asked) const;
     //! Why no object may be written now; empty when it may. Asked first: the project's doors would raise a

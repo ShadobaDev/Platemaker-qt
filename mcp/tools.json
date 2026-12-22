@@ -339,6 +339,54 @@
       "inputSchema": {"type": "object", "properties": {}}
     },
     {
+      "name": "profiles",
+      "title": "read the profiles",
+      "kind": "read",
+      "description": "The workspace's profiles. bundle: its canvas profiles (the page canvas, its margins, how pages are matched to it) and its own output profiles (slice size and format), in Platemaker's profile-bundle form, each with its id; outputPresets: the built-in output profiles in the same form, which any project may use and a new profile of the author's may copy (without their id); projects: each project's canvas profile ids and its output profile id (empty: the workspace's default).",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "profiles_write",
+      "title": "wrote profiles",
+      "kind": "write",
+      "description": "Writes profiles in the bundle form the profiles tool gives, with its version: a profile with the id of one of the workspace's replaces it, one without an id (or with an unknown one) is added. Change what profiles gave and write back only the profiles you changed. A change of the canvas profiles that would put already rendered pages out of sync is refused with what it would do; tell the author, and call again with anyway: true if they agree. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "bundle": {"type": "object", "description": "The bundle: {version, canvasProfiles: [...], outputProfiles: [...]}."},
+        "anyway": {"type": "boolean", "description": "Write though rendered pages go out of sync (default false: refused)."}
+      }, "required": ["bundle"]}
+    },
+    {
+      "name": "profile_delete",
+      "title": "deleted a profile",
+      "kind": "write",
+      "description": "Deletes one of the workspace's canvas or output profiles; a built-in output preset stays. A canvas profile whose deletion puts rendered pages out of sync is refused with what it would do, unless anyway is true (ask the author first). Projects that used a deleted output profile fall back to the workspace's default. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "profile": {"type": "string", "description": "The profile's id, or its name when no other has it."},
+        "anyway": {"type": "boolean", "description": "Delete though rendered pages go out of sync (default false: refused)."}
+      }, "required": ["profile"]}
+    },
+    {
+      "name": "project_profiles",
+      "title": "chose a project's profiles",
+      "kind": "write",
+      "description": "Sets which profiles a project renders with, as its Pages page does: canvas, every canvas profile it uses (the list replaces the one it has; two of the same canvas size cannot both be linked), and output, its output profile (a workspace one or a built-in preset; empty for the workspace's default). Give either or both. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "canvas": {"type": "array", "items": {"type": "string"}, "description": "Canvas profile ids (or names no other profile has)."},
+        "output": {"type": "string", "description": "An output profile id or preset id (or a name no other has); empty: the default."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "template_generate",
+      "title": "generated a template",
+      "kind": "write",
+      "description": "Writes a canvas profile's template, the empty page an artist draws on (its canvas, margins and guides), into the workspace's templates folder, as the canvas profile manager's Generate does. An existing template file is refused unless overwrite is true. A file, so not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "profile": {"type": "string", "description": "The canvas profile's id, or its name when no other has it."},
+        "overwrite": {"type": "boolean", "description": "Write over an existing template (default false: refused)."}
+      }, "required": ["profile"]}
+    },
+    {
       "name": "script_schema",
       "title": "read the script's schema",
       "kind": "read",

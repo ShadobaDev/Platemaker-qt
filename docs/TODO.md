@@ -322,25 +322,13 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 ---
 
 - [x] **An MCP server: an AI assistant works in the open Platemaker.** Shipped for 1.7.0: reading (the
-  workspace, a project's outline, one object, the script and its schema), a picture of a window, writing the
-  script, and the control session (frame, banner, HALT, one undo step, keep or undo after a halt). Local pipe
-  only, no network library. The wiki's *AI assistant* pages describe it.
+  workspace, a project's outline, one object, where the author is, the script and its schema, presets, fonts,
+  profiles, a render's progress), a picture of a window, and writing: the script and its sync with the strip, the
+  strip's objects and their styles, presets and packs, fonts, pages, profiles, templates, render; each change shown
+  in its view or window. The control session: frame and bar on every window, HALT, one undo step, keep or undo
+  after a halt. Local pipe only, no network library. The wiki's *AI assistant* pages describe it.
 
-- [ ] **The assistant: more it can do.** Each tool calls what a hand edit calls, is one step of the session's
-  undo, and shows its change as `script_write` does (its view forward, lit up and framed in the agent's colour).
-  - *Balloons and the strip's objects:* add, move, resize and delete a balloon; its words, speaker and tails;
-    shapes, pictures, masks. The format it writes in is decided first: the `object` JSON, or a smaller one of its
-    own. On the strip, what changed is selected or framed the way a text-box is in the script.
-  - *Styling balloons:* fill, line, effects and lettering (font, size, spacing) of a balloon or of many at once,
-    e.g. "every shout in this chapter jagged and bold".
-  - *Presets:* list them, apply one to balloons, make one from a balloon, edit and delete; *preset packs*: export
-    a set and import one.
-  - *Fonts:* list the workspace's fonts and the system's, bring a font into the workspace, and say which
-    balloons use a font that is missing.
-  - *Pages, profiles and templates:* add, reorder and remove a project's pages; canvas and output profiles;
-    generate a template; start a render and report its progress.
-  - *Where the author is:* a read tool for the open project, page and selection, so "this balloon" means
-    something; and a Control tool that switches the view (the `screenshot` tool never does).
+- [ ] **The assistant: more it can do.**
   - *Screenshots for the manual:* named screens in named states drawn to images, so the manual's pictures are
     regenerated rather than retaken by hand.
   - *Linux and macOS:* the Unix-socket side of the local pipe is written but has never run.
@@ -352,7 +340,7 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   - A background drawn from a 3D scene: a tool driven by a script (Blender has a Python API and renders
     lines, not shading, through *Line Art* and *Freestyle*) builds the room or the street from the
     description, places the camera to the panel and renders its lines as an image placed on the page.
-  - Needs the assistant to write the strip's objects (above) first, and the investigation under *To establish /
+  - The assistant writes the strip's objects already (above); needs the investigation under *To establish /
     test*.
 
 ## MAJOR — next: 2.0.0

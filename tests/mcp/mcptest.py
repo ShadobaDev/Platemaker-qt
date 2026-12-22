@@ -1,5 +1,6 @@
 """What check.py and prompts.py share: a fresh copy of the demo workspace, a Platemaker started on it on a socket of
-its own (PLATEMAKER_MCP_SOCKET), so it runs beside the author's, and a bridge to it (`Platemaker.exe mcp`).
+its own (PLATEMAKER_MCP_SOCKET), so it runs beside the author's, as a stage (PLATEMAKER_MCP_STAGE): with settings of
+its own, and every place in it to press; and a bridge to it (`Platemaker.exe mcp`).
 
 The executable is a build of the GUI with its Qt DLLs beside it (windeployqt, as for any MCP client). It is stopped
 at the end by its own process.
@@ -44,8 +45,12 @@ def environment():
 def fresh_workspace(work):
     """The demo copied into @p work/demo, its workspace file's paths pointed at the copy; the file's path."""
     copy = work / "demo"
-    if copy.exists():
-        shutil.rmtree(copy)
+    stage = work / "settings"   # as first installed, at every run
+    for left in (copy, stage):
+        if left.exists():
+            shutil.rmtree(left)
+    stage.mkdir(parents=True)
+    os.environ["PLATEMAKER_MCP_STAGE"] = str(stage)
     shutil.copytree(DEMO, copy)
     template = copy / "demo.platemaker.json.in"
     workspace = copy / "demo.platemaker.json"

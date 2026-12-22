@@ -1,4 +1,5 @@
 #include "manageoutputprofilesdialog.hpp"
+#include "placename.hpp"
 #include "ui_manageoutputprofilesdialog.h"
 #include "outputprofiledialog.hpp"
 #include "dockattention.hpp"
@@ -27,6 +28,8 @@ ManageOutputProfilesDialog::ManageOutputProfilesDialog(QWidget *parent)
     , ui(new Ui::ManageOutputProfilesDialog)
 {
     ui->setupUi(this);
+    goesSomewhere(ui->buttonNew);   // the profile's editor, which writes only on its Save
+    goesSomewhere(ui->buttonEdit);
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
     connect(ui->listWidgetProfiles, &QListWidget::itemSelectionChanged,

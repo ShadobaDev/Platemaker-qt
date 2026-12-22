@@ -3,9 +3,11 @@
 #include "wheelguard.hpp"
 #include "numberbox.hpp"
 #include "mcpbridge.hpp"
+#include "mcpserver.hpp"
 
 #include <QApplication>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QIcon>
 #include <QSvgRenderer>
 #include <QDebug>
@@ -112,6 +114,13 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName("Platemaker");
     QCoreApplication::setApplicationVersion(QStringLiteral(PLATEMAKER_GUI_VERSION));
     QSettings::setDefaultFormat(QSettings::IniFormat);
+    if (McpSettings::stage()) {
+        // Nothing of the author's: its settings in the folder given, its own data (profile library, locks) apart, and
+        // Qt's file and colour dialogs, which an assistant can see and press, in place of the system's.
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, qEnvironmentVariable(McpSettings::k_stageVariable));
+        QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    }
     // Load from the compiled Qt resource, not a filesystem path: a relative path resolves against
     // the working directory, so it silently yielded a null icon whenever the app was launched from
     // anywhere but the install folder (the About dialog's icon band exposed the failure). The .ico

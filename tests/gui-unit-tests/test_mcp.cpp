@@ -188,6 +188,19 @@ TEST(McpTools, ReadOnlyHidesAndRefusesAllButReading)
     EXPECT_TRUE(called(tools, "take").value("isError").toBool());
 }
 
+TEST(McpTools, AToolOfAStageIsOfferedAndRunOnlyThere)
+{
+    McpTools tools;
+    ASSERT_TRUE(tools.declare(R"({"tools": [{"name": "press", "title": "pressed", "kind": "control", "staged": true,
+        "description": "Presses.", "inputSchema": {"type": "object"}}]})").isEmpty());
+    tools.bind("press", [](const QJsonObject&, const McpTools::Peer&) { return McpTools::text("pressed"); });
+    EXPECT_TRUE(listed(tools).isEmpty());
+    EXPECT_TRUE(called(tools, "press").value("isError").toBool()) << "nor when asked for by name";
+    tools.setStage(true);
+    EXPECT_EQ(listed(tools), QStringList{"press"});
+    EXPECT_FALSE(called(tools, "press").value("isError").toBool());
+}
+
 TEST(McpTools, AWriteRunsOnlyWhereTheGateLetsIt)
 {
     McpTools tools = withThreeTools();

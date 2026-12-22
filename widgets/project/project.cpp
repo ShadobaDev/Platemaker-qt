@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "placename.hpp"
 #include "painter.hpp"
 #include "objects/document.hpp"
 #include "geometry.hpp"
@@ -330,6 +331,8 @@ Project::Project(int projectIndex,
     // Multi-select (Ctrl/Shift) for multi-drag + multi-delete; right-click menu.
     ui->listInputImageTile->setSelectionMode(QAbstractItemView::ExtendedSelection);
     ui->listInputImageTile->setContextMenuPolicy(Qt::CustomContextMenu);
+    goesSomewhere(ui->pushButtonAssignCanvasProfiles);
+    goesSomewhere(ui->pushButtonViewStrip);
     connect(ui->listInputImageTile, &QWidget::customContextMenuRequested,
             this, &Project::onInputContextMenu);
 

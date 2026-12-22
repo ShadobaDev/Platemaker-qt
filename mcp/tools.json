@@ -22,7 +22,7 @@
       "name": "screenshot",
       "title": "looked at the window",
       "kind": "read",
-      "description": "A picture of a Platemaker window as it is on screen now, in its logical pixels: the main window, or another open window (a dialog, a floating panel) named by its title. It shows what the author sees; it does not open or switch anything.",
+      "description": "A picture of a Platemaker window as it is on screen now, in its logical pixels: the main window, or another open window (a dialog, a floating panel) named by its title. An open menu is drawn over it. It shows what the author sees; it does not open or switch anything (go_to does).",
       "inputSchema": {"type": "object", "properties": {
         "window": {"type": "string", "description": "Optional: the name or title of the window to picture, as places gives them; the main window if left out."}
       }}
@@ -31,10 +31,47 @@
       "name": "places",
       "title": "looked at the map",
       "kind": "read",
-      "description": "The map of the application, read as it is now. Without window: the windows open. With window: every place in it (menus and their entries, tabs, buttons, fields, lists), nested as the author sees them, each with its name (unique in the window) and the text the author sees on it, so find what the author calls \"Manage profiles…\" by its text. A menu that is filled only as it opens has no entries here.",
+      "description": "The map of the application, read as it is now. Without window: the windows and menus open. With window: every place in it (menus and their entries, tabs, buttons, fields, lists), nested as the author sees them, each with its name (unique in the window) and the text the author sees on it, and goes when using it only opens a window or a page (go_to), so find what the author calls \"Manage profiles…\" by its text. A menu that is filled only as it opens has no entries here.",
       "inputSchema": {"type": "object", "properties": {
         "window": {"type": "string", "description": "Optional: a window's name or title."},
         "hidden": {"type": "boolean", "description": "Also the places not shown now (default false), each marked hidden."}
+      }}
+    },
+    {
+      "name": "go_to",
+      "title": "went to a place",
+      "kind": "control",
+      "description": "Takes the author to a place the places tool tells of: brings a window to the front, a tab, page or dock into view, scrolls to a button or a field, opens a menu and leaves it open, and opens the window or dialog behind an entry or a button marked goes. It presses nothing else. Only while you are in control. A dialog it opens may wait for an answer (waits): close it with the window tool. Use it to show something, or to make a picture of it with screenshot.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: the window's name or title, or an open menu's; the one in front if left out."},
+        "place": {"type": "string", "description": "The place's name, or the end of its path (\"dockWidgetAction/closeDock\"), or the text the author sees on it; none for the window itself."}
+      }}
+    },
+    {
+      "name": "press",
+      "title": "pressed something",
+      "kind": "control",
+      "staged": true,
+      "description": "Uses any place as the author would: presses a button or a menu's entry, ticks a box, sets a field, a choice, a number or a slider to value, picks a list's row, or right-clicks (how: right) to open the menu there. Only in this instance, started for it on a copy of a workspace. What it opens is told by places without window; a menu opened by a right-click is the window contextMenu.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: the window's name or title, or an open menu's; the one in front if left out."},
+        "place": {"type": "string", "description": "The place's name, or the end of its path, or the text the author sees on it."},
+        "value": {"type": ["string", "number"], "description": "For a field, a number, a slider or a choice: what to set it to (a choice: one of its options)."},
+        "row": {"type": "string", "description": "For a list: the text of the row to pick before pressing on it."},
+        "how": {"type": "string", "enum": ["click", "double", "right"], "description": "click (the default), a double click, or a right-click for the place's menu."}
+      }, "required": ["place"]}
+    },
+    {
+      "name": "window",
+      "title": "sized a window",
+      "kind": "control",
+      "description": "Sizes, maximizes or closes a window, for a picture of it: only when you were asked for one, since the author arranged their windows. Closing answers a dialog as its Cancel. Only while you are in control.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: its name or title; the main window if left out."},
+        "width": {"type": "integer", "description": "In logical pixels; a window has a least size of its own."},
+        "height": {"type": "integer", "description": "In logical pixels."},
+        "maximized": {"type": "boolean"},
+        "close": {"type": "boolean", "description": "Closes it; the main window stays."}
       }}
     },
     {

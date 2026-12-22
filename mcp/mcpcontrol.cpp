@@ -3,17 +3,29 @@
 #include "mcpplaces.hpp"
 #include "mcpserver.hpp"
 
+#include <QAbstractItemView>
+#include <QAbstractSlider>
 #include <QApplication>
 #include <QBuffer>
+#include <QComboBox>
+#include <QContextMenuEvent>
+#include <QDialog>
+#include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
+#include <QSpinBox>
+#include <QTextEdit>
 #include <QToolButton>
 #include <QTimer>
 #include <QUndoStack>
@@ -153,6 +165,8 @@ McpControl::McpControl(McpServer& server, QWidget& window, std::function<QList<H
             QJsonArray windows;
             for (const QWidget* w : McpPlaces::windowsOnScreen())
                 windows.append(McpPlaces::windowLine(*w));
+            for (const QWidget* menu : McpPlaces::menusOpen())
+                windows.append(McpPlaces::windowLine(*menu));
             return McpTools::text(QString::fromUtf8(QJsonDocument(windows).toJson(QJsonDocument::Compact)));
         }
         const QWidget* window = McpPlaces::windowNamed(asked);
@@ -161,6 +175,9 @@ McpControl::McpControl(McpServer& server, QWidget& window, std::function<QList<H
         return McpTools::text(QString::fromUtf8(
             QJsonDocument(McpPlaces::map(*window, a.value("hidden").toBool(false))).toJson(QJsonDocument::Compact)));
     });
+    tools.bind(QStringLiteral("go_to"), [this](const QJsonObject& a, const McpTools::Peer& p) { return use(a, p, false); });
+    tools.bind(QStringLiteral("press"), [this](const QJsonObject& a, const McpTools::Peer& p) { return use(a, p, true); });
+    tools.bind(QStringLiteral("window"), [this](const QJsonObject& a, const McpTools::Peer& p) { return shapeWindow(a, p); });
     tools.setWriteGate([this](const McpTools::Peer& p) { return refusal(p); });
     tools.setObserver([this](const McpTools::Peer& p, const McpTools::Tool& tool) {
         if (m_session && m_session->peer == p.id) {
@@ -184,12 +201,19 @@ McpControl::~McpControl()
         end();
 }
 
-QString McpControl::refusal(const McpTools::Peer& peer) const
+QString McpControl::notInControl(const McpTools::Peer& peer) const
 {
     if (!m_session)
         return QStringLiteral("Call take_control first: the author must see that you are in control.");
     if (m_session->peer != peer.id)
         return QStringLiteral("Another assistant (%1) is in control of Platemaker.").arg(m_session->agent.describe());
+    return {};
+}
+
+QString McpControl::refusal(const McpTools::Peer& peer) const
+{
+    if (const QString why = notInControl(peer); !why.isEmpty())
+        return why;
     if (QApplication::activeModalWidget())
         return QStringLiteral("Platemaker is busy: a dialog is open.");
     return {};
@@ -282,18 +306,252 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
                     w->setVisible(visible);
     };
     hud(false);
-    const QPixmap grabbed = target->grab();
+    QPixmap grabbed = target->grab();
+    // An open menu is a window of its own: drawn over the one it hangs from, which grows where the menu reaches out.
+    if (target->windowType() != Qt::Popup)
+        for (QWidget* menu : McpPlaces::menusOpen()) {
+            const QRect at(target->mapFromGlobal(menu->mapToGlobal(QPoint(0, 0))), menu->size());
+            const QRect all = target->rect().united(at);
+            QPixmap     both(all.size() * grabbed.devicePixelRatio());
+            both.setDevicePixelRatio(grabbed.devicePixelRatio());
+            both.fill(target->palette().color(QPalette::Window));
+            QPainter p(&both);
+            p.drawPixmap(-all.topLeft(), grabbed);
+            p.drawPixmap(at.topLeft() - all.topLeft(), menu->grab());
+            p.end();
+            grabbed = both;
+            if (all != target->rect())
+                break;   // ponytail: a second menu past the window's edge is left out; keep the offset if one is needed
+        }
     hud(true);
 
-    // In logical pixels, the layout as Qt lays it out: a model scales a larger picture down anyway.
-    QImage picture = grabbed.toImage();
-    if (picture.size() != target->size())
-        picture = picture.scaled(target->size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    // In logical pixels, the layout as Qt lays it out: a model scales a larger picture down anyway. On a stage in the
+    // screen's own: the pictures are for a manual.
+    QImage      picture = grabbed.toImage();
+    const QSize logical = grabbed.deviceIndependentSize().toSize();
+    if (!McpSettings::stage() && picture.size() != logical)
+        picture = picture.scaled(logical, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    picture.setDevicePixelRatio(1.0);
     QByteArray png;
     QBuffer    buffer(&png);
     buffer.open(QIODevice::WriteOnly);
     picture.save(&buffer, "PNG");
     return McpTools::image(png);
+}
+
+void McpControl::send(QWidget* to, QEvent& event)
+{
+    m_own = &event;   // this one only: the dialog it may open runs its own loop, in which the lock holds
+    QApplication::sendEvent(to, &event);
+    m_own = nullptr;
+}
+
+namespace {
+
+//! Closes the menus open but those @p kept, if any, is or hangs from.
+void closeMenus(const QWidget* kept = nullptr)
+{
+    const QList<QWidget*> menus = McpPlaces::menusOpen();
+    if (!kept || !menus.contains(kept))
+        for (QWidget* menu : menus)
+            menu->close();
+}
+
+//! Sets what @p place holds to @p value, as the author's typing or picking would, told to whoever listens for that;
+//! false when it holds nothing or not that.
+bool setValue(QObject* place, const QString& value)
+{
+    if (auto* c = qobject_cast<QComboBox*>(place)) {
+        const int at = c->findText(value, Qt::MatchFixedString);
+        if (at < 0 && !c->isEditable())
+            return false;
+        at < 0 ? c->setEditText(value) : c->setCurrentIndex(at);
+        if (at >= 0)
+            emit c->activated(at);
+        return true;
+    }
+    if (auto* s = qobject_cast<QSpinBox*>(place)) {
+        s->setValue(value.toInt());
+        emit s->editingFinished();
+        return true;
+    }
+    if (auto* s = qobject_cast<QDoubleSpinBox*>(place)) {
+        s->setValue(value.toDouble());
+        emit s->editingFinished();
+        return true;
+    }
+    if (auto* e = qobject_cast<QLineEdit*>(place)) {
+        e->setText(value);
+        emit e->textEdited(value);
+        emit e->editingFinished();
+        return true;
+    }
+    if (auto* e = qobject_cast<QPlainTextEdit*>(place)) {
+        e->setPlainText(value);
+        return true;
+    }
+    if (auto* e = qobject_cast<QTextEdit*>(place)) {
+        e->setPlainText(value);
+        return true;
+    }
+    if (auto* s = qobject_cast<QAbstractSlider*>(place)) {
+        s->setValue(value.toInt());
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
+QJsonObject McpControl::use(const QJsonObject& arguments, const McpTools::Peer& peer, bool anything)
+{
+    if (const QString why = notInControl(peer); !why.isEmpty())
+        return McpTools::text(why, true);
+    const QString asked = arguments.value("window").toString();
+    // The window in front when none is named: the open menu, else the dialog waiting, else the main window.
+    QWidget* window = !asked.isEmpty()                          ? McpPlaces::windowNamed(asked)
+                      : QApplication::activePopupWidget()       ? QApplication::activePopupWidget()
+                      : QApplication::activeModalWidget()       ? QApplication::activeModalWidget()
+                                                                : &m_window;
+    if (!window)
+        return McpTools::text(noWindow(asked), true);
+    if (const QWidget* waits = QApplication::activeModalWidget();
+        waits && window != waits && window->windowType() != Qt::Popup && !waits->isAncestorOf(window))
+        return McpTools::text(QStringLiteral("\"%1\" waits for an answer first: press one of its buttons, or close it "
+                                             "with the window tool.").arg(waits->windowTitle()), true);
+    const QString name = arguments.value("place").toString();
+    if (name.isEmpty()) {   // the window itself
+        closeMenus(window);
+        window->raise();
+        window->activateWindow();
+        return McpTools::text(QStringLiteral("In front: %1.").arg(window->windowTitle()));
+    }
+    const QList<McpPlaces::Place> places = McpPlaces::find(*window, name);
+    if (places.isEmpty())
+        return McpTools::text(QStringLiteral("No place \"%1\" in %2; the places tool gives its map.")
+                                  .arg(name, window->windowTitle()), true);
+    if (places.size() > 1) {
+        QStringList several;
+        for (const McpPlaces::Place& p : places)
+            several << QStringLiteral("%1 (%2)").arg(p.told(), p.kind);
+        return McpTools::text(QStringLiteral("\"%1\" may be any of these; name one by its path: %2.")
+                                  .arg(name, several.join(QStringLiteral(", "))), true);
+    }
+    const McpPlaces::Place& place  = places.first();
+    auto*                   action = qobject_cast<QAction*>(place.object);
+    auto*                   widget = qobject_cast<QWidget*>(place.object);
+    if ((action && !action->isEnabled()) || (widget && !widget->isEnabled()))
+        return McpTools::text(QStringLiteral("%1 is greyed now.").arg(place.told()), true);
+
+    // A menu's entry pressed in its open menu stays there; anything else closes what menu is open.
+    const bool inMenu = window->windowType() == Qt::Popup;
+    if (!inMenu)
+        closeMenus();
+    const bool opens = action && action->menu();
+    if (!action || opens)
+        McpPlaces::reveal(place);
+    if (opens || place.tab >= 0)
+        return McpTools::text(QStringLiteral("Open: %1.").arg(place.told()));
+
+    const QString row = arguments.value("row").toString();
+    if (anything && arguments.contains("value")) {
+        const QString value = arguments.value("value").isDouble() ? QString::number(arguments.value("value").toDouble())
+                                                                  : arguments.value("value").toString();
+        return setValue(place.object, value)
+                   ? McpTools::text(QStringLiteral("Set %1.").arg(place.told()))
+                   : McpTools::text(QStringLiteral("%1 cannot hold \"%2\".").arg(place.told(), value), true);
+    }
+    auto* view = qobject_cast<QAbstractItemView*>(widget);
+    if (anything && !row.isEmpty()) {
+        QModelIndex at;
+        if (view)
+            for (int r = 0; r < view->model()->rowCount(view->rootIndex()) && !at.isValid(); ++r)
+                if (view->model()->index(r, 0, view->rootIndex()).data().toString() == row)
+                    at = view->model()->index(r, 0, view->rootIndex());
+        if (!at.isValid())
+            return McpTools::text(QStringLiteral("No row \"%1\" in %2.").arg(row, place.told()), true);
+        view->setCurrentIndex(at);
+        view->scrollTo(at);
+    }
+    if (!anything && !McpPlaces::goes(place))
+        return McpTools::text(widget ? QStringLiteral("Shown: %1.").arg(place.told())
+                                     : QStringLiteral("%1 does something rather than going somewhere: only a Platemaker "
+                                                      "started for it, on a copy, lets you press it.").arg(place.told()),
+                              !widget);
+
+    // Once this answer is sent: a dialog it opens waits in a loop of its own, and would hold the answer up.
+    const QString     how = arguments.value("how").toString();
+    QPointer<QWidget> menu(inMenu ? window : nullptr);
+    QTimer::singleShot(0, this, [this, action = QPointer(action), widget = QPointer(widget), view = QPointer(view), menu, how] {
+        if (action && menu) {   // as Enter on it: its menu may be waiting for which entry was picked
+            if (auto* m = qobject_cast<QMenu*>(menu.data()))
+                m->setActiveAction(action);
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            send(menu, enter);
+            return;
+        }
+        if (action) {
+            action->trigger();
+            return;
+        }
+        if (!widget)
+            return;
+        auto* const button = qobject_cast<QAbstractButton*>(widget.data());
+        if (button && how != QLatin1String("right")) {
+            button->click();
+            return;
+        }
+        // At the row picked, else in the middle, of what takes the mouse: a scrolling place's viewport.
+        const auto* scrolls = qobject_cast<QAbstractScrollArea*>(widget.data());
+        QWidget*    to      = scrolls ? scrolls->viewport() : widget.data();
+        QPoint      at      = to->rect().center();
+        if (view && view->currentIndex().isValid())
+            at = view->visualRect(view->currentIndex()).center();
+        const QPoint global = to->mapToGlobal(at);
+        if (how == QLatin1String("right")) {
+            QContextMenuEvent e(QContextMenuEvent::Mouse, at, global);
+            send(to, e);
+            return;
+        }
+        const bool twice = how == QLatin1String("double");
+        for (const QEvent::Type type : {twice ? QEvent::MouseButtonDblClick : QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent e(type, at, global, Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                          Qt::NoModifier);
+            if (to)
+                send(to, e);
+        }
+    });
+    return McpTools::text(QStringLiteral("Pressed: %1. The places tool, without window, tells what is open now.").arg(place.told()));
+}
+
+QJsonObject McpControl::shapeWindow(const QJsonObject& arguments, const McpTools::Peer& peer)
+{
+    if (const QString why = notInControl(peer); !why.isEmpty())
+        return McpTools::text(why, true);
+    const QString asked  = arguments.value("window").toString();
+    QWidget*      window = asked.isEmpty() ? &m_window : McpPlaces::windowNamed(asked);
+    if (!window)
+        return McpTools::text(noWindow(asked), true);
+    if (arguments.value("close").toBool(false)) {
+        if (window == &m_window)
+            return McpTools::text(QStringLiteral("The main window stays open."), true);
+        const QString title = window->windowTitle();
+        QTimer::singleShot(0, window, [window] {   // it may be waited on: once this answer is sent
+            if (auto* dialog = qobject_cast<QDialog*>(window))
+                dialog->reject();
+            else
+                window->close();
+        });
+        return McpTools::text(QStringLiteral("Closed: %1.").arg(title));
+    }
+    if (arguments.contains("maximized"))
+        arguments.value("maximized").toBool() ? window->showMaximized() : window->showNormal();
+    if (arguments.contains("width") || arguments.contains("height")) {
+        window->showNormal();
+        window->resize(arguments.value("width").toInt(window->width()), arguments.value("height").toInt(window->height()));
+    }
+    return McpTools::text(QStringLiteral("%1 is %2 by %3%4.").arg(window->windowTitle()).arg(window->width()).arg(window->height())
+                              .arg(window->isMaximized() ? QStringLiteral(", maximized") : QString()));
 }
 
 namespace {
@@ -407,6 +665,7 @@ void McpControl::showHud()
 void McpControl::hideHud()
 {
     m_tick->stop();
+    closeMenus();   // one it opened would be left hanging with no one's click to close it
     for (const auto* list : {&m_frames, &m_bars})
         for (const QPointer<QWidget>& w : *list)
             delete w;
@@ -426,7 +685,7 @@ void McpControl::updateBanner()
 
 bool McpControl::eventFilter(QObject* watched, QEvent* event)
 {
-    if (!m_session)
+    if (!m_session || event == m_own)
         return false;
     auto* widget = qobject_cast<QWidget*>(watched);
     switch (event->type()) {

@@ -71,6 +71,57 @@ def check_names(bridge, window):
     check(not faults, f"every place of {window} has a name of its own", faults[:10])
 
 
+def windows(bridge):
+    return {w.get("name") or w.get("text"): w for w in json.loads(bridge.call("places")[0])}
+
+
+def check_reaching(b):
+    """Going to places and pressing them: every window behind a menu's entry, its names, and out again."""
+    def go(place, **more):
+        text, error, _ = b.call("go_to", {"place": place, **more})
+        return "" if error else text
+
+    def press(place, **more):
+        text, error, _ = b.call("press", {"place": place, **more})
+        return "" if error else text
+
+    check(go("menuProfiles") and "menuProfiles" in windows(b), "go_to opens a menu and leaves it open")
+    picture = b.call("screenshot")[2]["content"][0]
+    check(picture.get("type") == "image", "screenshot draws the window with its open menu")
+    for entry, window in (("actionPreferences", "PreferencesDialog"), ("actionNew_canvas_profile", "CanvasProfileDialog"),
+                          ("actionNew_output_profile", "OutputProfileDialog"), ("actionManage_templates", "TemplatesDialog"),
+                          ("Version", "AboutDialog")):
+        go(entry, window="MainWindow")
+        opened = windows(b)
+        check(window in opened and "menuProfiles" not in opened, f"go_to opens {window}", list(opened))
+        if window in opened:
+            check_names(b, window)
+        text, error, _ = b.call("go_to", {"window": "MainWindow", "place": "menuEdit"})
+        check(error and "waits for an answer" in text, f"{window} waits: the main window is out of reach", text)
+        b.call("window", {"window": window, "close": True})
+        check(window not in windows(b), f"window closes {window}")
+    check(go("Workflow", window="MainWindow") and go("Pages", window="MainWindow"), "go_to switches a chapter's page")
+    text, error, _ = b.call("go_to", {"place": "actionSave_Ctrl_S"})
+    check(error and "does something" in text, "go_to does not press what changes something", text)
+
+    press("listWidgetProjects", window="MainWindow", how="right")
+    menu = json.loads(b.call("places", {"window": "contextMenu"})[0]) if "contextMenu" in windows(b) else {}
+    check([p.get("name") for p in menu.get("in", [])], "press opens a right-click menu", menu)
+    check_names(b, "contextMenu")
+    press("new", window="contextMenu")
+    asked = [w for w in windows(b).values() if w.get("waits")]
+    check(len(asked) == 1, "press on its entry opens what it asks", asked)
+    for w in asked:
+        b.call("window", {"window": w.get("name") or w["text"], "close": True})
+    press("actionPreferences", window="MainWindow")
+    press("assistantTab", window="PreferencesDialog")
+    press("pace", value=750)
+    check('"value":"750 ms"' in b.call("places", {"window": "PreferencesDialog"})[0], "press sets a number")
+    b.call("window", {"window": "PreferencesDialog", "close": True})
+    text, _, _ = b.call("window", {"width": 1600, "height": 900})
+    check("1600 by 900" in text, "window sizes the main window", text)
+
+
 def main():
     args = mcptest.arguments(__doc__.splitlines()[0])
     workspace = mcptest.fresh_workspace(args.work)
@@ -197,6 +248,10 @@ def main():
         for view, window in (("profiles", "ProfilesWindow"), ("presets", "PresetsDialog"), ("fonts", "FontsWindow")):
             b.call("show", {"view": view})
             check_names(b, window)
+
+        for window in ("ProfilesWindow", "PresetsDialog", "FontsWindow"):
+            b.call("window", {"window": window, "close": True})
+        check_reaching(b)
 
         text, error, _ = b.call("release_control")
         check(not error and "one step" in text, "release_control makes the session one step", text)

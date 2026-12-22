@@ -63,6 +63,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     m_blendMenu->setObjectName(QStringLiteral("blendMenu"));
     for (const auto& [mode, name] : blendModes()) {
         QAction* a = m_blendMenu->addAction(name);
+        a->setObjectName(QStringLiteral("blend%1").arg(static_cast<int>(mode)));
         a->setCheckable(true);
         a->setData(static_cast<int>(mode));
         connect(a, &QAction::triggered, this, [this, mode] { m_objects.setSelectionBlend(mode); });
@@ -248,6 +249,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     };
     for (const auto& [type, name] : types) {
         QAction* a = m_nodeTypeMenu->addAction(name);
+        a->setObjectName(QStringLiteral("nodeType%1").arg(static_cast<int>(type)));
         a->setCheckable(true);
         a->setData(static_cast<int>(type));
         connect(a, &QAction::triggered, this, [this, type] { m_objects.shapeEdit().setPickedNodeType(type); });

@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "placename.hpp"
 #include "history.hpp"
 #include "profileimpact.hpp"
 #include "ui_project.h"
@@ -533,9 +534,9 @@ void Project::onInputContextMenu(const QPoint& pos)
     QMenu menu(this);
     // Replace first: it is the gesture for "a newer scan of this page", which is what most people
     // reaching for Remove on a single page actually want — and it strands nothing.
-    QAction* replaceAction = menu.addAction(tr("Replace file…"));
+    QAction* replaceAction = named(menu.addAction(tr("Replace file…")), "replaceFile");
     replaceAction->setEnabled(n == 1);
-    QAction* removeAction = menu.addAction(tr("Remove %n file(s) from list", nullptr, n));
+    QAction* removeAction = named(menu.addAction(tr("Remove %n file(s) from list", nullptr, n)), "removeFiles");
     const QAction* chosen = menu.exec(ui->listInputImageTile->viewport()->mapToGlobal(pos));
     if (chosen == replaceAction) {
         replaceInput(selected.first()->data(Qt::UserRole).toString());

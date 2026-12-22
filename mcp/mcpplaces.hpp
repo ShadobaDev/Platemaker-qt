@@ -3,6 +3,9 @@
 
 #include <QJsonObject>
 #include <QList>
+#include <QPointer>
+#include <QString>
+#include <QStringList>
 
 class QWidget;
 
@@ -28,11 +31,39 @@ inline constexpr char k_placeName[] = "platemakerPlaceName";
 //! The application's windows on screen: a window, a dialog, a floating dock; not a menu, a tooltip or a k_notAPlace.
 [[nodiscard]] QList<QWidget*> windowsOnScreen();
 
-//! The window on screen named @p asked: by its unique name, else by the title the author sees; null when none is.
+//! The menus open now, the one opened last at the end: a menu bar's, a right-click's.
+[[nodiscard]] QList<QWidget*> menusOpen();
+
+//! The window or the open menu named @p asked: by its unique name, else by the title the author sees; null when none is.
 [[nodiscard]] QWidget* windowNamed(const QString& asked);
 
 //! @p window in a line: its name, title, size, and whether it is a dialog waiting for an answer.
 [[nodiscard]] QJsonObject windowLine(const QWidget& window);
+
+/**
+ * \brief One place as it can be reached: the widget or the action behind it.
+ */
+struct Place
+{
+    QStringList       path;    //!< The names from the window down to it.
+    QString           kind;    //!< As the map tells it: "button", "entry", "tab"…
+    QString           text;    //!< What the author reads on it.
+    QPointer<QObject> object;  //!< The widget; an entry's or a submenu's QAction; a tab's QTabBar.
+    int               tab   = -1;
+    bool              shown = true;
+
+    [[nodiscard]] QString told() const { return path.join(QLatin1Char('/')); }
+};
+
+//! The places of @p window that @p asked may mean: the end of a path of names ("dockWidgetAction/closeDock"), else the
+//! text the author reads; those shown now, else the hidden ones. Several when it is not clear which.
+[[nodiscard]] QList<Place> find(const QWidget& window, const QString& asked);
+
+//! Brings @p place into view: its window's tab, dock, page and scroll position. A menu opens; a tab comes to the front.
+void reveal(const Place& place);
+
+//! Whether using @p place only goes somewhere (k_goesSomewhere).
+[[nodiscard]] bool goes(const Place& place);
 
 //! @p window's places, nested as the author sees them; @p hidden: those not shown now too, each marked.
 [[nodiscard]] QJsonObject map(const QWidget& window, bool hidden);

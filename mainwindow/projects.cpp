@@ -1,4 +1,5 @@
 #include "mainwindow.hpp"
+#include "placename.hpp"
 #include "mcpplaces.hpp"
 #include "ui_mainwindow.h"
 #include "project.hpp"
@@ -120,17 +121,17 @@ void MainWindow::onProjectsContextMenu(const QPoint &pos)
     QMenu menu(this);
     if (item) {
         const int modelIndex = item->data(Qt::UserRole).toInt();
-        connect(menu.addAction(tr("Rename")), &QAction::triggered, this,
+        connect(named(menu.addAction(tr("Rename")), "rename"), &QAction::triggered, this,
                 [this, modelIndex]{ renameProject(modelIndex); });
         // "New from this…" rather than "Duplicate": the copy is a new, unrendered project seeded from
         // this one's inputs + profile, not a byte-for-byte duplicate (no outputs, no output folder).
-        connect(menu.addAction(tr("New from this…")), &QAction::triggered, this,
+        connect(named(menu.addAction(tr("New from this…")), "newFromThis"), &QAction::triggered, this,
                 [this, modelIndex]{ duplicateProject(modelIndex); });
-        connect(menu.addAction(tr("Delete")), &QAction::triggered, this,
+        connect(named(menu.addAction(tr("Delete")), "delete"), &QAction::triggered, this,
                 [this, modelIndex]{ removeProject(modelIndex); });
         menu.addSeparator();
     }
-    connect(menu.addAction(tr("New")), &QAction::triggered,
+    connect(named(menu.addAction(tr("New")), "new"), &QAction::triggered,
             this, &MainWindow::onNewProject);
 
     menu.exec(ui->listWidgetProjects->viewport()->mapToGlobal(pos));

@@ -20,7 +20,7 @@ constexpr char k_paceKey[]     = "assistant/paceMs";
 McpSettings McpSettings::load()
 {
     const QSettings s;
-    return {s.value(k_enabledKey, false).toBool(), s.value(k_readOnlyKey, false).toBool(),
+    return {s.value(k_enabledKey, stage()).toBool(), s.value(k_readOnlyKey, false).toBool(),
             s.value(k_markKey, k_defaultMarkSeconds).toInt(), s.value(k_anywhereKey, false).toBool(),
             s.value(k_paceKey, 0).toInt()};
 }
@@ -54,6 +54,7 @@ McpServer::McpServer(QObject* parent, QString name)
 void McpServer::apply(const McpSettings& settings)
 {
     m_tools.setReadOnly(settings.readOnly);
+    m_tools.setStage(McpSettings::stage());
     m_paceMs = settings.paceMs;
     if (settings.enabled != isListening())
         settings.enabled ? listen() : stop();

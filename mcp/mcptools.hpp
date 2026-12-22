@@ -59,6 +59,7 @@ public:
         QString     description;   //!< For the assistant.
         QJsonObject inputSchema;   //!< A JSON Schema of the arguments; an object with no properties if none.
         Kind        kind = Kind::Read;
+        bool        staged = false;   //!< Offered only on a stage (setStage()).
         Run         run;           //!< Empty until bound.
     };
 
@@ -74,6 +75,8 @@ public:
     //! manifest does not declare. Empty once the application is wired.
     [[nodiscard]] QStringList mismatches() const;
     void setReadOnly(bool readOnly) { m_readOnly = readOnly; }
+    //! Whether this instance is a stage: one started for an assistant to press anything in, on a copy (McpSettings::stage()).
+    void setStage(bool stage) { m_stage = stage; }
     [[nodiscard]] bool readOnly() const { return m_readOnly; }
 
     //! Why @p peer may not write now; empty if it may. Without a gate nothing may write.
@@ -96,12 +99,16 @@ public:
 
 private:
     [[nodiscard]] const Tool* find(const QString& name) const;
-    [[nodiscard]] bool listed(const Tool& tool) const { return tool.run && !(m_readOnly && tool.kind != Kind::Read); }
+    [[nodiscard]] bool listed(const Tool& tool) const
+    {
+        return tool.run && !(m_readOnly && tool.kind != Kind::Read) && (m_stage || !tool.staged);
+    }
 
     QString                                          m_instructions;
     std::vector<Tool>                                m_tools;
     QStringList                                      m_unknown;   //!< Names bound but not declared.
     bool                                             m_readOnly = false;
+    bool                                             m_stage = false;
     std::function<QString(const Peer&)>              m_writeGate;
     std::function<void(const Peer&, const Tool&)>    m_observer;
 };

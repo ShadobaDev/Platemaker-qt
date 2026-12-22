@@ -1,4 +1,5 @@
 #include "mainwindow.hpp"
+#include "placename.hpp"
 #include "history.hpp"
 #include "profileimpact.hpp"
 #include "ui_mainwindow.h"
@@ -524,7 +525,7 @@ void MainWindow::populateImportMenu(QMenu* menu, bool canvasKind)
         return;
     }
 
-    connect(menu->addAction(tr("Browse for a file…")), &QAction::triggered, this,
+    connect(named(menu->addAction(tr("Browse for a file…")), "browseForAFile"), &QAction::triggered, this,
         [this, canvasKind]{
             importProfilesFlow(canvasKind, QFileDialog::getOpenFileName(
                 this, tr("Import profiles from"), defaultDialogDir(),
@@ -533,7 +534,7 @@ void MainWindow::populateImportMenu(QMenu* menu, bool canvasKind)
 
     const QString libPath = userProfileLibraryPath();
     if (QFileInfo::exists(libPath))
-        connect(menu->addAction(tr("From your profile library")), &QAction::triggered, this,
+        connect(named(menu->addAction(tr("From your profile library")), "fromYourProfileLibrary"), &QAction::triggered, this,
                 [this, canvasKind, libPath]{ importProfilesFlow(canvasKind, libPath); });
 
     menu->addSection(tr("Recent workspaces"));
@@ -566,9 +567,9 @@ void MainWindow::populateExportMenu(QMenu* menu, bool canvasKind)
         menu->addAction(tr("(open a workspace first)"))->setEnabled(false);
         return;
     }
-    connect(menu->addAction(tr("To a bundle file…")), &QAction::triggered, this,
+    connect(named(menu->addAction(tr("To a bundle file…")), "toABundleFile"), &QAction::triggered, this,
             [this, canvasKind]{ exportProfilesFlow(canvasKind, /*toFile=*/true); });
-    connect(menu->addAction(tr("Add to my profile library")), &QAction::triggered, this,
+    connect(named(menu->addAction(tr("Add to my profile library")), "addToMyProfileLibrary"), &QAction::triggered, this,
             [this, canvasKind]{ exportProfilesFlow(canvasKind, /*toFile=*/false); });
 }
 

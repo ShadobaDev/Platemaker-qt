@@ -1,4 +1,5 @@
 #include "scripteditor.hpp"
+#include "placename.hpp"
 
 #include "diffview.hpp"
 #include "scrollsync.hpp"
@@ -287,6 +288,13 @@ private:
 };
 
 using MenuMaker = std::function<QMenu*(QWidget*)>;
+
+//! An entry of @p menu named @p name for the assistant's map, saying @p text and doing @p does.
+template <class Does>
+QAction* entry(QMenu* menu, const char* name, const QString& text, QObject* context, Does does)
+{
+    return named(menu->addAction(text, context, does), name);
+}
 
 //! The ⋮ button that opens the menu @p make makes, when clicked: so it shows the script as it is then.
 QToolButton* menuButton(const QString& tooltip, const MenuMaker& make)
@@ -1292,17 +1300,17 @@ QMenu* Editor::pageMenu(int page, QWidget* parent)
 {
     auto* menu = new QMenu(parent);
     menu->setToolTipsVisible(true);
-    menu->addAction(tr("Add text"), this, [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
-    menu->addAction(tr("Add comment"), this, [this, page] {   // once the menu is gone, which takes the focus back
+    entry(menu, "addText", tr("Add text"), this, [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
+    entry(menu, "addComment", tr("Add comment"), this, [this, page] {   // once the menu is gone, which takes the focus back
         QTimer::singleShot(0, this, [this, page] {
             addNote(m_pages[page].notes, Script::commentsOf(m_script.pages[page].meta).size(), pageComments(page));
         });
     });
     menu->addSeparator();
-    menu->addAction(tr("Add page before"), this, [this, page] { addPage(page); });
-    menu->addAction(tr("Add page after"), this, [this, page] { addPage(page + 1); });
+    entry(menu, "addPageBefore", tr("Add page before"), this, [this, page] { addPage(page); });
+    entry(menu, "addPageAfter", tr("Add page after"), this, [this, page] { addPage(page + 1); });
     menu->addSeparator();
-    QAction* remove = menu->addAction(tr("Delete page"), this, [this, page] { deletePage(page); });
+    QAction* remove = entry(menu, "deletePage", tr("Delete page"), this, [this, page] { deletePage(page); });
     const Script::PageState state = Script::compare(m_script, m_strip).pages[page];
     if (state.binding == Script::PageState::Binding::Bound) {
         remove->setEnabled(false);
@@ -1318,7 +1326,7 @@ QMenu* Editor::pageMenu(int page, QWidget* parent)
     };
     if (const QList<int> pages = Script::pagesToBind(m_script, m_strip, page); !pages.isEmpty()) {
         menu->addSeparator();
-        QMenu* to = menu->addMenu(tr("Bind to page"));
+        QMenu* to = named(menu->addMenu(tr("Bind to page")), "bindToPage");
         for (const int p : pages)
             to->addAction(tr("Page %1 — %2").arg(p + 1).arg(m_fileNames.value(p)), this,
                           [bindAs, page, p] { bindAs(page, p); });
@@ -1326,7 +1334,7 @@ QMenu* Editor::pageMenu(int page, QWidget* parent)
     if (state.binding == Script::PageState::Binding::Bound)
         if (const QList<int> boxes = Script::boxesToBind(m_script, m_strip, state.page); !boxes.isEmpty()) {
             menu->addSeparator();
-            QMenu* from = menu->addMenu(tr("Bind a script page"));
+            QMenu* from = named(menu->addMenu(tr("Bind a script page")), "bindScriptPage");
             for (const int box : boxes) {
                 // Named by its place and its first line: a free page-box has no page to name it.
                 const QList<Script::Text>& texts = m_script.pages[box].texts;
@@ -1345,25 +1353,25 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
 {
     auto* menu = new QMenu(parent);
     if (m_readOnly) {   // a file's text: only a copy of it goes anywhere
-        menu->addAction(tr("Copy to…"), this, [this, page, text] { emit copyRequested(page, text); });
+        entry(menu, "copyTo", tr("Copy to…"), this, [this, page, text] { emit copyRequested(page, text); });
         return menu;
     }
     // Once the menu is gone: it would take the focus back from the speaker's field.
-    menu->addAction(tr("Set speaker…"), this, [this, page, text] {
+    entry(menu, "setSpeaker", tr("Set speaker…"), this, [this, page, text] {
             QTimer::singleShot(0, this, [this, page, text] { editSpeaker(page, text); });
         })->setShortcut(k_speakerKey);   // shown; the key itself is the text's (keyPressed())
-    menu->addAction(tr("Add comment"), this, [this, page, text] {
+    entry(menu, "addComment", tr("Add comment"), this, [this, page, text] {
         QTimer::singleShot(0, this, [this, page, text] {
             addNote(m_pages[page].texts[text].notes, m_pages[page].texts[text].look.comments.size(),
                     textComments(page, text));
         });
     });
     menu->addSeparator();
-    menu->addAction(tr("Add text before"), this, [this, page, text] { addText(page, text); });
-    menu->addAction(tr("Add text after"), this, [this, page, text] { addText(page, text + 1); })
+    entry(menu, "addTextBefore", tr("Add text before"), this, [this, page, text] { addText(page, text); });
+    entry(menu, "addTextAfter", tr("Add text after"), this, [this, page, text] { addText(page, text + 1); })
         ->setShortcut(k_addTextKey);
     menu->addSeparator();
-    menu->addAction(tr("Delete text"), this, [this, page, text] { deleteText(page, text); });
+    entry(menu, "deleteText", tr("Delete text"), this, [this, page, text] { deleteText(page, text); });
     return menu;
 }
 
@@ -1595,7 +1603,7 @@ QWidget* Editor::absentBox(int absent)
     // Kept out on purpose, in its menu: a click away from → would be too easy to make. *Put back* undoes it.
     const MenuMaker menu = [this, absent](QWidget* parent) {
         auto* m    = new QMenu(parent);
-        QAction* a = m->addAction(tr("Keep out of the script"), this, [this, absent] {
+        QAction* a = entry(m, "keepOutOfTheScript", tr("Keep out of the script"), this, [this, absent] {
             commit();
             emit absentClicked(absent, true);
         });

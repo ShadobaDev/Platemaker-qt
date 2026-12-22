@@ -102,6 +102,14 @@ private:
     [[nodiscard]] QString     refusal(const McpTools::Peer& peer) const;
     //! The `screenshot` tool: a window as on screen, without the frame and the bar, in logical pixels.
     [[nodiscard]] QJsonObject screenshot(const QJsonObject& arguments);
+    //! What the `go_to` and `press` tools do with a place; @p anything: press any, not only what goes somewhere.
+    [[nodiscard]] QJsonObject use(const QJsonObject& arguments, const McpTools::Peer& peer, bool anything);
+    //! The `window` tool: a window sized, maximised or closed.
+    [[nodiscard]] QJsonObject shapeWindow(const QJsonObject& arguments, const McpTools::Peer& peer);
+    //! Why @p peer may not use the application's windows now, a dialog open or not; empty if it may.
+    [[nodiscard]] QString     notInControl(const McpTools::Peer& peer) const;
+    //! Sends @p event to @p to through the lock, which lets this one through (eventFilter()).
+    void                      send(QWidget* to, QEvent& event);
     void                      halt();
     //! Ends the session and lifts the lock; answers the timelines that hold a step of it.
     QList<History*> end();
@@ -124,6 +132,7 @@ private:
     //! window is in front.
     QList<QPointer<QWidget>>          m_bars;
     QTimer*                           m_tick = nullptr;
+    const QEvent*                     m_own  = nullptr;   //!< The event send() is sending, while it is.
 };
 
 #endif // MCPCONTROL_HPP

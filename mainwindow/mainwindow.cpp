@@ -1,4 +1,5 @@
 #include "mainwindow.hpp"
+#include "placename.hpp"
 #include "preferencesdialog.hpp"
 #include "pageswitcher.hpp"
 #include "advisories.hpp"
@@ -326,6 +327,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->actionAuthors, &QAction::triggered, this, &MainWindow::onShowAuthors);
     connect(ui->actionHelp,    &QAction::triggered, this, &MainWindow::onShowHelp);
     connect(ui->actionSaveScriptSchema, &QAction::triggered, this, &MainWindow::saveScriptSchema);
+
+    // What only opens a window or a page of Platemaker's own; not those that ask for a file in the system's dialog.
+    for (QAction* a : {ui->actionManage_profiles, ui->actionNew_canvas_profile, ui->actionNew_output_profile,
+                       ui->actionManage_templates, ui->actionFonts, ui->actionPreferences, ui->actionShow_workspace_panel,
+                       ui->actionShow_action_panel, ui->actionStrip_editor, m_actionScriptEditor, ui->actionVersion,
+                       ui->actionAuthors})
+        goesSomewhere(a);
 
     // --- Undo / redo (Edit-menu actions; group routes Ctrl+Z / Ctrl+Y to the active context) ---
     setupUndo();

@@ -1,4 +1,5 @@
 #include "mainwindow.hpp"
+#include "placename.hpp"
 #include "advisories.hpp"
 #include <QAbstractButton>
 #include <QPushButton>
@@ -682,19 +683,19 @@ void MainWindow::onActionLogContextMenu(const QPoint &pos)
     auto *log = ui->treeWidgetActionLogs;
     QMenu menu(this);
 
-    QAction *copyAct = menu.addAction(tr("Copy"));
+    QAction *copyAct = named(menu.addAction(tr("Copy")), "copy");
     copyAct->setEnabled(!log->selectedItems().isEmpty());
     connect(copyAct, &QAction::triggered, this,
             [this, log] { QApplication::clipboard()->setText(actionLogText(log->selectedItems())); });
 
     const bool hasText = log->topLevelItemCount() > 0;
 
-    QAction *copyAllAct = menu.addAction(tr("Copy all"));
+    QAction *copyAllAct = named(menu.addAction(tr("Copy all")), "copyAll");
     copyAllAct->setEnabled(hasText);
     connect(copyAllAct, &QAction::triggered, this,
             [this] { QApplication::clipboard()->setText(actionLogText()); });
 
-    QAction *selectAllAct = menu.addAction(tr("Select all"));
+    QAction *selectAllAct = named(menu.addAction(tr("Select all")), "selectAll");
     selectAllAct->setEnabled(hasText);
     connect(selectAllAct, &QAction::triggered, log, &QTreeWidget::selectAll);
 
@@ -702,7 +703,7 @@ void MainWindow::onActionLogContextMenu(const QPoint &pos)
 
     // Jump to the render's output folder, and to the saved-logs folder (handy for grabbing the log if
     // something crashed). Both open the platform file manager; disabled when the target isn't there.
-    QAction *openOutAct = menu.addAction(tr("Open output folder"));
+    QAction *openOutAct = named(menu.addAction(tr("Open output folder")), "openOutputFolder");
     openOutAct->setEnabled(!m_lastRenderOutputDir.isEmpty()
                            && QFileInfo(m_lastRenderOutputDir).isDir());
     connect(openOutAct, &QAction::triggered, this, [this] {
@@ -712,7 +713,7 @@ void MainWindow::onActionLogContextMenu(const QPoint &pos)
     // Where the files an open tidies away go — the Recycle Bin, which is also where they come back from.
     // Measured: on the Google Drive G: too, moveToTrash() lands them in the ordinary Recycle Bin. Always
     // offered: opening the Recycle Bin is harmless whether or not anything was just put there.
-    QAction *showTrashAct = menu.addAction(tr("Show Recycle Bin"));
+    QAction *showTrashAct = named(menu.addAction(tr("Show Recycle Bin")), "showRecycleBin");
     connect(showTrashAct, &QAction::triggered, this, [] {
 #ifdef Q_OS_WIN
         QProcess::startDetached(QStringLiteral("explorer.exe"), {QStringLiteral("shell:RecycleBinFolder")});
@@ -723,7 +724,7 @@ void MainWindow::onActionLogContextMenu(const QPoint &pos)
 
     const QString logsDir = workspaceCacheDir().isEmpty()
         ? QString{} : workspaceCacheDir() + "/logs";
-    QAction *openLogsAct = menu.addAction(tr("Open log folder"));
+    QAction *openLogsAct = named(menu.addAction(tr("Open log folder")), "openLogFolder");
     openLogsAct->setEnabled(!logsDir.isEmpty() && QFileInfo(logsDir).isDir());
     connect(openLogsAct, &QAction::triggered, this, [logsDir] {
         QDesktopServices::openUrl(QUrl::fromLocalFile(logsDir));
@@ -731,7 +732,7 @@ void MainWindow::onActionLogContextMenu(const QPoint &pos)
 
     menu.addSeparator();
 
-    QAction *saveAct = menu.addAction(tr("Save log as…"));
+    QAction *saveAct = named(menu.addAction(tr("Save log as…")), "saveLogAs");
     saveAct->setEnabled(hasText);
     connect(saveAct, &QAction::triggered, this, [this] {
         const QString stem = m_workspacePath.isEmpty()
@@ -751,7 +752,7 @@ void MainWindow::onActionLogContextMenu(const QPoint &pos)
                                  tr("Could not write the log to:\n%1").arg(path));
     });
 
-    QAction *clearAct = menu.addAction(tr("Clear log"));
+    QAction *clearAct = named(menu.addAction(tr("Clear log")), "clearLog");
     clearAct->setEnabled(hasText);
     connect(clearAct, &QAction::triggered, log, &QTreeWidget::clear);
 

@@ -1,4 +1,5 @@
 #include "pageswitcher.hpp"
+#include "placename.hpp"
 
 #include <QButtonGroup>
 #include <QHBoxLayout>
@@ -50,6 +51,7 @@ void PageSwitcher::bind(QTabWidget* tabs, const QString& caption, const QList<Pa
     for (qsizetype at = 0; at < m_list.size(); ++at) {
         auto* b = new QToolButton(this);
         b->setObjectName(QStringLiteral("page%1").arg(at));
+        goesSomewhere(b);
         b->setText(m_list[at].title);
         b->setCheckable(true);
         // Where it sits in the control, for the rounded ends (style.qss).

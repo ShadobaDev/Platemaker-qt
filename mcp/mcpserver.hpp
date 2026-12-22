@@ -30,6 +30,11 @@ struct McpSettings
         return int(std::chrono::milliseconds(std::chrono::seconds(markSeconds)).count());
     }
 
+    //! The environment variable that makes this instance a **stage**, for an assistant to press anything in, on a copy of
+    //! a workspace: the folder its own settings are kept in, so it neither reads nor writes the author's.
+    static constexpr char k_stageVariable[] = "PLATEMAKER_MCP_STAGE";
+    [[nodiscard]] static bool stage() { return qEnvironmentVariableIsSet(k_stageVariable); }
+
     [[nodiscard]] static McpSettings load();
     void save() const;
 };

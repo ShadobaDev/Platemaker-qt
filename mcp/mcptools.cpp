@@ -56,7 +56,7 @@ QString McpTools::declare(const QByteArray& manifest)
     for (const QJsonValue& v : root.value("tools").toArray()) {
         const QJsonObject o = v.toObject();
         Tool t{o.value("name").toString(), o.value("title").toString(), o.value("description").toString(),
-               o.value("inputSchema").toObject(), kinds.value(o.value("kind").toString(), Kind::Read), {}};
+               o.value("inputSchema").toObject(), kinds.value(o.value("kind").toString(), Kind::Read), o.value("staged").toBool(false), {}};
         if (t.name.isEmpty() || t.title.isEmpty() || t.description.isEmpty() || !o.value("inputSchema").isObject()
             || !kinds.contains(o.value("kind").toString()))
             return QStringLiteral("Tool %1 lacks a name, title, description, inputSchema or kind (read, write, control).")
@@ -153,6 +153,9 @@ QByteArray McpTools::handle(const QByteArray& message, Peer& peer) const
         const Tool* tool = find(params.value("name").toString());
         if (!tool)
             return failure(id, k_invalidParams, QStringLiteral("Unknown tool: %1").arg(params.value("name").toString()));
+        if (tool->staged && !m_stage)
+            return answer(id, text(QStringLiteral("%1 works only in a Platemaker started for it, on a copy of a workspace.")
+                                       .arg(tool->name), true));
         if (!listed(*tool))
             return answer(id, text(QStringLiteral("The author lets the assistant read only: %1 was not run.")
                                        .arg(tool->name), true));

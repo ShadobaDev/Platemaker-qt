@@ -6,7 +6,7 @@
 
 - **An AI assistant can work in the open Platemaker.** Turned on in **Edit → Preferences… → AI assistant**, an
   assistant on this computer that speaks MCP (Claude Code, Gemini CLI, Codex, Copilot, Hermes…) reads the workspace
-  and looks at a window, and changes what you ask: a chapter's script, its balloons and their styles, presets and
+  and looks at a window, and changes what you ask: a chapter's script, its balloons, their tails and styles, presets and
   preset packs, the workspace's fonts, a project's pages and profiles, templates, and renders. The tab gives the
   command to connect each one. Before changing anything it takes control: each window is framed in its colour with
   a bar over its title bar, you cannot use Platemaker until it is done, and **HALT** stops it, asking whether to keep

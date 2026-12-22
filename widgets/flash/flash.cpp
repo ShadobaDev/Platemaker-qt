@@ -150,9 +150,11 @@ void overWidget(QWidget* over, const QColor& colour, int frameMs)
     new OverWidget(over, colour, frameMs);
 }
 
-void inScene(QGraphicsScene* scene, const QRectF& rect, const QColor& colour, int frameMs)
+QGraphicsObject* inScene(QGraphicsScene* scene, const QRectF& rect, const QColor& colour, int frameMs)
 {
-    scene->addItem(new InScene(rect, colour, frameMs));
+    auto* item = new InScene(rect, colour, frameMs);
+    scene->addItem(item);
+    return item;
 }
 
 } // namespace Flash

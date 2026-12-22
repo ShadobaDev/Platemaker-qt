@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QRectF>
 
+class QGraphicsObject;
 class QGraphicsScene;
 class QWidget;
 
@@ -26,7 +27,8 @@ constexpr int    k_untilInput = -1;
 void overWidget(QWidget* over, const QColor& colour, int frameMs);
 
 //! Over @p rect of @p scene, above every item, its frame as wide at any zoom; framed for @p frameMs, as overWidget().
-void inScene(QGraphicsScene* scene, const QRectF& rect, const QColor& colour, int frameMs);
+//! The item is the scene's, gone by itself when it is over; deleting it ends it at once.
+QGraphicsObject* inScene(QGraphicsScene* scene, const QRectF& rect, const QColor& colour, int frameMs);
 
 } // namespace Flash
 

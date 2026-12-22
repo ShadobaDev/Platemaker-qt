@@ -83,6 +83,16 @@
       }, "required": ["project", "script"]}
     },
     {
+      "name": "page_picture",
+      "title": "looked at a page",
+      "kind": "read",
+      "description": "A picture of one page of a project as the strip shows it, its balloons and other objects on it, with a grid in tenths of the page's width and height (0 to 1 across and down, labelled at the top and the left): find on it where something is drawn, e.g. a speaker for tail_set. Only a page of a strip that is open (show, view strip).",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "page": {"type": "string", "description": "The page: its uid or its file name, as the project tool lists it."}
+      }, "required": ["project", "page"]}
+    },
+    {
       "name": "view",
       "title": "looked where the author is",
       "kind": "read",
@@ -185,10 +195,24 @@
       "name": "object_write",
       "title": "wrote an object",
       "kind": "write",
-      "description": "Writes an object whole, in the form the object tool reads: change what object gave and write it back (a tail's angle, a body's shape, a style). Placement keys left out keep their value. Without a uid it is a new object, and content is needed. For the everyday, balloon_add, object_move and text_set are simpler.",
+      "description": "Writes an object whole, in the form the object tool reads: change what object gave and write it back (a body's shape, a style; a tail's bend or width). Placement keys left out keep their value. Without a uid it is a new object, and content is needed. For the everyday, balloon_add, object_move and text_set are simpler.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name or uid."},
         "object": {"type": "object", "description": "The object as the object tool gives it: uid, anchorInputUid, xFrac, yFrac, wFrac, enabled, content."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "tail_set",
+      "title": "set a tail",
+      "kind": "write",
+      "description": "Points a balloon's tail at whoever speaks: x and y are where its tip goes on the balloon's page, 0 to 1 across and down it, as page_picture's grid shows (look there for the speaker's mouth or head). Without tail it adds one, in the balloon's tail look (circles for a thought); with tail it aims that one again, or removes it with remove. The project tool gives each balloon's tail count. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The balloon's uid."},
+        "x": {"type": "number", "description": "Where the tip goes, across the page: 0 its left, 1 its right."},
+        "y": {"type": "number", "description": "Where the tip goes, down the page: 0 its top, 1 its bottom."},
+        "tail": {"type": "integer", "description": "Optional: which tail, counted from 0; none adds one."},
+        "remove": {"type": "boolean", "description": "Removes the tail given."}
       }, "required": ["project", "object"]}
     },
     {

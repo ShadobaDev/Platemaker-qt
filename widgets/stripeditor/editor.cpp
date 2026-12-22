@@ -1178,9 +1178,49 @@ void Editor::flash(const QStringList& uids, const QColor& colour, int frameMs)
             const QRectF rect = object->sceneBoundingRect();
             if (std::exchange(first, false))
                 m_view->ensureVisible(rect);
-            Flash::inScene(m_scene, rect, colour, frameMs);
+            delete m_flashes.value(uid);   // its last one, where it stood then
+            m_flashes.insert(uid, Flash::inScene(m_scene, rect, colour, frameMs));
         }
     });
+}
+
+QImage Editor::pagePicture(const QString& pageUid, int longest) const
+{
+    const int page = m_layout.pageForAnchor(pageUid);
+    if (page < 0 || !m_item || longest <= 0)
+        return {};
+    const QRectF rect = m_layout.pageRect(page);
+    if (rect.isEmpty())
+        return {};
+    // The pages and the objects only: the editor's own items over them (selection, seams, marks, the page light) are
+    // hidden for the picture and shown again. By their boxes: a mark has no shape, so as not to take a click.
+    QList<QGraphicsItem*> hidden;
+    for (QGraphicsItem* item : m_scene->items(rect, Qt::IntersectsItemBoundingRect))
+        if (!item->parentItem() && item != m_item && !dynamic_cast<const Object*>(item) && item->isVisible()) {
+            item->hide();
+            hidden.append(item);
+        }
+    const QSize size = rect.size().scaled(longest, longest, Qt::KeepAspectRatio).toSize();
+    QImage      picture(size, QImage::Format_RGB32);
+    picture.fill(Qt::white);
+    {
+        QPainter p(&picture);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        m_scene->render(&p, QRectF(QPointF(), QSizeF(size)), rect, Qt::IgnoreAspectRatio);
+    }
+    for (QGraphicsItem* item : std::as_const(hidden))
+        item->show();
+    return picture;
+}
+
+std::optional<QRectF> Editor::pageArea(const QString& pageUid) const
+{
+    const int page = m_layout.pageForAnchor(pageUid);
+    if (page < 0 || m_layout.targetWidth() <= 0)
+        return std::nullopt;
+    const QRectF r = m_layout.pageRect(page);
+    return QRectF(m_layout.fraction(r.left()), 0.0, m_layout.fraction(r.width()), m_layout.fraction(r.height()));
 }
 
 ElementRef Editor::pickedWords() const

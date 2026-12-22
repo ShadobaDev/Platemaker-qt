@@ -5,6 +5,7 @@
 #include "assistant.hpp"
 #include "editor.hpp"
 #include "flash.hpp"
+#include "geometry.hpp"
 #include "mainwindow.hpp"
 #include "mcpcontrol.hpp"
 #include "mcpserver.hpp"
@@ -17,6 +18,9 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QImage>
+#include <QPainter>
+#include <QBuffer>
 #include <QDockWidget>
 #include <QFileInfo>
 #include <QHash>
@@ -47,6 +51,13 @@ QString kindOf(const Platemaker::Models::StripOverlay& o, const Composition* c)
 }
 
 //! One object's line in a project's outline: what it is, where, and what it says; no geometry.
+//! page_picture: its longer side, in pixels (a model scales a larger picture down anyway), and its grid: tenths, in a
+//! colour no page is drawn in, labelled at the top and the left.
+constexpr int    k_pagePictureSide = 1200;
+constexpr int    k_pageGridSteps   = 10;
+constexpr int    k_pageGridLabel   = 14;
+const QColor     k_pageGridColour{0xd0, 0x20, 0xd0};
+
 QJsonObject outlineOf(const Platemaker::Models::StripOverlay& o, const Composition* c)
 {
     QJsonObject j{{"uid", QString::fromStdString(o.uid)}, {"kind", kindOf(o, c)},
@@ -57,6 +68,11 @@ QJsonObject outlineOf(const Platemaker::Models::StripOverlay& o, const Compositi
         j.insert("group", QString::fromStdString(o.groupUid));
     if (c && !c->preset.isEmpty())
         j.insert("preset", c->preset.name);
+    if (c && c->balloon) {
+        const auto tails = std::ranges::count_if(c->balloon->tails, [](const BalloonTail& t) { return !t.isBridge(); });
+        if (tails > 0)
+            j.insert("tails", int(tails));
+    }
     if (c && !c->words.isEmpty()) {
         QJsonArray text;
         for (const Words& w : c->words)
@@ -127,7 +143,26 @@ void MainWindow::assistantEdit(int projectIndex, const QString& undoText, const 
     const auto& item         = m_workspace.projectItems[std::size_t(projectIndex)];
     auto        overlays     = item.getStripOverlays();
     auto        compositions = m_overlayCompositions.compositions(QString::fromStdString(item.uid));
+    const auto  before       = compositions;
     change(overlays, compositions);
+    // An overlay's placement is its drawing's top-left and width, and a changed drawing (a tail, a heavier line) grows
+    // or shrinks from where it is: placed again by as much, so the balloon stays where it was, as a hand edit's
+    // ObjectController::writePlacement() does. wFrac 0 is "its own size", which no assistant edit makes.
+    for (auto& o : overlays) {
+        const QString uid = QString::fromStdString(o.uid);
+        const auto    was = before.constFind(uid);
+        const auto    now = compositions.constFind(uid);
+        if (was == before.cend() || now == compositions.cend() || *was == *now || o.wFrac <= 0.0)
+            continue;
+        const QRectF b0 = Geometry::bounds(*was);
+        const QRectF b1 = Geometry::bounds(*now);
+        if (b0.width() <= 0.0)
+            continue;
+        const double perPixel = o.wFrac / b0.width();   // strip-width fraction per pixel of the drawing
+        o.xFrac += (b1.left() - b0.left()) * perPixel;
+        o.yFrac += (b1.top() - b0.top()) * perPixel;
+        o.wFrac = b1.width() * perPixel;
+    }
     assistantDoor(projectIndex)->applyOverlays(overlays, compositions, item.getOverlayGroups(), undoText);
     showStripChange(projectIndex, shown, m_assistantControl->sessionColour(), McpSettings::load().markMs());
 }
@@ -239,6 +274,47 @@ void MainWindow::registerAssistantTools()
         return McpTools::text(QStringLiteral("No object \"%1\" in \"%2\"; the project tool lists them.")
                                   .arg(uid, asked),
                               true);
+    });
+
+    // The page as the strip shows it, over a grid in tenths of its width and height: what tail_set's x and y are in.
+    tools.bind(QStringLiteral("page_picture"), [this](const QJsonObject& a, const McpTools::Peer&) {
+        const QString asked = a.value("project").toString();
+        const int     i     = projectIndexForAssistant(asked);
+        if (i < 0)
+            return assistantUnknown(asked);
+        const QString page = assistantPage(i, a.value("page").toString());
+        if (page.isEmpty())
+            return McpTools::text(QStringLiteral("No page \"%1\"%2").arg(a.value("page").toString(), Assistant::k_objectsHint), true);
+        const QDockWidget* dock  = dockForStripEditor(i);   // reading opens nothing: the author may be working
+        const auto*        strip = dock ? qobject_cast<StripEdit::Editor*>(dock->widget()) : nullptr;
+        QImage picture = strip ? strip->pagePicture(page, k_pagePictureSide) : QImage();
+        if (picture.isNull())
+            return McpTools::text(QStringLiteral("That page is not on an open strip: show it (view strip) first."), true);
+        QPainter p(&picture);
+        QFont    font = p.font();
+        font.setPixelSize(k_pageGridLabel);
+        p.setFont(font);
+        for (int n = 1; n < k_pageGridSteps; ++n) {
+            const double f = double(n) / k_pageGridSteps;
+            const int    x = qRound(f * picture.width());
+            const int    y = qRound(f * picture.height());
+            p.setPen(QPen(k_pageGridColour, 1));
+            p.drawLine(x, 0, x, picture.height());
+            p.drawLine(0, y, picture.width(), y);
+            const QString label = QString::number(f, 'f', 1);
+            for (const QRect& at : {QRect(x + 2, 2, k_pageGridLabel * 2, k_pageGridLabel + 2),
+                                    QRect(2, y + 2, k_pageGridLabel * 2, k_pageGridLabel + 2)}) {
+                p.fillRect(at, Qt::white);
+                p.setPen(k_pageGridColour);
+                p.drawText(at, Qt::AlignCenter, label);
+            }
+        }
+        p.end();
+        QByteArray png;
+        QBuffer    buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        picture.save(&buffer, "PNG");
+        return McpTools::image(png);
     });
 
     tools.bind(QStringLiteral("view"), [this](const QJsonObject&, const McpTools::Peer&) {

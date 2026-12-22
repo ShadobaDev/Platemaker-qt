@@ -4,6 +4,8 @@
 
 #include "assistant.hpp"
 #include "editor.hpp"
+#include "geometry.hpp"
+#include "objects/document.hpp"
 #include "mainwindow.hpp"
 #include "mcpcontrol.hpp"
 #include "mcpserver.hpp"
@@ -213,4 +215,64 @@ void MainWindow::registerAssistantObjectTools()
         return McpTools::text(QStringLiteral("Wrote %1.").arg(uid));
     });
 
+    tools.bind(QStringLiteral("tail_set"), [this](const QJsonObject& a, const McpTools::Peer&) {
+        const QString asked = a.value("project").toString();
+        const int     i     = projectIndexForAssistant(asked);
+        if (i < 0)
+            return assistantUnknown(asked);
+        if (const QString why = assistantUnwritable(); !why.isEmpty())
+            return McpTools::text(why, true);
+        const QString uid = a.value("object").toString();
+        const auto&   item = m_workspace.projectItems[std::size_t(i)];
+        const auto    overlay = std::ranges::find(item.getStripOverlays(), uid.toStdString(),
+                                                  &Platemaker::Models::StripOverlay::uid);
+        if (overlay == item.getStripOverlays().end())
+            return McpTools::text(QStringLiteral("No object %1%2").arg(uid, k_objectsHint), true);
+        Composition c = m_overlayCompositions.compositions(QString::fromStdString(item.uid)).value(uid);
+        if (!c.balloon || c.balloon->bodies.isEmpty())
+            return McpTools::text(QStringLiteral("%1 is no balloon: a tail grows from a balloon.").arg(uid), true);
+
+        // A tail is counted among the tails, not the bridges that join a chain's bubbles.
+        QList<int> tails;
+        for (int t = 0; t < c.balloon->tails.size(); ++t)
+            if (!c.balloon->tails.at(t).isBridge())
+                tails.append(t);
+        const bool given = a.contains("tail");
+        const int  which = a.value("tail").toInt(-1);
+        if (given && (which < 0 || which >= tails.size()))
+            return McpTools::text(QStringLiteral("%1 has no tail %2 (it has %3, counted from 0).")
+                                      .arg(uid).arg(which).arg(tails.size()), true);
+        if (a.value("remove").toBool(false)) {
+            if (!given)
+                return McpTools::text(QStringLiteral("Say which tail to remove."), true);
+            c.balloon->tails.removeAt(tails.at(which));
+            assistantEdit(i, tr("Remove a tail"), [&](auto&, Composition::Map& m) { m[uid] = c; }, {uid});
+            return McpTools::text(QStringLiteral("Removed tail %1 of %2.").arg(which).arg(uid));
+        }
+        if (!a.contains("x") || !a.contains("y"))
+            return McpTools::text(QStringLiteral("Say where the tail points: x and y."), true);
+
+        // Where it points: from its page's fractions (page_picture's grid) to the strip-width fractions the balloon is
+        // placed in, then into the balloon's own pixels: the drawing's top-left (its bounds) is where the overlay
+        // stands, wFrac of the strip wide.
+        openStripEditorDock(i);
+        const QDockWidget* dock  = dockForStripEditor(i);
+        const auto*        strip = dock ? qobject_cast<StripEdit::Editor*>(dock->widget()) : nullptr;
+        const auto area = strip ? strip->pageArea(QString::fromStdString(overlay->anchorInputUid)) : std::nullopt;
+        const QRectF bounds = Geometry::bounds(c);
+        if (!area || overlay->wFrac <= 0.0 || bounds.width() <= 0.0)
+            return McpTools::text(QStringLiteral("%1 is on no page of the strip.").arg(uid), true);
+        const QPointF onStrip(area->left() + a.value("x").toDouble() * area->width(),
+                              a.value("y").toDouble() * area->height());
+        const double  perPixel = overlay->wFrac / bounds.width();
+        const QPointF tip      = bounds.topLeft() + (onStrip - QPointF(overlay->xFrac, overlay->yFrac)) / perPixel;
+        const int at = given ? tails.at(which) : StripEdit::Edits::addTail(c);   // a new one in the balloon's tail look
+        if (at < 0)
+            return McpTools::text(QStringLiteral("%1 cannot grow a tail.").arg(uid), true);
+        c.balloon->tails[at].tail.tip = tip;
+        assistantEdit(i, given ? tr("Aim a tail") : tr("Add tail"), [&](auto&, Composition::Map& m) { m[uid] = c; },
+                      {uid});
+        return McpTools::text(given ? QStringLiteral("Aimed tail %1 of %2.").arg(which).arg(uid)
+                                    : QStringLiteral("Added tail %1 to %2.").arg(tails.size()).arg(uid));
+    });
 }

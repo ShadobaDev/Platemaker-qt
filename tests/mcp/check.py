@@ -104,18 +104,24 @@ def check_reaching(b):
     text, error, _ = b.call("go_to", {"place": "actionSave_Ctrl_S"})
     check(error and "does something" in text, "go_to does not press what changes something", text)
 
-    press("listWidgetProjects", window="MainWindow", how="right")
+    press("listWidgetProjects", window="MainWindow", row=PROJECT, how="right")
     menu = json.loads(b.call("places", {"window": "contextMenu"})[0]) if "contextMenu" in windows(b) else {}
     check([p.get("name") for p in menu.get("in", [])], "press opens a right-click menu", menu)
     check_names(b, "contextMenu")
-    press("new", window="contextMenu")
+    check("rename" in json.dumps(menu), "a project's row is picked by the name on its tile", menu)
+    part = b.call("screenshot", {"place": "dockWidgetWorkspace"})[2]["content"][0]
+    check(part.get("type") == "image", "screenshot draws one place", part)
+    b.call("window", {"window": "contextMenu", "close": True})
+    press("tile-" + PROJECT, window="MainWindow", how="right")
+    check("contextMenu" in windows(b), "a right-click on a tile reaches the list under it")
+    press("rename", window="contextMenu")
     asked = [w for w in windows(b).values() if w.get("waits")]
     check(len(asked) == 1, "press on its entry opens what it asks", asked)
     for w in asked:
         b.call("window", {"window": w.get("name") or w["text"], "close": True})
     press("actionPreferences", window="MainWindow")
     press("assistantTab", window="PreferencesDialog")
-    press("pace", value=750)
+    press("pace", value="750 ms")
     check('"value":"750 ms"' in b.call("places", {"window": "PreferencesDialog"})[0], "press sets a number")
     b.call("window", {"window": "PreferencesDialog", "close": True})
     text, _, _ = b.call("window", {"width": 1600, "height": 900})

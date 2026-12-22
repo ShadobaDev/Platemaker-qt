@@ -11,12 +11,13 @@ import os
 import shutil
 import subprocess
 import time
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 DEMO = HERE / "demo"
-SOCKET = "platemaker-mcp-test"
+SOCKET = "platemaker-mcp-test"   # arguments() adds the run's own mark, so runs with a --work each go side by side
 READY_TIMEOUT_S = 60
 RENDER_TIMEOUT_S = 300
 POLL_S = 1
@@ -35,6 +36,8 @@ def arguments(description, extra=None):
         parser.error("no Platemaker.exe: give --exe or set PLATEMAKER_EXE")
     args.exe = Path(args.exe).resolve()
     args.work = Path(args.work).resolve() if args.work else args.exe.parent / "mcp-test"
+    global SOCKET
+    SOCKET += f"-{zlib.crc32(str(args.work).encode('utf-8')):08x}"
     return args
 
 

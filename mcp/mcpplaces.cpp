@@ -166,7 +166,7 @@ QJsonArray rowsOf(const QAbstractItemView& view)
     QJsonArray out;
     if (const QAbstractItemModel* model = view.model())
         for (int r = 0; r < std::min(model->rowCount(view.rootIndex()), k_rowsTold); ++r)
-            out.append(seen(model->index(r, 0, view.rootIndex()).data().toString()));
+            out.append(seen(rowText(view, model->index(r, 0, view.rootIndex()))));
     return out;
 }
 
@@ -415,6 +415,13 @@ QList<Place> find(const QWidget& window, const QString& asked)
     QList<Place>        shown;
     std::ranges::copy_if(found, std::back_inserter(shown), &Place::shown);
     return shown.isEmpty() ? found : shown;
+}
+
+QString rowText(const QAbstractItemView& view, const QModelIndex& at)
+{
+    const QString  text = at.data().toString();
+    const QWidget* tile = view.indexWidget(at);
+    return text.isEmpty() && tile ? tile->accessibleName() : text;
 }
 
 bool goes(const Place& place)

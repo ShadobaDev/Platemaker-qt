@@ -7,6 +7,8 @@
 #include <QString>
 #include <QStringList>
 
+class QAbstractItemView;
+class QModelIndex;
 class QWidget;
 
 /**
@@ -52,7 +54,11 @@ struct Place
     int               tab   = -1;
     bool              shown = true;
 
-    [[nodiscard]] QString told() const { return path.join(QLatin1Char('/')); }
+    //! Its path; a place told by its text alone ends in that.
+    [[nodiscard]] QString told() const
+    {
+        return path.last().isEmpty() ? (path.first(path.size() - 1) << text).join(QLatin1Char('/')) : path.join(QLatin1Char('/'));
+    }
 };
 
 //! The places of @p window that @p asked may mean: the end of a path of names ("dockWidgetAction/closeDock"), else the
@@ -61,6 +67,9 @@ struct Place
 
 //! Brings @p place into view: its window's tab, dock, page and scroll position. A menu opens; a tab comes to the front.
 void reveal(const Place& place);
+
+//! What the author reads on row @p at of @p view: its text, or the accessible name of the tile shown in its stead.
+[[nodiscard]] QString rowText(const QAbstractItemView& view, const QModelIndex& at);
 
 //! Whether using @p place only goes somewhere (k_goesSomewhere).
 [[nodiscard]] bool goes(const Place& place);

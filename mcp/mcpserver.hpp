@@ -31,7 +31,8 @@ struct McpSettings
     }
 
     //! The environment variable that makes this instance a **stage**, for an assistant to press anything in, on a copy of
-    //! a workspace: the folder its own settings are kept in, so it neither reads nor writes the author's.
+    //! a workspace: the folder its own settings are kept in, so it neither reads nor writes the author's. By default the
+    //! assistant may connect there, and no frame stays round its changes, for its pictures' sake.
     static constexpr char k_stageVariable[] = "PLATEMAKER_MCP_STAGE";
     [[nodiscard]] static bool stage() { return qEnvironmentVariableIsSet(k_stageVariable); }
 

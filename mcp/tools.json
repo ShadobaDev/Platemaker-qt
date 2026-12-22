@@ -1,5 +1,5 @@
 {
-  "instructions": "Platemaker is a comic-lettering application open on the author's screen. Reading needs nothing. To change anything, first call take_control, make the changes (the author watches them drawn), then call release_control. Meanwhile the author cannot use Platemaker, so release it as soon as the job is done; the author may stop you at any moment. Every job you finish is one step the author can undo.",
+  "instructions": "Platemaker is a comic-lettering application open on the author's screen. Reading needs nothing. To change anything, first call take_control, make the changes (the author watches them drawn), then call release_control. Meanwhile the author cannot use Platemaker, so release it as soon as the job is done; the author may stop you at any moment. Every job you finish is one step the author can undo. What the author calls things: a chapter (a project) is a tab with four pages, switched at the right end of the menu bar: Pages (input images, output slices), Workflow, Strip (the strip editor, with the balloons) and Script. The strip editor's panels: TOOL RAIL and TOOL OPTIONS at the left; OBJECT STATE (the selected object's look) and OBJECT STACK (the list of objects) at the right. The Workspace panel lists the chapters; the Action panel, at the far right, has the log. For anything else on screen, the places tool finds it by the text the author reads.",
   "tools": [
     {
       "name": "take_control",
@@ -24,7 +24,8 @@
       "kind": "read",
       "description": "A picture of a Platemaker window as it is on screen now, in its logical pixels: the main window, or another open window (a dialog, a floating panel) named by its title. An open menu is drawn over it. It shows what the author sees; it does not open or switch anything (go_to does).",
       "inputSchema": {"type": "object", "properties": {
-        "window": {"type": "string", "description": "Optional: the name or title of the window to picture, as places gives them; the main window if left out."}
+        "window": {"type": "string", "description": "Optional: the name or title of the window to picture, as places gives them; the main window if left out."},
+        "place": {"type": "string", "description": "Optional: only one place of it, by its name or text: a panel, a group, a tile. Without the menus open."}
       }}
     },
     {
@@ -65,7 +66,7 @@
       "name": "window",
       "title": "sized a window",
       "kind": "control",
-      "description": "Sizes, maximizes or closes a window, for a picture of it: only when you were asked for one, since the author arranged their windows. Closing answers a dialog as its Cancel. Only while you are in control.",
+      "description": "Sizes, maximizes or closes a window, for a picture of it: only when you were asked for one, since the author arranged their windows. Closing answers a dialog as its Cancel, and closes an open menu (name it) with nothing picked in it. Only while you are in control.",
       "inputSchema": {"type": "object", "properties": {
         "window": {"type": "string", "description": "Optional: its name or title; the main window if left out."},
         "width": {"type": "integer", "description": "In logical pixels; a window has a least size of its own."},

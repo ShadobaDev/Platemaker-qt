@@ -21,7 +21,7 @@ McpSettings McpSettings::load()
 {
     const QSettings s;
     return {s.value(k_enabledKey, stage()).toBool(), s.value(k_readOnlyKey, false).toBool(),
-            s.value(k_markKey, k_defaultMarkSeconds).toInt(), s.value(k_anywhereKey, false).toBool(),
+            s.value(k_markKey, stage() ? 0 : k_defaultMarkSeconds).toInt(), s.value(k_anywhereKey, false).toBool(),
             s.value(k_paceKey, 0).toInt()};
 }
 

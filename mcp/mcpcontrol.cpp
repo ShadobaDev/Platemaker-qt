@@ -10,7 +10,9 @@
 #include <QComboBox>
 #include <QContextMenuEvent>
 #include <QDialog>
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -23,6 +25,7 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QSpinBox>
 #include <QTextEdit>
@@ -69,6 +72,19 @@ const KnownAgent* known(const QString& said)
             if (w && s.contains(QLatin1String(w)))
                 return &a;
     return nullptr;
+}
+
+//! A stage's pictures are drawn this much larger, whatever the screen: sharp, and the same at every run.
+constexpr qreal k_stageScale = 2.0;
+
+//! @p w as it draws itself, at @p scale pixels per logical one.
+QPixmap drawn(QWidget& w, qreal scale)
+{
+    QPixmap picture(w.size() * scale);
+    picture.setDevicePixelRatio(scale);
+    picture.fill(w.palette().color(QPalette::Window));
+    w.render(&picture);
+    return picture;
 }
 
 //! What a tool answers when no window on screen is @p asked.
@@ -226,7 +242,8 @@ QJsonObject McpControl::take(const QJsonObject& arguments, const McpTools::Peer&
                                                          : QStringLiteral("Another assistant (%1) is in control of Platemaker.")
                                                                .arg(m_session->agent.describe()),
                               m_session->peer != peer.id);
-    if (QApplication::activeModalWidget())
+    // On a stage no author is there to answer it: the assistant closes it, once in control.
+    if (QApplication::activeModalWidget() && !McpSettings::stage())
         return McpTools::text(QStringLiteral("Platemaker is busy: a dialog is open. Try again once the author has "
                                              "closed it."), true);
 
@@ -297,6 +314,16 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
     if (!title.isEmpty() && !(target = McpPlaces::windowNamed(title)))
         return McpTools::text(noWindow(title), true);
 
+    const QString     asked = arguments.value("place").toString();
+    QPointer<QWidget> part;   // one place of it: a panel, a group, a tile
+    if (!asked.isEmpty()) {
+        const QList<McpPlaces::Place> places = McpPlaces::find(*target, asked);
+        part = places.size() == 1 ? qobject_cast<QWidget*>(places.first().object) : nullptr;
+        if (!part || !places.first().shown)
+            return McpTools::text(QStringLiteral("No one place \"%1\" is shown in %2; the places tool gives its map.")
+                                      .arg(asked, target->windowTitle()), true);
+    }
+
     // The frame and the bars are not part of the window: hidden for the grab, shown again before the screen
     // is painted, so the author sees at most a flicker.
     const auto hud = [this](bool visible) {
@@ -306,9 +333,14 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
                     w->setVisible(visible);
     };
     hud(false);
-    QPixmap grabbed = target->grab();
+    const qreal scale = McpSettings::stage() ? k_stageScale : target->devicePixelRatioF();
+    QPixmap     grabbed = drawn(*target, scale);
     // An open menu is a window of its own: drawn over the one it hangs from, which grows where the menu reaches out.
-    if (target->windowType() != Qt::Popup)
+    if (part) {
+        const QRect at(part->mapTo(target, QPoint(0, 0)), part->size());
+        const qreal k = grabbed.devicePixelRatio();
+        grabbed       = grabbed.copy(QRectF(at.topLeft() * k, at.size() * k).toRect());
+    } else if (target->windowType() != Qt::Popup)
         for (QWidget* menu : McpPlaces::menusOpen()) {
             const QRect at(target->mapFromGlobal(menu->mapToGlobal(QPoint(0, 0))), menu->size());
             const QRect all = target->rect().united(at);
@@ -317,7 +349,7 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
             both.fill(target->palette().color(QPalette::Window));
             QPainter p(&both);
             p.drawPixmap(-all.topLeft(), grabbed);
-            p.drawPixmap(at.topLeft() - all.topLeft(), menu->grab());
+            p.drawPixmap(at.topLeft() - all.topLeft(), drawn(*menu, scale));
             p.end();
             grabbed = both;
             if (all != target->rect())
@@ -325,8 +357,8 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
         }
     hud(true);
 
-    // In logical pixels, the layout as Qt lays it out: a model scales a larger picture down anyway. On a stage in the
-    // screen's own: the pictures are for a manual.
+    // In logical pixels, the layout as Qt lays it out: a model scales a larger picture down anyway. On a stage as
+    // drawn: the pictures are for a manual.
     QImage      picture = grabbed.toImage();
     const QSize logical = grabbed.deviceIndependentSize().toSize();
     if (!McpSettings::stage() && picture.size() != logical)
@@ -336,6 +368,13 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
     QBuffer    buffer(&png);
     buffer.open(QIODevice::WriteOnly);
     picture.save(&buffer, "PNG");
+    if (McpSettings::stage()) {   // whole, on disk too: a client may shrink what it is sent
+        const QDir folder(qEnvironmentVariable(McpSettings::k_stageVariable) + QStringLiteral("/pictures"));
+        folder.mkpath(QStringLiteral("."));
+        const auto count = folder.entryList({QStringLiteral("*.png")}, QDir::Files).size();
+        if (QFile file(folder.filePath(QStringLiteral("%1.png").arg(count + 1, 3, 10, QLatin1Char('0')))); file.open(QIODevice::WriteOnly))
+            file.write(png);
+    }
     return McpTools::image(png);
 }
 
@@ -357,6 +396,14 @@ void closeMenus(const QWidget* kept = nullptr)
             menu->close();
 }
 
+//! The number @p value says, its unit ("70 %") left aside; none when it says none.
+std::optional<double> numberIn(const QString& value)
+{
+    static const QRegularExpression number(QStringLiteral("^\\s*(-?\\d+(?:[.,]\\d+)?)"));
+    const QRegularExpressionMatch   m = number.match(value);
+    return m.hasMatch() ? std::optional(m.captured(1).replace(QLatin1Char(','), QLatin1Char('.')).toDouble()) : std::nullopt;
+}
+
 //! Sets what @p place holds to @p value, as the author's typing or picking would, told to whoever listens for that;
 //! false when it holds nothing or not that.
 bool setValue(QObject* place, const QString& value)
@@ -370,13 +417,14 @@ bool setValue(QObject* place, const QString& value)
             emit c->activated(at);
         return true;
     }
-    if (auto* s = qobject_cast<QSpinBox*>(place)) {
-        s->setValue(value.toInt());
+    const std::optional<double> number = numberIn(value);
+    if (auto* s = qobject_cast<QSpinBox*>(place); s && number) {
+        s->setValue(qRound(*number));
         emit s->editingFinished();
         return true;
     }
-    if (auto* s = qobject_cast<QDoubleSpinBox*>(place)) {
-        s->setValue(value.toDouble());
+    if (auto* s = qobject_cast<QDoubleSpinBox*>(place); s && number) {
+        s->setValue(*number);
         emit s->editingFinished();
         return true;
     }
@@ -394,8 +442,8 @@ bool setValue(QObject* place, const QString& value)
         e->setPlainText(value);
         return true;
     }
-    if (auto* s = qobject_cast<QAbstractSlider*>(place)) {
-        s->setValue(value.toInt());
+    if (auto* s = qobject_cast<QAbstractSlider*>(place); s && number) {
+        s->setValue(qRound(*number));
         return true;
     }
     return false;
@@ -466,7 +514,7 @@ QJsonObject McpControl::use(const QJsonObject& arguments, const McpTools::Peer& 
         QModelIndex at;
         if (view)
             for (int r = 0; r < view->model()->rowCount(view->rootIndex()) && !at.isValid(); ++r)
-                if (view->model()->index(r, 0, view->rootIndex()).data().toString() == row)
+                if (McpPlaces::rowText(*view, view->model()->index(r, 0, view->rootIndex())) == row)
                     at = view->model()->index(r, 0, view->rootIndex());
         if (!at.isValid())
             return McpTools::text(QStringLiteral("No row \"%1\" in %2.").arg(row, place.told()), true);
@@ -507,6 +555,16 @@ QJsonObject McpControl::use(const QJsonObject& arguments, const McpTools::Peer& 
         QPoint      at      = to->rect().center();
         if (view && view->currentIndex().isValid())
             at = view->visualRect(view->currentIndex()).center();
+        // On what a real click there would reach: a list's tile lets the mouse through to the list.
+        QWidget* const top = to->window();
+        const QPoint   on  = to->mapTo(top, at);
+        if (QWidget* hit = top->childAt(on))
+            to = hit;
+        if (how == QLatin1String("right"))   // up to who has a menu there: a scrolling place answers for its viewport
+            while (to != top && to->contextMenuPolicy() == Qt::DefaultContextMenu
+                   && !qobject_cast<QAbstractScrollArea*>(to->parentWidget()))
+                to = to->parentWidget();
+        at                  = to->mapFrom(top, on);
         const QPoint global = to->mapToGlobal(at);
         if (how == QLatin1String("right")) {
             QContextMenuEvent e(QContextMenuEvent::Mouse, at, global);

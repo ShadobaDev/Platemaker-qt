@@ -15,6 +15,10 @@ PROJECT = "Chapter 01"
 #! Placements are fractions of the strip's width, written back through doubles: equal within this.
 PLACE_EPSILON = 1e-6
 failures = []
+#! A script written ahead of the art: one page, its texts bound to nothing yet.
+SCRIPT = ('<?xml version="1.0" encoding="UTF-8"?>\n<script xmlns="https://github.com/ShadobaDev/Platemaker-qt/script">'
+          '<page><text speaker="A">Hey!</text><text speaker="A">Over here.</text><text speaker="B">Who?</text></page>'
+          '</script>')
 
 
 def check(ok, what, detail=""):
@@ -90,6 +94,32 @@ def main():
               "removing the tail puts the placement back where it was")
         _, error, answer = b.call("page_picture", {"project": PROJECT, "page": "001.png"})
         check(not error and answer["content"][0].get("type") == "image", "page_picture answers a picture")
+
+        # The script onto the strip: a page written ahead bound, a text made a balloon, another said in it too.
+        b.call("script_write", {"project": PROJECT, "script": SCRIPT})
+        text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
+        check(error and "script_bind" in text, "script_place refuses a text whose page is bound to nothing", text)
+        text, error, _ = b.call("script_bind", {"project": PROJECT, "page": 0, "strip_page": "001.png"})
+        check(not error, "script_bind binds a script page to a strip page", text)
+        text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
+        said = text.split()[1] if not error else ""
+        check(not error and objects(b).get(said, {}).get("text") == ["Hey!"], "script_place makes a balloon saying it",
+              text)
+        text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
+        check(error and "already" in text, "script_place refuses a text already on the strip", text)
+        b.call("script_place", {"project": PROJECT, "page": 0, "text": 1, "balloon": said})
+        check(objects(b)[said].get("text") == ["Hey!", "Over here."], "script_place says a second text in one balloon")
+        check(b.call("script_read", {"project": PROJECT})[0].count('" id="') == 2,
+              "the script knows which words say both texts")
+        text, error, _ = b.call("words_set", {"project": PROJECT, "object": said, "words": 1,
+                                              "x": 0.1, "y": 0.55, "w": 0.8, "h": 0.4})
+        check(not error and "0.10, 0.55, 0.80 by 0.40" in text, "words_set puts a text area where it is asked", text)
+        b.call("words_set", {"project": PROJECT, "object": said, "text": "(sigh)"})
+        check(objects(b)[said].get("text") == ["Hey!", "Over here.", "(sigh)"], "words_set adds a text area")
+        b.call("words_set", {"project": PROJECT, "object": said, "words": 2, "remove": True})
+        check(objects(b)[said].get("text") == ["Hey!", "Over here."], "words_set removes one")
+        text, error, _ = b.call("balloon_fit", {"project": PROJECT, "object": said})
+        check(not error, "balloon_fit fits the balloon to its words", text)
 
         # Pages.
         order = [p["uid"] for p in outline(b)["pages"]]

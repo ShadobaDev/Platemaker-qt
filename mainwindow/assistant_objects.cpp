@@ -215,6 +215,90 @@ void MainWindow::registerAssistantObjectTools()
         return McpTools::text(QStringLiteral("Wrote %1.").arg(uid));
     });
 
+    // A balloon's text areas, in fractions of the bubble each sits on: what the author drags with the text area's
+    // handles, set as its frame (Words::frame), each edge that far in from the bubble's inner box.
+    tools.bind(QStringLiteral("words_set"), [this](const QJsonObject& a, const McpTools::Peer&) {
+        const QString asked = a.value("project").toString();
+        const int     i     = projectIndexForAssistant(asked);
+        if (i < 0)
+            return assistantUnknown(asked);
+        if (const QString why = assistantUnwritable(); !why.isEmpty())
+            return McpTools::text(why, true);
+        const QString uid = a.value("object").toString();
+        Composition   c   = m_overlayCompositions.compositions(projectUidAt(i)).value(uid);
+        if (!c.balloon || c.balloon->bodies.isEmpty())
+            return McpTools::text(QStringLiteral("%1 is no balloon: a text object is moved with object_move.").arg(uid),
+                                  true);
+        const bool given = a.contains("words");
+        int        which = a.value("words").toInt(-1);
+        if (given && (which < 0 || which >= c.words.size()))
+            return McpTools::text(QStringLiteral("%1 has no text %2 (it has %3, counted from 0).")
+                                      .arg(uid).arg(which).arg(c.words.size()), true);
+        const QStringList area{QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("w"), QStringLiteral("h")};
+        const auto        set = std::ranges::count_if(area, [&a](const QString& k) { return a.contains(k); });
+        if (set != 0 && set != area.size())
+            return McpTools::text(QStringLiteral("An area is x, y, w and h, all four."), true);
+
+        if (a.value("remove").toBool(false)) {
+            if (!given)
+                return McpTools::text(QStringLiteral("Say which text to remove."), true);
+            if (c.words.size() == 1)
+                return McpTools::text(QStringLiteral("That is its only text: delete the balloon instead."), true);
+            c.words.removeAt(which);
+            assistantEdit(i, tr("Remove a text area"), [&](auto&, Composition::Map& m) { m[uid] = c; }, {uid});
+            return McpTools::text(QStringLiteral("Removed text %1 of %2.").arg(which).arg(uid));
+        }
+        if (!given) {   // a new one on its first bubble, as Add text area does: the bubble's area shared in bands
+            const ElementId added = StripEdit::Edits::addWords(c, c.words.isEmpty() ? ElementId() : c.words.last().id,
+                                                               c.balloon->bodies.first().id);
+            which = int(std::ranges::find(c.words, added, &Words::id) - c.words.begin());
+            if (added.isNull() || which >= c.words.size())
+                return McpTools::text(QStringLiteral("%1 cannot take another text.").arg(uid), true);
+        }
+        if (a.contains("text"))
+            Script::retext(c.words[which].text, a.value("text").toString());
+        Words&      w    = c.words[which];
+        const Body* body = bodyOf(c, w.seat);
+        if (!body)
+            return McpTools::text(QStringLiteral("Text %1 of %2 sits on no bubble.").arg(which).arg(uid), true);
+        const QRectF box(body->place.pos, QSizeF(body->size));
+        if (set) {
+            Words bare = w;
+            bare.frame = {};
+            const QRectF inner = Geometry::textArea(c, bare);
+            const QRectF want(box.left() + a.value("x").toDouble() * box.width(),
+                              box.top() + a.value("y").toDouble() * box.height(),
+                              a.value("w").toDouble() * box.width(), a.value("h").toDouble() * box.height());
+            w.frame = {want.left() - inner.left(), want.top() - inner.top(), inner.right() - want.right(),
+                       inner.bottom() - want.bottom()};
+        }
+        const QRectF got = Geometry::textArea(c, w);
+        assistantEdit(i, given ? tr("Change a text area") : tr("Add a text area"),
+                      [&](auto&, Composition::Map& m) { m[uid] = c; }, {uid});
+        return McpTools::text(QStringLiteral("%1 text %2 of %3: its area %4, %5, %6 by %7 of the bubble.")
+                                  .arg(given ? QStringLiteral("Set") : QStringLiteral("Added"))
+                                  .arg(which).arg(uid)
+                                  .arg((got.left() - box.left()) / box.width(), 0, 'f', 2)
+                                  .arg((got.top() - box.top()) / box.height(), 0, 'f', 2)
+                                  .arg(got.width() / box.width(), 0, 'f', 2)
+                                  .arg(got.height() / box.height(), 0, 'f', 2));
+    });
+
+    tools.bind(QStringLiteral("balloon_fit"), [this](const QJsonObject& a, const McpTools::Peer&) {
+        const QString asked = a.value("project").toString();
+        const int     i     = projectIndexForAssistant(asked);
+        if (i < 0)
+            return assistantUnknown(asked);
+        if (const QString why = assistantUnwritable(); !why.isEmpty())
+            return McpTools::text(why, true);
+        const QString uid = a.value("object").toString();
+        Composition   c   = m_overlayCompositions.compositions(projectUidAt(i)).value(uid);
+        if (!StripEdit::Edits::fitToText(c))
+            return McpTools::text(QStringLiteral("%1 is no balloon to fit to its words.").arg(uid), true);
+        assistantEdit(i, tr("Fit to text"), [&](auto&, Composition::Map& m) { m[uid] = c; }, {uid});
+        return McpTools::text(QStringLiteral("Fitted %1 to its words.").arg(uid));
+    });
+
     tools.bind(QStringLiteral("tail_set"), [this](const QJsonObject& a, const McpTools::Peer&) {
         const QString asked = a.value("project").toString();
         const int     i     = projectIndexForAssistant(asked);

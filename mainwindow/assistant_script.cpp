@@ -6,11 +6,63 @@
 #include "mcpcontrol.hpp"
 #include "mcpserver.hpp"
 #include "scriptfile.hpp"
+#include "editor.hpp"
 #include "stripdiff.hpp"
 
+#include <QDockWidget>
 #include <QFile>
 #include <QHash>
 #include <QJsonObject>
+#include <QSet>
+
+namespace {
+
+/**
+ * Page @p page of @p doc (and its text @p text, or none for -1) as the script editor counts it beside @p strip: the
+ * script as it follows the strip (Script::follow() reorders it), which is what giveToStrip(), wordsFromScript() and
+ * Script::bind() take. Found by a mark only a copy carries; @p shown is that copy, followed, the mark taken out.
+ * {-1, -1} when it is not there.
+ */
+std::pair<int, int> shownIndexOf(Script::Document& shown, const Script::Document& doc, const Script::Strip& strip,
+                                 int page, int text)
+{
+    const QString mark = QStringLiteral("assistant-mark");
+    shown              = doc;
+    Script::Entries& marked = text < 0 ? shown.pages[page].meta : shown.pages[page].texts[text].meta;
+    marked.append({Script::Entry::Kind::Comment, {}, mark});
+    Script::follow(shown, strip);
+    for (int p = 0; p < shown.pages.size(); ++p) {
+        if (text < 0 && Script::commentsOf(shown.pages[p].meta).contains(mark)) {
+            shown.pages[p].meta.removeLast();
+            return {p, -1};
+        }
+        for (int t = 0; text >= 0 && t < shown.pages[p].texts.size(); ++t)
+            if (Script::commentsOf(shown.pages[p].texts[t].meta).contains(mark)) {
+                shown.pages[p].texts[t].meta.removeLast();
+                return {p, t};
+            }
+    }
+    return {-1, -1};
+}
+
+//! The text-boxes of @p script, followed beside @p strip, bound to words none of @p before's texts was bound to.
+QList<std::pair<int, int>> newlyBound(const Script::Document& before, Script::Document script, const Script::Strip& strip)
+{
+    QSet<quint64> had;
+    for (const Script::Page& page : before.pages)
+        for (const Script::Text& text : page.texts)
+            if (const ElementId id = Script::idOf(text); !id.isNull())
+                had.insert(id.value());
+    Script::follow(script, strip);
+    QList<std::pair<int, int>> out;
+    for (int p = 0; p < script.pages.size(); ++p)
+        for (int t = 0; t < script.pages[p].texts.size(); ++t)
+            if (const ElementId id = Script::idOf(script.pages[p].texts[t]); !id.isNull() && !had.contains(id.value()))
+                out.append({p, t});
+    return out;
+}
+
+} // namespace
 
 void MainWindow::registerAssistantScriptTools()
 {
@@ -157,5 +209,118 @@ void MainWindow::registerAssistantScriptTools()
         QFile xsd(QStringLiteral(":/script/script.xsd"));
         return xsd.open(QIODevice::ReadOnly) ? McpTools::text(QString::fromUtf8(xsd.readAll()))
                                              : McpTools::text(QStringLiteral("The schema is missing."), true);
+    });
+
+    // A free page-box dragged onto a strip page, as the author binds one (Bind to page): its texts then have a page to
+    // be lettered on.
+    tools.bind(QStringLiteral("script_bind"), [this, besideStrip](const QJsonObject& a, const McpTools::Peer&) {
+        const QString asked = a.value("project").toString();
+        const int     i     = projectIndexForAssistant(asked);
+        if (i < 0)
+            return assistantUnknown(asked);
+        if (const QString why = assistantUnwritable(); !why.isEmpty())
+            return McpTools::text(why, true);
+        const QString          uid  = projectUidAt(i);
+        const Script::Document doc  = m_scripts.document(uid);
+        const int              page = a.value("page").toInt(-1);
+        if (page < 0 || page >= doc.pages.size())
+            return McpTools::text(QStringLiteral("No page %1 in the script: counted from 0, as script_read gives "
+                                                 "them.").arg(page), true);
+        const QString onto = assistantPage(i, a.value("strip_page").toString());
+        if (onto.isEmpty())
+            return McpTools::text(QStringLiteral("No strip page \"%1\"; the project tool lists them.")
+                                      .arg(a.value("strip_page").toString()), true);
+        if (const QString why = besideStrip(i); !why.isEmpty())   // the author sees the page-box land
+            return McpTools::text(why, true);
+        const Script::Strip shownStrip = scriptStripOf(i, nullptr, true);
+        Script::Document    shown;
+        const int           box    = shownIndexOf(shown, doc, shownStrip, page, -1).first;
+        const int           target = int(shownStrip.pages.indexOf(onto));
+        if (box < 0 || !Script::pagesToBind(shown, shownStrip, box).contains(target))
+            return McpTools::text(QStringLiteral("That page cannot be bound there: only a page bound to nothing yet, "
+                                                 "onto a strip page no other script page with texts is bound to."),
+                                  true);
+        editShownScript(uid, tr("Bind script page"), [&](Script::Document& script) {
+            Script::follow(script, shownStrip);
+            Script::bind(script, shownStrip, box, target);
+        });
+        Script::Document bound;
+        const int        at = shownIndexOf(bound, m_scripts.document(uid), shownStrip, page, -1).first;
+        QList<std::pair<int, int>> lit;
+        for (int t = 0; at >= 0 && t < bound.pages[at].texts.size(); ++t)
+            lit.append({at, t});
+        showScriptChange(i, lit, m_assistantControl->sessionColour(), McpSettings::load().markMs());
+        return McpTools::text(QStringLiteral("Bound page %1 of the script to %2.").arg(page).arg(a.value("strip_page").toString()));
+    });
+
+    // A text-box dragged from the script onto the strip, as the author drops one: onto a page, a balloon of its own
+    // there (giveToStrip()); onto a balloon, said in it beside what it says (wordsFromScript()), so one balloon may
+    // hold several of the script's texts. Either way its id is written into the script, one step.
+    tools.bind(QStringLiteral("script_place"), [this, besideStrip](const QJsonObject& a, const McpTools::Peer&) {
+        const QString asked = a.value("project").toString();
+        const int     i     = projectIndexForAssistant(asked);
+        if (i < 0)
+            return assistantUnknown(asked);
+        if (const QString why = assistantUnwritable(); !why.isEmpty())
+            return McpTools::text(why, true);
+        const QString          uid  = projectUidAt(i);
+        const Script::Document doc  = m_scripts.document(uid);
+        const int              page = a.value("page").toInt(-1);
+        const int              text = a.value("text").toInt(-1);
+        if (page < 0 || page >= doc.pages.size() || text < 0 || text >= doc.pages[page].texts.size())
+            return McpTools::text(QStringLiteral("No text %1 on page %2 of the script: both counted from 0, as "
+                                                 "script_read gives them.").arg(text).arg(page), true);
+        const QString into = a.value("balloon").toString();
+        if (into.isEmpty() && (!a.contains("x") || !a.contains("y")))
+            return McpTools::text(QStringLiteral("Say where: x and y on its page, or a balloon to say it in."), true);
+
+        // The script beside the strip, as the author drags from it: the text-box and its balloon both in view, and
+        // the balloon made level with its text-box as the editor lays it out.
+        if (const QString why = besideStrip(i); !why.isEmpty())
+            return McpTools::text(why, true);
+        const QDockWidget* dock  = dockForStripEditor(i);
+        const auto*        strip = dock ? qobject_cast<StripEdit::Editor*>(dock->widget()) : nullptr;
+        if (!strip)
+            return McpTools::text(QStringLiteral("The strip could not be opened."), true);
+
+        const Script::Strip shownStrip = scriptStripOf(i, nullptr, true);
+        Script::Document    shown;
+        const auto [p, t] = shownIndexOf(shown, doc, shownStrip, page, text);
+        if (p < 0)
+            return McpTools::text(QStringLiteral("That text could not be found beside the strip."), true);
+        if (Script::compare(shown, shownStrip).texts[p][t].words >= 0)
+            return McpTools::text(QStringLiteral("That text is on the strip already."), true);
+
+        QSet<QString> before;
+        for (const auto& o : m_workspace.projectItems[std::size_t(i)].getStripOverlays())
+            before.insert(QString::fromStdString(o.uid));
+        QString shownUid = into;
+        if (!into.isEmpty()) {
+            const Composition c = m_overlayCompositions.compositions(uid).value(into);
+            if (!c.balloon || c.balloon->bodies.isEmpty())
+                return McpTools::text(QStringLiteral("No balloon %1; the project tool lists them.").arg(into), true);
+            wordsFromScript(i, shownStrip, p, t, {into, c.balloon->bodies.first().id});
+            if (m_overlayCompositions.compositions(uid).value(into).words == c.words)
+                shownUid.clear();   // refused: nothing said
+        } else {
+            const auto onPage = Script::balloonPage(shown, shownStrip, p, t);
+            if (!onPage)
+                return McpTools::text(QStringLiteral("That text's page is bound to no page of the strip (script_bind "
+                                                     "binds it), or the text is kept out of the script."), true);
+            const auto centre = strip->pagePoint(*onPage, {a.value("x").toDouble(), a.value("y").toDouble()});
+            if (!centre)
+                return McpTools::text(QStringLiteral("That text's page is not on the strip yet (render first?)."), true);
+            giveToStrip(i, shownStrip, {}, tr("Make a balloon from the script"), {{p, t}}, centre);
+            for (const auto& o : m_workspace.projectItems[std::size_t(i)].getStripOverlays())
+                if (!before.contains(QString::fromStdString(o.uid)))
+                    shownUid = QString::fromStdString(o.uid);
+        }
+        if (shownUid.isEmpty())
+            return McpTools::text(QStringLiteral("The text could not be placed."), true);
+        showStripChange(i, {shownUid}, m_assistantControl->sessionColour(), McpSettings::load().markMs());
+        showScriptChange(i, newlyBound(doc, m_scripts.document(uid), shownStrip), m_assistantControl->sessionColour(),
+                         McpSettings::load().markMs());
+        return McpTools::text(into.isEmpty() ? QStringLiteral("Made %1 saying it.").arg(shownUid)
+                                             : QStringLiteral("Said it in %1 too.").arg(shownUid));
     });
 }

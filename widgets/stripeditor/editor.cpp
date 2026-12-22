@@ -1214,6 +1214,15 @@ QImage Editor::pagePicture(const QString& pageUid, int longest) const
     return picture;
 }
 
+std::optional<QPointF> Editor::pagePoint(const QString& pageUid, const QPointF& fraction) const
+{
+    const int page = m_layout.pageForAnchor(pageUid);
+    if (page < 0)
+        return std::nullopt;
+    const QRectF r = m_layout.pageRect(page);
+    return r.topLeft() + QPointF(fraction.x() * r.width(), fraction.y() * r.height());
+}
+
 std::optional<QRectF> Editor::pageArea(const QString& pageUid) const
 {
     const int page = m_layout.pageForAnchor(pageUid);

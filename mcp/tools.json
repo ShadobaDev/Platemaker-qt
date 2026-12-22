@@ -131,6 +131,31 @@
       }, "required": ["project"]}
     },
     {
+      "name": "script_bind",
+      "title": "bound a script page",
+      "kind": "write",
+      "description": "Binds a page of the script to a page of the strip, as the author drags a page-box onto a strip page (Bind to page): a script written ahead of the art has pages bound to nothing, and its texts are lettered only once their page is bound. page counts from 0 as script_read gives them; a bound page carries its strip page's file in script_read. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "page": {"type": "integer", "description": "The script's page, from 0, as script_read gives them."},
+        "strip_page": {"type": "string", "description": "The strip's page: its file name or uid, as the project tool lists it."}
+      }, "required": ["project", "page", "strip_page"]}
+    },
+    {
+      "name": "script_place",
+      "title": "placed a script text",
+      "kind": "write",
+      "description": "Puts one text of the script on the strip, as the author drags its text-box there: with x and y, a balloon of its own on its page, centred there (0 to 1 across and down the page, as page_picture's grid shows); with balloon, said in that balloon beside what it says already, so one balloon holds several of the script's texts (in the script's order). The script then knows which words say it. page and text count from 0 as script_read gives them (the n-th page element, its n-th text element). Its page must be bound to a page of the strip (strip_from_script does all the unplaced texts at once instead). One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "page": {"type": "integer", "description": "The script's page, from 0, as script_read gives them."},
+        "text": {"type": "integer", "description": "The text on that page, from 0."},
+        "x": {"type": "number", "description": "Where the new balloon's middle goes, across its page: 0 left, 1 right."},
+        "y": {"type": "number", "description": "Where the new balloon's middle goes, down its page: 0 top, 1 bottom."},
+        "balloon": {"type": "string", "description": "Instead of x and y: the uid of a balloon to say it in, beside its other texts."}
+      }, "required": ["project", "page", "text"]}
+    },
+    {
       "name": "balloon_add",
       "title": "added a balloon",
       "kind": "write",
@@ -213,6 +238,33 @@
         "y": {"type": "number", "description": "Where the tip goes, down the page: 0 its top, 1 its bottom."},
         "tail": {"type": "integer", "description": "Optional: which tail, counted from 0; none adds one."},
         "remove": {"type": "boolean", "description": "Removes the tail given."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "words_set",
+      "title": "set a text area",
+      "kind": "write",
+      "description": "A balloon's text areas, where its words are laid in: x, y, w and h place one in fractions of the bubble it sits on (0 to 1 across and down its box; look at page_picture to see the balloon). With words, that text area is moved or resized (and text, if given, replaces its words); without, a new text area is added on the balloon's bubble, the bubble's area shared with the ones there, saying text; remove takes one away. balloon_fit afterwards grows or shrinks the balloon to what it says. A text from the script goes in with script_place instead, so the script knows where it is. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The balloon's uid."},
+        "words": {"type": "integer", "description": "Optional: which text area, counted from 0 as the project tool lists its texts; none adds one."},
+        "text": {"type": "string", "description": "Optional: what it says; lines separated by a newline."},
+        "x": {"type": "number", "description": "The area's left, a fraction of the bubble's width."},
+        "y": {"type": "number", "description": "The area's top, a fraction of the bubble's height."},
+        "w": {"type": "number", "description": "The area's width, a fraction of the bubble's width."},
+        "h": {"type": "number", "description": "The area's height, a fraction of the bubble's height."},
+        "remove": {"type": "boolean", "description": "Removes the text area given."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "balloon_fit",
+      "title": "fitted a balloon",
+      "kind": "write",
+      "description": "Fits a balloon to its words, as Fit to text does: its bubble grows or shrinks around what its text areas say. Use it after a text grew or a text area was added. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The balloon's uid."}
       }, "required": ["project", "object"]}
     },
     {

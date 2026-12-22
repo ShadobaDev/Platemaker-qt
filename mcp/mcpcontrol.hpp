@@ -106,6 +106,9 @@ private:
     QList<History*> end();
     void            showHud();
     void            hideHud();
+    //! Frames @p window, and gives it the bar unless it is the main window (which has the banner): on every window
+    //! on screen when the session starts, and on each one shown during it.
+    void            dress(QWidget* window);
     void            updateBanner();
 
     QWidget&                          m_window;
@@ -114,6 +117,9 @@ private:
     QWidget*                          m_banner = nullptr;
     QLabel*                           m_bannerText = nullptr;
     QList<QPointer<QWidget>>          m_frames;
+    //! A thin bar along the top of every window but the main one: who is in control, and a ✕ that is HALT, so it is in
+    //! reach from whichever window is in front.
+    QList<QPointer<QWidget>>          m_bars;
     QTimer*                           m_tick = nullptr;
 };
 

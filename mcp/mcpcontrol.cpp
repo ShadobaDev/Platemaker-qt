@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QToolButton>
 #include <QTimer>
 #include <QUndoStack>
 
@@ -269,9 +270,10 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
     // The frame and the banner are not part of the window: hidden for the grab, shown again before the screen
     // is painted, so the author sees at most a flicker.
     const auto hud = [this](bool visible) {
-        for (const QPointer<QWidget>& f : std::as_const(m_frames))
-            if (f)
-                f->setVisible(visible);
+        for (const auto* list : {&m_frames, &m_bars})
+            for (const QPointer<QWidget>& w : *list)
+                if (w)
+                    w->setVisible(visible);
         if (m_banner)
             m_banner->setVisible(visible);
     };
@@ -290,18 +292,66 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
     return McpTools::image(png);
 }
 
+namespace {
+
+//! @p w painted in the agent's @p colour, with text that reads on it.
+void inColour(QWidget* w, const QColor& colour)
+{
+    w->setAutoFillBackground(true);
+    QPalette p = w->palette();
+    p.setColor(QPalette::Window, colour);
+    p.setColor(QPalette::WindowText, colour.lightnessF() > k_lightText ? Qt::black : Qt::white);
+    p.setColor(QPalette::ButtonText, p.color(QPalette::WindowText));
+    w->setPalette(p);
+}
+
+//! A bar's height above its text's, and its text's distance from the window's edges.
+constexpr int k_barPadding = 2;
+//! Where a window keeps its own contents margins while its bar takes room above them.
+constexpr char k_marginsBefore[] = "platemakerMarginsBeforeBar";
+
+} // namespace
+
+void McpControl::dress(QWidget* window)
+{
+    for (const QPointer<QWidget>& f : std::as_const(m_frames))
+        if (f && f->parentWidget() == window)
+            return;   // dressed already
+    const QColor colour = m_session->agent.colour;
+    m_frames << new Frame(window, colour);
+    if (window == &m_window)
+        return;
+    auto* bar = new QWidget(window);
+    inColour(bar, colour);
+    auto* row = new QHBoxLayout(bar);
+    row->setContentsMargins(k_frame + k_barPadding, k_barPadding, k_frame, k_barPadding);
+    auto* who  = new QLabel(tr("<b>%1</b> is in control").arg(m_session->agent.describe().toHtmlEscaped()), bar);
+    auto* stop = new QToolButton(bar);
+    stop->setText(QStringLiteral("\u2715"));
+    stop->setAutoRaise(true);
+    stop->setToolTip(tr("HALT: stop the assistant now and take Platemaker back."));
+    // Queued: halt() deletes the bar, and with it the button still inside its click.
+    connect(stop, &QToolButton::clicked, this, &McpControl::halt, Qt::QueuedConnection);
+    row->addWidget(who, 1);
+    row->addWidget(stop);
+    // Above the window's content, not over it: the content moves down by the bar's height while it is there.
+    const int height = bar->sizeHint().height();
+    window->setProperty(k_marginsBefore, QVariant::fromValue(window->contentsMargins()));
+    window->setContentsMargins(window->contentsMargins() + QMargins(0, height, 0, 0));
+    bar->setGeometry(0, 0, window->width(), height);
+    bar->show();
+    bar->raise();
+    m_bars << bar;
+}
+
 void McpControl::showHud()
 {
     const QColor colour = m_session->agent.colour;
     for (QWidget* w : windowsOnScreen())
-        m_frames << new Frame(w, colour);
+        dress(w);
 
     m_banner = new QWidget(&m_window);
-    m_banner->setAutoFillBackground(true);
-    QPalette p = m_banner->palette();
-    p.setColor(QPalette::Window, colour);
-    p.setColor(QPalette::WindowText, colour.lightnessF() > k_lightText ? Qt::black : Qt::white);
-    m_banner->setPalette(p);
+    inColour(m_banner, colour);
     auto* row    = new QHBoxLayout(m_banner);
     m_bannerText = new QLabel(m_banner);
     auto* stop   = new QPushButton(tr("HALT"), m_banner);
@@ -322,6 +372,15 @@ void McpControl::hideHud()
     for (const QPointer<QWidget>& f : std::as_const(m_frames))
         delete f;
     m_frames.clear();
+    for (const QPointer<QWidget>& b : std::as_const(m_bars)) {
+        if (!b)
+            continue;
+        QWidget* window = b->parentWidget();
+        window->setContentsMargins(window->property(k_marginsBefore).value<QMargins>());
+        window->setProperty(k_marginsBefore, QVariant());
+        delete b;
+    }
+    m_bars.clear();
     delete m_banner;
     m_banner     = nullptr;
     m_bannerText = nullptr;
@@ -348,8 +407,22 @@ bool McpControl::eventFilter(QObject* watched, QEvent* event)
         for (const QPointer<QWidget>& f : std::as_const(m_frames))
             if (f && f->parentWidget() == watched)
                 f->setGeometry(widget->rect());
+        for (const QPointer<QWidget>& b : std::as_const(m_bars))
+            if (b && b->parentWidget() == watched)
+                b->setGeometry(0, 0, widget->width(), b->height());
         if (watched == &m_window)
             updateBanner();
+        return false;
+    case QEvent::Show:
+        // A window shown during the session — one the assistant opened, or a dialog a tool raised — is dressed
+        // as the others: framed, and HALT in reach on it.
+        if (widget && widget->isWindow()
+            && (widget->windowType() == Qt::Window || widget->windowType() == Qt::Dialog
+                || widget->windowType() == Qt::Tool))
+            QTimer::singleShot(0, this, [this, w = QPointer<QWidget>(widget)] {
+                if (w && m_session && w->isVisible())
+                    dress(w);
+            });
         return false;
     case QEvent::Close:
         // The author closing a window (its X, Alt+F4: from the system) stops the assistant first, and closes nothing.
@@ -386,7 +459,12 @@ bool McpControl::eventFilter(QObject* watched, QEvent* event)
         // and judged there.
         if (!widget)
             return false;
-        return !(m_banner && (widget == m_banner || m_banner->isAncestorOf(widget)));
+        if (m_banner && (widget == m_banner || m_banner->isAncestorOf(widget)))
+            return false;
+        for (const QPointer<QWidget>& b : std::as_const(m_bars))
+            if (b && (widget == b || b->isAncestorOf(widget)))
+                return false;
+        return true;
     default:
         return false;
     }

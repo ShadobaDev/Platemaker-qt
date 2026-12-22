@@ -264,6 +264,13 @@ void MainWindow::registerAssistantTools()
     });
 
     tools.bind(QStringLiteral("show"), [this](const QJsonObject& a, const McpTools::Peer&) {
+        // A window of the application's own, not a project's: opened and left open (assistantShowWindow()).
+        if (const QString view = a.value("view").toString();
+            view == QLatin1String("profiles") || view == QLatin1String("presets") || view == QLatin1String("fonts")) {
+            const QString why = assistantShowWindow(view, a.value("item").toString());
+            return why.isEmpty() ? McpTools::text(QStringLiteral("Shown: the %1 window.").arg(view))
+                                 : McpTools::text(why, true);
+        }
         const QString asked = a.value("project").toString();
         const int     i     = projectIndexForAssistant(asked);
         if (i < 0)
@@ -292,7 +299,8 @@ void MainWindow::registerAssistantTools()
             const QList<QWidget*> own = projectWidget(i)->ownPages();   // Pages, Workflow
             projectWidget(i)->showOwnPage(own.value(view == QLatin1String("pages") ? 0 : 1)->objectName());
         } else
-            return McpTools::text(QStringLiteral("No view \"%1\": pages, workflow, strip or script.").arg(view),
+            return McpTools::text(QStringLiteral("No view \"%1\": pages, workflow, strip, script, profiles, presets or "
+                                                 "fonts.").arg(view),
                                   true);
         return McpTools::text(QStringLiteral("Shown: %1, %2.")
                                   .arg(QString::fromStdString(m_workspace.projectItems[std::size_t(i)].name), view));

@@ -9,6 +9,8 @@
 #include <QLatin1StringView>
 #include <QStringList>
 
+#include "presetstore.hpp"
+
 namespace Assistant {
 
 //! Said after an object or a page not found.
@@ -52,6 +54,17 @@ inline QStringList untaken(const QJsonObject& part, const QJsonObject& result, c
             keys << key;
     }
     return keys;
+}
+
+//! The preset named @p name, case aside: the artist's own before a built-in of that name, as the pickers show it;
+//! -1 for none.
+inline int presetNamed(const StripEdit::PresetStore& store, const QString& name)
+{
+    int found = -1;
+    for (int i = 0; i < store.presets().size(); ++i)   // the artist's own come after the built-ins
+        if (store.presets().at(i).name.compare(name, Qt::CaseInsensitive) == 0)
+            found = i;
+    return found;
 }
 
 } // namespace Assistant

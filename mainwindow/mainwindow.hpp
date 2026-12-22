@@ -30,6 +30,7 @@ QT_END_NAMESPACE
 
 namespace Diff { class View; }
 
+class QDialog;
 class QDockWidget;
 class QListWidgetItem;
 class QMenu;
@@ -156,10 +157,15 @@ private slots:
     void onImportBubblePresets();   //!< Imports a bubble-preset pack into the application's presets.
     //! *Manage presets*, on the preset whose uid is @p presetUid, listing the workspace's objects made from it.
     void openPresetsDialog(const QString& presetUid);
+    //! The same window, left open and not waited for when an AI assistant opens it (@p modal false).
+    void presetsWindow(const QString& presetUid, bool modal);
     void onExportBubblePresets();   //!< Exports the artist's own bubble presets as a pack.
     void onExportPackage();         //!< *File → Export package…*: the workspace and every file it uses, one zip.
     void onOpenPackage();           //!< *File → Open package…*: unpacked into a new folder, then opened.
     void onFonts();                 //!< *Tools → Fonts…*: the workspace's own fonts, the missing ones, Add font….
+    //! The same window, left open and not waited for when an AI assistant opens it (@p modal false), the fonts
+    //! whose file names are in @p marked selected.
+    void fontsWindow(bool modal, const QStringList& marked);
 
     // Template actions
     void onManageTemplates();       //!< Opens the template management dialog.
@@ -634,6 +640,10 @@ private:
     //! inside that folder unless the author lets the assistant write anywhere (McpSettings::writeAnywhere); empty,
     //! with why in @p why, when it may not be written there (assistant_styles.cpp).
     [[nodiscard]] QString assistantPath(const QString &asked, bool writing, QString *why) const;
+    //! Opens @p window ("profiles", "presets" or "fonts") for the author to see, on @p item when given: a profile's
+    //! id or name, a preset's name, a font's file name. Left open, not waited for. Why not, or empty
+    //! (assistant_profiles.cpp).
+    QString assistantShowWindow(const QString &window, const QString &item);
     //! A project is **open** while one of its windows (project dock or strip editor) is: shown, floating, or a
     //! tab in a dock group, in front or behind. A closed one is hidden, not destroyed (closeDock), so the
     //! docks' hidden flag *is* the state — read here, never copied.
@@ -805,7 +815,9 @@ private:
     //! The profiles window on its @p tab, and *Templates*, opened on the profile of id @p showId (its row
     //! selected and outlined) when given: the slots open them on nothing, showWorkspaceStep() on a step's profile.
     enum class ProfileKind { Canvas, Output };
-    void manageProfiles(ProfileKind tab, const QString& showId);
+    //! The profiles window on @p tab, @p showId outlined: modal from a menu; left open, not waited for, when an AI
+    //! assistant opens it (@p modal false). Brought forward when it is open already.
+    void manageProfiles(ProfileKind tab, const QString& showId, bool modal = true);
     void manageTemplates(const QString& showId);
     //! Wires a manager, a page of the profiles window, to the workspace: what it shows, where its changes go.
     void setUpCanvasManager(ManageCanvasProfilesDialog& dlg);
@@ -847,6 +859,8 @@ private:
     QPointer<ManageCanvasProfilesDialog> m_canvasManager;   //!< The canvas profile manager while it is open.
     QPointer<ManageOutputProfilesDialog> m_outputManager;   //!< The output profile manager while it is open.
     QPointer<QTabWidget>                 m_profileTabs;     //!< The profiles window's tabs while it is open.
+    QPointer<QDialog>                    m_presetsWindow;   //!< The presets window while it is open.
+    QPointer<QDialog>                    m_fontsWindow;     //!< The fonts window while it is open.
     QSize m_dockRoom;                           //!< The window's least minimum, the Action column aside: a project and a strip editor, tabbed (reserveRoomForDocks()).
     QList<QDockWidget *> m_openStripDocks;      //!< Every strip-editor dock created (one per project), open or closed, keyed by the "projectUid" property.
     QWidget *m_actionGrip         = nullptr;    //!< Left-edge drag handle of the fixed-width Action column.

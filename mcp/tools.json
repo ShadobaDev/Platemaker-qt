@@ -93,13 +93,14 @@
       "name": "show",
       "title": "showed a view",
       "kind": "write",
-      "description": "Brings a chapter's page to the front for the author: pages, workflow, strip or script. Objects named by uid are shown on the strip, scrolled to, lit up and framed in your colour; the author's selection is left as it is. The frame stays until the author clicks or types (until_click), so one call is enough to point at something: use it whenever you talk about particular objects. Only while you are in control.",
+      "description": "Brings something to the front for the author. A chapter's page: pages, workflow, strip or script, with project; objects named by uid are shown on the strip, scrolled to, lit up and framed in your colour; the author's selection is left as it is. Or one of the application's windows, which stays open for the author: profiles, presets or fonts, with item to point at (a profile's id or name, a preset's name, a font's file name); the tools that change those open their window by themselves. The frame stays until the author clicks or types (until_click), so one call is enough to point at something: use it whenever you talk about particular objects. Only while you are in control.",
       "inputSchema": {"type": "object", "properties": {
-        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
-        "view": {"type": "string", "enum": ["pages", "workflow", "strip", "script"], "description": "The page to show; the strip when objects are given, else pages."},
+        "project": {"type": "string", "description": "The project, for a chapter's page: its name, as the workspace tool lists it, or its uid."},
+        "view": {"type": "string", "enum": ["pages", "workflow", "strip", "script", "profiles", "presets", "fonts"], "description": "What to show; for a project, the strip when objects are given, else pages."},
         "objects": {"type": "array", "items": {"type": "string"}, "description": "Optional: uids of objects to show on the strip, as the project tool lists them."},
+        "item": {"type": "string", "description": "Optional, for profiles, presets or fonts: what to point at in that window."},
         "until_click": {"type": "boolean", "description": "Keep their frame until the author clicks or types (default true); false: for the time the author set in Preferences."}
-      }, "required": ["project"]}
+      }}
     },
     {
       "name": "strip_from_script",

@@ -69,6 +69,40 @@ QString names(const QStringList& list)
 
 } // namespace
 
+QString MainWindow::assistantShowWindow(const QString& window, const QString& item)
+{
+    if (window == QLatin1String("presets")) {
+        QString uid;
+        if (!item.isEmpty()) {
+            const int at = Assistant::presetNamed(*m_presets, item);
+            if (at < 0)
+                return QStringLiteral("No preset \"%1\"; the presets tool lists them.").arg(item);
+            uid = m_presets->presets().at(at).uid;
+        }
+        presetsWindow(uid, false);
+        return {};
+    }
+    if (m_workspacePath.isEmpty())
+        return QStringLiteral("No workspace is open.");
+    if (window == QLatin1String("fonts")) {
+        fontsWindow(false, item.isEmpty() ? QStringList() : QStringList{item});
+        return {};
+    }
+    if (window != QLatin1String("profiles"))
+        return QStringLiteral("No window \"%1\": profiles, presets or fonts.").arg(window);
+    const std::vector<CanvasProfile> canvas(m_workspace.canvasProfiles().begin(), m_workspace.canvasProfiles().end());
+    std::vector<OutputProfile> output(m_workspace.outputProfiles().begin(), m_workspace.outputProfiles().end());
+    for (const OutputProfile& p : Platemaker::Models::outputProfilePresets())
+        output.push_back(p);
+    const std::string inCanvas = item.isEmpty() ? std::string() : idOf(canvas, item);
+    const std::string inOutput = item.isEmpty() || !inCanvas.empty() ? std::string() : idOf(output, item);
+    if (!item.isEmpty() && inCanvas.empty() && inOutput.empty())
+        return QStringLiteral("No profile \"%1\"%2").arg(item, k_profilesHint);
+    manageProfiles(inOutput.empty() ? ProfileKind::Canvas : ProfileKind::Output,
+                   QString::fromStdString(inOutput.empty() ? inCanvas : inOutput), false);
+    return {};
+}
+
 void MainWindow::registerAssistantProfileTools()
 {
     McpTools& tools = m_assistant->tools();
@@ -174,6 +208,16 @@ void MainWindow::registerAssistantProfileTools()
                 editor.replaceOutputProfiles(output);
             setDirty(true);
         });
+        // The Profiles window forward, on what changed: the first changed or added, the last of its name being the new.
+        const QString shown = !replaced.isEmpty() ? replaced.first() : !added.isEmpty() ? added.first() : QString();
+        std::string   id;
+        for (const CanvasProfile& p : m_workspace.canvasProfiles())
+            if (QString::fromStdString(p.name) == shown)
+                id = p.id;
+        for (const OutputProfile& p : m_workspace.outputProfiles())
+            if (id.empty() && QString::fromStdString(p.name) == shown)
+                id = p.id;
+        assistantShowWindow(QStringLiteral("profiles"), QString::fromStdString(id));
         return McpTools::text(QStringLiteral("Changed: %1. Added: %2; the profiles tool gives their ids. Written "
                                              "as they were: %3.")
                                   .arg(names(replaced), names(added), names(unchanged)));
@@ -192,6 +236,7 @@ void MainWindow::registerAssistantProfileTools()
                 Platemaker::Infrastructure::WorkspaceEditor(m_workspace).replaceCanvasProfiles(canvas);
                 setDirty(true);
             });
+            assistantShowWindow(QStringLiteral("profiles"), {});
             return McpTools::text(QStringLiteral("Deleted the canvas profile %1; projects linked to it are no longer.")
                                       .arg(asked));
         }
@@ -209,6 +254,7 @@ void MainWindow::registerAssistantProfileTools()
             Platemaker::Infrastructure::WorkspaceEditor(m_workspace).replaceOutputProfiles(output);
             setDirty(true);
         });
+        manageProfiles(ProfileKind::Output, {}, false);
         return McpTools::text(QStringLiteral("Deleted the output profile %1. Projects that used it, now with the "
                                              "workspace's default: %2.").arg(asked, names(users)));
     });
@@ -276,6 +322,7 @@ void MainWindow::registerAssistantProfileTools()
             return McpTools::text(err, true);
         Platemaker::Infrastructure::WorkspaceEditor(m_workspace).setCanvasProfileTemplates(id, render.templates);
         refreshAllAdvisories();   // a template it reported may be up to date now
+        assistantShowWindow(QStringLiteral("profiles"), QString::fromStdString(id));
         return McpTools::text(QStringLiteral("Wrote %1. A file, so not undone with your job.")
                                   .arg(QDir::toNativeSeparators(target)));
     });

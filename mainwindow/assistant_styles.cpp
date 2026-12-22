@@ -19,21 +19,11 @@ using Assistant::merged;
 using Assistant::untaken;
 using Assistant::k_objectsHint;
 using Assistant::uidsOf;
+using Assistant::presetNamed;
 
 namespace {
 
 constexpr QLatin1StringView k_presetsHint("; the presets tool lists them.");
-
-//! The preset named @p name, case aside: the artist's own before a built-in of that name, as the pickers show it;
-//! -1 for none.
-int presetNamed(const StripEdit::PresetStore& store, const QString& name)
-{
-    int found = -1;
-    for (int i = 0; i < store.presets().size(); ++i)   // the artist's own come after the built-ins
-        if (store.presets().at(i).name.compare(name, Qt::CaseInsensitive) == 0)
-            found = i;
-    return found;
-}
 
 //! What a preset is in the content's form: its balloon's shape and style (none for a text preset), its lettering.
 QJsonObject lookOf(const StripEdit::BubblePreset& p)
@@ -202,6 +192,7 @@ void MainWindow::registerAssistantStyleTools()
         if (m_presets->save(name, c, a.value("replace").toBool(false)) < 0)
             return McpTools::text(QStringLiteral("A preset of the author's is called \"%1\" already: replace: true "
                                                  "overwrites it.").arg(name), true);
+        assistantShowWindow(QStringLiteral("presets"), name);
         return McpTools::text(QStringLiteral("Saved the preset \"%1\".").arg(name));
     });
 
@@ -222,6 +213,7 @@ void MainWindow::registerAssistantStyleTools()
             return McpTools::text(why, true);
         const QString name = m_presets->presets().at(at).name;
         m_presets->remove(at);
+        assistantShowWindow(QStringLiteral("presets"), {});
         return McpTools::text(QStringLiteral("Deleted the preset \"%1\"; objects that wear it keep their look.").arg(name));
     });
 
@@ -233,6 +225,7 @@ void MainWindow::registerAssistantStyleTools()
         const QString to = a.value("to").toString().trimmed();
         if (!m_presets->rename(at, to))
             return McpTools::text(QStringLiteral("Not renamed: \"%1\" is empty or another preset of the author's.").arg(to), true);
+        assistantShowWindow(QStringLiteral("presets"), to);
         return McpTools::text(QStringLiteral("Renamed to \"%1\".").arg(to));
     });
 
@@ -242,6 +235,7 @@ void MainWindow::registerAssistantStyleTools()
         const int     n = m_presets->importPack(path, &error);
         if (n < 0)
             return McpTools::text(error, true);
+        assistantShowWindow(QStringLiteral("presets"), {});
         return McpTools::text(QStringLiteral("Imported %1 preset(s) from %2; one named as one of the author's "
                                              "replaced it.").arg(n).arg(QDir::toNativeSeparators(path)));
     });
@@ -296,6 +290,10 @@ void MainWindow::registerAssistantStyleTools()
         if (files.isEmpty())
             return McpTools::text(QStringLiteral("Name the font files to add."), true);
         const auto [added, failed] = addWorkspaceFonts(files);
+        QStringList names;   // the files, as the Fonts window lists them, selected there
+        for (const QString& f : files)
+            names << QFileInfo(f).fileName();
+        fontsWindow(false, names);
         QString answer = added.isEmpty() ? QStringLiteral("No font was added.")
                                          : QStringLiteral("Added, for a lettering's fontFamily: %1.")
                                                .arg(added.join(QStringLiteral(", ")));

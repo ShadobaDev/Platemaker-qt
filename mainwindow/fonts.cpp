@@ -196,6 +196,11 @@ std::pair<QStringList, QStringList> MainWindow::addWorkspaceFonts(const QStringL
 
 void MainWindow::onFonts()
 {
+    fontsWindow(true, {});
+}
+
+void MainWindow::fontsWindow(bool modal, const QStringList& marked)
+{
     if (m_workspacePath.isEmpty()) {
         QMessageBox::information(this, tr("No Workspace"), tr("Open a workspace first."));
         return;
@@ -203,37 +208,42 @@ void MainWindow::onFonts()
     const QString folder   = QFileInfo(m_workspacePath).absolutePath();
     const QString fontsDir = QDir(folder).filePath(QString::fromLatin1(k_workspaceFontsFolder));
 
-    QDialog dlg(this);
-    dlg.setWindowTitle(tr("Fonts"));
-    auto *layout = new QVBoxLayout(&dlg);
+    if (m_fontsWindow)   // open already (an AI assistant's): opened again, so it lists what is there now
+        m_fontsWindow->close();
+    auto *dlg = new QDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    m_fontsWindow = dlg;
+    dlg->setWindowTitle(tr("Fonts"));
+    auto *layout = new QVBoxLayout(dlg);
 
-    auto *ownIntro = new QLabel(&dlg);
+    auto *ownIntro = new QLabel(dlg);
     ownIntro->setWordWrap(true);
     layout->addWidget(ownIntro);
-    auto *own = new QTreeWidget(&dlg);
+    auto *own = new QTreeWidget(dlg);
     own->setRootIsDecorated(false);
     own->setSelectionMode(QAbstractItemView::ExtendedSelection);
     own->setHeaderLabels({tr("Family"), tr("Style"), tr("File"), tr("Status"), tr("Also installed")});
     layout->addWidget(own);
 
-    auto *missingIntro = new QLabel(&dlg);
+    auto *missingIntro = new QLabel(dlg);
     missingIntro->setWordWrap(true);
     layout->addWidget(missingIntro);
-    auto *missing = new QTreeWidget(&dlg);
+    auto *missing = new QTreeWidget(dlg);
     missing->setRootIsDecorated(false);
     missing->setHeaderLabels({tr("Family"), tr("Objects")});
     layout->addWidget(missing);
 
-    auto *buttons  = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    auto *buttons  = new QDialogButtonBox(QDialogButtonBox::Close, dlg);
     auto *addBtn   = buttons->addButton(tr("Add font…"), QDialogButtonBox::ActionRole);
     auto *showBtn  = buttons->addButton(tr("Show folder"), QDialogButtonBox::ActionRole);
     auto *installBtn = buttons->addButton(tr("Install"), QDialogButtonBox::ActionRole);
     installBtn->setToolTip(tr("Install the selected fonts for your user account, so other programs — and "
                               "Platemaker outside this workspace — can use them. No administrator rights."));
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
     layout->addWidget(buttons);
 
-    const auto populate = [&] {
+    // The window outlives this call when an AI assistant opens it: what the lambdas use is taken by value.
+    const auto populate = [=, this] {
         own->clear();
         for (const WorkspaceFont &f : workspaceFontList()) {
             auto *row = new QTreeWidgetItem(own);
@@ -288,10 +298,10 @@ void MainWindow::onFonts()
                 out << row;
         return out;
     };
-    const auto updateInstall = [&] { installBtn->setEnabled(!installable().isEmpty()); };
-    connect(own, &QTreeWidget::itemSelectionChanged, &dlg, updateInstall);
+    const auto updateInstall = [=] { installBtn->setEnabled(!installable().isEmpty()); };
+    connect(own, &QTreeWidget::itemSelectionChanged, dlg, updateInstall);
 
-    connect(installBtn, &QPushButton::clicked, &dlg, [&] {
+    connect(installBtn, &QPushButton::clicked, dlg, [=, this] {
         QStringList installed, failed;
         for (QTreeWidgetItem *row : installable()) {
             const QString family = row->text(0);
@@ -312,37 +322,47 @@ void MainWindow::onFonts()
         if (!installed.isEmpty())
             // Measured (Windows): a running program does not see a font installed after it started —
             // Platemaker included, which is why it says so; this workspace keeps using its own copy.
-            QMessageBox::information(&dlg, tr("Install"),
+            QMessageBox::information(dlg, tr("Install"),
                                      tr("Installed for you: %1.\n\nPrograms that are already running — "
                                         "Platemaker included, once this workspace is closed — see it after "
                                         "they are restarted.").arg(installed.join(QStringLiteral(", "))));
         if (!failed.isEmpty())
-            QMessageBox::warning(&dlg, tr("Install"),
+            QMessageBox::warning(dlg, tr("Install"),
                                  tr("Not installed:\n%1").arg(failed.join(QLatin1Char('\n'))));
         populate();
         updateInstall();
     });
 
-    connect(showBtn, &QPushButton::clicked, &dlg, [&] {
+    connect(showBtn, &QPushButton::clicked, dlg, [=] {
         QDir().mkpath(fontsDir);
         QDesktopServices::openUrl(QUrl::fromLocalFile(fontsDir));
     });
 
-    connect(addBtn, &QPushButton::clicked, &dlg, [&] {
+    connect(addBtn, &QPushButton::clicked, dlg, [=, this] {
         const QStringList picked = QFileDialog::getOpenFileNames(
-            &dlg, tr("Add Font"), QString(), tr("Fonts (*.ttf *.otf *.ttc)"));
+            dlg, tr("Add Font"), QString(), tr("Fonts (*.ttf *.otf *.ttc)"));
         // It writes into the folder, so it asks the lock first, like every other write.
         if (picked.isEmpty() || !canWriteWorkspace())
             return;
         const QStringList failed = addWorkspaceFonts(picked).second;
         if (!failed.isEmpty())
-            QMessageBox::warning(&dlg, tr("Add Font"),
+            QMessageBox::warning(dlg, tr("Add Font"),
                                  tr("Not added:\n%1").arg(failed.join(QLatin1Char('\n'))));
         populate();
     });
 
     populate();
     updateInstall();
-    dlg.resize(qRound(dlg.sizeHint().width() * k_widthOverHint), qRound(dlg.sizeHint().height() * k_heightOverHint));
-    dlg.exec();
+    for (int i = 0; i < own->topLevelItemCount(); ++i)   // what an AI assistant just added, selected
+        if (QTreeWidgetItem *row = own->topLevelItem(i);
+            marked.contains(QFileInfo(row->data(0, Qt::UserRole).toString()).fileName())) {
+            row->setSelected(true);
+            own->scrollToItem(row);
+        }
+    dlg->resize(qRound(dlg->sizeHint().width() * k_widthOverHint), qRound(dlg->sizeHint().height() * k_heightOverHint));
+    // Modal from the author; an AI assistant's is left open (see manageProfiles()).
+    if (modal)
+        dlg->exec();
+    else
+        dlg->show();
 }

@@ -14,6 +14,7 @@ TextureEditor::TextureEditor(QWidget* parent)
     m_form->setContentsMargins(0, 0, 0, 0);
 
     m_kind = new QComboBox(this);
+    m_kind->setObjectName(QStringLiteral("kind"));
     for (int i = 0; i <= int(TextureProperties::k_lastKind); ++i)
         m_kind->addItem(textureTitle(static_cast<TextureProperties::Kind>(i)), i);
     m_kind->setToolTip(tr("What is done to the balloon as it is rendered, line and shadow and all, never to "

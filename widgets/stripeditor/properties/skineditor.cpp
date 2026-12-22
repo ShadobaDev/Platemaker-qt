@@ -13,6 +13,7 @@ SkinEditor::SkinEditor(QWidget* parent)
     m_form->setContentsMargins(0, 0, 0, 0);
     m_fill.build(this, m_form, &SkinProperties::fill, tr("Fill colour"), m_values, m_populating,
                  [this] { emit changed(); }, [this] { emit committed(); });
+    m_fill.nameRows(QStringLiteral("fill"));
     syncFromValues();
 }
 

@@ -54,6 +54,10 @@ public:
     //! All four, in the order a panel should show them.
     [[nodiscard]] QList<PropertyGroupEditor*> all() const;
 
+    //! Names each editor but the shape's as a part of its own (an accessible name), where the host shows them with no
+    //! section round each: their controls' names repeat from one to the next.
+    void nameParts() const;
+
     //! Shows \p a in every editor. Emits nothing, by the editors' own contract.
     void bind(const Composition& a) const;
 

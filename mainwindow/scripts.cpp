@@ -2,6 +2,7 @@
 // another program.
 
 #include "mainwindow.hpp"
+#include "mcpplaces.hpp"
 #include "ui_mainwindow.h"
 
 #include "composition.hpp"
@@ -489,6 +490,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     dock->setWindowTitle(scriptDockTitle(QString::fromStdString(
         m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].name)));
     dock->setProperty("projectUid", projectUid);
+    dock->setProperty(McpPlaces::k_placeName, "scriptPage");
     // No object name: restoreState() looks for docks by name among all the window's descendants, and would
     // pull a page out of its project's tab into the dock area, where an older saved layout had it.
     dock->setFeatures(QDockWidget::NoDockWidgetFeatures);

@@ -300,6 +300,7 @@ QString MainWindow::resolveSharedFolder(const QString &path, QString *failure)
     }
 
     QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("SharedFolderDialog"));
     dlg.setWindowTitle(tr("Several workspaces in one folder"));
     auto *layout = new QVBoxLayout(&dlg);
 
@@ -314,6 +315,7 @@ QString MainWindow::resolveSharedFolder(const QString &path, QString *failure)
     layout->addWidget(intro);
 
     auto *list = new QTreeWidget(&dlg);
+    list->setObjectName(QStringLiteral("workspaces"));
     list->setRootIsDecorated(false);
     list->setItemDelegate(new AccentSelectionDelegate(list));
     list->setHeaderLabels({tr("Workspace"), tr("Last saved"), tr("Projects"), tr("Objects")});

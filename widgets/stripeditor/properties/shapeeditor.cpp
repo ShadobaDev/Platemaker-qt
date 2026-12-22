@@ -103,6 +103,7 @@ ShapeEditor::ShapeEditor(QWidget* parent)
         auto* b = new QToolButton(tileHost);
         b->setCheckable(true);
         b->setAutoRaise(true);
+        b->setObjectName(QStringLiteral("shape-") + QLatin1String(templates[i].id));
         b->setToolTip(QObject::tr(templates[i].title));
         tileLay->addWidget(b);
         m_tiles->addButton(b, i);
@@ -120,6 +121,7 @@ ShapeEditor::ShapeEditor(QWidget* parent)
     };
     m_sections.build(this, m_form, m_values, m_populating, edited);
     m_regular = new QPushButton(tr("Regular polygon / star…"), this);
+    m_regular->setObjectName(QStringLiteral("regular"));
     m_regular->setToolTip(tr("Replaces the points with a regular polygon or a star, irregular if you like. "
                              "They stay free to move afterwards."));
     // An action, not a field: the row's whole width, so its text never widens the panel past its column.
@@ -128,6 +130,7 @@ ShapeEditor::ShapeEditor(QWidget* parent)
 
     // The edge: laid over whichever outline.
     m_edge = new QComboBox(this);
+    m_edge->setObjectName(QStringLiteral("edge"));
     for (int i = 0; i <= int(ShapeProperties::k_lastEdge); ++i)
         m_edge->addItem(edgeTitle(static_cast<ShapeProperties::Edge>(i)), i);
     m_edge->setToolTip(tr("What is done to the outline's edge, pushed in along it: straight teeth, soft "
@@ -137,6 +140,7 @@ ShapeEditor::ShapeEditor(QWidget* parent)
     const Fields::Section& teeth = EdgeParams::section();
     m_edgeRows.build(this, m_form, "", teeth.rows, teeth.rowCount, Fields::k_trContext, m_values.teeth, m_populating,
                      edited);
+    m_edgeRows.nameRows(QStringLiteral("edge"));
     connect(m_edge, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (m_populating || i < 0)
             return;

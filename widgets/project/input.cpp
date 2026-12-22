@@ -132,7 +132,10 @@ void Project::refreshCanvasProfilesList()
             nameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
             // Create a remove button with a tooltip and connect its clicked signal to a lambda that removes the profile from the project's assigned profiles and refreshes the list.
+            row->setObjectName(QStringLiteral("profile-") + QString::fromStdString(cp.id));
+            row->setAccessibleName(QString::fromStdString(cp.name));
             auto* removeBtn = new QToolButton;
+            removeBtn->setObjectName(QStringLiteral("unlink"));
             removeBtn->setText(QStringLiteral("×"));
             removeBtn->setAutoRaise(true);
             removeBtn->setFixedSize(16, 16);

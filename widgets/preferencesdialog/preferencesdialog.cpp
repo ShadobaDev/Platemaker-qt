@@ -131,20 +131,25 @@ QWidget* PreferencesDialog::assistantPage()
     auto*             box  = new QVBoxLayout(page);
 
     m_assistant = new QCheckBox(tr("Let an AI assistant on this computer connect to Platemaker"), page);
+    m_assistant->setObjectName(QStringLiteral("assistant"));
     m_assistant->setChecked(now.enabled);
     m_readOnly = new QCheckBox(tr("Read only: it may look, not change"), page);
+    m_readOnly->setObjectName(QStringLiteral("readOnly"));
     m_readOnly->setChecked(now.readOnly);
     m_writeAnywhere = new QCheckBox(tr("Let it write files outside the workspace folder"), page);
+    m_writeAnywhere->setObjectName(QStringLiteral("writeAnywhere"));
     m_writeAnywhere->setChecked(now.writeAnywhere);
     m_writeAnywhere->setToolTip(tr("A preset pack it exports, say. Off, it writes only inside the folder the "
                                    "workspace file is in; it reads from anywhere either way."));
     m_markSeconds = new QSpinBox(page);
+    m_markSeconds->setObjectName(QStringLiteral("markSeconds"));
     m_markSeconds->setRange(0, k_maxMarkSeconds);
     m_markSeconds->setSuffix(tr(" s"));
     m_markSeconds->setSpecialValueText(tr("None"));
     m_markSeconds->setValue(now.markSeconds);
     m_markSeconds->setToolTip(tr("How long a frame in the assistant's colour stays around what it changed."));
     m_pace = new QSpinBox(page);
+    m_pace->setObjectName(QStringLiteral("pace"));
     m_pace->setRange(0, k_maxPaceMs);
     m_pace->setSingleStep(k_paceStepMs);
     m_pace->setSuffix(tr(" ms"));
@@ -161,6 +166,7 @@ QWidget* PreferencesDialog::assistantPage()
     const QList<AssistantSetup> setups =
         assistantSetups(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
     auto* client = new QComboBox(page);
+    client->setObjectName(QStringLiteral("client"));
     for (const AssistantSetup& s : setups)
         client->addItem(s.name);
     auto* note = new QLabel(page);
@@ -168,15 +174,17 @@ QWidget* PreferencesDialog::assistantPage()
 
     // One way to set it up: a title, the text, and Copy beside it; a way there is none of says why, greyed.
     auto*      ways = new QGridLayout;
-    const auto way  = [this, page, ways](int lines) {
+    const auto way  = [this, page, ways](const QString& name, int lines) {
         auto* title = new QLabel(page);
         auto* text  = new QPlainTextEdit(page);
+        text->setObjectName(name);
         text->setReadOnly(true);
         text->setLineWrapMode(QPlainTextEdit::NoWrap);
         text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         text->setFixedHeight(text->fontMetrics().lineSpacing() * lines + 2 * text->frameWidth()
                              + int(2 * text->document()->documentMargin()) + text->horizontalScrollBar()->sizeHint().height());
         auto* copy = new QPushButton(tr("Copy"), page);
+        copy->setObjectName(name + QStringLiteral("Copy"));
         connect(copy, &QPushButton::clicked, this, [text] { QApplication::clipboard()->setText(text->toPlainText()); });
         const int row = ways->rowCount();
         ways->addWidget(title, row, 0, 1, 2);
@@ -189,9 +197,9 @@ QWidget* PreferencesDialog::assistantPage()
             copy->setEnabled(offered);
         };
     };
-    const auto powershell = way(k_commandLines);
-    const auto bash       = way(k_commandLines);
-    const auto config     = way(k_configLines);
+    const auto powershell = way(QStringLiteral("powershell"), k_commandLines);
+    const auto bash       = way(QStringLiteral("bash"), k_commandLines);
+    const auto config     = way(QStringLiteral("config"), k_configLines);
 
     const auto show = [setups, note, powershell, bash, config](int i) {
         const AssistantSetup& s = setups.at(i);
@@ -225,37 +233,42 @@ QWidget* PreferencesDialog::assistantPage()
 PreferencesDialog::PreferencesDialog(QWidget* parent)
     : QDialog(parent)
 {
+    setObjectName(QStringLiteral("PreferencesDialog"));
     setWindowTitle(tr("Preferences"));
     const CanvasMenuSettings now = CanvasMenuSettings::load();
 
     auto* menu = new QGroupBox(tr("Strip canvas: right-click menu"), this);
+    menu->setObjectName(QStringLiteral("canvasMenu"));
     auto* form = new QFormLayout(menu);
 
     // Radio buttons whose id is the enum's value, so reading one back is a cast.
-    const auto choices = [menu](QButtonGroup*& group, const QStringList& names, int checked) {
+    const auto choices = [menu](const QString& name, QButtonGroup*& group, const QStringList& names, int checked) {
         group     = new QButtonGroup(menu);
         auto* box = new QVBoxLayout;
         for (int i = 0; i < names.size(); ++i) {
             auto* b = new QRadioButton(names.at(i), menu);
+            b->setObjectName(name + QString::number(i));
             b->setChecked(i == checked);
             group->addButton(b, i);
             box->addWidget(b);
         }
         return box;
     };
-    form->addRow(tr("Form:"), choices(m_form, {tr("Buttons around the pointer"),
+    form->addRow(tr("Form:"), choices(QStringLiteral("menuForm"), m_form, {tr("Buttons around the pointer"),
                                                tr("A plain list")},
                                       static_cast<int>(now.form)));
-    form->addRow(tr("Choosing:"), choices(m_drive, {tr("Click"),
+    form->addRow(tr("Choosing:"), choices(QStringLiteral("menuChoosing"), m_drive, {tr("Click"),
                                                     tr("Click, or hold the right button, move to an action and release")},
                                           now.flick ? 1 : 0));
 
     m_size = new QComboBox(menu);
+    m_size->setObjectName(QStringLiteral("size"));
     m_size->addItems({tr("Normal"), tr("Compact"), tr("Small")});
     m_size->setCurrentIndex(static_cast<int>(now.listSize));
     form->addRow(tr("Menu size:"), m_size);
 
     m_dim = new QSlider(Qt::Horizontal, menu);
+    m_dim->setObjectName(QStringLiteral("dim"));
     m_dim->setRange(0, CanvasMenuSettings::k_maxDim);
     m_dim->setValue(now.dimPercent);
     auto* dimValue = new QLabel(menu);
@@ -283,8 +296,10 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto* editor     = new QGroupBox(tr("Strip editor"), this);
+    editor->setObjectName(QStringLiteral("editor"));
     auto* editorForm = new QFormLayout(editor);
     m_tiles          = new QComboBox(editor);
+    m_tiles->setObjectName(QStringLiteral("tiles"));
     m_tiles->addItems({tr("Large"), tr("Medium"), tr("Small")});   // in TileSize's order
     m_tiles->setCurrentIndex(static_cast<int>(StripEdit::savedTileSize()));
     editorForm->addRow(tr("Tool and shape icons:"), m_tiles);
@@ -296,8 +311,12 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     stripBox->addStretch();
 
     auto* tabs = new QTabWidget(this);
+    tabs->setObjectName(QStringLiteral("tabs"));
+    QWidget* const assistant = assistantPage();
+    strip->setObjectName(QStringLiteral("stripTab"));
+    assistant->setObjectName(QStringLiteral("assistantTab"));
     tabs->addTab(strip, tr("Strip"));
-    tabs->addTab(assistantPage(), tr("AI assistant"));
+    tabs->addTab(assistant, tr("AI assistant"));
 
     auto* page = new QVBoxLayout(this);
     page->addWidget(tabs);

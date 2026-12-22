@@ -46,7 +46,9 @@ StageCard::StageCard(QWidget* parent)
     m_addButton = makeBtn(QStringLiteral("+"));
     m_addButton->setObjectName(QStringLiteral("stageAddBtn")); // targeted by the :hover rule (green reveal)
     m_editButton   = makeBtn(tr("Edit"));
+    m_editButton->setObjectName(QStringLiteral("edit"));
     m_removeButton = makeBtn(QStringLiteral("−")); // U+2212 minus
+    m_removeButton->setObjectName(QStringLiteral("remove"));
     m_addButton->setToolTip(tr("Add this step"));
     m_editButton->setToolTip(tr("Open the editor"));
     m_removeButton->setToolTip(tr("Remove this step"));
@@ -76,6 +78,7 @@ QSize StageCard::sizeHint() const
 
 void StageCard::setTitle(const QString& title)
 {
+    setAccessibleName(title);
     m_titleLabel->setText(title);
 }
 

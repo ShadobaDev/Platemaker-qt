@@ -70,6 +70,8 @@ ToolRail::ToolRail(QWidget* host, QWidget* specialized)
         auto*       b     = new QToolButton(tiles);
         if (!t.icon.isEmpty())
             b->setIcon(QIcon(t.icon));
+        b->setObjectName(QStringLiteral("tool-") + t.id);
+        b->setAccessibleName(tr(t.name));
         b->setToolTip(toolTooltip(t));   // the name, and the same sentence TOOL OPTIONS shows
         b->setCheckable(true);
         b->setAutoRaise(true);

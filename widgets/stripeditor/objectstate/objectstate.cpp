@@ -214,12 +214,15 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     // A preset onto what is selected — one or many. It replaces their look, so the editor asks first; the
     // picker shows a prompt and never a pick, since applying is an act and not a state.
     m_presetPicker = new QComboBox(this);
+    m_presetPicker->setObjectName(QStringLiteral("presetPicker"));
     m_presetPicker->setPlaceholderText(tr("Apply a preset…"));
     m_presetPicker->setToolTip(tr("Replaces the look of the selected objects with a preset's. Their words, "
                                   "size and tails stay."));
     m_presetPicker->setIconSize(QSize(k_bubbleThumbW, k_bubbleThumbH));
     m_presetPicker->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto* reset = new QPushButton(tr("Reset"), this);
+    reset->setObjectName(QStringLiteral("resetLook"));
+    reset->setObjectName(QStringLiteral("reset"));
     reset->setToolTip(tr("Sets the selected objects' look to the default, as if no preset had been used."));
     m_presetRow = new QWidget(this);
     auto* presetRow = new QHBoxLayout(m_presetRow);
@@ -251,6 +254,7 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
 
     // The sections on thin tabs, one per category; Size and Blend go above them (inserted below, before the tabs).
     auto* tabs = new CategoryTabs(QStringLiteral("stripEditor/objectState/tab/"), this);
+    tabs->setObjectName(QStringLiteral("tabs"));
     tabs->addCategory(tr("Shape"));
     tabs->addCategory(tr("Style"));
     tabs->setPreferred(tabs->addCategory(tr("Text")));   // lettering is what is edited most
@@ -269,6 +273,7 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     // where it was and the panel does not shuffle under the cursor.
     for (PropertyGroupEditor* e : editors) {
         auto* section = new CollapsibleSection(sectionTitle(e->group()), this);
+        section->setObjectName(QLatin1String(groupName(e->group())));
         section->setContent(e == m_groups.shape() ? withShapeParameters(m_groups.shape()) : e);
         tabs->addPart(int(categoryOf(e->group())), section);
         m_sections.insert(int(e->group()), section);
@@ -294,6 +299,7 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     auto* scaleForm = new QFormLayout(m_scaleRow);
     scaleForm->setContentsMargins(0, 0, 0, 0);
     m_scale = new QDoubleSpinBox(m_scaleRow);
+    m_scale->setObjectName(QStringLiteral("scale"));
     m_scale->setRange(k_minPercent, k_maxPercent);
     m_scale->setProperty(NumberBox::k_barMaxProperty, k_barMaxPercent);
     m_scale->setDecimals(1);
@@ -322,10 +328,13 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     auto* actionRow = new QHBoxLayout(m_actions);
     actionRow->setContentsMargins(0, 0, 0, 0);
     auto* fitBtn = new QPushButton(tr("Fit to text"), m_actions);
+    fitBtn->setObjectName(QStringLiteral("fitToText"));
     fitBtn->setToolTip(tr("Size the bubble to the line it holds."));
     auto* addBtn = new QPushButton(tr("Add words"), m_actions);
+    addBtn->setObjectName(QStringLiteral("addWords"));
     addBtn->setToolTip(tr("More words on this balloon or picture, in a frame of their own."));
     auto* delBtn = new QPushButton(tr("Delete"), m_actions);
+    delBtn->setObjectName(QStringLiteral("deleteObject"));
     m_fitButton      = fitBtn;
     m_addWordsButton = addBtn;
     m_deleteButton = delBtn;

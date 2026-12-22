@@ -49,6 +49,7 @@ void PageSwitcher::bind(QTabWidget* tabs, const QString& caption, const QList<Pa
     m_follow = connect(tabs, &QTabWidget::currentChanged, this, &PageSwitcher::checkFront);
     for (qsizetype at = 0; at < m_list.size(); ++at) {
         auto* b = new QToolButton(this);
+        b->setObjectName(QStringLiteral("page%1").arg(at));
         b->setText(m_list[at].title);
         b->setCheckable(true);
         // Where it sits in the control, for the rounded ends (style.qss).

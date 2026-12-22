@@ -224,14 +224,16 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
 
     // How the strip is looked at — the zoom, the seams, the script beside it — and *Render*: TOOL RAIL's furniture,
     // built here, where it is wired, and handed to the rail below. Each group is one control of joined buttons.
-    const auto barButton = [](const QString& text, const QString& tip) {
+    const auto barButton = [](const QString& name, const QString& text, const QString& tip) {
         auto* button = new QToolButton;
+        button->setObjectName(name);
         button->setText(text);
         button->setToolTip(tip);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         return button;
     };
     m_zoomBox = new QSpinBox;
+    m_zoomBox->setObjectName(QStringLiteral("zoomBox"));
     m_zoomBox->setRange(k_minZoomPercent, k_maxZoomPercent);
     m_zoomBox->setSingleStep(k_zoomStepPercent);
     m_zoomBox->setSuffix(tr(" %"));
@@ -239,21 +241,21 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     m_zoomBox->setKeyboardTracking(false);   // a typed zoom applies on Enter, not at each digit
     m_zoomBox->setToolTip(tr("How large the strip is shown: 100 % is one strip pixel per screen pixel."));
     connect(m_zoomBox, &QSpinBox::valueChanged, this, [this](int percent) { applyZoom(percent / k_percent); });
-    auto* fit = barButton(tr("Fit"), tr("Shows the strip as wide as the view."));
+    auto* fit = barButton(QStringLiteral("fitWidth"), tr("Fit"), tr("Shows the strip as wide as the view."));
     connect(fit, &QToolButton::clicked, this, &Editor::fitWidth);
-    auto* actual = barButton(tr("100 %"), tr("One strip pixel per screen pixel."));
+    auto* actual = barButton(QStringLiteral("actualSize"), tr("100 %"), tr("One strip pixel per screen pixel."));
     connect(actual, &QToolButton::clicked, this, &Editor::resetZoom);
-    m_seams = barButton(tr("Seams"), tr("Show a guide line at each slice boundary."));
+    m_seams = barButton(QStringLiteral("seams"), tr("Seams"), tr("Show a guide line at each slice boundary."));
     m_seams->setCheckable(true);
     connect(m_seams, &QToolButton::toggled, this, [this](bool on) {
         for (QGraphicsLineItem *seam : std::as_const(m_seamItems))
             seam->setVisible(on);
     });
     // Comparing with the script: the canvas becomes the left side of a diff, the owner gives the right.
-    m_compare = barButton(tr("Script"), tr("Compares the strip with the chapter's script, side by side."));
+    m_compare = barButton(QStringLiteral("compareScript"), tr("Script"), tr("Compares the strip with the chapter's script, side by side."));
     m_compare->setCheckable(true);
     connect(m_compare, &QToolButton::toggled, this, &Editor::comparingRequested);
-    m_render = barButton(tr("Render"), tr("Renders the chapter and shows its output."));
+    m_render = barButton(QStringLiteral("renderChapter"), tr("Render"), tr("Renders the chapter and shows its output."));
     connect(m_render, &QToolButton::clicked, this, [this] { emit renderAndViewRequested(); });
 
     // The zoom: the box, and *Fit* and *100 %* joined under it, one control.

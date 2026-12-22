@@ -159,6 +159,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_compactProjectStatus = new VerticalLabel(m_actionCompact);
     m_compactProjectStatus->setText(ui->textBrowserProjectStatus->placeholderText());
     m_compactStop = new QToolButton(m_actionCompact);
+    m_compactStop->setObjectName(QStringLiteral("compactStop"));
     m_compactStop->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
     m_compactStop->setToolTip(ui->pushButtonStop->text());
     m_compactStop->setFocusPolicy(Qt::NoFocus);
@@ -223,10 +224,12 @@ MainWindow::MainWindow(QWidget *parent)
     ui->actionStrip_editor->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
     connect(ui->actionStrip_editor, &QAction::triggered, this, [this]{ openStripEditorDock(currentProjectIndex()); });
     m_stripEditorsMenu = new QMenu(this);
+    m_stripEditorsMenu->setObjectName(QStringLiteral("stripEditorsMenu"));
     ui->actionStrip_editors->setMenu(m_stripEditorsMenu);
     connect(m_stripEditorsMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildStripEditorsMenu);
     // The chapter's manuscript, beside its strip.
     m_actionScriptEditor = new QAction(this);
+    m_actionScriptEditor->setObjectName(QStringLiteral("actionScriptEditor"));
     m_actionScriptEditor->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
     ui->menuView->addAction(m_actionScriptEditor);   // after the strip editors
     connect(m_actionScriptEditor, &QAction::triggered, this, [this]{ openScriptEditorDock(currentProjectIndex()); });
@@ -239,6 +242,7 @@ MainWindow::MainWindow(QWidget *parent)
     // "Open recent workspace" — attach a dynamic submenu to the existing action.
     // Rebuilt on every show so it always reflects the current QSettings list.
     m_recentMenu = new QMenu(this);
+    m_recentMenu->setObjectName(QStringLiteral("recentMenu"));
     m_recentMenu->setToolTipsVisible(true);
     ui->actionOpen_recent_workspace->setMenu(m_recentMenu);
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentMenu);
@@ -255,9 +259,13 @@ MainWindow::MainWindow(QWidget *parent)
     //     makes it a real submenu (no QMenu::exec() from a triggered handler — that fragile pattern was
     //     the earlier bug). Each submenu is rebuilt every time it opens, so recent lists stay current.
     m_importCanvasMenu = new QMenu(this);
+    m_importCanvasMenu->setObjectName(QStringLiteral("importCanvasMenu"));
     m_importOutputMenu = new QMenu(this);
+    m_importOutputMenu->setObjectName(QStringLiteral("importOutputMenu"));
     m_exportCanvasMenu = new QMenu(this);
+    m_exportCanvasMenu->setObjectName(QStringLiteral("exportCanvasMenu"));
     m_exportOutputMenu = new QMenu(this);
+    m_exportOutputMenu->setObjectName(QStringLiteral("exportOutputMenu"));
     ui->actionImport_canvas_profiles->setMenu(m_importCanvasMenu);
     ui->actionImport_output_profiles->setMenu(m_importOutputMenu);
     ui->actionExport_canvas_profiles->setMenu(m_exportCanvasMenu);

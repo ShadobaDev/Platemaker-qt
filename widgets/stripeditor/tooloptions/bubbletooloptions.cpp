@@ -41,6 +41,7 @@ BubbleToolOptions::BubbleToolOptions(PresetStore& presets, QWidget* parent)
     // Above the controls it fills, and outside the Shape group, because a preset also carries the font
     // and the colours the Text tool uses.
     m_presetCombo = new QComboBox(this);
+    m_presetCombo->setObjectName(QStringLiteral("presetCombo"));
     // **The picker shows what the next object is made from:** a preset, or *No preset* — the default. A
     // row changed below is laid over it and the picker keeps its name; picking again starts over from
     // it. A preset is a quick way to set many fields at once, not a promise.
@@ -53,11 +54,15 @@ BubbleToolOptions::BubbleToolOptions(PresetStore& presets, QWidget* parent)
     m_presetCombo->setMinimumContentsLength(k_presetMinChars);
 
     auto* presetMore = new QToolButton(this);
+    presetMore->setObjectName(QStringLiteral("presetMore"));
     presetMore->setText(QStringLiteral("⋯"));
     presetMore->setPopupMode(QToolButton::InstantPopup);
     auto* presetMenu = new QMenu(presetMore);
+    presetMenu->setObjectName(QStringLiteral("presetMenu"));
     m_presetDelete     = presetMenu->addAction(tr("Delete preset"));
+    m_presetDelete->setObjectName(QStringLiteral("deletePreset"));
     QAction* manage    = presetMenu->addAction(tr("Manage presets…"));
+    manage->setObjectName(QStringLiteral("managePresets"));
     connect(manage, &QAction::triggered, this, [this] { emit manageRequested(pickedUid()); });
     // Importing and exporting a pack move a file between machines and people — the menu bar's business
     // (Tools), where every other import and export is, rather than a panel's.
@@ -71,6 +76,7 @@ BubbleToolOptions::BubbleToolOptions(PresetStore& presets, QWidget* parent)
 
     // --- Shape (Bubble tool only) -------------------------------------------------------------------
     m_shapeGroup = new QGroupBox(tr("Shape"), this);
+    m_shapeGroup->setObjectName(QStringLiteral("shapeGroup"));
     auto* shapeLay = new QVBoxLayout(m_shapeGroup);
     shapeLay->addWidget(m_groups.shape());
     // The shape's parameters are on a widget of their own, for the panel to lay out: under the tiles.
@@ -79,6 +85,9 @@ BubbleToolOptions::BubbleToolOptions(PresetStore& presets, QWidget* parent)
     shapeLay->addWidget(m_tails);
     // Fill, line, texture, effects: OBJECT STATE's sections, in its order, ruled apart here
     // since this page has no sections of its own.
+    m_groups.nameParts();
+    m_tails->setObjectName(QStringLiteral("nextTail"));
+    m_tails->setAccessibleName(tr("Tail"));
     for (QWidget* part : {static_cast<QWidget*>(m_groups.skin()), static_cast<QWidget*>(m_groups.style()),
                           static_cast<QWidget*>(m_groups.texture()), static_cast<QWidget*>(m_groups.effects())}) {
         auto* rule = new QFrame(m_shapeGroup);
@@ -92,6 +101,7 @@ BubbleToolOptions::BubbleToolOptions(PresetStore& presets, QWidget* parent)
 
     // --- Text (both tools) --------------------------------------------------------------------------
     m_textGroup = new QGroupBox(tr("Text"), this);
+    m_textGroup->setObjectName(QStringLiteral("textGroup"));
     auto* textLay = new QVBoxLayout(m_textGroup);
     textLay->addWidget(m_groups.text());
     lay->addWidget(m_textGroup);

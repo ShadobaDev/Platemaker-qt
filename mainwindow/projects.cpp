@@ -1,4 +1,5 @@
 #include "mainwindow.hpp"
+#include "mcpplaces.hpp"
 #include "ui_mainwindow.h"
 #include "project.hpp"
 #include "canvasprofiledialog.hpp"
@@ -712,6 +713,7 @@ void MainWindow::openStripEditorDock(int projectIndex)
     auto *dock = new QDockWidget;   // a page of the project's tab: no dock features, no title row
     dock->setWindowTitle(tr("Strip — %1").arg(name));
     dock->setProperty("projectUid", projectUid);
+    dock->setProperty(McpPlaces::k_placeName, "stripPage");
     // No object name: restoreState() looks for docks by name among all the window's descendants, and would
     // pull a page out of its project's tab into the dock area, where an older saved layout had it.
     dock->setFeatures(QDockWidget::NoDockWidgetFeatures);

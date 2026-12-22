@@ -49,6 +49,7 @@ StripState::StripState(QWidget* parent)
     lay->addWidget(m_adjustments);
 
     m_excluded = new QCheckBox(tr("Excluded from colour correction"), this);
+    m_excluded->setObjectName(QStringLiteral("excluded"));
     m_excluded->setToolTip(tr("A title or credits page usually wants its own colours. The page is "
                               "rendered exactly as if the strip had no grade at all."));
     lay->addWidget(m_excluded);
@@ -131,12 +132,14 @@ void StripState::showAdjustments(const Platemaker::Models::ColourCorrection& cc)
 
         if (isColourAdjustmentEditable(a)) {
             auto* edit = new QToolButton(row);
+            edit->setObjectName(QStringLiteral("editAdjustment%1").arg(int(a)));
             edit->setText(tr("Edit"));
             edit->setToolTip(tr("Open it in the Grade tool."));
             connect(edit, &QToolButton::clicked, this, [this, a] { emit adjustmentEditRequested(a); });
             h->addWidget(edit);
         }
         auto* remove = new QToolButton(row);
+        remove->setObjectName(QStringLiteral("removeAdjustment%1").arg(int(a)));
         remove->setText(tr("Remove"));
         remove->setToolTip(tr("Takes this adjustment off the strip. The others stay, and so do page "
                               "exclusions."));

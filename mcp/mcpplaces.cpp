@@ -11,9 +11,11 @@
 #include <QFormLayout>
 #include <QGraphicsView>
 #include <QGroupBox>
+#include <QHeaderView>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMetaEnum>
@@ -57,11 +59,22 @@ QString captionOf(const QWidget& field)
     return {};
 }
 
-//! @p w's unique name: its object name; a dialog's standard button, which Qt makes, by its role ("Ok", "Cancel").
+//! What @p w is, where it shows no text of its own: its accessible name, else its tooltip.
+QString hintOf(const QWidget& w)
+{
+    return w.accessibleName().isEmpty() ? w.toolTip() : w.accessibleName();
+}
+
+//! @p w's unique name: its object name; what Qt makes itself, by what it is: a dialog's standard
+//! button by its role ("Ok", "Cancel").
 QString nameOf(const QWidget& w)
 {
+    if (const QString given = w.property(k_placeName).toString(); !given.isEmpty())
+        return given;
     if (!w.objectName().isEmpty())
         return w.objectName();
+    if (qobject_cast<const QTabBar*>(&w) && qobject_cast<const QMainWindow*>(w.parentWidget()))
+        return QStringLiteral("dockTabs");   // Qt's own, over docks that share a place
     if (const auto* box = qobject_cast<const QDialogButtonBox*>(w.parentWidget()))
         if (auto* button = qobject_cast<QAbstractButton*>(const_cast<QWidget*>(&w)))
             if (const auto standard = box->standardButton(button); standard != QDialogButtonBox::NoButton)
@@ -104,7 +117,7 @@ QJsonArray tabsOf(const QTabBar& bar, const QTabWidget* pages)
 {
     QJsonArray out;
     for (int t = 0; t < bar.count(); ++t) {
-        QJsonObject j = place("tab", pages ? pages->widget(t)->objectName() : QString(), bar.tabText(t));
+        QJsonObject j = place("tab", pages ? nameOf(*pages->widget(t)) : QString(), bar.tabText(t));
         if (t == bar.currentIndex())
             j.insert("front", true);
         out.append(j);
@@ -137,7 +150,7 @@ std::optional<QJsonObject> placeOf(const QWidget& w, bool& closed)
     }
     if (const auto* b = qobject_cast<const QAbstractButton*>(&w)) {
         const bool  box = qobject_cast<const QCheckBox*>(b) || qobject_cast<const QRadioButton*>(b);
-        QJsonObject j   = place(box ? "checkbox" : "button", name, b->text().isEmpty() ? b->toolTip() : b->text());
+        QJsonObject j   = place(box ? "checkbox" : "button", name, b->text().isEmpty() ? hintOf(w) : b->text());
         if (b->isCheckable())
             j.insert("checked", b->isChecked());
         for (const QMenu* menu : b->findChildren<QMenu*>(Qt::FindDirectChildrenOnly))
@@ -146,7 +159,7 @@ std::optional<QJsonObject> placeOf(const QWidget& w, bool& closed)
     }
     const auto field = [&](const char* kind, const QString& value) {
         const QString caption = captionOf(w);
-        QJsonObject   j       = place(kind, name, caption.isEmpty() ? w.toolTip() : caption);
+        QJsonObject   j       = place(kind, name, caption.isEmpty() ? hintOf(w) : caption);
         j.insert("value", seen(value));
         return j;
     };
@@ -170,13 +183,16 @@ std::optional<QJsonObject> placeOf(const QWidget& w, bool& closed)
         return std::nullopt;
     if (const auto* s = qobject_cast<const QAbstractSlider*>(&w); s && !w.inherits("QAbstractScrollArea"))
         return field("slider", QString::number(s->value()));
+    if (qobject_cast<const QHeaderView*>(&w))
+        return std::nullopt;
     if (const auto* v = qobject_cast<const QAbstractItemView*>(&w)) {
-        QJsonObject j = place("list", name, w.toolTip());
+        closed = false;   // a row may hold a tile
+        QJsonObject j = place("list", name, hintOf(w));
         j.insert("rows", rowsOf(*v));
         return j;
     }
     if (qobject_cast<const QGraphicsView*>(&w))
-        return place("canvas", name, w.toolTip());
+        return place("canvas", name, hintOf(w));
 
     closed = false;   // the rest hold others
     if (const auto* tabs = qobject_cast<const QTabWidget*>(&w)) {
@@ -201,7 +217,9 @@ std::optional<QJsonObject> placeOf(const QWidget& w, bool& closed)
         return j;
     }
     if (w.contextMenuPolicy() == Qt::CustomContextMenu)   // a surface with a menu of its own
-        return place("area", name, w.toolTip());
+        return place("area", name, hintOf(w));
+    if (!w.accessibleName().isEmpty())
+        return place("part", name, w.accessibleName());
     return std::nullopt;
 }
 

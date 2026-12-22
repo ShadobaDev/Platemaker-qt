@@ -32,10 +32,11 @@ inline QWidget* segmented(QWidget* parent, QButtonGroup* group, std::initializer
     return row;
 }
 
-//! A button of a segmented switch: @p text, @p tip as its tooltip.
-inline QToolButton* segment(const QString& text, const QString& tip)
+//! A button of a segmented switch named @p name: @p text, @p tip as its tooltip.
+inline QToolButton* segment(const QString& name, const QString& text, const QString& tip)
 {
     auto* b = new QToolButton;
+    b->setObjectName(name);
     b->setText(text);
     b->setToolTip(tip);
     return b;

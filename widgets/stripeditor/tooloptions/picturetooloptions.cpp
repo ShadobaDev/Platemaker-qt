@@ -51,6 +51,7 @@ PictureToolOptions::PictureToolOptions(QWidget* parent)
     lay->addWidget(m_name);
 
     auto* choose = new QPushButton(tr("Choose picture…"), this);
+    choose->setObjectName(QStringLiteral("choose"));
     choose->setToolTip(tr("The picture every placement puts down until you choose another."));
     connect(choose, &QPushButton::clicked, this, [this] { choosePicture(); });
     lay->addWidget(choose);

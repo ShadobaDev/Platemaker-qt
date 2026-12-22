@@ -47,6 +47,30 @@ def walk(place):
         yield from walk(inner)
 
 
+#! Menus filled as they open, from the author's own lists: their entries are told by their text.
+LISTS_OF_THE_AUTHORS = {"recentMenu", "stripEditorsMenu"}
+
+
+def unnamed_and_doubled(place, path=()):
+    """The places in @p place with no name, and the names given twice in one place; a tab goes by its text."""
+    names = []
+    for inner in place.get("in", []):
+        name = inner.get("name", "")
+        here = path + (name or inner.get("text", inner["kind"]),)
+        if not name and place.get("name") not in LISTS_OF_THE_AUTHORS:
+            yield "no name: " + "/".join(here)
+        if name in names:
+            yield "twice: " + "/".join(here)
+        if name:
+            names.append(name)
+        yield from unnamed_and_doubled(inner, here)
+
+
+def check_names(bridge, window):
+    faults = list(unnamed_and_doubled(json.loads(bridge.call("places", {"window": window, "hidden": True})[0])))
+    check(not faults, f"every place of {window} has a name of its own", faults[:10])
+
+
 def main():
     args = mcptest.arguments(__doc__.splitlines()[0])
     workspace = mcptest.fresh_workspace(args.work)
@@ -166,6 +190,13 @@ def main():
         profiles = json.loads(b.call("profiles")[0])
         check(any(c.get("name") == "webtoon-2pages" for c in profiles["bundle"]["canvasProfiles"]),
               "profiles reads the canvas profile")
+
+        # The strip, the script beside it and every page of the chapter are open by now.
+        b.call("show", {"project": PROJECT, "view": "workflow"})
+        check_names(b, "MainWindow")
+        for view, window in (("profiles", "ProfilesWindow"), ("presets", "PresetsDialog"), ("fonts", "FontsWindow")):
+            b.call("show", {"view": view})
+            check_names(b, window)
 
         text, error, _ = b.call("release_control")
         check(not error and "one step" in text, "release_control makes the session one step", text)

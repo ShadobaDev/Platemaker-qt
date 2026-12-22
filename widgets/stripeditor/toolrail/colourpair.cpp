@@ -124,6 +124,7 @@ ColourPair::ColourPair(QWidget* parent)
     // expresses one.
     const auto addSwatch = [this](bool secondary, QPoint at) {
         auto* b = new QToolButton(this);
+        b->setObjectName(secondary ? QStringLiteral("secondaryColour") : QStringLiteral("primaryColour"));
         b->setAutoRaise(true);
         b->setIconSize(QSize(k_iconPx, k_iconPx));
         b->setGeometry(at.x(), at.y(), k_swatch, k_swatch);
@@ -135,12 +136,14 @@ ColourPair::ColourPair(QWidget* parent)
     m_primaryButton->raise();   // the primary is the one in front, in every application that has a pair
 
     m_swapButton = new QToolButton(this);
+    m_swapButton->setObjectName(QStringLiteral("swapButton"));
     m_swapButton->setAutoRaise(true);
     m_swapButton->setIconSize(QSize(12, 12));
     m_swapButton->setGeometry(k_panelW - k_smallBtn - 4, 3, k_smallBtn, k_smallBtn);
     connect(m_swapButton, &QToolButton::clicked, this, &ColourPair::swap);
 
     m_resetButton = new QToolButton(this);
+    m_resetButton->setObjectName(QStringLiteral("resetButton"));
     m_resetButton->setAutoRaise(true);
     m_resetButton->setIconSize(QSize(12, 12));
     m_resetButton->setGeometry(3, k_panelH - k_smallBtn - 4, k_smallBtn, k_smallBtn);

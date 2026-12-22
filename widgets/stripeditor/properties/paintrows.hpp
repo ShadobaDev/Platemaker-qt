@@ -52,6 +52,17 @@ template <class Group>
 class PaintRows
 {
 public:
+    //! Names the rows' controls as those of @p part of the panel (rowName()).
+    void nameRows(const QString& part)
+    {
+        m_colour->setObjectName(rowName(part, QStringLiteral("colour")));
+        m_kind->setObjectName(rowName(part, QStringLiteral("pattern")));
+        m_second->setObjectName(rowName(part, QStringLiteral("patternColour")));
+        m_rows.nameRows(part);
+        if (m_fade)
+            m_fade->nameRows(part);
+    }
+
     /**
      * \param paint       Which Paint of the group these rows edit.
      * \param colourTitle The colour row's label, already translated ("Colour", "Shadow colour").
@@ -71,10 +82,12 @@ public:
         Paint& p = values.*paint;
 
         m_colour = new QPushButton(QCoreApplication::translate(k_trContext, "Colour"), owner);
+        m_colour->setObjectName(QStringLiteral("colour"));
         m_colour->setToolTip(grounded ? QCoreApplication::translate(k_trContext, "The colour; under a pattern, its ground.")
                                       : QCoreApplication::translate(k_trContext, "The colour, or a pattern's marks."));
         form->addRow(colourTitle, m_colour);
         m_kind = new QComboBox(owner);
+        m_kind->setObjectName(QStringLiteral("kind"));
         for (int i = 0; i <= int(Paint::k_lastKind); ++i)
             m_kind->addItem(patternTitle(static_cast<Paint::Kind>(i)), i);
         m_kind->setToolTip(grounded ? QCoreApplication::translate(k_trContext,
@@ -83,6 +96,7 @@ public:
                                           "The colour alone, or a halftone of it: dots, lines or a grid, on nothing."));
         form->addRow(QCoreApplication::translate(k_trContext, "Pattern"), m_kind);
         m_second = new QPushButton(QCoreApplication::translate(k_trContext, "Pattern colour"), owner);
+        m_second->setObjectName(QStringLiteral("second"));
         m_second->setToolTip(QCoreApplication::translate(k_trContext, "The pattern's own colour, over the ground."));
         form->addRow(QCoreApplication::translate(k_trContext, "Pattern colour"), m_second);
         m_rows.build(owner, form, "cell", k_patternRows, k_trContext, p, populating, edited);

@@ -110,12 +110,17 @@ void MainWindow::manageProfiles(ProfileKind tab, const QString& showId, bool mod
     auto* dlgp = new QDialog(this);
     dlgp->setAttribute(Qt::WA_DeleteOnClose);
     QDialog& dlg = *dlgp;
+    dlg.setObjectName(QStringLiteral("ProfilesWindow"));
     dlg.setWindowTitle(tr("Profiles"));
     auto* tabs   = new QTabWidget(&dlg);
+    tabs->setObjectName(QStringLiteral("tabs"));
     auto* canvas = new ManageCanvasProfilesDialog;
     auto* output = new ManageOutputProfilesDialog;
     canvas->embed();
     output->embed();
+    // Both have the same buttons: each is a place of its own on the assistant's map.
+    canvas->setAccessibleName(tr("Canvas"));
+    output->setAccessibleName(tr("Output"));
     tabs->addTab(canvas, tr("Canvas"));
     tabs->addTab(output, tr("Output"));
     setUpCanvasManager(*canvas);

@@ -213,6 +213,7 @@ void MainWindow::fontsWindow(bool modal, const QStringList& marked)
     auto *dlg = new QDialog(this);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     m_fontsWindow = dlg;
+    dlg->setObjectName(QStringLiteral("FontsWindow"));
     dlg->setWindowTitle(tr("Fonts"));
     auto *layout = new QVBoxLayout(dlg);
 
@@ -220,6 +221,7 @@ void MainWindow::fontsWindow(bool modal, const QStringList& marked)
     ownIntro->setWordWrap(true);
     layout->addWidget(ownIntro);
     auto *own = new QTreeWidget(dlg);
+    own->setObjectName(QStringLiteral("workspaceFonts"));
     own->setRootIsDecorated(false);
     own->setSelectionMode(QAbstractItemView::ExtendedSelection);
     own->setHeaderLabels({tr("Family"), tr("Style"), tr("File"), tr("Status"), tr("Also installed")});
@@ -229,6 +231,7 @@ void MainWindow::fontsWindow(bool modal, const QStringList& marked)
     missingIntro->setWordWrap(true);
     layout->addWidget(missingIntro);
     auto *missing = new QTreeWidget(dlg);
+    missing->setObjectName(QStringLiteral("missingFonts"));
     missing->setRootIsDecorated(false);
     missing->setHeaderLabels({tr("Family"), tr("Objects")});
     layout->addWidget(missing);
@@ -237,6 +240,9 @@ void MainWindow::fontsWindow(bool modal, const QStringList& marked)
     auto *addBtn   = buttons->addButton(tr("Add font…"), QDialogButtonBox::ActionRole);
     auto *showBtn  = buttons->addButton(tr("Show folder"), QDialogButtonBox::ActionRole);
     auto *installBtn = buttons->addButton(tr("Install"), QDialogButtonBox::ActionRole);
+    addBtn->setObjectName(QStringLiteral("addFont"));
+    showBtn->setObjectName(QStringLiteral("showFolder"));
+    installBtn->setObjectName(QStringLiteral("install"));
     installBtn->setToolTip(tr("Install the selected fonts for your user account, so other programs — and "
                               "Platemaker outside this workspace — can use them. No administrator rights."));
     connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);

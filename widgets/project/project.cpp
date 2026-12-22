@@ -808,8 +808,9 @@ void Project::refreshWorkflowMap()
     };
     auto gap = [this](int row) { m_workflowGrid->setRowMinimumHeight(row, k_workflowGap); };
     auto addFixed = [this, place](const QString& title, const QString& subtitle, const std::function<void()>& jump,
-                                  int row, int column) {
+                                  int row, int column, const QString& name) {
         auto* c = new StageCard;
+        c->setObjectName(name);
         c->setKind(StageCard::Kind::Fixed);
         c->setTitle(title);
         c->setSubtitle(subtitle);
@@ -821,10 +822,10 @@ void Project::refreshWorkflowMap()
 
     // The pages, down the first column.
     int row = 0;
-    StageCard* const inputs = addFixed(tr("Inputs"), tr("%1 pages").arg(nInputs), goPages, row++, PagesColumn);
+    StageCard* const inputs = addFixed(tr("Inputs"), tr("%1 pages").arg(nInputs), goPages, row++, PagesColumn, QStringLiteral("card-inputs"));
     gap(row++);
     const int cropRow = row;
-    StageCard* const crop = addFixed(tr("Margin crop"), tr("trim scan edges"), goPages, row++, PagesColumn);
+    StageCard* const crop = addFixed(tr("Margin crop"), tr("trim scan edges"), goPages, row++, PagesColumn, QStringLiteral("card-crop"));
     gap(row++);
 
     // Colour correction (optional), with exactly the grammar of Text & bubbles: greyed while there
@@ -832,6 +833,7 @@ void Project::refreshWorkflowMap()
     // and "−" to take it back out. What "−" removes is the grade itself — there is no switch that could
     // leave a grade parked where the render will not run it.
     auto* const grade = new StageCard;
+    grade->setObjectName(QStringLiteral("card-grade"));
     {
         StageCard* const c = grade;
         c->setKind(StageCard::Kind::Optional);
@@ -847,15 +849,16 @@ void Project::refreshWorkflowMap()
     }
     gap(row++);
 
-    StageCard* const resize = addFixed(tr("Resize"), tr("fit canvas width"), goPages, row++, PagesColumn);
+    StageCard* const resize = addFixed(tr("Resize"), tr("fit canvas width"), goPages, row++, PagesColumn, QStringLiteral("card-resize"));
     gap(row++);
-    StageCard* const slice = addFixed(tr("Slice"), tr("cut to slices"), goPages, row++, PagesColumn);
+    StageCard* const slice = addFixed(tr("Slice"), tr("cut to slices"), goPages, row++, PagesColumn, QStringLiteral("card-slice"));
 
     // Text & bubbles (optional), what the strip editor makes. A bubble only exists once authored in the
     // editor, so there is no in-place "+" — Edit / click / double-click open the editor; "−" clears the
     // overlays once there are any.
     const bool tbOn = nOverlays > 0;
     auto* lettering = new StageCard;
+    lettering->setObjectName(QStringLiteral("card-lettering"));
     lettering->setKind(StageCard::Kind::Optional);
     lettering->setTitle(tr("Text & bubbles"));
     lettering->setActive(tbOn);
@@ -869,6 +872,7 @@ void Project::refreshWorkflowMap()
     // The script (optional), in its own editor, which offers to make one while there is none.
     const bool scriptOn = m_scriptPages >= 0;
     auto* script = new StageCard;
+    script->setObjectName(QStringLiteral("card-script"));
     script->setKind(StageCard::Kind::Optional);
     script->setTitle(tr("Script"));
     script->setActive(scriptOn);
@@ -882,6 +886,7 @@ void Project::refreshWorkflowMap()
     // Sync strip (optional): the strip editor comparing the bubbles with the script. Nothing to compare
     // until there is a script.
     auto* sync = new StageCard;
+    sync->setObjectName(QStringLiteral("card-sync"));
     sync->setKind(StageCard::Kind::Optional);
     sync->setTitle(tr("Sync strip"));
     sync->setActive(scriptOn);
@@ -896,9 +901,9 @@ void Project::refreshWorkflowMap()
 
     // Overlay: where both lines meet, the bubbles drawn onto the slices.
     StageCard* const overlay =
-        addFixed(tr("Overlay"), tr("bubbles onto slices"), openEditor(QStringLiteral("bubble")), row++, LetteringColumn);
+        addFixed(tr("Overlay"), tr("bubbles onto slices"), openEditor(QStringLiteral("bubble")), row++, LetteringColumn, QStringLiteral("card-overlay"));
     gap(row++);
-    StageCard* const output = addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goPages, row++, LetteringColumn);
+    StageCard* const output = addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goPages, row++, LetteringColumn, QStringLiteral("card-output"));
     m_workflowGrid->setRowStretch(row, 1);   // the map at the top of a tall panel
 
     sheet->join(inputs, crop);

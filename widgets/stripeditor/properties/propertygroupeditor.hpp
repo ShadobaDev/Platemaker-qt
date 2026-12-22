@@ -42,6 +42,13 @@ inline bool commitWaitsForRelease(QTimer* timer)
 }
 
 
+//! The object name of a shared row's control: @p key, told apart by @p part where a panel has several ("outline",
+//! "colour" → "outlineColour").
+inline QString rowName(const QString& part, const QString& key)
+{
+    return part.isEmpty() ? key : part + key.left(1).toUpper() + key.mid(1);
+}
+
 //! Side of a colour chip, in pixels. Small enough to read as a swatch rather than a picture.
 inline constexpr int k_swatchPx = 16;
 

@@ -1,6 +1,9 @@
 """Prints a checksum of every balloon file and output slice the demo gives with a fixed set of balloons (balloons.json),
 so two systems can be compared: a project must come out the same wherever it is edited and rendered.
 
+The balloons say nothing: letters are outlined by each system's own font engine, a hundredth of a pixel apart, which is
+left so. All the rest is the same to the last byte, so nothing here is compared within a margin.
+
 Usage: python -I tests/mcp/digest.py --exe <build>/Platemaker [--work DIR] > one-system.txt
 Run it on each system and compare the two outputs; they must not differ.
 """
@@ -24,7 +27,6 @@ def main():
         b.call("workspace_open", {"path": workspace.as_posix(), "discard": True})
         mcptest.rendered(b, PROJECT)   # the strip needs its pages
         b.call("take_control", {"application": "mcp-test"})
-        b.call("font_add", {"files": [(mcptest.REPO / "fonts" / "AlegreyaSansSC-Bold.ttf").as_posix()]})
         for balloon in balloons:
             text, error, _ = b.call("object_write", {"project": PROJECT, "object": balloon})
             if error:

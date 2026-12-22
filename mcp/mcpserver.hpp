@@ -46,7 +46,10 @@ class McpServer : public QObject
     Q_OBJECT
 
 public:
-    //! The socket's name: one per user, so two users of one machine never meet.
+    //! The environment variable that names the socket instead, for the application and its bridge alike.
+    static constexpr char k_socketVariable[] = "PLATEMAKER_MCP_SOCKET";
+
+    //! The socket's name: one per user, so two users of one machine never meet; k_socketVariable's if set.
     [[nodiscard]] static QString socketName();
 
     //! Listens, when on, under @p name (another name only for tests).

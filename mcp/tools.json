@@ -35,6 +35,16 @@
       "inputSchema": {"type": "object", "properties": {}}
     },
     {
+      "name": "workspace_open",
+      "title": "opened a workspace",
+      "kind": "control",
+      "description": "Opens a workspace file (*.platemaker.json) in place of the one open, as File, Open Workspace... does. Only while nobody is in control: call it before take_control. If the open workspace has unsaved changes it is refused, unless discard is true; ask the author before discarding. Then show opens a project on the page you want.",
+      "inputSchema": {"type": "object", "properties": {
+        "path": {"type": "string", "description": "The workspace file; a relative path is from the open workspace's folder."},
+        "discard": {"type": "boolean", "description": "Drop the open workspace's unsaved changes (default false: refused)."}
+      }, "required": ["path"]}
+    },
+    {
       "name": "project",
       "title": "read a project",
       "kind": "read",

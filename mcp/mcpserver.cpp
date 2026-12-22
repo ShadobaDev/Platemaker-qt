@@ -30,6 +30,9 @@ void McpSettings::save() const
 
 QString McpServer::socketName()
 {
+    // Another name for a second instance beside the author's (a test of a fresh build); the bridge reads it too.
+    if (const QString asked = qEnvironmentVariable(k_socketVariable); !asked.isEmpty())
+        return asked;
     QString user = qEnvironmentVariable("USERNAME");   // Windows
     if (user.isEmpty())
         user = qEnvironmentVariable("USER");

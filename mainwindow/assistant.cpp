@@ -15,6 +15,8 @@
 
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
 
+#include <QApplication>
+#include <QDir>
 #include <QDockWidget>
 #include <QFileInfo>
 #include <QHash>
@@ -144,6 +146,31 @@ void MainWindow::registerAssistantTools()
                                        {"projects", projects},
                                        {"canvasProfiles", canvas},
                                        {"outputProfiles", output}}));
+    });
+
+    // Outside a session: opening closes the workspace a session's step would be undone in. Never a dialog of its
+    // own; one the opening raises (a folder held elsewhere) the author answers, since nothing locks them out.
+    tools.bind(QStringLiteral("workspace_open"), [this](const QJsonObject& a, const McpTools::Peer&) {
+        if (m_assistantControl->inSession())
+            return McpTools::text(QStringLiteral("Release control first: opening a workspace closes the one your "
+                                                 "job would be undone in."), true);
+        if (QApplication::activeModalWidget())
+            return McpTools::text(QStringLiteral("Platemaker is busy: a dialog is open."), true);
+        if (m_rendering)
+            return McpTools::text(QStringLiteral("A render is running: open the workspace once it is done."), true);
+        const QString path = assistantPath(a.value("path").toString(), false, nullptr);
+        if (!QFileInfo(path).isFile())
+            return McpTools::text(QStringLiteral("No file %1.").arg(QDir::toNativeSeparators(path)), true);
+        if (isWorkspaceModified() && !a.value("discard").toBool(false))
+            return McpTools::text(QStringLiteral("The open workspace has unsaved changes: ask the author, then "
+                                                 "discard: true drops them."), true);
+        loadWorkspace(path);
+        if (QFileInfo(m_workspacePath) != QFileInfo(path))
+            return McpTools::text(QStringLiteral("%1 was not opened; the action log says why.")
+                                      .arg(QDir::toNativeSeparators(path)), true);
+        return McpTools::text(QStringLiteral("Opened %1: %2 project(s); the workspace tool lists them.")
+                                  .arg(QDir::toNativeSeparators(m_workspacePath))
+                                  .arg(m_workspace.projectItems.size()));
     });
 
     tools.bind(QStringLiteral("project"), [this](const QJsonObject& a, const McpTools::Peer&) {

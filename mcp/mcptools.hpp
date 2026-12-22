@@ -45,7 +45,8 @@ public:
     {
         Read,      //!< Changes nothing: runs any time.
         Write,     //!< Changes the document: only through the write gate (a session held by this peer).
-        Control,   //!< Starts or ends a session: hidden, like writes, while read-only.
+        Control,   //!< The session's own business, outside a session's step: take or release control, open a
+                   //!< workspace. Hidden, like writes, while read-only.
     };
 
     //! Runs a tool on its arguments, for @p peer; answers a `tools/call` result (see text()).

@@ -67,6 +67,8 @@ public:
 
     //! The colour of the agent in control, for what its writes light up; invalid outside a session.
     [[nodiscard]] QColor sessionColour() const { return m_session ? m_session->agent.colour : QColor(); }
+    //! Whether an assistant is in control now.
+    [[nodiscard]] bool inSession() const { return m_session.has_value(); }
 
     /**
      * \brief Recognises the agent of @p peer by what it tells, its application first — what the author sees and

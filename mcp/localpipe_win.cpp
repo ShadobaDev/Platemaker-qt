@@ -229,6 +229,11 @@ Listener::~Listener()
 struct Client::Impl
 {
     HANDLE pipe = INVALID_HANDLE_VALUE;
+    //! Set by interrupt(), and stays set: a read started after it ends at once, where a CancelIoEx() between two
+    //! reads would be lost and the next one would wait for ever.
+    HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+
+    ~Impl() { CloseHandle(stop); }
 };
 
 Client::Client()
@@ -269,18 +274,26 @@ QByteArray Client::read()
 {
     if (!m_open)
         return {};
+    if (WaitForSingleObject(d->stop, 0) == WAIT_OBJECT_0)
+        return {};
     QByteArray buffer(k_buffer, Qt::Uninitialized);
     OVERLAPPED ov{};
-    ov.hEvent      = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    const qint64 n = finish(d->pipe, ov, ReadFile(d->pipe, buffer.data(), k_buffer, nullptr, &ov));
+    ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    qint64 n  = -1;
+    if (ReadFile(d->pipe, buffer.data(), k_buffer, nullptr, &ov) || GetLastError() == ERROR_IO_PENDING) {
+        const HANDLE ends[] = {ov.hEvent, d->stop};
+        if (WaitForMultipleObjects(2, ends, FALSE, INFINITE) != WAIT_OBJECT_0)
+            CancelIoEx(d->pipe, &ov);   // interrupted
+        DWORD moved = 0;   // the read must end, done or cancelled, before its buffer goes
+        n = GetOverlappedResult(d->pipe, &ov, &moved, TRUE) ? qint64(moved) : -1;
+    }
     CloseHandle(ov.hEvent);
     return n > 0 ? buffer.left(int(n)) : QByteArray();
 }
 
 void Client::interrupt()
 {
-    if (m_open)
-        CancelIoEx(d->pipe, nullptr);
+    SetEvent(d->stop);
 }
 
 void Client::close()

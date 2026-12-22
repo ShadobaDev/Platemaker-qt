@@ -253,6 +253,21 @@ TEST(LocalPipe, TheListenerKnowsWhichProcessConnected)
     client.close();
 }
 
+TEST(LocalPipe, AClientInterruptedBeforeItReadsDoesNotWait)
+{
+    LocalPipe::Listener listener;
+    QString             error;
+    const QString       name = testSocketName();
+    ASSERT_TRUE(listener.listen(name, error)) << error.toStdString();
+    LocalPipe::Client client;
+    ASSERT_TRUE(client.connect(name, k_waitMs));
+    // The bridge's way out when its input ends: the reader may not have begun its read yet, and must not then
+    // wait for an answer for ever.
+    client.interrupt();
+    EXPECT_TRUE(client.read().isEmpty());
+    client.close();
+}
+
 TEST(McpServer, ASecondListenerUnderTheSameNameIsRefused)
 {
     const QString name = testSocketName();

@@ -424,6 +424,7 @@ void makeFlat(QTextEdit* edit, const QString& text)
     edit->setAcceptRichText(false);
     edit->setPlainText(text);
     edit->setFrameShape(QFrame::NoFrame);
+    edit->viewport()->setAutoFillBackground(false);   // on its card's ground, not on a field of its own
     edit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     edit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     // A fixed height alone still lets the edit's Expanding policy make its text-box and page-box take a share of a

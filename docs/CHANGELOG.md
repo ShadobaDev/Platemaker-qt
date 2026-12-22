@@ -20,6 +20,8 @@
 - **A new output profile starts with sensible format options**: JPEG quality 90, WebP quality 80 and effort 4, PNG
   compression 6. They all started at their lowest value, so a JPEG profile saved without touching them gave slices
   of quality 1. Check the profiles you made with **New…**; editing and duplicating were not affected.
+- **On Windows 10** the panels' maximise and close buttons are visible, a group's line runs at its title's height, the
+  number boxes show the bar behind their value, and no line is stark white.
 
 ## [1.6.0] — 21.12.2026
 

@@ -30,14 +30,18 @@ void AppTheme::apply(QApplication& app)
     const bool forceFusion = qEnvironmentVariableIsSet("PM_FORCE_FUSION");
     const bool nativeDarkCapable = !forceFusion &&
         QOperatingSystemVersion::current() >= QOperatingSystemVersion::Windows11;
+#elif defined(Q_OS_MACOS)
+    const bool nativeDarkCapable = true;    // honours the scheme itself
 #else
-    const bool nativeDarkCapable = true;   // macOS / Fusion honour the scheme themselves
+    // Linux: whether the scheme darkens anything depends on the desktop, and without one Qt knows it does not.
+    // Fusion with our palette looks the same on all of them.
+    const bool nativeDarkCapable = false;
 #endif
 
     app.styleHints()->setColorScheme(Qt::ColorScheme::Dark);
 
     // Menu-bar icon+text proxy over the platform style (QMenuBar shows only one otherwise): the native
-    // default where it can render dark (windows11), otherwise Fusion (Win10). AppStyle
+    // default where it can render dark (windows11), otherwise Fusion (Win10, Linux). AppStyle
     // inherits QProxyStyle's constructors, so the key selects the wrapped base.
     app.setStyle(nativeDarkCapable ? new AppStyle
                                    : new AppStyle(QStringLiteral("Fusion")));
@@ -69,7 +73,7 @@ void AppTheme::apply(QApplication& app)
         app.setStyleSheet(QString::fromUtf8(look.readAll()));
 }
 
-// An explicit dark palette for the Fusion fallback (Windows 10). Fusion's own standard palette is
+// An explicit dark palette for the Fusion path (Windows 10, Linux). Fusion's own standard palette is
 // light, and QStyleHints::setColorScheme(Dark) does not reliably darken it on the Win10 platform
 // theme — so palette-driven text (menu items, list rows with no explicit colour) comes out black on
 // the app's dark chrome, readable only when a selection/hover paints the OS accent behind it. A
@@ -85,7 +89,7 @@ QPalette AppTheme::fusionDarkPalette()
     // The system's accent, as the platform theme reports it: Fusion's own palette would bring a blue of its own.
     const QColor accent = QGuiApplication::palette().color(QPalette::Accent);
 
-    QPalette p;
+    QPalette p(window, window);   // the edges' shades come from it: a plain QPalette leaves them white
     p.setColor(QPalette::Window,          window);
     p.setColor(QPalette::WindowText,      text);
     p.setColor(QPalette::Base,            base);

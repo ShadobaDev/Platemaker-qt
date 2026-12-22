@@ -152,10 +152,9 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   so only an old workspace has an empty id. Pick one: refuse (the fallback then serves only a stale id) or
   render with the fallback (the guard goes).
 
-- [ ] **Check the look on Linux.** `AppTheme` gives every platform the dark scheme, `AppStyle` over the
-  platform's default style and the application stylesheet; Windows 10 gets Fusion with an explicit dark
-  palette, Windows 11 its native windows11 style. Linux keeps its default style with no palette of ours,
-  which has not been looked at: if it renders light or plain, give it the Fusion path's palette as Windows 10.
+- [ ] **Check the look on a Linux desktop.** Linux has Fusion with our dark palette, as Windows 10. Not seen yet on a
+  real desktop: the window frames, the assistant's bar, and the desktop's own font. One wider than Segoe UI (DejaVu
+  Sans) cuts the strip editor's properties and the project status: make them fit it.
 
 - [ ] **Adopt an imported drawing as a balloon** — a hand-drawn silhouette (someone's own SVG) becomes a
   real parametric object: recolourable, styleable, and able to grow tails. Today an import is artwork

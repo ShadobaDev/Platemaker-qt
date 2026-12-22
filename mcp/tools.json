@@ -24,7 +24,17 @@
       "kind": "read",
       "description": "A picture of a Platemaker window as it is on screen now, in its logical pixels: the main window, or another open window (a dialog, a floating panel) named by its title. It shows what the author sees; it does not open or switch anything.",
       "inputSchema": {"type": "object", "properties": {
-        "window": {"type": "string", "description": "Optional: the title of the window to picture; the main window if left out."}
+        "window": {"type": "string", "description": "Optional: the name or title of the window to picture, as places gives them; the main window if left out."}
+      }}
+    },
+    {
+      "name": "places",
+      "title": "looked at the map",
+      "kind": "read",
+      "description": "The map of the application, read as it is now. Without window: the windows open. With window: every place in it (menus and their entries, tabs, buttons, fields, lists), nested as the author sees them, each with its name (unique in the window) and the text the author sees on it, so find what the author calls \"Manage profiles…\" by its text. A menu that is filled only as it opens has no entries here.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: a window's name or title."},
+        "hidden": {"type": "boolean", "description": "Also the places not shown now (default false), each marked hidden."}
       }}
     },
     {

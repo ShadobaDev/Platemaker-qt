@@ -1,10 +1,13 @@
 #include "mcpcontrol.hpp"
 #include "history.hpp"
+#include "mcpplaces.hpp"
 #include "mcpserver.hpp"
 
 #include <QApplication>
 #include <QBuffer>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPainter>
@@ -56,17 +59,13 @@ const KnownAgent* known(const QString& said)
     return nullptr;
 }
 
-//! The application's windows on screen: a window, a dialog, a floating dock (a tool window); not a menu or a
-//! tooltip. By type: Qt::Popup's flag holds Qt::Window's bit, so a mask test would turn every window away.
-QList<QWidget*> windowsOnScreen()
+//! What a tool answers when no window on screen is @p asked.
+QString noWindow(const QString& asked)
 {
-    QList<QWidget*> windows;
-    for (QWidget* w : QApplication::topLevelWidgets()) {
-        const Qt::WindowType type = w->windowType();
-        if (w->isVisible() && (type == Qt::Window || type == Qt::Dialog || type == Qt::Tool))
-            windows << w;
-    }
-    return windows;
+    QStringList windows;
+    for (const QWidget* w : McpPlaces::windowsOnScreen())
+        windows << w->windowTitle();
+    return QStringLiteral("No window \"%1\". The windows: %2.").arg(asked, windows.join(QStringLiteral(", ")));
 }
 
 //! The frame drawn around a window while an assistant is in control; clicks go through it to nothing (the lock).
@@ -147,6 +146,21 @@ McpControl::McpControl(McpServer& server, QWidget& window, std::function<QList<H
     tools.bind(QStringLiteral("take_control"), [this](const QJsonObject& a, const McpTools::Peer& p) { return take(a, p); });
     tools.bind(QStringLiteral("release_control"), [this](const QJsonObject&, const McpTools::Peer& p) { return release(p); });
     tools.bind(QStringLiteral("screenshot"), [this](const QJsonObject& a, const McpTools::Peer&) { return screenshot(a); });
+    // The map: the windows, or one window's places.
+    tools.bind(QStringLiteral("places"), [](const QJsonObject& a, const McpTools::Peer&) {
+        const QString asked = a.value("window").toString();
+        if (asked.isEmpty()) {
+            QJsonArray windows;
+            for (const QWidget* w : McpPlaces::windowsOnScreen())
+                windows.append(McpPlaces::windowLine(*w));
+            return McpTools::text(QString::fromUtf8(QJsonDocument(windows).toJson(QJsonDocument::Compact)));
+        }
+        const QWidget* window = McpPlaces::windowNamed(asked);
+        if (!window)
+            return McpTools::text(noWindow(asked), true);
+        return McpTools::text(QString::fromUtf8(
+            QJsonDocument(McpPlaces::map(*window, a.value("hidden").toBool(false))).toJson(QJsonDocument::Compact)));
+    });
     tools.setWriteGate([this](const McpTools::Peer& p) { return refusal(p); });
     tools.setObserver([this](const McpTools::Peer& p, const McpTools::Tool& tool) {
         if (m_session && m_session->peer == p.id) {
@@ -256,19 +270,8 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
 {
     QWidget*      target = &m_window;
     const QString title  = arguments.value("window").toString();
-    if (!title.isEmpty()) {
-        target = nullptr;
-        QStringList titles;
-        for (QWidget* w : windowsOnScreen()) {
-            titles << w->windowTitle();
-            if (w->windowTitle() == title)
-                target = w;
-        }
-        if (!target)
-            return McpTools::text(QStringLiteral("No window \"%1\". The windows: %2.")
-                                      .arg(title, titles.join(QStringLiteral(", "))),
-                                  true);
-    }
+    if (!title.isEmpty() && !(target = McpPlaces::windowNamed(title)))
+        return McpTools::text(noWindow(title), true);
 
     // The frame and the bars are not part of the window: hidden for the grab, shown again before the screen
     // is painted, so the author sees at most a flicker.
@@ -326,8 +329,6 @@ QString rgba(const QColor& c, double alpha)
 //! A window's title bar lower than this is no title bar (a window the system draws no frame for): the bar then lies
 //! across the top of the window itself.
 constexpr int k_minTitleBar = 12;
-//! Marks a bar's own window, so it is not dressed in turn.
-constexpr char k_isBar[] = "platemakerAssistantBar";
 
 } // namespace
 
@@ -348,7 +349,7 @@ void McpControl::placeBar(QWidget* bar)
 
 void McpControl::dress(QWidget* window)
 {
-    if (window->property(k_isBar).toBool())
+    if (window->property(McpPlaces::k_notAPlace).toBool())
         return;
     for (const QPointer<QWidget>& f : std::as_const(m_frames))
         if (f && f->parentWidget() == window)
@@ -357,7 +358,7 @@ void McpControl::dress(QWidget* window)
     m_frames << new Frame(window, colour);
 
     auto* bar = new QWidget(window, Qt::Tool | Qt::FramelessWindowHint);
-    bar->setProperty(k_isBar, true);
+    bar->setProperty(McpPlaces::k_notAPlace, true);
     bar->setAttribute(Qt::WA_ShowWithoutActivating);
     inColour(bar, colour);
     auto* row = new QHBoxLayout(bar);
@@ -398,7 +399,7 @@ void McpControl::dress(QWidget* window)
 
 void McpControl::showHud()
 {
-    for (QWidget* w : windowsOnScreen())
+    for (QWidget* w : McpPlaces::windowsOnScreen())
         dress(w);
     m_tick->start();
 }

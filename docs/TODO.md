@@ -328,10 +328,11 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   in its view or window. The control session: frame and bar on every window, HALT, one undo step, keep or undo
   after a halt. Local pipe only, no network library. The wiki's *AI assistant* pages describe it.
 
-- [ ] **The assistant: more it can do.**
-  - *Screenshots for the manual:* named screens in named states drawn to images, so the manual's pictures are
-    regenerated rather than retaken by hand.
-  - *Linux and macOS:* the Unix-socket side of the local pipe is written but has never run.
+- [ ] **Screenshots for the manual.** Named screens in named states drawn to images, so the manual's pictures are
+  regenerated rather than retaken by hand: the demo of `tests/mcp` driven through the assistant's tools.
+
+- [ ] **The assistant on Linux.** The Unix-socket side of the local pipe is written but has never run: built and
+  checked with `tests/mcp` on Linux. macOS is not planned: there is no Mac to build or run it on.
 
 - [ ] **Sketch templates from a description.** An assistant builds a page's rough from the author's
   description: the panel layout, stick figures in their poses, a background in perspective. The pages stay

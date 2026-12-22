@@ -41,6 +41,12 @@ def objects(bridge):
     return {o["uid"]: o for page in outline(bridge)["pages"] for o in page["objects"]}
 
 
+def walk(place):
+    for inner in place.get("in", []) + place.get("tabs", []):
+        yield inner
+        yield from walk(inner)
+
+
 def main():
     args = mcptest.arguments(__doc__.splitlines()[0])
     workspace = mcptest.fresh_workspace(args.work)
@@ -68,6 +74,15 @@ def main():
         check(len(pages) == 3 and all(p["count"] == 0 for p in pages), "the demo: 3 pages, no objects")
         check(mcptest.rendered(b, PROJECT)["last"]["rendered"] == [PROJECT], "render (anyway) renders the chapter")
 
+        # The map: found by what the author reads.
+        windows = json.loads(b.call("places")[0])
+        check([w.get("name") for w in windows] == ["MainWindow"], "places gives the windows open", windows)
+        places = {p.get("text"): p for p in walk(json.loads(b.call("places", {"window": "MainWindow"})[0]))}
+        check(places.get("Manage profiles…", {}).get("kind") == "entry" and places["Manage profiles…"].get("name"),
+              "places finds a menu's entry by its text, with its name")
+        text, error, _ = b.call("places", {"window": "No such"})
+        check(error and "The windows:" in text, "places says which windows there are when asked for another", text)
+
         text, error, _ = b.call("balloon_add", {"project": PROJECT, "page": "001.png", "text": "No."})
         check(error and "take_control" in text, "a write outside a session is refused", text)
         b.call("take_control", {"application": "mcp-test"})
@@ -77,6 +92,10 @@ def main():
                                                 "level": 0.5})
         uid = text.split()[-1].rstrip(".")
         check(not error and uid in objects(b), "balloon_add adds a balloon", text)
+        in_front = [p["text"] for p in walk(json.loads(b.call("places", {"window": "MainWindow"})[0]))
+                    if p["kind"] == "tab" and p.get("front")]
+        check("Strip" in in_front and PROJECT in in_front,
+              "places tells the chapter and the page in front", in_front)
         b.call("text_set", {"project": PROJECT, "object": uid, "text": "Over here!"})
         check(objects(b)[uid].get("text") == ["Over here!"], "text_set changes its words")
         before = objects(b)[uid]

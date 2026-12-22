@@ -37,6 +37,9 @@ namespace {
 
 //! The longest the assistant's frame may be asked to stay, in seconds.
 constexpr int k_maxMarkSeconds = 60;
+//! The pause between an assistant's changes: up to this, in steps of this, in milliseconds.
+constexpr int k_maxPaceMs  = 5000;
+constexpr int k_paceStepMs = 250;
 
 //! The lines a command box shows, and a configuration box.
 constexpr int k_commandLines = 2;
@@ -141,6 +144,14 @@ QWidget* PreferencesDialog::assistantPage()
     m_markSeconds->setSpecialValueText(tr("None"));
     m_markSeconds->setValue(now.markSeconds);
     m_markSeconds->setToolTip(tr("How long a frame in the assistant's colour stays around what it changed."));
+    m_pace = new QSpinBox(page);
+    m_pace->setRange(0, k_maxPaceMs);
+    m_pace->setSingleStep(k_paceStepMs);
+    m_pace->setSuffix(tr(" ms"));
+    m_pace->setSpecialValueText(tr("None"));
+    m_pace->setValue(now.paceMs);
+    m_pace->setToolTip(tr("The least time between two of the assistant's changes, so you can follow them. It reads "
+                          "and looks without waiting."));
     auto* local = new QLabel(tr("Local only: Platemaker opens no network connection. The assistant's MCP client "
                                 "starts Platemaker with the word \u201c%1\u201d, and that reaches this window.")
                                  .arg(QLatin1String(McpBridge::k_option)),
@@ -197,6 +208,7 @@ QWidget* PreferencesDialog::assistantPage()
     clientRow->addRow(tr("Assistant:"), client);
     auto* markRow = new QFormLayout;
     markRow->addRow(tr("Frame around its changes:"), m_markSeconds);
+    markRow->addRow(tr("Pause between its changes:"), m_pace);
 
     box->addWidget(m_assistant);
     box->addWidget(m_readOnly);
@@ -313,7 +325,7 @@ void PreferencesDialog::accept()
     }
 
     const McpSettings assistant{m_assistant->isChecked(), m_readOnly->isChecked(), m_markSeconds->value(),
-                                m_writeAnywhere->isChecked()};
+                                m_writeAnywhere->isChecked(), m_pace->value()};
     assistant.save();
     for (QWidget* window : QApplication::topLevelWidgets())
         if (auto* server = window->findChild<McpServer*>())

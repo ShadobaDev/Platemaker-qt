@@ -102,6 +102,15 @@ const McpTools::Tool* McpTools::find(const QString& name) const
     return nullptr;
 }
 
+bool McpTools::changes(const QByteArray& message) const
+{
+    const QJsonObject request = QJsonDocument::fromJson(message).object();
+    if (request.value("method").toString() != QLatin1String("tools/call"))
+        return false;
+    const Tool* tool = find(request.value("params").toObject().value("name").toString());
+    return tool && tool->kind == Kind::Write;
+}
+
 QByteArray McpTools::handle(const QByteArray& message, Peer& peer) const
 {
     QJsonParseError    parse{};

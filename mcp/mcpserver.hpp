@@ -4,6 +4,7 @@
 #include "localpipe.hpp"
 #include "mcptools.hpp"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 
@@ -20,6 +21,8 @@ struct McpSettings
     int  markSeconds = k_defaultMarkSeconds;   //!< How long that frame stays.
     //! Whether it may write a file outside the workspace's folder (a preset pack, a font); off by default.
     bool writeAnywhere = false;
+    //! The least time between two of its changes, in milliseconds, so the author can follow them; 0, none.
+    int  paceMs = 0;
 
     //! markSeconds in milliseconds, as a timer takes it.
     [[nodiscard]] int markMs() const
@@ -73,6 +76,8 @@ private:
     void serve(LocalPipe::Connection* connection);
 
     QString       m_name;
+    int           m_paceMs = 0;          //!< McpSettings::paceMs.
+    QElapsedTimer m_sinceWrite;          //!< Since the last change ended; invalid before the first.
     McpTools      m_tools;
     LocalPipe::Listener* m_listener = nullptr;
     int                  m_lastPeer = 0;   //!< Connections are numbered from 1, never reused.

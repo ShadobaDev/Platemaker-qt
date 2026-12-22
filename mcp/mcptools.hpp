@@ -86,6 +86,8 @@ public:
      * \return The answer, compact JSON on one line without a line break; empty for a notification.
      */
     [[nodiscard]] QByteArray handle(const QByteArray& message, Peer& peer) const;
+    //! Whether @p message calls a tool that changes the document (Kind::Write): what McpSettings::paceMs spaces out.
+    [[nodiscard]] bool changes(const QByteArray& message) const;
 
     //! A `tools/call` result holding @p text; @p error marks a tool that failed (the assistant reads why).
     [[nodiscard]] static QJsonObject text(const QString& text, bool error = false);

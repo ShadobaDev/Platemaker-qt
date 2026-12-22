@@ -1,6 +1,10 @@
 #include "mcpserver.hpp"
 
+#include <QPointer>
 #include <QSettings>
+#include <QTimer>
+
+#include <functional>
 
 #include <memory>
 #include <utility>
@@ -10,13 +14,15 @@ constexpr char k_enabledKey[]  = "assistant/enabled";
 constexpr char k_readOnlyKey[] = "assistant/readOnly";
 constexpr char k_markKey[]     = "assistant/markSeconds";
 constexpr char k_anywhereKey[] = "assistant/writeAnywhere";
+constexpr char k_paceKey[]     = "assistant/paceMs";
 } // namespace
 
 McpSettings McpSettings::load()
 {
     const QSettings s;
     return {s.value(k_enabledKey, false).toBool(), s.value(k_readOnlyKey, false).toBool(),
-            s.value(k_markKey, k_defaultMarkSeconds).toInt(), s.value(k_anywhereKey, false).toBool()};
+            s.value(k_markKey, k_defaultMarkSeconds).toInt(), s.value(k_anywhereKey, false).toBool(),
+            s.value(k_paceKey, 0).toInt()};
 }
 
 void McpSettings::save() const
@@ -26,6 +32,7 @@ void McpSettings::save() const
     s.setValue(k_readOnlyKey, readOnly);
     s.setValue(k_markKey, markSeconds);
     s.setValue(k_anywhereKey, writeAnywhere);
+    s.setValue(k_paceKey, paceMs);
 }
 
 QString McpServer::socketName()
@@ -47,6 +54,7 @@ McpServer::McpServer(QObject* parent, QString name)
 void McpServer::apply(const McpSettings& settings)
 {
     m_tools.setReadOnly(settings.readOnly);
+    m_paceMs = settings.paceMs;
     if (settings.enabled != isListening())
         settings.enabled ? listen() : stop();
     emit changed();
@@ -80,12 +88,37 @@ void McpServer::serve(LocalPipe::Connection* connection)
     // Gone however it goes: the client left, or access was turned off and took its connections along.
     connect(connection, &QObject::destroyed, this, [this, id = peer->id] { emit peerGone(id); });
     connect(connection, &LocalPipe::Connection::closed, connection, &QObject::deleteLater);
-    connect(connection, &LocalPipe::Connection::received, this, [this, connection, pending, peer](const QByteArray& bytes) {
-        pending->append(bytes);
-        for (const QByteArray& line : LocalPipe::takeLines(*pending)) {
+    // Its lines in order, one at a time: a change waits until McpSettings::paceMs has passed since the last one ended,
+    // on a timer, so the window keeps drawing (and HALT works) meanwhile.
+    auto queue = std::make_shared<QList<QByteArray>>();
+    auto next  = std::make_shared<std::function<void()>>();
+    *next      = [this, connection = QPointer(connection), queue, peer, next] {
+        while (connection && !queue->isEmpty()) {
+            const QByteArray line = queue->first();
+            const qint64     wait = m_tools.changes(line) && m_paceMs > 0 && m_sinceWrite.isValid()
+                                        ? m_paceMs - m_sinceWrite.elapsed()
+                                        : 0;
+            if (wait > 0) {
+                QTimer::singleShot(wait, this, [next] {
+                    if (*next)
+                        (*next)();
+                });
+                return;
+            }
+            queue->removeFirst();
             const QByteArray reply = m_tools.handle(line, *peer);
-            if (!reply.isEmpty())
+            if (m_tools.changes(line))
+                m_sinceWrite.start();
+            if (!reply.isEmpty() && connection)
                 connection->write(reply + '\n');
         }
+    };
+    connect(connection, &QObject::destroyed, this, [next] { *next = {}; });   // it holds itself: let it go
+    connect(connection, &LocalPipe::Connection::received, this, [pending, queue, next](const QByteArray& bytes) {
+        pending->append(bytes);
+        const bool idle = queue->isEmpty();   // else one is waiting on its timer, which goes on from there
+        *queue += LocalPipe::takeLines(*pending);
+        if (idle)
+            (*next)();
     });
 }

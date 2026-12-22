@@ -13,7 +13,9 @@
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -233,6 +235,60 @@ TEST(McpServer, AnswersALineSentInPiecesOverTheLocalSocket)
 
     server.apply({false, false});   // turned off: the client is cut off, its read returns
     EXPECT_FALSE(server.isListening());
+    reader.join();
+    client.close();
+}
+
+TEST(McpServer, ChangesWaitThePaceBetweenThemAndReadingDoesNot)
+{
+    //! The pace set, and how early a timer may fire on a busy machine.
+    constexpr int k_paceMs        = 300;
+    constexpr int k_timerSlackMs  = 30;
+    const QString name = testSocketName();
+    McpServer     server(nullptr, name);
+    server.tools() = withThreeTools();
+    server.tools().setWriteGate([](const McpTools::Peer&) { return QString(); });
+    McpSettings settings{true, false};
+    settings.paceMs = k_paceMs;
+    server.apply(settings);
+    ASSERT_TRUE(server.isListening());
+
+    LocalPipe::Client client;
+    ASSERT_TRUE(client.connect(name, k_waitMs));
+    QElapsedTimer      clock;
+    QHash<int, qint64> arrived;   // id → ms after the requests were sent
+    std::mutex         lock;
+    std::thread        reader([&] {
+        QByteArray pending;
+        for (QByteArray b = client.read(); !b.isEmpty(); b = client.read()) {
+            pending.append(b);
+            for (qsizetype end = pending.indexOf('\n'); end >= 0; end = pending.indexOf('\n')) {
+                const std::lock_guard l(lock);
+                arrived.insert(parsed(pending.left(end)).value("id").toInt(), clock.elapsed());
+                pending.remove(0, end + 1);
+            }
+        }
+    });
+    const auto count = [&] {
+        const std::lock_guard l(lock);
+        return arrived.size();
+    };
+
+    // Sent at once: two changes, then a reading, answered in that order.
+    clock.start();
+    ASSERT_TRUE(client.write(request("tools/call", {{"name", "change"}}, 1) + '\n'
+                             + request("tools/call", {{"name", "change"}}, 2) + '\n'
+                             + request("tools/call", {{"name", "look"}}, 3) + '\n'));
+    ASSERT_TRUE(until([&] { return count() == 3; }));
+    {
+        const std::lock_guard l(lock);
+        EXPECT_LT(arrived[1], k_paceMs) << "the first change waits for no change before it";
+        EXPECT_GE(arrived[2] - arrived[1], k_paceMs - k_timerSlackMs) << "the second waits the pace";
+        EXPECT_GE(arrived[3], arrived[2]) << "answered in order";
+        EXPECT_LT(arrived[3] - arrived[2], k_paceMs) << "a reading does not wait";
+    }
+
+    server.apply({false, false});
     reader.join();
     client.close();
 }

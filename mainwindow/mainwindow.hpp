@@ -406,7 +406,10 @@ private:
 
     // --- Workspace helpers ---
     bool maybeSave();                           //!< True = safe to proceed
-    void loadWorkspace(const QString &path);    //!< Loads a workspace from disk, replacing the current workspace
+    //! Loads a workspace from disk, replacing the current workspace. A file the library refuses is said in a dialog, or,
+    //! given @p failure, there and in the action log instead, and nothing is asked (an assistant waits on no dialog):
+    //! a folder held elsewhere or shared by several workspaces is refused there too.
+    void loadWorkspace(const QString &path, QString *failure = nullptr);
 
     /**
      * \brief Asks where a workspace file should go, and keeps asking until the answer is a folder no other
@@ -440,11 +443,13 @@ private:
      * that writes there can be safe. The user picks the one to keep; the others go to the Recycle Bin, where
      * they can be restored from.
      *
-     * \param path The workspace the user asked to open.
+     * \param path    The workspace the user asked to open.
+     * \param failure Given (an assistant opening it), nothing is asked: such a folder is refused, and why is
+     *                set here. Which workspace to keep is the author's to choose.
      * \return The workspace to open now, or empty when the user cancelled or a file could not be moved.
      *         \p path itself when its folder holds nothing else.
      */
-    [[nodiscard]] QString resolveSharedFolder(const QString &path);
+    [[nodiscard]] QString resolveSharedFolder(const QString &path, QString *failure = nullptr);
 
     /**
      * \brief Claims the folder \p workspacePath lives in, asking the user where someone else holds it.
@@ -453,9 +458,12 @@ private:
      * case nothing here can detect — that computer is off, or Platemaker crashed there. A folder that
      * cannot be marked at all (read-only media) is opened unguarded rather than refused.
      *
+     * \param failure Given (an assistant opening it), nothing is asked: a folder held elsewhere is refused, and why
+     *                is set here. Taking one over is the author's to decide.
      * \return The lock, or null when the user cancelled or the folder is open in another window here.
      */
-    [[nodiscard]] std::unique_ptr<WorkspaceLock> lockFolderOf(const QString &workspacePath);
+    [[nodiscard]] std::unique_ptr<WorkspaceLock> lockFolderOf(const QString &workspacePath,
+                                                              QString *failure = nullptr);
 
     //! Whether the folder \p workspacePath lives in is the one this window holds, and still holds.
     [[nodiscard]] bool holdsFolderOf(const QString &workspacePath);

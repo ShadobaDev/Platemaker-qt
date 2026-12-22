@@ -287,11 +287,17 @@ QString MainWindow::askWorkspaceFile(const QString &title, QString startAt)
     }
 }
 
-QString MainWindow::resolveSharedFolder(const QString &path)
+QString MainWindow::resolveSharedFolder(const QString &path, QString *failure)
 {
     const QStringList all = workspacesInFolder(QFileInfo(path).absolutePath());
     if (all.size() <= 1)
         return path;
+    if (failure) {
+        *failure = tr("The folder of %1 holds %n workspaces, which share one set of files: the author opens it once "
+                      "and chooses the one to keep.", "", static_cast<int>(all.size()))
+                       .arg(QDir::toNativeSeparators(path));
+        return {};
+    }
 
     QDialog dlg(this);
     dlg.setWindowTitle(tr("Several workspaces in one folder"));
@@ -620,7 +626,7 @@ bool MainWindow::holdsFolderOf(const QString &workspacePath)
         && m_lock->stillOurs();
 }
 
-std::unique_ptr<WorkspaceLock> MainWindow::lockFolderOf(const QString &workspacePath)
+std::unique_ptr<WorkspaceLock> MainWindow::lockFolderOf(const QString &workspacePath, QString *failure)
 {
     const QString folder = QFileInfo(workspacePath).absolutePath();
     // Our own hold on this folder, lost to a takeover, would otherwise answer "open in another window".
@@ -645,12 +651,21 @@ std::unique_ptr<WorkspaceLock> MainWindow::lockFolderOf(const QString &workspace
         return lock;
 
     case WorkspaceLock::Outcome::OpenHere:
+        if (failure) {
+            *failure = tr("%1 is already open in another Platemaker window.").arg(name);
+            return nullptr;
+        }
         QMessageBox::information(this, tr("Workspace already open"),
                                  tr("%1 is already open in another Platemaker window.").arg(name));
         return nullptr;
 
     case WorkspaceLock::Outcome::OpenElsewhere: {
         const WorkspaceLock::Holder holder = lock->holder();
+        if (failure) {
+            *failure = tr("%1 is open in Platemaker on %2 since %3: taking it over is the author's to decide.")
+                           .arg(name, holder.host, QLocale().toString(holder.since, QLocale::ShortFormat));
+            return nullptr;
+        }
         QMessageBox box(QMessageBox::Warning, tr("Workspace open on another computer"),
                         tr("%1 is open in Platemaker on %2 since %3.\n\n"
                            "If that computer is off, or Platemaker there has crashed, you can take the "

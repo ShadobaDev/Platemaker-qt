@@ -191,8 +191,8 @@ void MainWindow::registerAssistantTools()
                                        {"outputProfiles", output}}));
     });
 
-    // Outside a session: opening closes the workspace a session's step would be undone in. Never a dialog of its
-    // own; one the opening raises (a folder held elsewhere) the author answers, since nothing locks them out.
+    // Outside a session: opening closes the workspace a session's step would be undone in. No dialog waits on anyone:
+    // what the opening would ask the author (a folder held elsewhere, several workspaces in one) is refused, with why.
     tools.bind(QStringLiteral("workspace_open"), [this](const QJsonObject& a, const McpTools::Peer&) {
         if (m_assistantControl->inSession())
             return McpTools::text(QStringLiteral("Release control first: opening a workspace closes the one your "
@@ -207,7 +207,10 @@ void MainWindow::registerAssistantTools()
         if (isWorkspaceModified() && !a.value("discard").toBool(false))
             return McpTools::text(QStringLiteral("The open workspace has unsaved changes: ask the author, then "
                                                  "discard: true drops them."), true);
-        loadWorkspace(path);
+        QString refused;
+        loadWorkspace(path, &refused);
+        if (!refused.isEmpty())
+            return McpTools::text(refused, true);
         if (QFileInfo(m_workspacePath) != QFileInfo(path))
             return McpTools::text(QStringLiteral("%1 was not opened; the action log says why.")
                                       .arg(QDir::toNativeSeparators(path)), true);

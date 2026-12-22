@@ -543,18 +543,18 @@ bool MainWindow::maybeSave()
     return false; // Cancel
 }
 
-void MainWindow::loadWorkspace(const QString &requested)
+void MainWindow::loadWorkspace(const QString &requested, QString *failure)
 {
     // The folder is claimed first: one in use elsewhere is not ours to tidy, so the wizard below — which
     // moves files to the Recycle Bin — only ever runs in a folder this window holds. Reopening the folder
     // already held keeps that hold across the close below.
     std::unique_ptr<WorkspaceLock> lock;
     if (!holdsFolderOf(requested)) {
-        lock = lockFolderOf(requested);
+        lock = lockFolderOf(requested, failure);
         if (!lock)
             return;
     }
-    const QString path = resolveSharedFolder(requested);
+    const QString path = resolveSharedFolder(requested, failure);
     if (path.isEmpty())
         return;
     if (!lock)
@@ -568,8 +568,13 @@ void MainWindow::loadWorkspace(const QString &requested)
     try {
         m_workspace = m_serializer.load(path.toStdString(), repair);
     } catch (const std::exception &e) {
-        QMessageBox::critical(this, tr("Error"),
-            tr("Cannot open workspace:\n%1").arg(e.what()));
+        const QString why = tr("Cannot open workspace:\n%1").arg(e.what());
+        if (failure) {
+            *failure = why;
+            logAction(LogLevel::Error, why);
+        } else {
+            QMessageBox::critical(this, tr("Error"), why);
+        }
         return;
     }
 

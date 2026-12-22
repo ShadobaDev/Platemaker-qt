@@ -4,6 +4,7 @@ demo, and what it changed read back. Exits 1 if any check fails.
 Usage: python -I tests/mcp/check.py --exe <build>/Platemaker.exe [--work DIR]
 """
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -43,6 +44,18 @@ def main():
         listed = [t["name"] for t in b.request("tools/list")["result"]["tools"]]
         check(listed == [t["name"] for t in manifest["tools"]], "tools/list gives the manifest's tools, in its order")
 
+        broken = args.work / "broken" / "broken.platemaker.json"   # a file the library refuses, in a folder alone
+        broken.parent.mkdir(exist_ok=True)
+        broken.write_text('{"version": 3}', encoding="utf-8")
+        text, error, _ = b.call("workspace_open", {"path": broken.as_posix(), "discard": True})
+        check(error and "Cannot open workspace" in text, "workspace_open answers why a file is refused (no dialog)",
+              text)
+        beside = workspace.with_name("beside.platemaker.json")   # a second workspace in the demo's folder
+        shutil.copy(workspace, beside)
+        text, error, _ = b.call("workspace_open", {"path": workspace.as_posix(), "discard": True})
+        check(error and "chooses the one to keep" in text, "workspace_open refuses a folder of several workspaces",
+              text)
+        beside.unlink()
         text, error, _ = b.call("workspace_open", {"path": workspace.as_posix(), "discard": True})
         check(not error, "workspace_open opens the demo", text)
         pages = outline(b)["pages"]

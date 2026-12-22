@@ -280,6 +280,7 @@ bool MainWindow::startRender(int projectIndex)
     m_cancelToken.reset();
     m_renderProjectIndex = projectIndex;
     m_rendering = true;
+    m_renderDone = m_renderTotal = 0;
     setProjectStatus(tr("Checking files…"));
     setStopEnabled(true);
     if (auto *pw = projectWidget(projectIndex)) pw->setRendering(true);
@@ -315,11 +316,11 @@ void MainWindow::renderNotStarted(int projectIndex, bool cancelled)
 
     if (m_batchTotal == 0)
         return;
+    recordBatchSkip(projectIndex);   // a cancelled one too: the summary, and whoever asks after it, say so
     if (cancelled) {
         cancelBatch();
         return;
     }
-    recordBatchSkip(projectIndex);
     advanceBatch();
 }
 
@@ -537,6 +538,8 @@ void MainWindow::onRenderProgress(int done, int total, QString sliceName)
 {
     // Update the progress bar value based on the number of slices processed so far.
     Q_UNUSED(sliceName);
+    m_renderDone  = done;
+    m_renderTotal = total;
     setProgressValue(total > 0 ? qRound(done * 100.0 / total) : 0, false);
 }
 
@@ -978,6 +981,7 @@ void MainWindow::onRenderFinished()
     // m_rendering is still true, so the reset above has to have happened first.
     if (m_batchTotal > 0) {
         if (renderCancelled) {
+            m_batchSkipped << tr("%1 (%2)").arg(name, tr("cancelled"));
             cancelBatch();
             return;
         }

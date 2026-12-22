@@ -131,6 +131,21 @@ public:
      */
     void refreshOutputTiles();
 
+    // --- the pages, with no dialog: the buttons ask first and come here, an AI assistant comes here at once ---
+    //! Adds @p files as pages after the others, as *Add files…* does: one undo step.
+    void addPages(const QStringList& files);
+    //! The objects anchored to a page that would go, were only @p remainingPaths kept.
+    [[nodiscard]] QStringList objectsOnPagesGone(const std::vector<std::string>& remainingPaths) const;
+    //! Keeps only the pages @p remainingPaths, in their order, as a removal does once answered: one undo step named
+    //! @p undoText, which deletes the objects anchored to the pages that go when @p deleteThem, else leaves them
+    //! unanchored. Files on disk are not touched.
+    void removePages(const std::vector<std::string>& remainingPaths, const QString& undoText, bool deleteThem);
+    //! Puts the pages in the order of @p uids, every page's once, as a drag does: one undo step. False, and nothing
+    //! changed, when @p uids is not every page's.
+    bool reorderPages(const std::vector<std::string>& uids);
+    //! Lights up the tiles of the pages @p uids in @p colour, framed for @p frameMs (Flash), scrolled to the first.
+    void flashPages(const QStringList& uids, const QColor& colour, int frameMs);
+
     /**
      * \brief Persist a settled colour-correction edit onto this project as one undoable step named
      *        @p undoText (also refreshes the workflow map).

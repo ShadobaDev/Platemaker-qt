@@ -106,6 +106,14 @@ Project* MainWindow::assistantDoor(int projectIndex)
     return projectWidget(projectIndex);
 }
 
+QString MainWindow::assistantPage(int projectIndex, const QString& asked) const
+{
+    for (const auto& f : m_workspace.projectItems[std::size_t(projectIndex)].getInputImages())
+        if (QString::fromStdString(f.uid) == asked || QFileInfo(QString::fromStdString(f.filePath)).fileName() == asked)
+            return QString::fromStdString(f.uid);
+    return {};
+}
+
 QStringList MainWindow::assistantMissing(int projectIndex, QStringList uids) const
 {
     for (const auto& o : m_workspace.projectItems[std::size_t(projectIndex)].getStripOverlays())
@@ -293,4 +301,5 @@ void MainWindow::registerAssistantTools()
     registerAssistantScriptTools();
     registerAssistantObjectTools();
     registerAssistantStyleTools();
+    registerAssistantPageTools();
 }

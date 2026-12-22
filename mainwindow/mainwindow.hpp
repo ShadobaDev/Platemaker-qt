@@ -269,6 +269,10 @@ private:
      */
     void advanceBatch();
 
+    //! Renders the projects @p queue as a batch: none asks, a project that would is skipped with why; the caller
+    //! sets m_configChangePolicy first. *Refresh all* and an AI assistant's render both start here.
+    void startBatch(std::vector<int> queue);
+
     /// Reports the batch summary (rendered / skipped / failed) and clears the batch state.
     void finishBatch();
 
@@ -608,6 +612,7 @@ private:
     void registerAssistantScriptTools();
     void registerAssistantObjectTools();
     void registerAssistantStyleTools();
+    void registerAssistantPageTools();
     //! What the assistant's tools share (assistant.cpp). The answer for a project not found: what there is.
     [[nodiscard]] QJsonObject assistantUnknown(const QString &asked) const;
     //! Why no object may be written now; empty when it may. Asked first: the project's doors would raise a
@@ -615,6 +620,8 @@ private:
     [[nodiscard]] QString assistantUnwritable() const;
     //! The project's widget, the door to its objects, opened if it is not.
     Project *assistantDoor(int projectIndex);
+    //! The project's page named by its uid or its file name, as its uid; empty when none is.
+    [[nodiscard]] QString assistantPage(int projectIndex, const QString &asked) const;
     //! The uids of @p uids that the project does not have.
     [[nodiscard]] QStringList assistantMissing(int projectIndex, QStringList uids) const;
     using ObjectsChange = std::function<void(std::vector<Platemaker::Models::StripOverlay> &, Composition::Map &)>;
@@ -1113,6 +1120,13 @@ private:
     QStringList      m_batchOk;         //!< Projects that rendered successfully.
     QStringList      m_batchSkipped;    //!< Projects skipped, each with the reason.
     QStringList      m_batchFailed;     //!< Projects whose render failed.
+    //! How the last batch ended, kept past finishBatch() for whoever asks later (an AI assistant's render_status).
+    struct BatchOutcome
+    {
+        QStringList rendered, skipped, failed;
+    } m_lastBatch;
+    bool m_assistantRendering = false;   //!< The batch in flight was started by an AI assistant: HALT stops it.
+    int  m_renderDone = 0, m_renderTotal = 0;   //!< Slices written so far of how many, in the render in flight.
 
     /** 
      * \brief Why the last project did not render, so the batch can report a useful reason

@@ -291,6 +291,54 @@
       }, "required": ["files"]}
     },
     {
+      "name": "pages_add",
+      "title": "added pages",
+      "kind": "write",
+      "description": "Adds image files as a project's pages, after the others, as Add files... on the Pages page does; a file already a page is left where it is. Read from anywhere; a relative path is from the workspace's folder. One step the author can undo; the Pages page comes forward with the new pages lit.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "files": {"type": "array", "items": {"type": "string"}, "description": "The image files: .png, .jpg, .webp, .tif."}
+      }, "required": ["project", "files"]}
+    },
+    {
+      "name": "pages_remove",
+      "title": "removed pages",
+      "kind": "write",
+      "description": "Removes pages from a project; their files stay on disk. Objects anchored to a page removed are left unanchored (a render leaves them out until object_move gives them a page), or deleted with it when delete_objects is true; the answer names them. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "pages": {"type": "array", "items": {"type": "string"}, "description": "The pages: uids or file names, as the project tool lists them."},
+        "delete_objects": {"type": "boolean", "description": "Delete the objects anchored to them too (default false: kept, unanchored)."}
+      }, "required": ["project", "pages"]}
+    },
+    {
+      "name": "pages_order",
+      "title": "reordered the pages",
+      "kind": "write",
+      "description": "Puts a project's pages in a new order: every page once, first to last. Objects move with their page. One step the author can undo; the pages that moved light up.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "pages": {"type": "array", "items": {"type": "string"}, "description": "Every page, uids or file names, in the new order."}
+      }, "required": ["project", "pages"]}
+    },
+    {
+      "name": "render",
+      "title": "started a render",
+      "kind": "write",
+      "description": "Renders a project's output slices, as Render does, and answers at once; render_status reports how it goes and how it ended. Nothing stops to ask the author: a project with an error the render gate would show, or one rendered with other settings before (its slices would be regenerated and those the settings no longer make deleted), is not rendered, and the answer says why. For the second, ask the author, then call again with anyway: true. HALT stops a render you started.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "anyway": {"type": "boolean", "description": "Re-render though the settings changed since the last render (default false: not rendered)."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "render_status",
+      "title": "read the render's progress",
+      "kind": "read",
+      "description": "Whether a render is running, which project and how many slices of how many are written; and how the last render ended: the projects rendered, skipped (with why) and failed.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
       "name": "script_schema",
       "title": "read the script's schema",
       "kind": "read",

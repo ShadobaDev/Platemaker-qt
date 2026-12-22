@@ -26,23 +26,14 @@ void MainWindow::registerAssistantObjectTools()
 {
     McpTools& tools = m_assistant->tools();
 
-    // Project @p i's page named by its uid or its file name; empty when none is.
-    const auto pageOf = [this](int i, const QString& asked) -> QString {
-        for (const auto& f : m_workspace.projectItems[std::size_t(i)].getInputImages())
-            if (QString::fromStdString(f.uid) == asked
-                || QFileInfo(QString::fromStdString(f.filePath)).fileName() == asked)
-                return QString::fromStdString(f.uid);
-        return {};
-    };
-
-    tools.bind(QStringLiteral("balloon_add"), [this, pageOf](const QJsonObject& a, const McpTools::Peer&) {
+    tools.bind(QStringLiteral("balloon_add"), [this](const QJsonObject& a, const McpTools::Peer&) {
         const QString asked = a.value("project").toString();
         const int     i     = projectIndexForAssistant(asked);
         if (i < 0)
             return assistantUnknown(asked);
         if (const QString why = assistantUnwritable(); !why.isEmpty())
             return McpTools::text(why, true);
-        const QString page = pageOf(i, a.value("page").toString());
+        const QString page = assistantPage(i, a.value("page").toString());
         if (page.isEmpty())
             return McpTools::text(QStringLiteral("No page \"%1\"%2").arg(a.value("page").toString(), k_objectsHint), true);
         std::optional<StripEdit::BubblePreset> preset;
@@ -78,7 +69,7 @@ void MainWindow::registerAssistantObjectTools()
         return McpTools::text(QStringLiteral("Added %1.").arg(added));
     });
 
-    tools.bind(QStringLiteral("object_move"), [this, pageOf](const QJsonObject& a, const McpTools::Peer&) {
+    tools.bind(QStringLiteral("object_move"), [this](const QJsonObject& a, const McpTools::Peer&) {
         const QString asked = a.value("project").toString();
         const int     i     = projectIndexForAssistant(asked);
         if (i < 0)
@@ -89,7 +80,7 @@ void MainWindow::registerAssistantObjectTools()
         if (const QStringList missing = assistantMissing(i, uids); !missing.isEmpty() || uids.isEmpty())
             return McpTools::text(QStringLiteral("No object %1%2").arg(missing.join(QStringLiteral(", ")), k_objectsHint), true);
         QString page;
-        if (a.contains("page") && (page = pageOf(i, a.value("page").toString())).isEmpty())
+        if (a.contains("page") && (page = assistantPage(i, a.value("page").toString())).isEmpty())
             return McpTools::text(QStringLiteral("No page \"%1\".").arg(a.value("page").toString()), true);
         assistantEdit(i, tr("Move objects"), [&](auto& overlays, auto&) {
             for (auto& o : overlays) {

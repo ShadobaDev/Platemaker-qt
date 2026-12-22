@@ -79,6 +79,10 @@ public:
      */
     [[nodiscard]] static Agent agentFor(const McpTools::Peer& peer, const QString& application, const QString& model);
 
+signals:
+    //! A session was stopped by the author (HALT) or by its connection dropping: what it started must stop too.
+    void halted();
+
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 

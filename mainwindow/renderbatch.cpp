@@ -5,6 +5,7 @@
 #include <QStringList>
 
 #include <exception>
+#include <numeric>
 
 // ---------------------------------------------------------------------------
 // Batch render — "Refresh all projects" (F6)
@@ -36,23 +37,26 @@ void MainWindow::onRefreshAllProjects()
         return;
     }
 
-    // Fresh batch: every project, in workspace order.
-    m_batchQueue.clear();
-    m_batchQueue.reserve(m_workspace.projectItems.size());
-    for (int i = 0; i < static_cast<int>(m_workspace.projectItems.size()); ++i)
-        m_batchQueue.push_back(i);
-
-    m_batchTotal = static_cast<int>(m_batchQueue.size());
-    m_batchOk.clear();
-    m_batchSkipped.clear();
-    m_batchFailed.clear();
-    m_batchTimer.start(); // whole-batch wall-clock for the "Batch finished" summary
-
     // The point of a sweep is to sync everything in one go, so confirm config changes
     // once for the whole run rather than per project. Unless the caller already got that
     // consent (the stale-canvas dialog), in which case don't ask at all.
     if (m_configChangePolicy != ConfigChangePolicy::AlreadyConfirmed)
         m_configChangePolicy = ConfigChangePolicy::AskOnceForBatch;
+
+    // Fresh batch: every project, in workspace order.
+    std::vector<int> all(m_workspace.projectItems.size());
+    std::iota(all.begin(), all.end(), 0);
+    startBatch(std::move(all));
+}
+
+void MainWindow::startBatch(std::vector<int> queue)
+{
+    m_batchQueue = std::move(queue);
+    m_batchTotal = static_cast<int>(m_batchQueue.size());
+    m_batchOk.clear();
+    m_batchSkipped.clear();
+    m_batchFailed.clear();
+    m_batchTimer.start(); // whole-batch wall-clock for the "Batch finished" summary
 
     ui->treeWidgetActionLogs->clear();
     logAction(LogLevel::Info,
@@ -121,6 +125,9 @@ void MainWindow::finishBatch()
 
     // Persist the whole batch transcript as one run's log (before clearing state below).
     persistRenderLog();
+
+    m_lastBatch          = {m_batchOk, m_batchSkipped, m_batchFailed};
+    m_assistantRendering = false;
 
     // Clear the batch state; m_batchTotal == 0 is what marks "no batch in flight".
     // Restoring the policy matters: a blanket confirmation belongs to this sweep only,

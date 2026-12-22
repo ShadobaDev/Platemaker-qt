@@ -233,6 +233,7 @@ void McpControl::halt()
         return;
     const QString         agent   = m_session->agent.name;
     const QList<History*> changed = end();   // stopped first: the question comes with the lock already lifted
+    emit halted();
     if (changed.isEmpty())
         return;
     QMessageBox box(QMessageBox::Question, tr("Assistant stopped"),

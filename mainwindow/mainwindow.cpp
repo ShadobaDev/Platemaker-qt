@@ -353,6 +353,11 @@ MainWindow::MainWindow(QWidget *parent)
         return timelines;
     }, this);
     registerAssistantTools();
+    // HALT stops a render the assistant started, as Stop would; one the author started is the author's.
+    connect(m_assistantControl, &McpControl::halted, this, [this] {
+        if (m_assistantRendering)
+            cancelRender();
+    });
     // The manifest and the code must name the same tools: a slip shows on the first run.
     wiring += m_assistant->tools().mismatches();
     wiring.removeAll(QString());

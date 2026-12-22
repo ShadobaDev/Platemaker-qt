@@ -263,6 +263,24 @@
       }, "required": ["path"]}
     },
     {
+      "name": "fonts",
+      "title": "read the fonts",
+      "kind": "read",
+      "description": "The fonts, as Tools, Fonts... shows them: the workspace's own (files in its fonts folder, used while it is open; each with the family names a lettering's fontFamily takes), and the fonts the objects use but this computer lacks, with those objects (drawn in a stand-in until the font is added). Given a filter, the installed families whose name holds it; without one, only how many there are.",
+      "inputSchema": {"type": "object", "properties": {
+        "filter": {"type": "string", "description": "Optional: part of a family name, case aside, e.g. \"comic\"."}
+      }}
+    },
+    {
+      "name": "font_add",
+      "title": "added a font",
+      "kind": "write",
+      "description": "Adds font files to the workspace's own (its fonts folder), as Tools, Fonts..., Add font... does: in use at once, and objects drawn in a stand-in for them are set in them again. Read from anywhere; a relative path is from the workspace's folder. Nothing is installed on the computer. A file copied in is not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "files": {"type": "array", "items": {"type": "string"}, "description": "The font files: .ttf, .otf or .ttc."}
+      }, "required": ["files"]}
+    },
+    {
       "name": "script_schema",
       "title": "read the script's schema",
       "kind": "read",

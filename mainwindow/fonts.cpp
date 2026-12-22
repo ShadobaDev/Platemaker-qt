@@ -109,6 +109,91 @@ bool MainWindow::isInstalledFamily(const QString &family) const
     return m_installedFamilies.contains(family, Qt::CaseInsensitive) || !installedFontFiles(family).isEmpty();
 }
 
+QList<MainWindow::WorkspaceFont> MainWindow::workspaceFontList() const
+{
+    QList<WorkspaceFont> fonts;
+    for (const QString &file : workspaceFontFiles(QFileInfo(m_workspacePath).absolutePath())) {
+        WorkspaceFont  f{file, {}, {}, WorkspaceFont::State::Unusable, false};
+        const QRawFont raw(file, k_probePixelSize);
+        if (const auto id = m_workspaceFonts.constFind(QFileInfo(file).fileName()); id != m_workspaceFonts.constEnd()) {
+            // The family as the font database knows it — the name a bubble has to use.
+            f.families = QFontDatabase::applicationFontFamilies(*id);
+            f.state    = WorkspaceFont::State::Active;
+        } else if (raw.isValid()) {
+            f.families = {raw.familyName()};
+            f.state    = WorkspaceFont::State::NextOpen;
+        }
+        if (raw.isValid())
+            f.style = raw.styleName();
+        // Measured (Qt 6.11, Windows): the workspace's copy wins over an installed one, so this says only
+        // that another copy exists — not which one is drawn. Every name, not any: a style shares its Win32
+        // family with the others, so one installed style would otherwise vouch for one that is not.
+        f.installed = !f.families.isEmpty()
+                   && std::all_of(f.families.cbegin(), f.families.cend(),
+                                  [this](const QString &family) { return isInstalledFamily(family); });
+        fonts << f;
+    }
+    return fonts;
+}
+
+QList<std::pair<QString, QStringList>> MainWindow::missingFontFamilies() const
+{
+    QList<std::pair<QString, QStringList>> missing;
+    for (const auto &project : m_workspace.projectItems) {
+        const Composition::Map compositions = m_overlayCompositions.compositions(QString::fromStdString(project.uid));
+        for (const QString &uid : objectsInStandIns(project)) {
+            const QString family = TextProperties::from(compositions.value(uid)).family;
+            const auto    it     = std::find_if(missing.begin(), missing.end(),
+                                                [&](const auto &m) { return m.first == family; });
+            (it == missing.end() ? missing.emplace_back(family, QStringList{}).second : it->second) << uid;
+        }
+    }
+    return missing;
+}
+
+std::pair<QStringList, QStringList> MainWindow::addWorkspaceFonts(const QStringList &files)
+{
+    const QString fontsDir = QDir(QFileInfo(m_workspacePath).absolutePath()).filePath(QString::fromLatin1(k_workspaceFontsFolder));
+    if (!QDir().mkpath(fontsDir))
+        return {{}, {tr("Could not create the folder:\n%1").arg(QDir::toNativeSeparators(fontsDir))}};
+
+    QStringList added, failed;
+    for (const QString &source : files) {
+        const QString name    = QFileInfo(source).fileName();
+        const QString dest    = QDir(fontsDir).filePath(name);
+        const bool    existed = QFileInfo::exists(dest);
+        if (!copyUnlessIdentical(source, dest)) {
+            failed << tr("%1 — a different file with this name is already in the folder").arg(name);
+            continue;
+        }
+        if (m_workspaceFonts.contains(name))
+            continue;   // the very same file, active already
+        const int id = QFontDatabase::addApplicationFont(dest);
+        if (id < 0) {
+            if (!existed)
+                QFile::remove(dest);   // ours to take back: nothing else put it there
+            failed << tr("%1 — not a font Platemaker can use").arg(name);
+            continue;
+        }
+        m_workspaceFonts.insert(name, id);
+        added << QFontDatabase::applicationFontFamilies(id);
+        logAction(LogLevel::Info, tr("Font added to the workspace: %1").arg(name));
+    }
+
+    if (!added.isEmpty()) {
+        added.removeDuplicates();
+        refreshAllAdvisories();
+        statusBar()->showMessage(tr("Added %1.").arg(added.join(QStringLiteral(", "))), k_noticeMs);
+        // What was baked in a stand-in is re-set now, as at open — the lock was asked by the caller. Not a step
+        // in the history: it repairs files, it is not an edit, and undoing it would only break them again.
+        // ponytail: a step recorded before this still carries the old sha256 (and, for a lettered
+        // picture, the old wrapper), so undoing past it shows the stand-in again until the next open's
+        // heal; rewrite the history's states too if that turns out to matter.
+        healFontFallbacks();
+    }
+    return {added, failed};
+}
+
 void MainWindow::onFonts()
 {
     if (m_workspacePath.isEmpty()) {
@@ -150,39 +235,31 @@ void MainWindow::onFonts()
 
     const auto populate = [&] {
         own->clear();
-        for (const QString &file : workspaceFontFiles(folder)) {
-            const QString name = QFileInfo(file).fileName();
-            const QRawFont raw(file, k_probePixelSize);
+        for (const WorkspaceFont &f : workspaceFontList()) {
             auto *row = new QTreeWidgetItem(own);
-            row->setData(0, Qt::UserRole, file);
-            row->setText(2, name);
-            row->setToolTip(2, QDir::toNativeSeparators(file));
-            QStringList families;   // every name the font database lists this file under
-            if (const auto id = m_workspaceFonts.constFind(name); id != m_workspaceFonts.constEnd()) {
-                // The family as the font database knows it — the name a bubble has to use.
-                families = QFontDatabase::applicationFontFamilies(*id);
-                row->setText(0, families.join(QStringLiteral(", ")));
+            row->setData(0, Qt::UserRole, f.file);
+            row->setText(2, QFileInfo(f.file).fileName());
+            row->setToolTip(2, QDir::toNativeSeparators(f.file));
+            row->setText(0, f.families.join(QStringLiteral(", ")));
+            switch (f.state) {
+            case WorkspaceFont::State::Active:
                 row->setText(3, tr("Active"));
-            } else if (raw.isValid()) {
-                families = {raw.familyName()};
-                row->setText(0, raw.familyName());
+                break;
+            case WorkspaceFont::State::NextOpen:
                 row->setText(3, tr("Active from the next open"));
                 row->setToolTip(3, tr("Added to the folder while the workspace was open."));
-            } else {
+                break;
+            case WorkspaceFont::State::Unusable:
                 row->setText(3, tr("Not a font Platemaker can use"));
+                break;
             }
-            row->setText(1, raw.isValid() ? raw.styleName() : QString{});
-            // Measured (Qt 6.11, Windows): the workspace's copy wins over an installed one, so this says only
-            // that another copy exists — not which one is drawn. Every name, not any: a style shares its Win32
-            // family with the others, so one installed style would otherwise vouch for one that is not.
-            if (!families.isEmpty()
-                && std::all_of(families.cbegin(), families.cend(),
-                               [this](const QString &f) { return isInstalledFamily(f); })) {
+            row->setText(1, f.style);
+            if (f.installed) {
                 row->setText(4, tr("Yes"));
                 row->setToolTip(4, tr("This workspace's copy is the one used while it is open."));
             }
             // Only a usable font that is not installed yet has anything to install.
-            row->setData(4, Qt::UserRole, raw.isValid() && row->text(4).isEmpty());
+            row->setData(4, Qt::UserRole, f.state != WorkspaceFont::State::Unusable && !f.installed);
         }
         ownIntro->setText(own->topLevelItemCount() == 0
                               ? tr("This workspace has no fonts of its own. Fonts added here are kept in its "
@@ -191,24 +268,14 @@ void MainWindow::onFonts()
                                    "is open — nothing is installed."));
 
         missing->clear();
-        QHash<QString, int> objects;
-        QStringList         order;
-        for (const auto &project : m_workspace.projectItems) {
-            const Composition::Map compositions = m_overlayCompositions.compositions(QString::fromStdString(project.uid));
-            for (const QString &uid : objectsInStandIns(project)) {
-                const QString family = TextProperties::from(compositions.value(uid)).family;
-                if (!objects.contains(family))
-                    order << family;
-                ++objects[family];
-            }
-        }
-        for (const QString &family : std::as_const(order))
-            new QTreeWidgetItem(missing, {family, QString::number(objects.value(family))});
-        missingIntro->setText(order.isEmpty()
+        const auto missingFamilies = missingFontFamilies();
+        for (const auto &[family, objects] : missingFamilies)
+            new QTreeWidgetItem(missing, {family, QString::number(objects.size())});
+        missingIntro->setText(missingFamilies.isEmpty()
                                   ? tr("Every font the bubbles use is available.")
                                   : tr("Used by bubbles but not on this computer. They render as they were last "
                                        "saved; add the font here to edit them in it."));
-        missing->setVisible(!order.isEmpty());
+        missing->setVisible(!missingFamilies.isEmpty());
         for (QTreeWidget *tree : {own, missing})
             for (int c = 0; c < tree->columnCount(); ++c)
                 tree->resizeColumnToContents(c);
@@ -267,46 +334,7 @@ void MainWindow::onFonts()
         // It writes into the folder, so it asks the lock first, like every other write.
         if (picked.isEmpty() || !canWriteWorkspace())
             return;
-        if (!QDir().mkpath(fontsDir)) {
-            QMessageBox::warning(&dlg, tr("Add Font"),
-                                 tr("Could not create the folder:\n%1").arg(QDir::toNativeSeparators(fontsDir)));
-            return;
-        }
-
-        QStringList added, failed;
-        for (const QString &source : picked) {
-            const QString name    = QFileInfo(source).fileName();
-            const QString dest    = QDir(fontsDir).filePath(name);
-            const bool    existed = QFileInfo::exists(dest);
-            if (!copyUnlessIdentical(source, dest)) {
-                failed << tr("%1 — a different file with this name is already in the folder").arg(name);
-                continue;
-            }
-            if (m_workspaceFonts.contains(name))
-                continue;   // the very same file, active already
-            const int id = QFontDatabase::addApplicationFont(dest);
-            if (id < 0) {
-                if (!existed)
-                    QFile::remove(dest);   // ours to take back: nothing else put it there
-                failed << tr("%1 — not a font Platemaker can use").arg(name);
-                continue;
-            }
-            m_workspaceFonts.insert(name, id);
-            added << QFontDatabase::applicationFontFamilies(id);
-            logAction(LogLevel::Info, tr("Font added to the workspace: %1").arg(name));
-        }
-
-        if (!added.isEmpty()) {
-            added.removeDuplicates();
-            refreshAllAdvisories();
-            statusBar()->showMessage(tr("Added %1.").arg(added.join(QStringLiteral(", "))), k_noticeMs);
-            // What was baked in a stand-in is re-set now, as at open — the lock was asked above. Not a step
-            // in the history: it repairs files, it is not an edit, and undoing it would only break them again.
-            // ponytail: a step recorded before this still carries the old sha256 (and, for a lettered
-            // picture, the old wrapper), so undoing past it shows the stand-in again until the next open's
-            // heal; rewrite the history's states too if that turns out to matter.
-            healFontFallbacks();
-        }
+        const QStringList failed = addWorkspaceFonts(picked).second;
         if (!failed.isEmpty())
             QMessageBox::warning(&dlg, tr("Add Font"),
                                  tr("Not added:\n%1").arg(failed.join(QLatin1Char('\n'))));

@@ -543,6 +543,29 @@ private:
     //! installed fonts are asked by every name as well (installedFontFiles()).
     [[nodiscard]] bool isInstalledFamily(const QString& family) const;
 
+    //! One file of the open workspace's `fonts/`, as *Tools → Fonts…* lists it (fonts.cpp).
+    struct WorkspaceFont
+    {
+        enum class State
+        {
+            Active,     //!< Registered: in use while the workspace is open.
+            NextOpen,   //!< Put in the folder while it was open: in use from its next open.
+            Unusable,   //!< Not a font Platemaker can read.
+        };
+        QString     file;        //!< Its path.
+        QStringList families;    //!< Every name the font database lists it under: the one a lettering uses.
+        QString     style;
+        State       state = State::Unusable;
+        bool        installed = false;   //!< Every one of its families is installed on this computer as well.
+    };
+    [[nodiscard]] QList<WorkspaceFont> workspaceFontList() const;
+    //! The fonts the bubbles use and this computer lacks, each with the objects drawn in a stand-in, in the order
+    //! met (objectsInStandIns()).
+    [[nodiscard]] QList<std::pair<QString, QStringList>> missingFontFamilies() const;
+    //! Copies @p files into the workspace's `fonts/` and puts them in use, as *Add font…* does; the lock is the
+    //! caller's to ask. Answers the families added and, one line each, what was not.
+    std::pair<QStringList, QStringList> addWorkspaceFonts(const QStringList& files);
+
     [[nodiscard]] QStringList objectsInStandIns(const Platemaker::Models::ProjectItem& project,
                                                 QStringList* families = nullptr) const;
 

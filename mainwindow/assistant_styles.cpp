@@ -1,7 +1,7 @@
-// MainWindow — the AI assistant's tools on the strip's looks: a style given in part, and the presets; see
+// MainWindow — the AI assistant's tools on the strip's looks: a style given in part, the presets and the fonts; see
 // assistant.cpp. A look on the strip goes through assistantEdit(), one undo step as a hand edit. The presets are the
-// application's (PresetStore, in its settings), not the workspace's: changing them is not undone with the session,
-// by hand neither.
+// application's (PresetStore, in its settings) and a font is a file in the workspace's folder: changing them is not
+// undone with the session, by hand neither.
 
 #include "assistant.hpp"
 #include "composition.hpp"
@@ -262,5 +262,45 @@ void MainWindow::registerAssistantStyleTools()
         return McpTools::text(QStringLiteral("Exported the author's %1 preset(s) to %2.")
                                   .arg(m_presets->presets().size() - m_presets->builtinCount())
                                   .arg(QDir::toNativeSeparators(path)));
+    });
+
+    tools.bind(QStringLiteral("fonts"), [this](const QJsonObject& a, const McpTools::Peer&) {
+        if (m_workspacePath.isEmpty())
+            return McpTools::text(QStringLiteral("No workspace is open."));
+        QJsonArray own;
+        for (const WorkspaceFont& f : workspaceFontList()) {
+            const char* state = f.state == WorkspaceFont::State::Active     ? "active"
+                              : f.state == WorkspaceFont::State::NextOpen   ? "active from the next open"
+                                                                            : "not a font Platemaker can use";
+            own.append(QJsonObject{{"file", QFileInfo(f.file).fileName()}, {"families", QJsonArray::fromStringList(f.families)},
+                                   {"style", f.style}, {"state", QLatin1String(state)}, {"alsoInstalled", f.installed}});
+        }
+        QJsonArray missing;
+        for (const auto& [family, objects] : missingFontFamilies())
+            missing.append(QJsonObject{{"family", family}, {"objects", QJsonArray::fromStringList(objects)}});
+        QJsonObject answer{{"workspace", own}, {"missing", missing}};
+        if (const QString filter = a.value("filter").toString(); filter.isEmpty())
+            answer.insert("installedCount", m_installedFamilies.size());
+        else
+            answer.insert("installed", QJsonArray::fromStringList(
+                                           m_installedFamilies.filter(filter, Qt::CaseInsensitive)));
+        return McpTools::text(compact(answer));
+    });
+
+    tools.bind(QStringLiteral("font_add"), [this](const QJsonObject& a, const McpTools::Peer&) {
+        if (const QString why = assistantUnwritable(); !why.isEmpty())
+            return McpTools::text(why, true);
+        QStringList files;
+        for (const QJsonValue& v : a.value("files").toArray())
+            files << assistantPath(v.toString(), false, nullptr);
+        if (files.isEmpty())
+            return McpTools::text(QStringLiteral("Name the font files to add."), true);
+        const auto [added, failed] = addWorkspaceFonts(files);
+        QString answer = added.isEmpty() ? QStringLiteral("No font was added.")
+                                         : QStringLiteral("Added, for a lettering's fontFamily: %1.")
+                                               .arg(added.join(QStringLiteral(", ")));
+        if (!failed.isEmpty())
+            answer += QStringLiteral("\nNot added:\n") + failed.join(QLatin1Char('\n'));
+        return McpTools::text(answer, added.isEmpty());
     });
 }

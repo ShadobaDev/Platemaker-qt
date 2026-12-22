@@ -378,6 +378,17 @@ QJsonObject McpControl::screenshot(const QJsonObject& arguments)
     return McpTools::image(png);
 }
 
+namespace {
+
+//! Whether a window can be put somewhere on the screen: not under Wayland, where the desktop alone places windows and
+//! tells them nothing of where they are.
+bool windowsCanBePlaced()
+{
+    return !QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+}
+
+} // namespace
+
 void McpControl::send(QWidget* to, QEvent& event)
 {
     m_own = &event;   // this one only: the dialog it may open runs its own loop, in which the lock holds
@@ -499,7 +510,10 @@ QJsonObject McpControl::use(const QJsonObject& arguments, const McpTools::Peer& 
     if (!action || opens)
         McpPlaces::reveal(place);
     if (opens || place.tab >= 0)
-        return McpTools::text(QStringLiteral("Open: %1.").arg(place.told()));
+        return McpTools::text(opens && !windowsCanBePlaced()
+                                  ? QStringLiteral("Asked for: %1. This desktop (Wayland) may close a menu the author did "
+                                                   "not open by a click: the places tool tells whether it is there.").arg(place.told())
+                                  : QStringLiteral("Open: %1.").arg(place.told()));
 
     const QString row = arguments.value("row").toString();
     if (anything && arguments.contains("value")) {
@@ -650,6 +664,11 @@ constexpr int k_minTitleBar = 12;
 
 void McpControl::placeBar(QWidget* bar)
 {
+    if (!bar->isWindow()) {   // inside its window, across the top
+        bar->setGeometry(0, 0, bar->parentWidget()->width(), bar->sizeHint().height());
+        bar->raise();
+        return;
+    }
     // Over the window's title bar, which the system draws and no widget can: the bar is a window of its own, owned by
     // the window, so it stays above it, and moves with it (eventFilter()). The system's buttons under it are of no
     // use in a session anyway: input is locked, and a close would only halt, as the bar's ✕ does.
@@ -673,7 +692,9 @@ void McpControl::dress(QWidget* window)
     const QColor colour = m_session->agent.colour;
     m_frames << new Frame(window, colour);
 
-    auto* bar = new QWidget(window, Qt::Tool | Qt::FramelessWindowHint);
+    // A window of its own over the title bar; where that cannot be placed, a part of the window, over its menu bar, which
+    // is locked meanwhile.
+    auto* bar = windowsCanBePlaced() ? new QWidget(window, Qt::Tool | Qt::FramelessWindowHint) : new QWidget(window);
     bar->setProperty(McpPlaces::k_notAPlace, true);
     bar->setAttribute(Qt::WA_ShowWithoutActivating);
     inColour(bar, colour);
@@ -771,7 +792,8 @@ bool McpControl::eventFilter(QObject* watched, QEvent* event)
     case QEvent::Close:
         // The author closing a window (its X, Alt+F4: from the system) stops the assistant first, and closes nothing.
         // The application closing one of its own (a tooltip, a page made a dock) is no one's HALT.
-        if (widget && widget->isWindow() && event->spontaneous()) {
+        // Nor is a menu's: the desktop itself may dismiss one (Wayland does, in a window not clicked yet).
+        if (widget && widget->isWindow() && widget->windowType() != Qt::Popup && event->spontaneous()) {
             event->ignore();
             QTimer::singleShot(0, this, &McpControl::halt);
             return true;

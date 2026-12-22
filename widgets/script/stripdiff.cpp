@@ -219,7 +219,7 @@ Comparison compare(const Document& script, const Strip& strip)
             TextState       s;
             const ElementId id = idOf(text);
             if (!id || carried.contains(id)) {
-                row.append({ScriptOnly});
+                row.append(TextState{ScriptOnly});
                 continue;
             }
             carried.insert(id);

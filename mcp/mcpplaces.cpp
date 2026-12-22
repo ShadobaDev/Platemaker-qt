@@ -185,6 +185,8 @@ std::optional<QJsonObject> placeOf(const QWidget& w, bool& closed, Walk& walk)
         closed = false;   // its corner may hold more
         return j;
     }
+    if (w.inherits("QTableCornerButton"))
+        return std::nullopt;   // Qt's own, at a table's headers
     if (const auto* b = qobject_cast<const QAbstractButton*>(&w)) {
         const bool  box = qobject_cast<const QCheckBox*>(b) || qobject_cast<const QRadioButton*>(b);
         QJsonObject j   = place(box ? "checkbox" : "button", name, b->text().isEmpty() ? hintOf(w) : b->text());

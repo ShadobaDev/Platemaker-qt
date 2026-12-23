@@ -112,6 +112,7 @@ int main(int argc, char *argv[])
     // After this, a default-constructed QSettings everywhere resolves here.
     QCoreApplication::setOrganizationName("Platemaker");
     QCoreApplication::setApplicationName("Platemaker");
+    QGuiApplication::setDesktopFileName(QStringLiteral("platemaker"));   // Linux: whose icon and name the dock shows
     QCoreApplication::setApplicationVersion(QStringLiteral(PLATEMAKER_GUI_VERSION));
     QSettings::setDefaultFormat(QSettings::IniFormat);
     if (McpSettings::stage()) {

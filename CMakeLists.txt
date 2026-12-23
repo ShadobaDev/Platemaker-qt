@@ -531,6 +531,9 @@ if(WIN32)
 endif()
 if(LINUX)
     target_link_libraries(Platemaker PRIVATE Qt::DBus)
+    # DT_RPATH, not DT_RUNPATH: a package carries libvips and what it needs, distribution libraries with no path of
+    # their own, and only an RPATH of the program is searched for the libraries of its libraries.
+    target_link_options(Platemaker PRIVATE -Wl,--disable-new-dtags)
 endif()
 # The AI assistant's local socket, per system: a named pipe (advapi32 for its DACL) or a Unix-domain socket.
 if(WIN32)
@@ -554,6 +557,13 @@ install(TARGETS Platemaker
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
+# Linux: Qt deploys the X11 platform plugin only, so Wayland's is asked for by name; the plugins for a screen with
+# no desktop on it stay out.
+if(LINUX)
+    set(_pm_platform_plugins INCLUDE_PLUGINS qwayland)
+    set(_pm_no_desktop egldeviceintegrations)
+endif()
+
 qt_generate_deploy_app_script(
     TARGET Platemaker
     OUTPUT_SCRIPT deploy_script
@@ -570,7 +580,8 @@ qt_generate_deploy_app_script(
     # (qschannelbackend, qcertonlybackend, qnetworklistmanager). Shipping an unused network+TLS stack is
     # dead weight and part of the "can exfiltrate data" profile AV/ML heuristics weight; dropping those
     # plugin types (Qt 6.10+) also removes the Qt6Network.dll dependency they pulled in.
-    EXCLUDE_PLUGIN_TYPES generic tls networkinformation
+    EXCLUDE_PLUGIN_TYPES generic tls networkinformation ${_pm_no_desktop}
+    ${_pm_platform_plugins}
 )
 install(SCRIPT ${deploy_script})   # windeployqt — deploys Qt's DLLs (not the compiler runtime; see above)
 

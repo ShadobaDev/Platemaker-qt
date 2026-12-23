@@ -122,6 +122,16 @@ QList<AssistantSetup> assistantSetups(const QString& exe)
     };
 }
 
+/// The file a client starts: this program, or the AppImage it runs from, whose contents are mounted at a new path
+/// each time. APPIMAGE alone does not say so: a program started from another AppImage inherits it.
+QString programToStart()
+{
+    const QString self  = QCoreApplication::applicationFilePath();
+    const QString mount = qEnvironmentVariable("APPDIR");
+    const QString image = qEnvironmentVariable("APPIMAGE");
+    return !image.isEmpty() && !mount.isEmpty() && self.startsWith(mount + QLatin1Char('/')) ? image : self;
+}
+
 } // namespace
 
 QWidget* PreferencesDialog::assistantPage()
@@ -164,7 +174,7 @@ QWidget* PreferencesDialog::assistantPage()
     local->setWordWrap(true);
 
     const QList<AssistantSetup> setups =
-        assistantSetups(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
+        assistantSetups(QDir::toNativeSeparators(programToStart()));
     auto* client = new QComboBox(page);
     client->setObjectName(QStringLiteral("client"));
     for (const AssistantSetup& s : setups)

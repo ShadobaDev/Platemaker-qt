@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Platemaker
+Comment=Letter comic pages and cut them into webtoon slices
+Exec=platemaker
+Icon=platemaker
+Terminal=false
+Categories=Graphics;
+StartupWMClass=Platemaker

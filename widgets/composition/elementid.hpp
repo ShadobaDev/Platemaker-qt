@@ -2,6 +2,7 @@
 #define ELEMENTID_HPP
 
 #include <QHashFunctions>
+#include <QString>
 #include <QtGlobal>
 
 /**
@@ -32,6 +33,11 @@ public:
 
     //! What it is saved as; never anything to compute with.
     [[nodiscard]] constexpr qint64 value() const noexcept { return m_value; }
+    //! As text: the whole number in hex. What a script binds by, and what an AI assistant is told: many of its clients
+    //! read JSON's numbers as doubles, which round a number this long.
+    [[nodiscard]] QString toHex() const { return QString::number(m_value, 16); }
+    //! @p text (toHex()) as an id: hex digits only (no sign, no `0x`), a positive number that fits; none otherwise.
+    [[nodiscard]] static ElementId fromHex(const QString& text);
     [[nodiscard]] constexpr bool   isNull() const noexcept { return m_value == 0; }
     constexpr explicit operator bool() const noexcept { return m_value != 0; }
 

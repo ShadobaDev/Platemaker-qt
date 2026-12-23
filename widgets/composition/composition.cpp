@@ -187,7 +187,8 @@ void       sizeFromJson(const QJsonValue& j, QSize& v)
 {
     const QJsonArray a = j.toArray();
     if (a.size() == 2)
-        v = QSize(a[0].toInt(v.width()), a[1].toInt(v.height()));
+        // Whole pixels: a fraction is rounded, not taken for no number.
+        v = QSize(qRound(a[0].toDouble(v.width())), qRound(a[1].toDouble(v.height())));
 }
 
 //! A place: its position, and its rotation and scale only when they are not their defaults.
@@ -268,6 +269,18 @@ bool isObscuring(const Composition& c)
     return isCensor(c) && c.censor->effect != Censor::Effect::Solid;
 }
 
+QPointF sizedCorner(const Composition& c)
+{
+    if (isMaskObject(c))
+        return frameOf(c).topLeft();
+    if (const Body* b = bodyOf(c))
+        return b->place.pos;
+    if (c.picture)
+        return c.picture->place.pos;
+    const Words* w = wordsOf(c);
+    return w ? w->place.pos : QPointF();
+}
+
 QSize sizeOf(const Composition& c)
 {
     if (isMaskObject(c))
@@ -281,19 +294,6 @@ QSize sizeOf(const Composition& c)
 }
 
 namespace {
-
-//! Where the grips' box (sizeOf()) is: the first body's place, or the picture's, or the first words' own.
-QPointF sizedCorner(const Composition& c)
-{
-    if (isMaskObject(c))
-        return frameOf(c).topLeft();
-    if (const Body* b = bodyOf(c))
-        return b->place.pos;
-    if (c.picture)
-        return c.picture->place.pos;
-    const Words* w = wordsOf(c);
-    return w ? w->place.pos : QPointF();
-}
 
 //! @p mask's regions and holes scaled as a box at @p corner goes from @p was to @p now, from that corner.
 void scaleMask(Mask& mask, const QPointF& corner, const QSize& was, const QSize& now)
@@ -867,7 +867,10 @@ Composition compositionFromJson(const QJsonObject& j)
     // Every field is read with the struct's own default as the fallback: a key left out is its default.
     Composition c;
     c.seed = quint32(j.value(QStringLiteral("seed")).toDouble(0));
-    const auto idOf = [](const QJsonValue& v) { return ElementId(v.toInteger()); };
+    // A number in the workspace's file, hex text from an AI assistant (ElementId::toHex()).
+    const auto idOf = [](const QJsonValue& v) {
+        return v.isString() ? ElementId::fromHex(v.toString()) : ElementId(v.toInteger());
+    };
     const auto id   = [&idOf](const QJsonObject& o) { return idOf(o.value(QStringLiteral("id"))); };
 
     if (const QJsonObject o = j.value(QStringLiteral("balloon")).toObject(); !o.isEmpty()) {

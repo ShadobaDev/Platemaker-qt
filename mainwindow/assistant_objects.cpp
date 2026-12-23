@@ -24,6 +24,12 @@
 using Assistant::k_objectsHint;
 using Assistant::uidsOf;
 
+namespace {
+
+constexpr double k_maxPadding = 5.0;   //!< The most room balloon_fit leaves on each side, in heights of the text.
+
+} // namespace
+
 void MainWindow::registerAssistantObjectTools()
 {
     McpTools& tools = m_assistant->tools();
@@ -225,7 +231,8 @@ void MainWindow::registerAssistantObjectTools()
                 if (QString::fromStdString(s.uid) == uid)
                     place(s);
             if (hasContent)
-                compositions[uid] = compositionFromJson(o.value("content").toObject());
+                compositions[uid] = compositionFromJson(
+                    Assistant::withParts(toJson(compositions.value(uid)), o.value("content").toObject()));
         }, {uid});
         return McpTools::text(QStringLiteral("Wrote %1.").arg(uid));
     });
@@ -308,8 +315,13 @@ void MainWindow::registerAssistantObjectTools()
             return McpTools::text(why, true);
         const QString uid = a.value("object").toString();
         Composition   c   = m_overlayCompositions.compositions(projectUidAt(i)).value(uid);
-        if (!StripEdit::Edits::fitToText(c))
+        if (!c.balloon || c.words.isEmpty())
             return McpTools::text(QStringLiteral("%1 is no balloon to fit to its words.").arg(uid), true);
+        const double padding = a.value("padding").toDouble(0.0);
+        if (padding < 0.0 || padding > k_maxPadding)
+            return McpTools::text(QStringLiteral("padding: 0 to %1 of the text's height.").arg(k_maxPadding), true);
+        if (!StripEdit::Edits::fitToText(c, {}, padding))
+            return McpTools::text(QStringLiteral("%1 fits its words so already.").arg(uid));
         assistantEdit(i, tr("Fit to text"), [&](auto&, Composition::Map& m) { m[uid] = c; }, {uid});
         return McpTools::text(QStringLiteral("Fitted %1 to its words.").arg(uid));
     });

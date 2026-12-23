@@ -1159,16 +1159,14 @@ void Project::createOverlay(const Composition& composition, double xFrac, double
     reissueIds(created, taken);
     const QString dir = CompositionStore::ensureOverlaysDir(m_workspacePath);
     if (dir.isEmpty()) {
-        QMessageBox::warning(this, tr("Text & bubbles"),
-                             tr("Save the workspace first — bubbles are stored next to the workspace "
-                                "file, in an 'overlays' folder."));
+        tellUnwritten(tr("Save the workspace first — bubbles are stored next to the workspace "
+                         "file, in an 'overlays' folder."));
         return;
     }
 
     const QString asset = Svg::writeFile(dir, created);
     if (asset.isEmpty()) {
-        QMessageBox::warning(this, tr("Text & bubbles"),
-                             tr("Could not write the bubble to:\n%1").arg(dir));
+        tellUnwritten(tr("Could not write the bubble to:\n%1").arg(dir));
         return;
     }
 
@@ -1220,10 +1218,21 @@ void Project::warnUnwritten(const QStringList& files)
     // that touches it. Until then the render reads what the file still holds, which the artist must know.
     if (files.isEmpty())
         return;
-    QMessageBox::warning(this, tr("Text & bubbles"),
-                         tr("Could not write %n bubble file(s); the strip may render them as they were:\n%1",
-                            "", int(files.size()))
-                             .arg(files.join(QLatin1Char('\n'))));
+    tellUnwritten(tr("Could not write %n bubble file(s); the strip may render them as they were:\n%1", "",
+                     int(files.size()))
+                      .arg(files.join(QLatin1Char('\n'))));
+}
+
+void Project::tellUnwritten(const QString& why)
+{
+    emit filesUnwritten(why);
+    if (!m_unwrittenBox) {
+        m_unwrittenBox = new QMessageBox(QMessageBox::Warning, tr("Text & bubbles"), {}, QMessageBox::Ok, this);
+        m_unwrittenBox->setAttribute(Qt::WA_DeleteOnClose);
+        m_unwrittenBox->setModal(false);
+    }
+    m_unwrittenBox->setText(why);
+    m_unwrittenBox->show();
 }
 
 void Project::importOverlayPicture(const QString& sourceFile, double xFrac, double yFrac,
@@ -1384,7 +1393,7 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
     for (const Composition& c : std::as_const(pieces)) {
         assets << (dir.isEmpty() ? QString{} : Svg::writeFile(dir, c));
         if (assets.last().isEmpty()) {
-            QMessageBox::warning(this, tr("Text & bubbles"), tr("Could not write the bubble to:\n%1").arg(dir));
+            tellUnwritten(tr("Could not write the bubble to:\n%1").arg(dir));
             return;
         }
     }

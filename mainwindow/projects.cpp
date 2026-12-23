@@ -359,6 +359,7 @@ void MainWindow::openProjectDock(int projectIndex)
     showScript();
     connect(historyFor(projectIndex)->stack(), &QUndoStack::indexChanged, projectWidget, showScript);
     connect(projectWidget, &Project::scriptRequested, this, &MainWindow::openScriptEditorDock);
+    connect(projectWidget, &Project::filesUnwritten, this, [this](const QString& why) { m_filesUnwritten = why; });
     connect(projectWidget, &Project::syncRequested, this, [this, projectUid](int idx) {
         openStripEditorDock(idx);
         compareWithScript(projectUid, true);

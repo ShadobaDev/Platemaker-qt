@@ -98,6 +98,7 @@ public:
      * \return The size of the bubble's box.
      */
     [[nodiscard]] QSizeF boxSize() const override { return QSizeF(sizeOf(m_composition)); }
+    [[nodiscard]] QPointF boxCorner() const override { return sizedCorner(m_composition); }
 
     [[nodiscard]] bool         canEditShape() const override;
     [[nodiscard]] QPainterPath editOutline() const override;

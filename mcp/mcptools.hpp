@@ -84,6 +84,11 @@ public:
     //! Told of every tool about to run, before it runs.
     void setObserver(std::function<void(const Peer& peer, const Tool& tool)> observer) { m_observer = std::move(observer); }
 
+    //! Asked after a writing tool ran: what went wrong that its own answer does not know (a file not written), empty if
+    //! nothing. It is added to the answer, which is an error then. Asked before it too, and dropped: what was left from
+    //! before is not this tool's.
+    void setProblems(std::function<QString()> problems) { m_problems = std::move(problems); }
+
     /**
      * \brief Answers one message from @p peer: a JSON-RPC request as UTF-8 JSON, without its line break.
      * \return The answer, compact JSON on one line without a line break; empty for a notification.
@@ -111,6 +116,7 @@ private:
     bool                                             m_stage = false;
     std::function<QString(const Peer&)>              m_writeGate;
     std::function<void(const Peer&, const Tool&)>    m_observer;
+    std::function<QString()>                         m_problems;
 };
 
 #endif // MCPTOOLS_HPP

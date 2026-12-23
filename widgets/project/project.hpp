@@ -26,6 +26,7 @@ class QListWidgetItem;
 class OutputFormatOptionsWidget;
 class QGridLayout;
 class QTabWidget;
+class QMessageBox;
 class History;
 class QUndoStack;
 class QEvent;
@@ -222,6 +223,9 @@ public:
     void refreshLetteringViews();
     //! Tells the artist which bubble files could not be written, if any: the render reads them as they were.
     void warnUnwritten(const QStringList& files);
+    //! Says @p why bubbles were not written, filesUnwritten() and a message box that blocks nothing, one for
+    //! all: an AI assistant's tools would wait for its OK.
+    void tellUnwritten(const QString& why);
 
     /**
      * \brief Returns the map of compositions associated with this project.
@@ -387,6 +391,7 @@ signals:
     //! Open the strip editor for this project, arming @p toolId there; an empty id keeps the armed tool.
     void viewStripRequested(int projectIndex, const QString& toolId);
     void scriptRequested(int projectIndex);   //!< Open the project's script in its own editor.
+    void filesUnwritten(const QString& why);  //!< Bubbles' files could not be written; the artist is told as well.
     void syncRequested(int projectIndex);     //!< Open the strip editor, comparing the strip with the script.
 
     /**
@@ -546,6 +551,7 @@ private:
     void onFilesCheckedOnDisk();   //!< Applies a finished checkFilesOnDisk() and repaints the tiles.
 
     Ui::Project* ui;                                        //!< Qt Designer-generated UI for this widget.
+    QPointer<QMessageBox> m_unwrittenBox;                   //!< tellUnwritten()'s, while it is open.
     int m_projectIndex;                                     //!< Index of this project within m_workspace.projectItems (kept in sync via setProjectIndex()).
     Platemaker::Models::Workspace& m_workspace;             //!< Reference to the workspace owning this project's data.
     QString     m_workspacePath;                            //!< Workspace file path — the root of overlays/.

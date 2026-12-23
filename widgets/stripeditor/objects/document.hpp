@@ -169,8 +169,9 @@ bool paint(Composition& c, Geometry::Part part, const QColor& colour, ElementId 
  */
 bool convert(Composition& c, bool toBalloon, const BalloonLook& look);
 //! The body fitted to every words' text where it lies (Geometry::fitToBlocks()), or only body @p body when it is one
-//! (a bubble picked). False for a picture, whose box is its own pixels.
-bool fitToText(Composition& c, ElementId body = {});
+//! (a bubble picked), with no padding then; @p padding as fitToBlocks()'. False for a picture, whose box is its own
+//! pixels.
+bool fitToText(Composition& c, ElementId body = {}, qreal padding = 0.0);
 //! Removes tails @p indexes of @p c's balloon, whichever order they come in. False when none of them is there.
 bool removeTails(Composition& c, QList<int> indexes);
 /**

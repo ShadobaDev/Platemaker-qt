@@ -83,9 +83,6 @@ struct Text
 //! The words @p text is bound to: its `id`, a positive number in hex; none when it has no such `id`.
 [[nodiscard]] ElementId idOf(const Text& text);
 
-//! @p id as an `id` value: the whole number, in hex.
-[[nodiscard]] QString idValue(ElementId id);
-
 //! A page-box: its metadata (none for a free one, bound to no strip page yet) and its text-boxes in order.
 struct Page
 {

@@ -166,7 +166,15 @@ QByteArray McpTools::handle(const QByteArray& message, Peer& peer) const
         }
         if (m_observer)
             m_observer(peer, *tool);
-        return answer(id, tool->run(params.value("arguments").toObject(), peer));
+        const bool asks = tool->kind == Kind::Write && m_problems;
+        if (asks)
+            m_problems();
+        const QJsonObject result  = tool->run(params.value("arguments").toObject(), peer);
+        const QString     problem = asks ? m_problems() : QString();
+        if (problem.isEmpty())
+            return answer(id, result);
+        const QString said = result.value("content").toArray().first().toObject().value("text").toString();
+        return answer(id, text(said + QLatin1Char('\n') + problem, true));
     }
     return failure(id, k_methodNotFound, QStringLiteral("Method not found: %1").arg(method));
 }

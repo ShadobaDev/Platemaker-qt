@@ -13,6 +13,7 @@
 #include "workspacelock.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
 
@@ -203,6 +204,7 @@ void MainWindow::assistantEdit(int projectIndex, const QString& undoText, const 
 void MainWindow::registerAssistantTools()
 {
     McpTools& tools = m_assistant->tools();
+    tools.setProblems([this] { return std::exchange(m_filesUnwritten, {}); });
 
     tools.bind(QStringLiteral("workspace"), [this](const QJsonObject&, const McpTools::Peer&) {
         if (m_workspacePath.isEmpty())
@@ -308,8 +310,11 @@ void MainWindow::registerAssistantTools()
                                         .object();
         const QString uid = a.value("object").toString();
         for (const QJsonValue& v : project.value("stripOverlays").toArray())
-            if (v.toObject().value("uid").toString() == uid)
-                return McpTools::text(compact(v.toObject()));
+            if (QJsonObject o = v.toObject(); o.value("uid").toString() == uid) {
+                if (o.contains("content"))
+                    o.insert("content", Assistant::withIdsAsText(o.value("content")));
+                return McpTools::text(compact(o));
+            }
         return McpTools::text(QStringLiteral("No object \"%1\" in \"%2\"; the project tool lists them.")
                                   .arg(uid, asked),
                               true);

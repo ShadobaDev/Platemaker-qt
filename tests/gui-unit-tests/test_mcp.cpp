@@ -153,6 +153,32 @@ TEST(Assistant, PartOfAStyleIsMergedAndWhatDidNotTakeIsNamed)
     EXPECT_EQ(Assistant::untaken(part, after, "style"), QStringList{"style.line.width"}) << "no such key";
 }
 
+TEST(Assistant, AnObjectsPartsAndIdsSurviveBeingToldAndWrittenBack)
+{
+    Composition c = withBalloon(textObject(QSize(200, 80)), BalloonLook{});
+    ASSERT_FALSE(c.words.isEmpty());
+    c.balloon->tails.append(BalloonTail{ElementId::mint(), bodyOf(c)->id, Tail{}, {}});
+
+    QJsonObject       told    = Assistant::withIdsAsText(toJson(c)).toObject();
+    const QJsonObject balloon = told.value("balloon").toObject();
+    EXPECT_EQ(balloon.value("bodies").toArray().first().toObject().value("id").toString(), bodyOf(c)->id.toHex());
+    EXPECT_EQ(told.value("words").toArray().first().toObject().value("seat").toString(), c.words.first().seat.toHex());
+    EXPECT_EQ(compositionFromJson(told), c) << "the ids in text are the ids";
+
+    // A bigger body alone, a fraction in its size: the words and the tail stay.
+    QJsonObject body = balloon.value("bodies").toArray().first().toObject();
+    body.insert("size", QJsonArray{300.6, 150.2});
+    const QJsonObject part{{"balloon", QJsonObject{{"bodies", QJsonArray{body}}}}};
+    Composition       bigger = c;
+    bodyOf(bigger)->size     = QSize(301, 150);
+    EXPECT_EQ(compositionFromJson(Assistant::withParts(toJson(c), part)), bigger);
+
+    const QJsonObject noTail{{"balloon", QJsonObject{{"tails", QJsonArray{}}}}};
+    const Composition bare = compositionFromJson(Assistant::withParts(toJson(c), noTail));
+    EXPECT_TRUE(bare.balloon->tails.isEmpty()) << "a part given empty goes";
+    EXPECT_EQ(bare.words, c.words);
+}
+
 TEST(McpTools, ANotificationIsNotAnswered)
 {
     EXPECT_TRUE(ask(McpTools{}, R"({"jsonrpc":"2.0","method":"notifications/initialized"})").isEmpty());
@@ -215,6 +241,12 @@ TEST(McpTools, AWriteRunsOnlyWhereTheGateLetsIt)
     EXPECT_EQ(refused.value("content").toArray().first().toObject().value("text").toString(), "not you");
     EXPECT_FALSE(called(tools, "take", 2).value("isError").toBool()) << "control is not a write: the gate is not asked";
     EXPECT_EQ(ran, (QStringList{"1:changed", "2:took"})) << "told of what runs, not of what is refused";
+
+    QStringList problems{QStringLiteral("left from before"), QStringLiteral("not written")};
+    tools.setProblems([&] { return problems.isEmpty() ? QString() : problems.takeFirst(); });
+    const QJsonObject failed = called(tools, "change", 1);
+    EXPECT_TRUE(failed.value("isError").toBool()) << "what went wrong beside the tool makes its answer an error";
+    EXPECT_TRUE(failed.value("content").toArray().first().toObject().value("text").toString().endsWith("\nnot written"));
 }
 
 TEST(McpServer, AnswersALineSentInPiecesOverTheLocalSocket)

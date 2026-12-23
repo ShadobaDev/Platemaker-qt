@@ -295,6 +295,36 @@ def main():
         text, error, _ = b.call("balloon_fit", {"project": PROJECT, "object": said})
         check(not error, "balloon_fit fits the balloon to its words", text)
 
+        # An object as an assistant writes it back: its ids are text, and what is left out stays.
+        def content():
+            return json.loads(b.call("object", {"project": PROJECT, "object": said})[0])["content"]
+        b.call("tail_set", {"project": PROJECT, "object": said, "x": 0.5, "y": 0.6})
+        fitted = content()
+        body = dict(fitted["balloon"]["bodies"][0])
+        check(isinstance(body["id"], str) and f'id="{fitted["words"][0]["id"]}"'
+              in b.call("script_read", {"project": PROJECT})[0], "object tells ids as text, as the script has them")
+        body["size"] = [body["size"][0] * 1.5 + 0.3, body["size"][1] * 1.5 + 0.3]
+        text, error, _ = b.call("object_write", {"project": PROJECT, "object": {
+            "uid": said, "content": {"balloon": {"bodies": [body]}}}})
+        bigger = content()
+        check(not error and bigger["balloon"]["bodies"][0]["size"] == [round(s) for s in body["size"]]
+              and bigger["words"] == fitted["words"] and bigger["balloon"]["tails"] == fitted["balloon"]["tails"],
+              "object_write of a bigger body keeps the words, the tail and their ids", text)
+        text, error, _ = b.call("strip_from_script", {"project": PROJECT})
+        check(sum(o.get("text") == ["Hey!", "Over here."] for o in objects(b).values()) == 1,
+              "the script still knows the balloon written", text)
+        b.call("balloon_fit", {"project": PROJECT, "object": said})
+        small = content()["balloon"]["bodies"][0]["size"]
+        text, error, _ = b.call("balloon_fit", {"project": PROJECT, "object": said, "padding": 0.5})
+        roomy = content()["balloon"]["bodies"][0]["size"]
+        check(not error and roomy[0] > small[0] and roomy[0] - small[0] == roomy[1] - small[1],
+              "balloon_fit leaves the padding asked for on every side", text)
+        overlay = Path(next(o for o in [json.loads(b.call("object", {"project": PROJECT, "object": said})[0])])["assetPath"])
+        overlay.chmod(0o444)
+        text, error, _ = b.call("balloon_fit", {"project": PROJECT, "object": said})
+        overlay.chmod(0o644)
+        check(error and "overlays" in text, "a balloon file that cannot be written makes the answer an error", text)
+
         # Pages.
         order = [p["uid"] for p in outline(b)["pages"]]
         b.call("pages_order", {"project": PROJECT, "pages": order[::-1]})

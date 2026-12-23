@@ -9,6 +9,7 @@
 #include <QLatin1StringView>
 #include <QStringList>
 
+#include "elementid.hpp"
 #include "presetstore.hpp"
 
 namespace Assistant {
@@ -39,6 +40,37 @@ inline QJsonObject merged(QJsonObject into, const QJsonObject& part)
                                   ? QJsonValue(merged(into.value(it.key()).toObject(), it->toObject()))
                                   : QJsonValue(*it));
     return into;
+}
+
+//! @p content (toJson(Composition)) with its elements' ids as text (ElementId::toHex()), as an object is told.
+inline QJsonValue withIdsAsText(const QJsonValue& content)
+{
+    static const QStringList k_idKeys{"id", "seat", "root", "to"};
+    if (content.isArray()) {
+        QJsonArray out;
+        for (const QJsonValue& v : content.toArray())
+            out.append(withIdsAsText(v));
+        return out;
+    }
+    if (!content.isObject())
+        return content;
+    QJsonObject out = content.toObject();
+    for (auto it = out.begin(); it != out.end(); ++it)
+        *it = it->isDouble() && k_idKeys.contains(it.key()) ? QJsonValue(ElementId(it->toInteger()).toHex())
+                                                            : withIdsAsText(*it);
+    return out;
+}
+
+//! The content @p kept with what @p given holds put in its place: a part left out (the words, the balloon, the
+//! balloon's tails) stays, one given empty goes. Each part given is taken whole: a style is not merged here.
+inline QJsonObject withParts(QJsonObject kept, const QJsonObject& given)
+{
+    static const QString k_balloon = QStringLiteral("balloon");
+    for (auto it = given.begin(); it != given.end(); ++it)
+        kept.insert(it.key(), it.key() == k_balloon && it->isObject() && kept.contains(k_balloon)
+                                  ? QJsonValue(withParts(kept.value(k_balloon).toObject(), it->toObject()))
+                                  : QJsonValue(*it));
+    return kept;
 }
 
 //! The keys of @p part, as `a.b`, that @p result does not hold as given: unknown, a value it cannot take, or a

@@ -341,6 +341,12 @@ TEST(TextFit, EveryWordsIsFittedInItsFrameAndDrawnUnderIdsOfItsOwn)
     const Composition hugged = Geometry::fitToBlocks(alone, {blocks[0]});
     EXPECT_FALSE(hugged.words[0].frame.bottom.has_value());
     EXPECT_TRUE(Geometry::fits(hugged, {blocks[0]}));
+    // With padding, that much of the text's height more on every side, its words where they were.
+    const Composition roomy = Geometry::fitToBlocks(alone, {blocks[0]}, 0.5);
+    const int         room  = qRound(0.5 * blocks[0].height());
+    EXPECT_EQ(sizeOf(roomy), sizeOf(hugged) + 2 * QSize(room, room));
+    EXPECT_NEAR(Geometry::blockRect(roomy, roomy.words[0], blocks[0]).center().x(), wasFirst.center().x(), k_wholePx);
+    EXPECT_NEAR(Geometry::blockRect(roomy, roomy.words[0], blocks[0]).center().y(), wasFirst.center().y(), k_wholePx);
 
     QPainterPath one;
     one.addRect(10, 10, 20, 10);

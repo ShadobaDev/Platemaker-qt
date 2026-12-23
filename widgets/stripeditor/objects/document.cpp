@@ -497,13 +497,13 @@ bool convert(Composition& c, bool toBalloon, const BalloonLook& look)
     return true;
 }
 
-bool fitToText(Composition& c, ElementId body)
+bool fitToText(Composition& c, ElementId body, qreal padding)
 {
     if (c.picture)
         return false;
     const Composition was = c;
     c = !body.isNull() ? Geometry::fitBodyToBlocks(c, body, Geometry::textBlocks(c))
-                  : Geometry::fitToBlocks(c, Geometry::textBlocks(c));
+                  : Geometry::fitToBlocks(c, Geometry::textBlocks(c), padding);
     return c != was;
 }
 

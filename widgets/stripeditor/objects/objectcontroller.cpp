@@ -1160,7 +1160,7 @@ void ObjectController::writePlacement(const QString& uid, bool rehome)
         return;
     // Back into the durable unit, which is what keeps the stored form independent of the profile in use.
     const QString                              own  = QString::fromStdString(o->anchorInputUid);
-    const std::optional<StripLayout::Anchored> home = rehome ? m_layout.anchoredAt(p, width, item->pos().y())
+    const std::optional<StripLayout::Anchored> home = rehome ? m_layout.anchoredAt(p, width, item->sceneBox().top())
                                                              : std::nullopt;
     StripLayout::Anchored at = home ? *home : m_layout.anchoredOn(rehome ? QString() : own, p, width);
     at.anchor                = home ? home->anchor : own;   // with no page under it, it keeps its own

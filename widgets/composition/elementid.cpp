@@ -46,6 +46,16 @@ ElementId ElementId::mint()
     return ElementId(value);
 }
 
+ElementId ElementId::fromHex(const QString& text)
+{
+    for (const QChar c : text)
+        if (!c.isDigit() && !(c.toLower() >= u'a' && c.toLower() <= u'f'))
+            return {};
+    bool         ok = false;
+    const qint64 v  = text.toLongLong(&ok, 16);
+    return ok && v > 0 ? ElementId(v) : ElementId();
+}
+
 quint32 mintStream()
 {
     Source&            s = source();

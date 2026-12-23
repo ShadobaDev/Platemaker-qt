@@ -258,7 +258,7 @@ QRectF Object::chromeBox() const
 QPainterPath Object::hitArea() const
 {
     QPainterPath p;
-    p.addRect(QRectF(QPointF(0, 0), boxSize()));
+    p.addRect(box());
     return p;
 }
 
@@ -519,7 +519,7 @@ void Object::dragTo(const QPointF& scenePos, Qt::KeyboardModifiers modifiers)
     }
 
     if (m_active == Grip::Body) {
-        setPos(m_startRect.topLeft() + delta);
+        setPos(m_startRect.topLeft() - boxCorner() * (scale() > 0.0 ? scale() : 1.0) + delta);
         m_dragReported = true;
         emit dragging(m_uid, delta, -1);   // the owner decides whether anything travels with it
         return;
@@ -569,15 +569,16 @@ void Object::dragTo(const QPointF& scenePos, Qt::KeyboardModifiers modifiers)
         return;
     }
 
-    const QSizeF box(qRound(r->width() / k), qRound(r->height() / k));
+    const QSizeF size(qRound(r->width() / k), qRound(r->height() / k));
     // How far the top-left moves, in item units — what a tail tip has to move back by to keep pointing
     // where it pointed.
-    const QPointF shift = (pos() - r->topLeft()) / k;
-    if (box != boxSize() || !shift.isNull()) {
-        setBoxSize(box, shift);
+    const QPointF to    = r->topLeft() - boxCorner() * k;
+    const QPointF shift = (pos() - to) / k;
+    if (size != boxSize() || !shift.isNull()) {
+        setBoxSize(size, shift);
         refreshBounds();
     }
-    setPos(r->topLeft());
+    setPos(to);
     update();
 }
 

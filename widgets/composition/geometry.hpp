@@ -290,8 +290,11 @@ using Blocks = QList<QSizeF>;
  * (automatic), and the frame is cut down so the block's alignment puts it where it was. Neither side goes below the
  * grips' own minimum (40 px). A chain fits each bubble to its own words, in place: its seat's middle moves onto
  * theirs, so the words stay where they are on the strip. Without a balloon, @p c resized to fitBoxFor().
+ *
+ * @p padding is the room left on every side past that fit, in heights of what a body says (its blocks together): with
+ * any, a lone body too is fitted in place, so it grows evenly round its words.
  */
-[[nodiscard]] Composition fitToBlocks(const Composition& c, const Blocks& blocks);
+[[nodiscard]] Composition fitToBlocks(const Composition& c, const Blocks& blocks, qreal padding = 0.0);
 //! @p c with only body @p body fitted to its words (fitToBlocks()): a bubble of a chain, in place.
 [[nodiscard]] Composition fitBodyToBlocks(const Composition& c, ElementId body, const Blocks& blocks);
 

@@ -1012,9 +1012,10 @@ namespace {
 
 /**
  * \brief @p c's body @p id fitted to the blocks of its own words (fitToBlocks()); @p inPlace moves it too, so its
- *        seat's middle is on the blocks' (a bubble of a chain), where a lone balloon's body keeps the origin.
+ *        seat's middle is on the blocks' (a bubble of a chain), where a lone balloon's body keeps the origin; @p padding
+ *        as fitToBlocks()'.
  */
-Composition fitBody(const Composition& c, ElementId id, const Blocks& blocks, bool inPlace)
+Composition fitBody(const Composition& c, ElementId id, const Blocks& blocks, bool inPlace, qreal padding = 0.0)
 {
     const Body* body = bodyOf(c, id);
     if (!body)
@@ -1060,9 +1061,12 @@ Composition fitBody(const Composition& c, ElementId id, const Blocks& blocks, bo
     };
     const auto side = [&](qreal span) { return qMax(k_minFitSize, qCeil(span + 2 * inset)); };
     const QSize framed(side(all.width()), side(all.height()));
+    // The fit found, with its padding.
+    const int  room   = qRound(padding * all.height());
+    const auto padded = [&](const QSize& fit) { return sized(fit + 2 * QSize(room, room)); };
     Composition probe = sized(framed);
     if (liesInOutline(probe, own))
-        return probe;
+        return padded(framed);
 
     // A curved outline (an ellipse's corners, a box's rounded ones) cuts a block: the body grows, its proportions
     // kept, until none does.
@@ -1075,18 +1079,18 @@ Composition fitBody(const Composition& c, ElementId id, const Blocks& blocks, bo
     while (!inside(hi) && hi < k_maxFitSize)
         hi *= 2;
     if (!inside(hi))
-        return sized(framed);   // no size will do: the blocks' own rectangle is the best there is
+        return padded(framed);   // no size will do: the blocks' own rectangle is the best there is
     while (hi - lo > 1) {
         const int mid = (lo + hi) / 2;
         (inside(mid) ? hi : lo) = mid;
     }
     inside(hi);
-    return probe;
+    return padded(bodyOf(probe, id)->size);
 }
 
 } // namespace
 
-Composition fitToBlocks(const Composition& c, const Blocks& blocks)
+Composition fitToBlocks(const Composition& c, const Blocks& blocks, qreal padding)
 {
     if (!bodyOf(c)) {
         Composition out = c;
@@ -1094,10 +1098,10 @@ Composition fitToBlocks(const Composition& c, const Blocks& blocks)
         return out;
     }
     if (c.balloon->bodies.size() == 1)
-        return fitBody(c, c.balloon->bodies.first().id, blocks, false);
+        return fitBody(c, c.balloon->bodies.first().id, blocks, padding > 0.0, padding);
     Composition out = c;   // a chain: each bubble to its own words, where they lie
     for (const Body& b : c.balloon->bodies)
-        out = fitBody(out, b.id, blocks, true);
+        out = fitBody(out, b.id, blocks, true, padding);
     return out;
 }
 

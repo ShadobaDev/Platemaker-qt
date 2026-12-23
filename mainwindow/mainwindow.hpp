@@ -1130,6 +1130,7 @@ private:
      */
     AdvisoryBar* m_statusAdvisories = nullptr;
     McpServer*   m_assistant        = nullptr;   //!< Where an AI assistant connects (Preferences → AI assistant).
+    QString      m_filesUnwritten;               //!< What a project last said it could not write (Project::filesUnwritten()).
     McpControl*  m_assistantControl = nullptr;   //!< The assistant in control, if any: its colour lights its writes.
     QWidget*     m_assistantBadge   = nullptr;   //!< "MCP enabled" in the status bar, while it listens.
 

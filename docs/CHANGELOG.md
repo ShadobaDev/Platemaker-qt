@@ -28,6 +28,8 @@
 - **An object whose file is gone from the workspace's folder is no longer left out of a render silently.** Platemaker
   makes the file again when the workspace opens and before a render; one it cannot make again (a picture, a font that is
   missing) shows in the status bar, and the render asks first.
+- **A balloon left when the first bubble of a joined one is deleted or cut off** has its selection frame round it again.
+  The frame stood beside the balloon, by where the removed bubble was.
 - Closing Platemaker after a chapter was edited could crash it.
 - A tab of the object panel (*Shape*, *Style* or *Text*) was sometimes missing.
 - In a window as narrow as it gets, the strip editor covered part of the line beside the Action panel.

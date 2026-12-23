@@ -58,10 +58,10 @@ QPointF fitToOutline(Composition& c, Body& own, const QRectF& rect)
                        (right - left) * rect.width(), (bottom - top) * rect.height());
     const QPointF corner(fitted.left() - inset, fitted.top() - inset);
     own.size = QSize(qCeil(fitted.width() + 2 * inset), qCeil(fitted.height() + 2 * inset));
-    // A lone balloon's body is at the origin, so the whole composition moves back by the corner (the caller moves
-    // the object as much). A bubble of a chain moves itself: the others, the object and the tips stay.
+    // A lone balloon's body stays where it is, so the whole composition moves back by the corner's move (the caller
+    // moves the object as much). A bubble of a chain moves itself: the others, the object and the tips stay.
     const bool    chain = c.balloon->bodies.size() > 1;
-    const QPointF shift = chain ? QPointF() : corner;
+    const QPointF shift = chain ? QPointF() : corner - own.place.pos;
     if (chain)
         own.place.pos = corner;
 

@@ -28,8 +28,8 @@
  * shared look. The balloon owns its line, fill, texture and shadow, so every body and tail of it, unioned
  * and stroked once, wears one style by structure.
  *
- * Coordinates are strip-scale pixels in the composition's frame; what is placed by hand today starts at its
- * origin.
+ * Coordinates are strip-scale pixels in the composition's frame; what is placed by hand starts at its origin, what
+ * is left of a chain, or an AI assistant wrote, where it is (sizedCorner()).
  */
 
 /**
@@ -394,6 +394,9 @@ void tidyRuns(TextProperties& t);
  *        frame.
  */
 [[nodiscard]] QSize sizeOf(const Composition& c);
+//! Where the grips' box (sizeOf()) starts: the first body's place, or the picture's, or the first words' own; a mask
+//! object's frame's corner. The origin for what is placed by hand, but not for a bubble left of a chain.
+[[nodiscard]] QPointF sizedCorner(const Composition& c);
 //! Sets sizeOf(): the first body's size; or the picture's; and the box of the words with no seat. A mask's
 //! regions are scaled with it, from its top-left corner, so they keep their place on the object; a mask object's
 //! are its size.

@@ -268,7 +268,7 @@
       "name": "object_write",
       "title": "wrote an object",
       "kind": "write",
-      "description": "Writes an object whole, in the form the object tool reads: change what object gave and write it back (a body's shape, a style; a tail's bend or width). Placement keys left out keep their value. Without a uid it is a new object, and content is needed. For the everyday, balloon_add, object_move and text_set are simpler.",
+      "description": "Writes an object whole, in the form the object tool reads: change what object gave and write it back (a body's shape, a style; a tail's bend or width). What is left out stays as it was: a placement key, a part of content (words, balloon), a part of the balloon (tails, bodies, style); a part given is taken whole, and an empty one ([]) is removed. The ids (id, seat, root, to) are text and tie the parts and the script together: give them back as they are. Without a uid it is a new object, and content is needed. For the everyday, balloon_add, object_move and text_set are simpler.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name or uid."},
         "object": {"type": "object", "description": "The object as the object tool gives it: uid, anchorInputUid, xFrac, yFrac, wFrac, enabled, content."}
@@ -309,10 +309,11 @@
       "name": "balloon_fit",
       "title": "fitted a balloon",
       "kind": "write",
-      "description": "Fits a balloon to its words, as Fit to text does: its bubble grows or shrinks around what its text areas say. Use it after a text grew or a text area was added. One step the author can undo.",
+      "description": "Fits a balloon to its words, as Fit to text does: its bubble grows or shrinks around what its text areas say. Use it after a text grew or a text area was added; with padding, to make a balloon bigger than its words need. One step the author can undo.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name or uid."},
-        "object": {"type": "string", "description": "The balloon's uid."}
+        "object": {"type": "string", "description": "The balloon's uid."},
+        "padding": {"type": "number", "description": "Optional: room left on every side, in heights of the balloon's text: 0.5 is half its height, 0 (the default) the smallest balloon, 5 the most."}
       }, "required": ["project", "object"]}
     },
     {

@@ -159,6 +159,8 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
     tabs of the profiles window). The content could move down by the bar's height for the session.
   - The profile managers' selected row is a fixed blue, not the accent (on Windows as well).
   - The oddities the author has seen on Ubuntu: to be listed at the start of the session.
+  - *Export package…* does not pack a font installed only in the system: on Windows DirectWrite names a family's files,
+    on Linux nothing does yet (Fontconfig could).
   - Not seen yet: KDE.
 
 - [ ] **Adopt an imported drawing as a balloon** — a hand-drawn silhouette (someone's own SVG) becomes a
@@ -336,8 +338,9 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   manual's pictures are made again rather than retaken by hand. The installer's and the system's own file dialogs stay
   taken by hand. The wiki's *AI assistant (MCP server)* page tells how.
 
-- [ ] **The assistant on Linux.** The Unix-socket side of the local pipe is written but has never run: built and
-  checked with `tests/mcp` on Linux. macOS is not planned: there is no Mac to build or run it on.
+- [x] **Platemaker and its assistant on Linux.** Checked with `tests/mcp` on Wayland and X11, and packaged as a
+  `.deb`, an AppImage and a `.tar.gz`, published as experimental until the look is tuned (*Fine-tune the look and
+  behaviour on Linux*, above). macOS is not planned: there is no Mac to build or run it on.
 
 - [ ] **Sketch templates from a description.** An assistant builds a page's rough from the author's
   description: the panel layout, stick figures in their poses, a background in perspective. The pages stay

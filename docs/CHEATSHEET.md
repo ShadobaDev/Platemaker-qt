@@ -19,5 +19,8 @@ cmake --build .\build\Desktop_Qt_6_11_1_MinGW_64_bit-Debug\ --target installer
 # Build the portable ZIP (raw cmake — does NOT clean install/, may bundle stale DLLs from a prior build)
 cmake --build .\build\Desktop_Qt_6_11_2_MSVC2022_64bit_Release\ --target portable
 
+# Linux packages (.deb, AppImage, .tar.gz): from a Release build, on Ubuntu 24.04. Output: installer-output/
+python3 scripts/make_linux.py build
+
 # Install / deploy to a prefix (no installer)
 cmake --install .\build\Desktop_Qt_6_11_2_MSVC2022_64bit_Release --prefix D:\Users\Shadoba\Dev\Platemaker-qt\Platemaker\install

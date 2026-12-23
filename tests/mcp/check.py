@@ -25,6 +25,11 @@ failures = []
 SCRIPT = ('<?xml version="1.0" encoding="UTF-8"?>\n<script xmlns="https://github.com/ShadobaDev/Platemaker-qt/script">'
           '<page><text speaker="A">Hey!</text><text speaker="A">Over here.</text><text speaker="B">Who?</text></page>'
           '</script>')
+#! A censor as the program writes one: its shape drawn hidden, under the class the library shows.
+CENSOR_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900">'
+              '<g class="platemaker-coverage" opacity="0"><rect width="1600" height="900" fill="black"/></g></svg>')
+CENSOR = {"uid": "ov-censor", "sha256": "", "xFrac": 0.1, "yFrac": 0.1, "wFrac": 0.8, "enabled": True,
+          "blend": "Normal", "role": "Censor", "censor": "Pixelate", "censorSizeFrac": 0.06}
 
 
 def check(ok, what, detail=""):
@@ -140,6 +145,28 @@ def check_reaching(b):
     b.call("window", {"window": "PreferencesDialog", "close": True})
     text, _, _ = b.call("window", {"width": 1600, "height": 900})
     check("1600 by 900" in text, "window sizes the main window", text)
+
+
+def slices(workspace):
+    return [path.read_bytes() for path in sorted((workspace.parent / "out").rglob("output_*"))]
+
+
+def check_censor(b, workspace):
+    """The chapter rendered again with a censor on its first page, put into the file: no tool adds one."""
+    plain = slices(workspace)
+    asset = workspace.with_name("censor.svg")
+    asset.write_text(CENSOR_SVG, encoding="utf-8")
+    content = json.loads(workspace.read_text(encoding="utf-8"))
+    chapter = content["projectItems"][0]
+    chapter["stripOverlays"] = [dict(CENSOR, assetPath=asset.as_posix(),
+                                     anchorInputUid=chapter["inputFiles"][0]["uid"])]
+    workspace.write_text(json.dumps(content), encoding="utf-8")
+    text, error, _ = b.call("workspace_open", {"path": workspace.as_posix(), "discard": True})
+    check(not error, "workspace_open opens the demo again, with a censor", text)
+    mcptest.rendered(b, PROJECT)
+    censored = slices(workspace)
+    check(len(plain) > 1 and len(censored) == len(plain) and censored[0] != plain[0] and censored[-1] == plain[-1],
+          "render obscures what a censor covers, and only that", (len(plain), len(censored)))
 
 
 def main():
@@ -275,6 +302,7 @@ def main():
 
         text, error, _ = b.call("release_control")
         check(not error and "one step" in text, "release_control makes the session one step", text)
+        check_censor(b, workspace)
         b.close()
     print(f"\n{len(failures)} failed" if failures else "\nall passed")
     return 1 if failures else 0

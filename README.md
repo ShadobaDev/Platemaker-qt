@@ -55,6 +55,9 @@ your PC / unknown publisher"*. That is expected for an unsigned installer, **not
 unsafe. To proceed: **More info → Run anyway**, or right-click the downloaded file →
 **Properties → Unblock → OK** before running.
 
+The **Linux** packages (`.deb`, AppImage, `.tar.gz`; Ubuntu 24.04, Debian 13 and newer) are experimental: see
+[Installation](https://github.com/ShadobaDev/Platemaker-qt/wiki/Manual-Installation#linux).
+
 Since it isn't signed, you can verify the download yourself:
 
 **1. Checksum (SHA-256)** — confirm the file is byte-for-byte what was published:

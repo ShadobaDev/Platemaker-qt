@@ -4,15 +4,20 @@ How to release the **Platemaker GUI** via the CI [`Release`](../.github/workflow
 instead of creating a Release from the GitHub form.
 
 **The model:** the workflow triggers on a **pushed tag** (`*.*.*`, a bare version like `1.4.0`). You push
-the tag from git; the single **`installer`** job (Windows only — the installer is Inno Setup) builds
-`Platemaker-<version>-Setup.exe` + `SHA256SUMS.txt`, attaches a **build-provenance attestation**, and — on
-a tag — **creates the GitHub Release with this version's changelog section as its notes, uploads those two
-files, and scans the installer on VirusTotal**. Do
-**not** touch the GitHub Release form; pushing the tag is the whole trigger.
+the tag from git, and three jobs run:
+
+- **`installer`** (Windows) builds `Platemaker-<version>-Setup.exe` and the portable ZIP;
+- **`linux`** (Ubuntu 24.04) builds, tests and packages the `.deb`, the AppImage and the `.tar.gz`, and checks the
+  first two as a user has them;
+- **`publish`**, on a tag and only when both have succeeded, **creates the GitHub Release with this version's
+  changelog section as its notes, uploads the files, and scans the installer on VirusTotal**.
+
+Each file gets a **build-provenance attestation**, and each package its `SHA256SUMS.txt`. Do **not** touch the
+GitHub Release form; pushing the tag is the whole trigger.
 
 A manual **"Run workflow"** (`workflow_dispatch`) builds + attests but **does not** publish a Release (the
-release-notes, publish and VirusTotal steps are gated on `refs/tags/*`), so it's a safe dry run — and it still uploads the
-installer as a run artifact you can download.
+`publish` job runs for `refs/tags/*` alone), so it's a safe dry run — and it still uploads the files as run
+artifacts you can download.
 
 ---
 
@@ -21,7 +26,8 @@ installer as a run artifact you can download.
 - **Version:** [`CMakeLists.txt`](../CMakeLists.txt) `project(Platemaker VERSION x.y.z …)` **matches the
   tag** you're about to push (the installer filename comes from it).
 - **Lib dependency (the GUI-specific gotcha):** the pinned `LIBPLATEMAKER_VERSION` in `CMakeLists.txt`
-  must have a **published lib Release** exposing `platemaker-dev-<that version>-windows-mingw-release.zip`
+  must have a **published lib Release** exposing `platemaker-dev-<that version>-windows-msvc-release.zip` and
+  `platemaker-dev-<that version>-linux-x86_64-release.tar.gz`
   on [PlateMaker/releases](https://github.com/ShadobaDev/PlateMaker/releases) — CMake downloads it at
   configure time, so a missing/mismatched asset makes the build **404**. Release the lib **first**.
   *(1.4.2 pins lib 0.5.0 — release the lib first; the GUI's `run()` call needs 0.5.0's API.)*
@@ -36,9 +42,9 @@ installer as a run artifact you can download.
 ## 1. Dry run — validate the build without releasing (recommended)
 
 1. GitHub → **Actions** → **Release** → **Run workflow** → branch `main` → **Run workflow**.
-2. Wait for the **`installer`** job (windows-latest) to go green. The release-notes, Publish-Release and
-   VirusTotal steps are skipped — it's not a tag. That's expected.
-3. Optional: download the run's **`installer`** artifact and check the `.exe` runs / installs.
+2. Wait for the **`installer`** and **`linux`** jobs to go green. **`publish`** is skipped — it's not a tag. That's
+   expected.
+3. Optional: download the run's **`installer`** and **`linux`** artifacts and check that they run / install.
 4. Red? Fix, `git push`, re-run. No tags to clean up (none pushed yet).
 
 Why bother if a failed tag build won't release anyway: a dry run avoids leaving a **tag pointing at a
@@ -56,9 +62,8 @@ git tag 1.4.0                 # bare version, no "v" — matches *.*.*
 git push origin 1.4.0
 ```
 
-This runs the full job: release notes from the changelog → build the installer → provenance attestation →
-**create Release `1.4.0`** with the changelog's `[1.4.0]` section as its notes and
-`Platemaker-1.4.0-Setup.exe` + `Platemaker-1.4.0-SHA256SUMS.txt`, then VirusTotal scans the installer and
+This runs all three jobs: the Windows and the Linux files are built and attested → **Release `1.4.0` is created**
+with the changelog's `[1.4.0]` section as its notes and the files below → VirusTotal scans the installer and
 appends the report link to the release body.
 
 ## 3. Verify
@@ -66,7 +71,9 @@ appends the report link to the release body.
 - **Actions** → the run is green.
 - **Releases** → `1.4.0` exists with:
   - `Platemaker-1.4.0-Setup.exe`
-  - `Platemaker-1.4.0-SHA256SUMS.txt`
+  - `Platemaker-1.4.0-portable.zip`
+  - `platemaker_1.4.0_amd64.deb`, `Platemaker-1.4.0-x86_64.AppImage`, `Platemaker-1.4.0-linux-x86_64.tar.gz`
+  - `Platemaker-1.4.0-SHA256SUMS.txt`, `…-portable-SHA256SUMS.txt`, `…-linux-SHA256SUMS.txt`
   - the body: the changelog section, then the VirusTotal link.
 - Provenance check: `gh attestation verify Platemaker-1.4.0-Setup.exe --repo ShadobaDev/Platemaker-qt`.
 - Optional: add a one-line provenance/verify pointer to the body (see the README's *Installing & verifying
@@ -93,6 +100,8 @@ git push origin :refs/tags/1.4.0      # delete on the remote
 If a Release was already created for that tag, delete it on the Releases page too before re-pushing.
 
 ## Troubleshooting
+
+- **`ArchiveChecksumError` while installing Qt** — a mirror handed out a broken file. Re-run the failed job.
 
 - **Jobs hang on "waiting for a runner to come online" for many minutes** — almost always a GitHub-side
   runner-queue delay or an Actions incident, not the workflow. Check

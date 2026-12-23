@@ -14,6 +14,9 @@
   did. What it changes comes into view, lit up and framed for a few seconds (a pause between its changes can be set,
   to follow them), and is one undo step. Platemaker still opens no network connection: the assistant reaches it
   through a local pipe only your account can open.
+- **Platemaker for Linux (experimental).** A `.deb` for Ubuntu 24.04, Debian 13 and newer, and an AppImage and a
+  `.tar.gz` for other distributions as new as those. The look is still being tuned, and
+  *Export package…* does not pack a font installed only in the system: add it in **Tools → Fonts…** first.
 
 ### Fixed
 

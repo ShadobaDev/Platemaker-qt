@@ -1,8 +1,8 @@
-# Release pipeline for the GUI: on a bare version tag (e.g. 1.4.3), build the Windows installer, attach a
-# build-provenance attestation, and upload the installer + its SHA256SUMS to a GitHub Release whose notes are
-# this version's section of docs/CHANGELOG.md.
+# Release pipeline for the GUI: on a bare version tag (e.g. 1.4.3), build the Windows installer and the Linux
+# packages, attach a build-provenance attestation to each, and upload them with their SHA256SUMS to a GitHub Release
+# whose notes are this version's section of docs/CHANGELOG.md.
 #
-# MSVC-only. The app is built with MSVC 2022 (not MinGW): a MinGW-compiled, unsigned build trips a Defender
+# Windows is MSVC-only. The app is built with MSVC 2022 (not MinGW): a MinGW-compiled, unsigned build trips a Defender
 # ML false positive (Wacatac.B!ml) on both libplatemaker.dll and the installer; the MSVC build is clean.
 # Because Qt 6.12 supports MSVC 2022 and windows-latest has moved to the VS 2026 image, the job runs on
 # windows-2022 (which ships VS 2022). It depends on the LIB: CMake downloads
@@ -25,18 +25,14 @@ permissions:
 jobs:
   installer:
     runs-on: windows-2022    # VS 2022 — matches Qt 6.12's MSVC 2022 support and the lib's MSVC package
-    env:
-      VT_API_KEY: ${{ secrets.VT_API_KEY }}
     steps:
       - uses: actions/checkout@v7
 
-      # The release notes are this version's section of the changelog, from its `## [x.y.z] — date` heading
-      # to the next, its wrapped lines joined (see the script). First, so a tag with no section fails before
-      # the build, and nothing is published.
-      - name: Release notes from the changelog
+      # First, so a tag whose version has no section in the changelog fails before the build.
+      - name: The changelog has this version
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
-        run: python scripts/release_notes.py "$GITHUB_REF_NAME" > release-notes.md
+        run: python scripts/release_notes.py "$GITHUB_REF_NAME" > /dev/null
 
       # Qt (win64_msvc2022_64). aqtinstall is driven from git master because aqt 3.3.0 does not yet handle
       # the online-repo layout of Qt 6.11 and later (miurahr/aqtinstall#1007). The MSVC compiler comes from
@@ -101,8 +97,93 @@ jobs:
             installer-output/Platemaker-*-Setup.exe
             installer-output/Platemaker-*-portable.zip
 
+  # The Linux packages: a .deb, an AppImage and a .tar.gz. On the oldest Ubuntu they are to run on, as the AppImage
+  # and the .tar.gz carry this system's libvips.
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Qt 6.12.0 (aqtinstall from git master, as above)
+        run: |
+          python -m pip install --upgrade "git+https://github.com/miurahr/aqtinstall.git"
+          python -m aqt install-qt linux desktop 6.12.0 linux_gcc_64 --outputdir "$GITHUB_WORKSPACE/Qt"
+          echo "CMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/Qt/6.12.0/gcc_64" >> "$GITHUB_ENV"
+
+      # libvips, what Qt's plugins load (packaging stops at a library it cannot find), and the packaging tools.
+      - name: Install the build's packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libvips-dev libgl1-mesa-dev libxkbcommon-dev \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libopengl0 libegl1 libgtk-3-0t64 \
+            dpkg-dev squashfs-tools desktop-file-utils xvfb xauth
+
+      - name: Configure & build
+        run: |
+          cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DPLATEMAKER_GUI_BUILD_TESTS=ON
+          cmake --build build
+
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Package
+        run: python scripts/make_linux.py build
+
+      # Each package as a user has it, driven through every tool of the assistant on a virtual X11 screen. The .deb
+      # takes its libraries from the system and the AppImage carries its own, so one does not stand for the other.
+      - name: Check the .deb and the AppImage
+        run: |
+          sudo apt-get install -y ./installer-output/platemaker_*_amd64.deb
+          check() { xvfb-run -a -s '-screen 0 1920x1200x24' python tests/mcp/check.py --exe "$1" --work "$2"; }
+          check /usr/bin/platemaker "$RUNNER_TEMP/deb"
+          APPIMAGE_EXTRACT_AND_RUN=1 check "$(realpath installer-output/*.AppImage)" "$RUNNER_TEMP/appimage"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            installer-output/*.deb
+            installer-output/*.AppImage
+            installer-output/*.tar.gz
+            installer-output/*-SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            installer-output/*.deb
+            installer-output/*.AppImage
+            installer-output/*.tar.gz
+
+  # A job of its own, so a Release appears only with the files of both systems.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [installer, linux]
+    runs-on: ubuntu-24.04
+    env:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The release notes are this version's section of the changelog, from its `## [x.y.z] — date` heading
+      # to the next, its wrapped lines joined (see the script).
+      - name: Release notes from the changelog
+        run: python3 scripts/release_notes.py "$GITHUB_REF_NAME" > release-notes.md
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: installer-output
+          merge-multiple: true
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
@@ -111,12 +192,15 @@ jobs:
           files: |
             installer-output/Platemaker-*-Setup.exe
             installer-output/Platemaker-*-portable.zip
+            installer-output/*.deb
+            installer-output/*.AppImage
+            installer-output/*.tar.gz
             installer-output/Platemaker-*-SHA256SUMS.txt
 
       # Best-effort malware scan; appends the VirusTotal link to the release body. Self-skips without the
       # secret, and never fails the release.
       - name: Scan installer on VirusTotal
-        if: ${{ startsWith(github.ref, 'refs/tags/') && env.VT_API_KEY != '' }}
+        if: ${{ env.VT_API_KEY != '' }}
         continue-on-error: true
         uses: crazy-max/ghaction-virustotal@v5
         with:

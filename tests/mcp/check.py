@@ -168,6 +168,30 @@ def check_censor(b, workspace):
     check(len(plain) > 1 and len(censored) == len(plain) and censored[0] != plain[0] and censored[-1] == plain[-1],
           "render obscures what a censor covers, and only that", (len(plain), len(censored)))
 
+    # Objects whose files are gone from the folder: a balloon's is made again from the workspace; one drawn elsewhere,
+    # as this censor, cannot be, and is asked about before a render.
+    b.call("take_control", {"application": "mcp-test"})
+    text, _, _ = b.call("balloon_add", {"project": PROJECT, "page": "002.png", "text": "Still here.", "level": 0.5})
+    b.call("release_control")
+    balloon = text.split()[-1].rstrip(".")
+    overlays = workspace.parent / "overlays"
+    drawn = list(overlays.glob("*.svg"))
+    check(drawn, "balloon_add writes the balloon's file")
+    shutil.rmtree(overlays)
+    mcptest.rendered(b, PROJECT)
+    lettered = slices(workspace)
+    check(balloon in objects(b) and any(path.is_file() for path in drawn),
+          "render makes a balloon's missing file again")
+    check(lettered[0] == censored[0] and lettered != censored, "render draws that balloon")
+
+    asset.unlink()
+    b.call("take_control", {"application": "mcp-test"})
+    b.call("text_set", {"project": PROJECT, "object": balloon, "text": "Changed."})
+    b.call("release_control")
+    status = mcptest.rendered(b, PROJECT)
+    check("missing" in json.dumps(status) and slices(workspace) == lettered,
+          "render stops when a censor's file is missing and cannot be made again", status)
+
 
 def main():
     args = mcptest.arguments(__doc__.splitlines()[0])

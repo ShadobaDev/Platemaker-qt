@@ -522,6 +522,13 @@ private:
      */
     void healFontFallbacks();
     /**
+     * \brief Writes the files of a project's objects that are gone from the workspace's folder again, each from its
+     *        composition — at open and when a font is added (healFontFallbacks() calls it), and before a render, which
+     *        would leave the object out. One whose font is missing, or that has no composition (drawn elsewhere), is
+     *        left to the advisory. Only with the folder held (the caller checks), since it writes there.
+     */
+    void restoreMissingOverlays(int projectIndex);
+    /**
      * \brief Rewrites the files of overlays @p uids, given ids of their own when the workspace was read (reissueIds()):
      *        each from its composition, its hash updated, the workspace marked modified — as healFontFallbacks() does.
      *        A file another overlay shares, or one outside the workspace's folder, is left to it: the overlay gets a

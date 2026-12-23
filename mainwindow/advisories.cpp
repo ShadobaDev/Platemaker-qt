@@ -37,6 +37,7 @@ const QString k_missingFontsKey = QStringLiteral("missingFonts/");
 const QString k_templatesKey    = QStringLiteral("templates/");
 const QString k_duplicatesKey   = QStringLiteral("duplicateProfiles/");
 const QString k_missingGroupsKey = QStringLiteral("missingGroups/");
+const QString k_missingFilesKey = QStringLiteral("missingFiles/");
 
 //! The uids of this project's overlays that have no page under them, in composite order.
 [[nodiscard]] QStringList unanchoredUids(const Platemaker::Models::ProjectItem& project)
@@ -88,9 +89,8 @@ void MainWindow::refreshAdvisoriesFor(int projectIndex)
     const QString uid   = QString::fromStdString(project.uid);
     const QString name  = QString::fromStdString(project.name);
 
-    // Two conditions. A third candidate — a grade the render would not run — cannot arise: a neutral
-    // grade is no grade and a grade that is not neutral always runs, so there is no state in between for
-    // anyone to be warned about.
+    // No advisory for a grade the render would not run: a neutral grade is no grade and any other always runs,
+    // so there is no state in between for anyone to be warned about.
 
     // --- objects with no page under them ------------------------------------
     const QStringList stranded = unanchoredUids(project);
@@ -109,6 +109,45 @@ void MainWindow::refreshAdvisoriesFor(int projectIndex)
         a.resolveText = tr("Delete the %n object(s)", "", stranded.size());
         a.resolve     = [this, uid] { deleteUnanchoredObjects(uid); };
         m_advisories->raise(k_unanchoredKey + uid, a);
+    }
+
+    // --- objects whose file is gone -----------------------------------------
+    // What a render could not make again (restoreMissingOverlays()). The editor draws an object from its
+    // composition, so it looks right there: this is the one place the artist hears of it. One turned off, itself
+    // or by its group, is in no render and in no danger.
+    const Composition::Map compositions = m_overlayCompositions.compositions(uid);
+    QStringList            gone;
+    QStringList            goneNames;
+    bool                   uncovered = false;
+    for (const auto& overlay : project.getStripOverlays()) {
+        const auto*   group = Platemaker::Models::groupOf(overlay, project.getOverlayGroups());
+        const QString asset = QString::fromStdString(overlay.assetPath);
+        if (!overlay.enabled || (group && !group->enabled) || asset.isEmpty() || QFileInfo::exists(asset))
+            continue;
+        const QString object = QString::fromStdString(overlay.uid);
+        const auto    rec    = compositions.constFind(object);
+        const QString file   = QFileInfo(asset).fileName();
+        gone << object;
+        goneNames << (rec == compositions.constEnd() || rec->picture
+                          ? file : QStringLiteral("%1 — %2").arg(objectLabel(*rec), file));
+        uncovered = uncovered || overlay.role == Platemaker::Models::OverlayRole::Censor;
+    }
+    if (gone.isEmpty()) {
+        m_advisories->clear(k_missingFilesKey + uid);
+    } else {
+        Advisory a;
+        a.level  = Advisory::Level::Error;
+        a.text   = tr("%n object file(s) missing", "", gone.size());
+        a.detail = tr("%1: the files of these objects are missing, so a render leaves the objects out:\n%2\n\n"
+                      "Put the files back, or delete the objects and make them again. An object whose font is "
+                      "missing gets its file back once the font is added.")
+                       .arg(name, goneNames.join(QStringLiteral("\n")));
+        if (uncovered)
+            a.detail += QStringLiteral("\n\n") + tr("There is a censor among them: what it covers would be shown.");
+        a.actionText = tr("Show them");
+        a.projectUid = uid;
+        a.action     = [this, uid, gone] { showObjects(uid, gone); };
+        m_advisories->raise(k_missingFilesKey + uid, a);
     }
 
     // --- lettering whose font is not installed ------------------------------

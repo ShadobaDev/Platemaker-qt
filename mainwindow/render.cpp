@@ -330,6 +330,9 @@ void MainWindow::continueRender(int projectIndex)
     auto &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
     const QString name = QString::fromStdString(project.name);
 
+    // Before the staleness: a file made again may not be byte for byte the one that is gone.
+    restoreMissingOverlays(projectIndex);
+
     // Every reason the outputs could be stale, in one answer from the library. This and the CLI each
     // used to assemble the same five terms by hand — one rule kept in two repositories, which is one
     // place for a sixth axis to be added on one side only and silently forgotten on the other.

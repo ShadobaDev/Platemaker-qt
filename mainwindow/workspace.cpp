@@ -12,6 +12,7 @@
 #include "workspacefolder.hpp"
 #include "workspacelock.hpp"
 #include "editor.hpp"
+#include "geometry.hpp"
 
 #include <platemaker/infrastructure/file/file_meta_data.hpp>
 #include <platemaker/models/output_profile.hpp>
@@ -513,6 +514,63 @@ void MainWindow::sweepWorkspaceFolder()
             logAction(LogLevel::Info, tr("Deleted unused file: %1").arg(root.relativeFilePath(file)));
 }
 
+namespace {
+
+//! @p overlay's file is now @p written: its path and its hash.
+void setOverlayFile(Platemaker::Models::StripOverlay &overlay, const QString &written)
+{
+    overlay.assetPath = written.toStdString();
+    try {
+        overlay.sha256 = Platemaker::Infrastructure::FileMetaData::computeFileSha256(overlay.assetPath);
+    } catch (const std::exception &) {
+        overlay.sha256.clear();
+    }
+}
+
+} // namespace
+
+void MainWindow::restoreMissingOverlays(int projectIndex)
+{
+    auto                  &project      = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+    const Composition::Map compositions = m_overlayCompositions.compositions(QString::fromStdString(project.uid));
+
+    int  restored = 0;
+    bool changed  = false;
+    for (auto &overlay : project.getStripOverlays()) {
+        const auto    rec   = compositions.constFind(QString::fromStdString(overlay.uid));
+        const QString asset = QString::fromStdString(overlay.assetPath);
+        if (rec == compositions.constEnd() || asset.isEmpty() || QFileInfo::exists(asset))
+            continue;
+        // Its lettering would be baked in a stand-in, unasked: left to the advisory until its font is here.
+        if (std::any_of(rec->words.cbegin(), rec->words.cend(),
+                        [](const Words &w) { return !Geometry::fontFallback(w).isEmpty(); }))
+            continue;
+        const QString dir = CompositionStore::ensureOverlaysDir(m_workspacePath);
+        if (dir.isEmpty())
+            return;
+        const bool    here    = QFileInfo(asset).absolutePath() == QFileInfo(dir).absoluteFilePath();
+        const QString written = Svg::writeFile(dir, *rec, here ? asset : QString{});
+        if (written.isEmpty() || !QFileInfo::exists(written))
+            continue;   // cannot be written, or a picture, which is its own file: the advisory says so
+        const std::string pathBefore = overlay.assetPath;
+        const std::string hashBefore = overlay.sha256;
+        setOverlayFile(overlay, written);
+        changed = changed || overlay.assetPath != pathBefore || overlay.sha256 != hashBefore;
+        ++restored;
+        logAction(LogLevel::Info, tr("Made again, its file was missing: %1 (%2)")
+                                      .arg(objectLabel(*rec), QFileInfo(written).fileName()));
+    }
+    if (restored == 0)
+        return;
+    refreshAdvisoriesFor(projectIndex);
+    if (!changed)
+        return;
+    setDirty(true);
+    // Open strip editors hold their own copy of the overlays (see healFontFallbacks()).
+    for (QDockWidget *strip : std::as_const(m_openStripDocks))
+        refreshStripEditor(strip);
+}
+
 void MainWindow::rewriteReissuedOverlays(const QStringList &uids)
 {
     if (uids.isEmpty())
@@ -536,12 +594,7 @@ void MainWindow::rewriteReissuedOverlays(const QStringList &uids)
             const QString written = Svg::writeFile(dir, *rec, inPlace ? asset : QString{});
             if (written.isEmpty())
                 continue;   // left as it was; its ids are given again at the next open
-            overlay.assetPath = written.toStdString();
-            try {
-                overlay.sha256 = Platemaker::Infrastructure::FileMetaData::computeFileSha256(overlay.assetPath);
-            } catch (const std::exception &) {
-                overlay.sha256.clear();
-            }
+            setOverlayFile(overlay, written);
             ++rewritten;
         }
     }
@@ -556,6 +609,9 @@ void MainWindow::rewriteReissuedOverlays(const QStringList &uids)
 
 void MainWindow::healFontFallbacks()
 {
+    for (int i = 0; i < static_cast<int>(m_workspace.projectItems.size()); ++i)
+        restoreMissingOverlays(i);
+
     const QString   dir = CompositionStore::overlaysDir(m_workspacePath);
     const QFileInfo home(dir);
     const QDir      root(QFileInfo(m_workspacePath).absolutePath());
@@ -592,12 +648,7 @@ void MainWindow::healFontFallbacks()
             const QString written = Svg::writeFile(dir, *rec, asset);
             if (written.isEmpty())
                 continue;   // left as it was; it heals at the next open that can write
-            overlay.assetPath = written.toStdString();
-            try {
-                overlay.sha256 = Platemaker::Infrastructure::FileMetaData::computeFileSha256(overlay.assetPath);
-            } catch (const std::exception &) {
-                overlay.sha256.clear();
-            }
+            setOverlayFile(overlay, written);
             ++healed;
             for (const QString &family : std::as_const(installed))
                 if (!families.contains(family))

@@ -33,6 +33,7 @@
 #include <QTimer>
 #include <QUndoStack>
 
+#include <algorithm>
 #include <array>
 
 namespace {
@@ -778,6 +779,23 @@ bool McpControl::eventFilter(QObject* watched, QEvent* event)
             if (b && b->parentWidget() == watched)
                 placeBar(b);
         return false;
+    case QEvent::ChildAdded:
+    case QEvent::ZOrderChange: {
+        // What a window is given, or raises, during the session (a project's dock) goes over what it had: the frame
+        // and a bar inside it go back on top, the bar last.
+        const auto hud = [watched](const QPointer<QWidget>& w) { return w == watched; };
+        if (std::any_of(m_frames.cbegin(), m_frames.cend(), hud) || std::any_of(m_bars.cbegin(), m_bars.cend(), hud))
+            return false;   // our own raise() below
+        // After the event: a dock becomes its tab row's current one only while it is the topmost.
+        const QObject* window = event->type() == QEvent::ChildAdded ? watched : watched->parent();
+        QTimer::singleShot(0, this, [this, window] {
+            for (const auto* list : {&m_frames, &m_bars})
+                for (const QPointer<QWidget>& w : *list)
+                    if (w && !w->isWindow() && w->parentWidget() == window)
+                        w->raise();
+        });
+        return false;
+    }
     case QEvent::Show:
         // A window shown during the session — one the assistant opened, or a dialog a tool raised — is dressed
         // as the others: framed, and HALT in reach on it.

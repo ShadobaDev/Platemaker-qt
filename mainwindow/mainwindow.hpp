@@ -403,6 +403,9 @@ private:
     [[nodiscard]] int collapsedActionWidth() const;
     //! How much of the window's width the Action column takes now: none when it is detached or closed.
     [[nodiscard]] int dockedActionWidth() const;
+    //! The layout's minimum with the line beside the docked Action column, which Qt counts only for a window with a
+    //! central widget: without it the narrowest window has the dock beside the line lie over it.
+    [[nodiscard]] QSize dockMinimum() const;
 
     // --- Workspace helpers ---
     bool maybeSave();                           //!< True = safe to proceed

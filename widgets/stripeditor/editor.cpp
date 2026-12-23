@@ -113,12 +113,9 @@ constexpr qreal k_specializedRailRows = 2.5;
 /**
  * \brief How wide the **right** column starts, and the least it can be dragged to.
  *
- * A number rather than a question, and the difference between this column and the tool column is the
- * whole reason: the properties panel builds its controls when something is *selected*, so at
- * construction it has none and answers **55** — while the width has to be settled before anything is
- * selected, and asking again afterwards would be the column widening under the pointer, which is the
- * bug the scroll areas exist to stop. So it is measured, by hand: with a balloon selected the panel
- * asks for 252 points, and 290 leaves room for the vertical scroll bar and for wider objects.
+ * The least of it: a font wider than the one this was measured with needs more, which the object panel tells
+ * (ObjectState::neededWidth()). It is settled before anything is selected, since asking again afterwards would
+ * be the column widening under the pointer, which is the bug the scroll areas exist to stop.
  *
  * It is enforced as a *minimum* and not only as a starting size, because a size is outvoted by whatever
  * the artist last had saved — someone whose saved layout predates this would otherwise go on reading
@@ -606,16 +603,18 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         ui->editorBody->setStretchFactor(1, 1);   // canvas
         ui->editorBody->setStretchFactor(2, 0);   // right panel
         // Neither side column can be dragged under what its panel needs. The tool column knows that
-        // because its panel is complete (the bubble's options are the widest of its panels); the right
-        // column is told, because its panel is not yet.
+        // because its panel is complete (the bubble's options are the widest of its panels), and the right
+        // column's says it.
         const int toolW = columnWidthFor(m_bubbleOptions);
         ui->toolColumn->setMinimumWidth(toolW);
-        ui->rightPanel->setMinimumWidth(k_rightColumnPx);
+        const int rightW = qMax(k_rightColumnPx, m_objectState->neededWidth()
+                                                     + m_objectState->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+        ui->rightPanel->setMinimumWidth(rightW);
         ui->editorBody->setChildrenCollapsible(false);   // no column can be dragged out of existence
         // It opens as wide as its panel would like, and can be dragged down to what the panel needs.
         const int toolStart = qMax(toolW, m_bubbleOptions->sizeHint().width()
                                               + m_bubbleOptions->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
-        ui->editorBody->setSizes({toolStart, 700, k_rightColumnPx});
+        ui->editorBody->setSizes({toolStart, 700, rightW});
         ui->toolColumn->setStretchFactor(0, 0);    // the common rail keeps its height
         ui->toolColumn->setStretchFactor(1, 0);    // the specialized rail too
         ui->toolColumn->setStretchFactor(2, 1);    // the options absorb the rest

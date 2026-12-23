@@ -152,9 +152,14 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   so only an old workspace has an empty id. Pick one: refuse (the fallback then serves only a stale id) or
   render with the fallback (the guard goes).
 
-- [ ] **Check the look on a Linux desktop.** Linux has Fusion with our dark palette, as Windows 10. Not seen yet on a
-  real desktop: the window frames, the assistant's bar, and the desktop's own font. One wider than Segoe UI (DejaVu
-  Sans) cuts the strip editor's properties and the project status: make them fit it.
+- [ ] **Fine-tune the look and behaviour on Linux.** A session of its own, on a Linux desktop rather than by pictures
+  from Windows. Linux has Fusion with our dark palette, as Windows 10, and the desktop's accent and font, seen on
+  Ubuntu (GNOME). Known so far:
+  - On Wayland the assistant's bar lies inside the window: in a small one it covers the top (the *Canvas* and *Output*
+    tabs of the profiles window). The content could move down by the bar's height for the session.
+  - The profile managers' selected row is a fixed blue, not the accent (on Windows as well).
+  - The oddities the author has seen on Ubuntu: to be listed at the start of the session.
+  - Not seen yet: KDE.
 
 - [ ] **Adopt an imported drawing as a balloon** — a hand-drawn silhouette (someone's own SVG) becomes a
   real parametric object: recolourable, styleable, and able to grow tails. Today an import is artwork

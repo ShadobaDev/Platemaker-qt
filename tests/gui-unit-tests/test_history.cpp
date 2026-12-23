@@ -161,6 +161,20 @@ TEST(History, KeepsItsDepth)
     EXPECT_EQ(history.stack()->count(), History::k_depth);
 }
 
+TEST(History, SaysNothingAsItIsDestroyed)
+{
+    int      value = 0;
+    int      said  = 0;
+    IntScope scope("a", value);
+    {
+        History history;
+        history.add(&scope);
+        history.edit(QStringLiteral("step"), {{"a"}}, [&] { value = 1; });
+        QObject::connect(history.stack(), &QUndoStack::indexChanged, [&said] { ++said; });
+    }
+    EXPECT_EQ(said, 0);
+}
+
 TEST(History, AGroupIsOneStepHoweverManyEditsItGathers)
 {
     History  history;

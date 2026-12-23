@@ -345,6 +345,14 @@ ObjectState::ObjectState(PresetStore& presets, QWidget* parent)
     lay->addStretch(1);
     alignLabels(this);
 
+    // Row by row, not the panel's own minimum: that leaves out the tabs behind and the sections folded.
+    for (const QWidget* row : {m_presetRow, m_scaleRow, static_cast<QWidget*>(m_blend), m_actions})
+        m_neededWidth = qMax(m_neededWidth, row->minimumSizeHint().width());
+    for (const PropertyGroupEditor* e : std::as_const(editors))
+        m_neededWidth = qMax(m_neededWidth, CollapsibleSection::k_contentIndent + e->minimumSizeHint().width());
+    const QMargins edges = lay->contentsMargins();
+    m_neededWidth += edges.left() + edges.right();
+
     m_commitTimer = new QTimer(this);
     m_commitTimer->setSingleShot(true);
     m_commitTimer->setInterval(k_commitDebounceMs);

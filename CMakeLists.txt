@@ -2,6 +2,9 @@
 project(Platemaker VERSION 1.6.0 LANGUAGES CXX)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Widgets Concurrent Svg)
+if(LINUX)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)   # the desktop's accent colour (AppTheme)
+endif()
 
 qt_standard_project_setup()
 
@@ -525,6 +528,9 @@ target_link_libraries(Platemaker
 if(WIN32)
     # DirectWrite: which files an installed font is made of, for the workspace package (fontfiles.cpp).
     target_link_libraries(Platemaker PRIVATE dwrite)
+endif()
+if(LINUX)
+    target_link_libraries(Platemaker PRIVATE Qt::DBus)
 endif()
 # The AI assistant's local socket, per system: a named pipe (advapi32 for its DACL) or a Unix-domain socket.
 if(WIN32)

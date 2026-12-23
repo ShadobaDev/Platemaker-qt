@@ -27,6 +27,7 @@
 
 #include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
 
+#include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QCloseEvent>
 #include <QEvent>
@@ -152,6 +153,12 @@ MainWindow::MainWindow(QWidget *parent)
     compactLayout->setContentsMargins(0, 0, 0, 0);
     m_compactActionStatus = new VerticalLabel(m_actionCompact);
     m_compactActionStatus->setText(ui->textBrowserActionStatus->placeholderText());
+    // A status is as tall as its lines: in a wide font it takes two.
+    for (QTextBrowser *status : {ui->textBrowserActionStatus, ui->textBrowserProjectStatus})
+        connect(status->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, status,
+                [status, least = status->maximumHeight()](const QSizeF &text) {
+                    status->setMaximumHeight(qMax(least, qCeil(text.height()) + 2 * status->frameWidth()));
+                });
     m_compactProgress = new QProgressBar(m_actionCompact);
     m_compactProgress->setOrientation(Qt::Vertical);
     m_compactProgress->setTextVisible(false);
@@ -457,6 +464,12 @@ void MainWindow::applyActionDockWidth()
     ui->dockWidgetAction->setFixedWidth(applied);
 }
 
+QSize MainWindow::dockMinimum() const
+{
+    const int line = dockedActionWidth() > 0 ? style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, this) : 0;
+    return layout()->totalMinimumSize() + QSize(line, 0);
+}
+
 int MainWindow::dockedActionWidth() const
 {
     const QDockWidget *action = ui->dockWidgetAction;
@@ -527,7 +540,7 @@ bool MainWindow::event(QEvent *event)
     if (event->type() == QEvent::LayoutRequest && m_dockRoom.isValid()) {
         // The Action column as it is now: collapsing it gives its width back.
         const QSize room(m_dockRoom.width() + dockedActionWidth(), m_dockRoom.height());
-        setMinimumSize(room.expandedTo(layout()->totalMinimumSize()));
+        setMinimumSize(room.expandedTo(dockMinimum()));
     }
     return handled;
 }

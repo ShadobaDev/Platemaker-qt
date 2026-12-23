@@ -22,6 +22,9 @@
   of quality 1. Check the profiles you made with **New…**; editing and duplicating were not affected.
 - **On Windows 10** the panels' maximise and close buttons are visible, a group's line runs at its title's height, the
   number boxes show the bar behind their value, and no line is stark white.
+- Closing Platemaker after a chapter was edited could crash it.
+- A tab of the object panel (*Shape*, *Style* or *Text*) was sometimes missing.
+- In a window as narrow as it gets, the strip editor covered part of the line beside the Action panel.
 
 ## [1.6.0] — 21.12.2026
 

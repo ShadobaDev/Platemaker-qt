@@ -54,7 +54,11 @@ History::History(QObject* parent)
     };
 }
 
-History::~History() = default;
+History::~History()
+{
+    // A stack clears itself as it goes and says its index changed; its listener may be the owner being destroyed.
+    m_stack->blockSignals(true);
+}
 
 void History::add(HistoryScope* scope)
 {

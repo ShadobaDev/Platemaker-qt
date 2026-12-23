@@ -10,6 +10,38 @@
 #include <QPalette>
 #include <QStyleHints>
 
+#ifdef Q_OS_LINUX
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVariant>
+
+namespace {
+constexpr int k_portalTimeoutMs = 500;   //!< The desktop answers at once, or the start does not wait for it.
+
+//! The accent the desktop is set to, which Qt does not read there; invalid when the desktop tells none.
+QColor desktopAccent()
+{
+    QDBusMessage ask = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.portal.Desktop"), QStringLiteral("/org/freedesktop/portal/desktop"),
+        QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("ReadOne"));
+    ask << QStringLiteral("org.freedesktop.appearance") << QStringLiteral("accent-color");
+    const QDBusMessage answer = QDBusConnection::sessionBus().call(ask, QDBus::Block, k_portalTimeoutMs);
+    if (answer.type() != QDBusMessage::ReplyMessage || answer.signature() != QLatin1String("v"))
+        return {};
+    const auto rgb = answer.arguments().constFirst().value<QDBusVariant>().variant().value<QDBusArgument>();
+    if (rgb.currentSignature() != QLatin1String("(ddd)"))
+        return {};
+    double r = 0, g = 0, b = 0;
+    rgb.beginStructure();
+    rgb >> r >> g >> b;
+    rgb.endStructure();
+    const auto within = [](double c) { return c >= 0.0 && c <= 1.0; };   // outside it: no accent is set
+    return within(r) && within(g) && within(b) ? QColor::fromRgbF(float(r), float(g), float(b)) : QColor();
+}
+} // namespace
+#endif
+
 void AppTheme::apply(QApplication& app)
 {
     // The app is a dark-only design (its stylesheet tints with white over the palette). Left to the OS
@@ -87,7 +119,11 @@ QPalette AppTheme::fusionDarkPalette()
     const QColor text   (0xe0, 0xe0, 0xe0);
     const QColor dim    (0x80, 0x80, 0x80);
     // The system's accent, as the platform theme reports it: Fusion's own palette would bring a blue of its own.
-    const QColor accent = QGuiApplication::palette().color(QPalette::Accent);
+    QColor accent = QGuiApplication::palette().color(QPalette::Accent);
+#ifdef Q_OS_LINUX
+    if (const QColor own = desktopAccent(); own.isValid())
+        accent = own;
+#endif
 
     QPalette p(window, window);   // the edges' shades come from it: a plain QPalette leaves them white
     p.setColor(QPalette::Window,          window);

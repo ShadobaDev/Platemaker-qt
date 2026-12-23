@@ -15,7 +15,7 @@ work happens in.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.5.0 released (2026-12-05)** (`CMakeLists.txt`), lib pin **0.7.0**. What each release brought
+Baseline: **1.6.0 released (2026-12-21)** (`CMakeLists.txt`), lib pin **0.7.1**. What each release brought
 is in the CHANGELOG.
 
 ---
@@ -23,24 +23,6 @@ is in the CHANGELOG.
 ## PATCH — after 1.6.0
 
 Bug fixes, cosmetics and internal cleanups — no new capability, no change to an existing workflow.
-
-- [~] **Pre-flight sanitize off the UI thread — won't do (by design).** `project.sanitize()` hashes
-  every input + output on the main thread before launching, which can briefly pause the UI on a very
-  large project. Decision after review: **leave it on the UI thread.**
-  - The pre-flight hash is small next to the render that immediately follows and re-reads every input
-    anyway; the user has already committed to a wait by pressing Render.
-  - `sanitize()` **mutates** the live, UI-thread-owned model (the render worker runs on *value copies*,
-    not the live model), so off-threading it means sanitize-on-a-copy + merge-back — real complexity and
-    race surface for a pause this small.
-  - Reacting to *config* changes does **not** need this: `sanitize()` really does two things — a cheap
-    in-memory config-staleness pass (`detectCanvasConfigChange` / `detectInputCompositionChange`) and the
-    expensive disk hashing. Config edits don't change file bytes, so they never need the hash. The
-    output-profile axis is already surfaced live and cheaply via `outputsConfigStale()` on every
-    `populate()`; the canvas-profile / reorder axes are caught at the next Refresh/render (only a minor
-    tile-freshness lag — never a wrong render, since pre-flight re-derives full-vs-partial).
-  - **Deferred option** if that tile-freshness lag ever matters: extract the cheap in-memory axes out of
-    `sanitize()` into a `refreshConfigStaleness()` and call *only that* on config-change signals — no
-    hashing, no threads. Not worth doing now.
 
 - [~] **`MainWindow::m_savedSnapshot` — keep as-is (by design).** Original question: store a sha256
   instead of the full serialized string, and is it even useful. After analysis: **keep the full string.**
@@ -126,10 +108,9 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   parsing — dedicated future task. When implemented, **re-enable the group and drop the
   "Coming soon" stopgap** in `project.cpp` (see the completed PATCH item).
 
-- [ ] **Output size estimation / limits (UI)** — show estimated avg/max slice size
-  and total batch size, and warn on platform caps (Webtoon ≤ 2 MB/slice,
-  ≤ 25 MB/chapter). Estimate computed by the lib (mirrored in lib TODO); GUI
-  displays before render and/or reports after.
+- [ ] **Output size estimation / limits (UI)** — estimate the avg/max slice size and the total before a render,
+  and warn on platform caps (Webtoon ≤ 2 MB/slice, ≤ 25 MB/chapter). After a render its summary already gives the
+  heaviest slice and the total. The estimate would be the lib's.
 
 - [ ] **OS-level crash handler for hard faults (segfault / SEH) — DEFERRED, likely not worth it yet.**
   Verdict from the cost/benefit analysis: a minidump /

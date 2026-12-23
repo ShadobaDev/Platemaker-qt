@@ -30,7 +30,6 @@ artifacts you can download.
   `platemaker-dev-<that version>-linux-x86_64-release.tar.gz`
   on [PlateMaker/releases](https://github.com/ShadobaDev/PlateMaker/releases) — CMake downloads it at
   configure time, so a missing/mismatched asset makes the build **404**. Release the lib **first**.
-  *(1.4.2 pins lib 0.5.0 — release the lib first; the GUI's `run()` call needs 0.5.0's API.)*
 - **Changelog:** `docs/CHANGELOG.md` has a `## [x.y.z] — dd.mm.yyyy` section for this version, dated: it becomes
   the release notes, from that heading to the next `## [` one. Preview them with
   `python scripts/release_notes.py x.y.z`, which prints what the Release will say, the wrapped lines joined.

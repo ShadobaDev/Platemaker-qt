@@ -502,8 +502,8 @@ void Project::applyProjectSnapshot(const QString& snapshot, EditScope scope)
 {
     // Restore the project (inputs, links, output-profile selection, output dir) from a ProjectEditor
     // snapshot. The project's name is workspace-owned and deliberately preserved by
-    // ProjectEditor::restore. Outputs are left as they are — their staleness is recomputed by
-    // sanitize() at the next Refresh/render, exactly as for a live reorder.
+    // ProjectEditor::restore. Outputs are left as they are — their staleness is derived when
+    // it is asked for (ProjectItem::detectStaleness()), exactly as for a live reorder.
     auto& item = m_workspace.projectItems[m_projectIndex];
 
     // **The overlays and their groups are not this scope's.** The snapshot was taken without them (ProjectScope),

@@ -169,8 +169,10 @@ Platemaker/
 │   ├── advisories/, badge/, …     — shared widgets
 │   └── …dialog/                   — the profile, template and about dialogs
 ├── tests/gui-unit-tests/          — GoogleTest, the property model (PLATEMAKER_GUI_BUILD_TESTS)
+├── tests/mcp/                     — the running program, checked through the assistant's tools, and a demo workspace
 ├── icons/                         — app icons; tools/ and menu/ hold the SVG glyphs
-├── cmake/, scripts/               — installer and portable builds, the layer check
+├── cmake/, scripts/               — installer, portable and Linux packages, the layer check
+├── linux/                         — the desktop entry and the .tar.gz's install script
 ├── sbom/                          — the dependency manifest
 └── docs/
     ├── wiki/                      — the wiki, as a git submodule

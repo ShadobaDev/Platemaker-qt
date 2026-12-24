@@ -120,6 +120,8 @@ int ProjectTile::textWidth() const
 
 void ProjectTile::setName(const QString& name)
 {
+    setObjectName(QStringLiteral("tile-") + name);
+    setAccessibleName(name);
     m_name->setText(m_name->fontMetrics().elidedText(name, Qt::ElideRight, textWidth()));
     m_name->setToolTip(name);
 }

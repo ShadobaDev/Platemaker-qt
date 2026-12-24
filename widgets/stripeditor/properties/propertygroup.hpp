@@ -20,6 +20,27 @@ namespace StripEdit {
 enum class PropertyGroup { Placement, Size, Compositing, Shape, Skin, Style, Text, Tail, TailItem, Effects, Texture, Mask,
                            Censor };
 
+//! @p g's name for code: a section's object name. Never shown.
+[[nodiscard]] inline const char* groupName(PropertyGroup g)
+{
+    switch (g) {
+    case PropertyGroup::Placement:   return "placement";
+    case PropertyGroup::Size:        return "size";
+    case PropertyGroup::Compositing: return "compositing";
+    case PropertyGroup::Shape:       return "shape";
+    case PropertyGroup::Skin:        return "fill";
+    case PropertyGroup::Style:       return "line";
+    case PropertyGroup::Text:        return "text";
+    case PropertyGroup::Tail:        return "tails";
+    case PropertyGroup::TailItem:    return "tail";
+    case PropertyGroup::Effects:     return "effects";
+    case PropertyGroup::Texture:     return "texture";
+    case PropertyGroup::Mask:        return "mask";
+    case PropertyGroup::Censor:      return "censor";
+    }
+    return "";
+}
+
 /**
  * \brief A row, or a few rows that go together, of a group's editor: what a tool's options can show or
  *        leave out (Tool::optionRows). OBJECT STATE shows every row; TOOL OPTIONS only the tool's.

@@ -2,6 +2,7 @@
 // which part of it a point lands on. The shapes themselves are in shapes.cpp.
 
 #include "geometry.hpp"
+#include "lengthof.hpp"
 #include "outline.hpp"
 #include "shapes.hpp"
 #include "styles.hpp"
@@ -115,7 +116,7 @@ std::optional<TailRay> tailRay(const QPainterPath& outline, const QRectF& body, 
     TailRay r;
     r.origin = anchorAt(body, t.anchor);
     r.ray    = t.tip - r.origin;
-    r.len    = std::hypot(r.ray.x(), r.ray.y());
+    r.len    = Geometry::lengthOf(r.ray);
     if (r.len < 1.0 || t.baseWidth < 1.0)
         return std::nullopt;             // tip on the anchor, or a tail too thin to see
     if (outline.contains(t.tip))
@@ -191,7 +192,7 @@ std::optional<qreal> baseInside(const QPainterPath& outline, const TailRay& r, q
 //! The bubble's diagonal: no base further back along a tail's line than this can be inside it.
 qreal reachOf(const QRectF& body)
 {
-    return std::hypot(body.width(), body.height());
+    return Geometry::lengthOf(body.width(), body.height());
 }
 
 //! Where the base lies (baseInside()); where it would, one that fits nowhere (its corner then sticks out).
@@ -251,7 +252,7 @@ TailShape brokenRibbon(const TailSpine& s, qreal half, qreal end, bool round, co
 {
     const int     breaks  = qBound(0, look.breaks.count, BreakParams::k_maxBreaks);
     const QPointF control = (s.base + s.tip) / 2.0 + s.sway;
-    const qreal   jog     = QLineF(s.base, s.tip).length() * qBound(0, look.breaks.jog, BreakParams::k_maxJog) / 100.0
+    const qreal   jog     = Geometry::lengthOf(s.tip - s.base) * qBound(0, look.breaks.jog, BreakParams::k_maxJog) / 100.0
                           * (look.breaks.clockwise ? 1.0 : -1.0);
 
     // The runs' corners: on the bent course, each break moved across it, to the right first (s.perp) when
@@ -266,20 +267,21 @@ TailShape brokenRibbon(const TailSpine& s, qreal half, qreal end, bool round, co
     // A round end's far point is the tip: its circle's centre stands back from it along the last run.
     if (round) {
         const QLineF last(line[line.size() - 2], line.last());
-        if (last.length() <= end)
+        const qreal  length = Geometry::lengthOf(last.p2() - last.p1());
+        if (length <= end)
             return {};   // a last run shorter than the end's radius has nowhere to put it
-        line.last() = last.pointAt(1.0 - end / last.length());
+        line.last() = last.pointAt(1.0 - end / length);
     }
 
     std::vector<qreal> at{0.0};   // how far along the line each corner is
     for (int i = 1; i < line.size(); ++i)
-        at.push_back(at.back() + QLineF(line[i - 1], line[i]).length());
+        at.push_back(at.back() + Geometry::lengthOf(line[i] - line[i - 1]));
     if (at.back() <= 0.0)
         return {};
     const auto width = [&](int i) { return half + (end - half) * at[size_t(i)] / at.back(); };
     const auto across = [&](int i) {   // the left of run i, from corner i to i + 1
         const QPointF d = line[i + 1] - line[i];
-        const qreal   n = std::hypot(d.x(), d.y());
+        const qreal   n = Geometry::lengthOf(d);
         return n > 0.0 ? QPointF(-d.y(), d.x()) / n : s.perp;
     };
 
@@ -307,7 +309,7 @@ TailShape brokenRibbon(const TailSpine& s, qreal half, qreal end, bool round, co
         const QPointF n1 = across(i);
         const qreal   w  = width(i);
         QPointF       bis = n0 + n1;
-        const qreal   bl  = std::hypot(bis.x(), bis.y());
+        const qreal   bl  = Geometry::lengthOf(bis);
         for (qreal side : {1.0, -1.0}) {
             const QPointF a = line[i] + n0 * (side * w);
             const QPointF b = line[i] + n1 * (side * w);
@@ -356,7 +358,7 @@ TailShape ribbonAbout(const TailSpine& s, qreal half, const TailLook& look)
 
     // The way the spine runs where it ends: from its control to its tip, the quad's last tangent.
     QPointF     way = s.tip - ((s.base + s.tip) / 2.0 + s.sway);
-    const qreal run = std::hypot(way.x(), way.y());
+    const qreal run = Geometry::lengthOf(way);
     if (run <= 0.0)
         return {};   // a spine folded back onto its tip has no way to end square to
     way /= run;
@@ -460,7 +462,7 @@ TailShape bridgePath(const BodyOutline& from, const BodyOutline& to, const Ballo
 
     const QPointF leave = out->origin + out->ray * out->edge;   // on the first body's edge
     const QPointF enter = in->origin + in->ray * in->edge;      // on the second's
-    const qreal   gap   = QLineF(leave, enter).length();
+    const qreal   gap   = Geometry::lengthOf(enter - leave);
     const QPointF sway  = out->perp * (t.bend * gap);
     if (t.look.style == TailLook::Style::Circles) {
         Tail chain = t;

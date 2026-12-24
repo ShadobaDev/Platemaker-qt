@@ -32,6 +32,15 @@ public:
     //! The context the rows' strings are translated in.
     static constexpr char k_trContext[] = "StripEdit::FadeRows";
 
+    //! Names the rows' controls as those of @p part of the panel (rowName()).
+    void nameRows(const QString& part)
+    {
+        m_anchor->setObjectName(rowName(part, QStringLiteral("fadeAnchor")));
+        if (m_round)
+            m_round->setObjectName(rowName(part, QStringLiteral("fadeRound")));
+        m_reversed->setObjectName(rowName(part, QStringLiteral("fadeReversed")));
+    }
+
     /**
      * \param p          The Paint the rows write to: the owner's own copy, written on every edit.
      * \param edited     Called after an edit is in @p p: the owner emits changed() there.
@@ -42,6 +51,7 @@ public:
                std::function<void()> committed, bool withShape = true)
     {
         m_anchor = new QComboBox(owner);
+        m_anchor->setObjectName(QStringLiteral("anchor"));
         m_anchor->addItem(QCoreApplication::translate(k_trContext, "Custom"));   // dragged elsewhere: no anchor
         // Shown, not picked: the cross is put elsewhere by dragging its centre.
         if (auto* model = qobject_cast<QStandardItemModel*>(m_anchor->model()))
@@ -64,6 +74,7 @@ public:
         });
         if (withShape) {
             m_round = new QComboBox(owner);
+            m_round->setObjectName(QStringLiteral("round"));
             m_round->addItem(QCoreApplication::translate(k_trContext, "Rectangle"), false);
             m_round->addItem(QCoreApplication::translate(k_trContext, "Ellipse"), true);
             m_round->setToolTip(QCoreApplication::translate(k_trContext,
@@ -80,6 +91,7 @@ public:
             });
         }
         m_reversed = new QCheckBox(QCoreApplication::translate(k_trContext, "From the centre"), owner);
+        m_reversed->setObjectName(QStringLiteral("reversed"));
         m_reversed->setToolTip(QCoreApplication::translate(k_trContext,
             "Turns the fade over: gone at the cross's centre and whole past its ends. The cross is set on the strip, "
             "in shape editing."));

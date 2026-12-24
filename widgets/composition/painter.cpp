@@ -1,4 +1,5 @@
 #include "painter.hpp"
+#include "lengthof.hpp"
 #include "styles.hpp"
 
 #include <QHash>
@@ -181,7 +182,7 @@ QList<QPainterPath> piecesOf(const QPainterPath& path, qreal scale)
     qreal      outline = 0.0;
     QPointF    last;
     const auto walk = [&](const QPointF& to) {
-        outline += QLineF(last, to).length() * scale;
+        outline += Geometry::lengthOf(to - last) * scale;
         last = to;
     };
     for (int i = 0; i < path.elementCount(); ++i) {

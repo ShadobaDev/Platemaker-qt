@@ -87,8 +87,11 @@ void CategoryTabs::refresh()
              : m_present.contains(m_preferred)  ? m_preferred
                                                 : m_present.first();
         const QSignalBlocker block(m_bar);
+        // Only a tab that changes is told: told what it already is, Qt drops the new layout the tab before it
+        // asked for (QTabBar::setTabVisible() of 6.12), and that tab stays without a width.
         for (int c = 0; c < m_pages.size(); ++c)
-            m_bar->setTabVisible(c, m_present.contains(c));
+            if (m_bar->isTabVisible(c) != m_present.contains(c))
+                m_bar->setTabVisible(c, m_present.contains(c));
         m_bar->setCurrentIndex(open);
     }
     m_bar->setVisible(tabs);

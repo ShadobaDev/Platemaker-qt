@@ -1,4 +1,5 @@
 #include "managecanvasprofilesdialog.hpp"
+#include "placename.hpp"
 #include "ui_managecanvasprofilesdialog.h"
 #include "canvasprofiledialog.hpp"
 #include "badgeitemdelegate.hpp"
@@ -13,6 +14,8 @@ ManageCanvasProfilesDialog::ManageCanvasProfilesDialog(QWidget *parent)
     , ui(new Ui::ManageCanvasProfilesDialog)
 {
     ui->setupUi(this);
+    goesSomewhere(ui->buttonNew);   // the profile's editor, which writes only on its Save
+    goesSomewhere(ui->buttonEdit);
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
     // Profiles that share a name carry chips: what sets each apart, or that it is a duplicate.
     ui->listWidgetProfiles->setItemDelegate(new BadgeItemDelegate(ui->listWidgetProfiles));

@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.7.0] — Unreleased
+
+Requires libplatemaker **0.7.2**.
+
+### Added
+
+- **An AI assistant can work in the open Platemaker.** Turned on in **Edit → Preferences… → AI assistant**, an
+  assistant on this computer that speaks MCP (Claude Code, Gemini CLI, Codex, Copilot, Hermes…) reads the workspace
+  and looks at a window, and changes what you ask: a chapter's script and its lettering on the strip (a script's texts
+  put in balloons, several in one if asked), its balloons, their tails, text areas and styles, presets and preset
+  packs, the workspace's fonts, a project's pages and profiles, templates, and renders. The tab gives the command to
+  connect each one. Before changing anything it takes control: each window is framed in its colour with a bar over its
+  title bar, you cannot use Platemaker until it is done, and **HALT** stops it, asking whether to keep or undo what it
+  did. What it changes comes into view, lit up and framed for a few seconds (a pause between its changes can be set,
+  to follow them), and is one undo step. Platemaker still opens no network connection: the assistant reaches it
+  through a local pipe only your account can open.
+- **Platemaker for Linux (experimental).** A `.deb` for Ubuntu 24.04, Debian 13 and newer, and an AppImage and a
+  `.tar.gz` for other distributions as new as those. The look is still being tuned, and
+  *Export package…* does not pack a font installed only in the system: add it in **Tools → Fonts…** first.
+
+### Fixed
+
+- **A new output profile starts with sensible format options**: JPEG quality 90, WebP quality 80 and effort 4, PNG
+  compression 6. They all started at their lowest value, so a JPEG profile saved without touching them gave slices
+  of quality 1. Check the profiles you made with **New…**; editing and duplicating were not affected.
+- **On Windows 10** the panels' maximise and close buttons are visible, a group's line runs at its title's height, the
+  number boxes show the bar behind their value, and no line is stark white.
+- **An object whose file is gone from the workspace's folder is no longer left out of a render silently.** Platemaker
+  makes the file again when the workspace opens and before a render; one it cannot make again (a picture, a font that is
+  missing) shows in the status bar, and the render asks first.
+- **A balloon left when the first bubble of a joined one is deleted or cut off** has its selection frame round it again.
+  The frame stood beside the balloon, by where the removed bubble was.
+- Closing Platemaker after a chapter was edited could crash it.
+- A tab of the object panel (*Shape*, *Style* or *Text*) was sometimes missing.
+- In a window as narrow as it gets, the strip editor covered part of the line beside the Action panel.
+
 ## [1.6.0] — 21.12.2026
 
 Requires libplatemaker **0.7.1**.

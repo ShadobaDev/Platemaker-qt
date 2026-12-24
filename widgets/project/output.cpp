@@ -3,6 +3,7 @@
 #include "imagetile.hpp"
 #include "canvasprofiledialog.hpp"
 #include "outputformatoptionswidget.hpp"
+#include "history.hpp"
 
 #include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
 
@@ -88,6 +89,40 @@ void Project::onOutputProfileChanged(int index)
         refreshFormatControls();   // reflect the newly-selected profile's format/options
         emit projectModified();
     }, EditScope::OutputProfile);
+}
+
+QStringList Project::assignProfiles(const std::optional<std::vector<std::string>>& canvasIds,
+                                    const std::optional<std::string>& outputId)
+{
+    auto&                                      proj = m_workspace.projectItems[m_projectIndex];
+    Platemaker::Infrastructure::WorkspaceEditor editor(m_workspace);
+    QStringList                                refused;
+    // One step, though two scopes: the canvas links and the output profile, as removePages() joins its two.
+    m_history->edit(tr("Assign profiles"), {}, [&] {
+        if (canvasIds)
+            commitEdit(tr("Link canvas profiles"), [&] {
+                const std::vector<std::string> was = proj.canvasProfileIds();
+                for (const std::string& id : was)
+                    if (std::ranges::find(*canvasIds, id) == canvasIds->end())
+                        editor.removeCanvasProfileFromProject(proj, id);
+                for (const std::string& id : *canvasIds)
+                    if (std::ranges::find(proj.canvasProfileIds(), id) == proj.canvasProfileIds().end()
+                        && !editor.addCanvasProfileToProject(proj, id))
+                        refused << tr("Canvas profile %1: no such profile, or one linked has the same canvas size.")
+                                       .arg(QString::fromStdString(id));
+                refreshCanvasProfilesList();
+                emit projectModified();
+            }, EditScope::CanvasProfiles);
+        if (outputId)
+            commitEdit(tr("Change output profile"), [&] {
+                if (!editor.setProjectOutputProfile(proj, *outputId))
+                    refused << tr("Output profile %1: no such profile.").arg(QString::fromStdString(*outputId));
+                refreshOutputProfileCombo();
+                refreshFormatControls();
+                emit projectModified();
+            }, EditScope::OutputProfile);
+    });
+    return refused;
 }
 
 void Project::refreshFormatControls()

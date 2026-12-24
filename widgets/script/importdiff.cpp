@@ -221,7 +221,7 @@ ImportComparison compareImport(const Document& project, const Document& imported
         theirs.insert(idOf(textOf(imported, a)));
     const auto key = [&](const Text& t, const QSet<ElementId>& other) {
         const ElementId id = idOf(t);
-        return id && other.contains(id) ? k_shared + idValue(id) : k_byText + t.text;
+        return id && other.contains(id) ? k_shared + id.toHex() : k_byText + t.text;
     };
     QStringList fromKeys, toKeys;
     for (const Address& a : from)

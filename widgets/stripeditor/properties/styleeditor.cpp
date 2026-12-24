@@ -83,6 +83,7 @@ StyleEditor::StyleEditor(QWidget* parent)
     // The line's kind, its colour and width, then the kinds' own rows. A section's number with no row in its
     // section() (styles.cpp) stops a debug build here.
     m_line = new QComboBox(this);
+    m_line->setObjectName(QStringLiteral("line"));
     for (int i = 0; i <= int(StyleProperties::k_lastLine); ++i)
         m_line->addItem(lineTitle(static_cast<StyleProperties::Line>(i)), i);
     m_line->setToolTip(tr("How the edge is drawn: a solid line, a flash's strokes ringing it, a few "
@@ -92,6 +93,7 @@ StyleEditor::StyleEditor(QWidget* parent)
                           "of hairs, the flash's outer strokes made thin and dense."));
     m_form->addRow(tr("Line:"), m_line);
     m_strokeWidth = new QSpinBox(this);
+    m_strokeWidth->setObjectName(QStringLiteral("strokeWidth"));
     m_strokeWidth->setRange(k_strokeWidthMin, k_strokeWidthMax);
     m_strokeWidth->setSuffix(tr(" px"));
     m_strokeWidth->setToolTip(tr("How wide the outline is, and a brush's strokes. 0 draws no line."));
@@ -99,6 +101,7 @@ StyleEditor::StyleEditor(QWidget* parent)
     // The line's paint: the outline's, or a flash's or a brush's strokes'.
     m_stroke.build(this, m_form, &StyleProperties::stroke, tr("Line colour:"), m_values, m_populating,
                    [this] { emit changed(); }, [this] { emit committed(); });
+    m_stroke.nameRows(QStringLiteral("line"));
     // Every kind's numbers, a section each; the flash's direction reads "Auto (n %)".
     m_sections.build(this, m_form, m_values, m_populating, [this] { emit changed(); },
                      [this](const char* key) -> QSpinBox* {

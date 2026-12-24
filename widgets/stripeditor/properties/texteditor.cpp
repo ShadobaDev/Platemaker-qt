@@ -162,6 +162,7 @@ TextEditor::TextEditor(QWidget* parent)
     lay->setContentsMargins(0, 0, 0, 0);
 
     m_body = new LetteringBox(this);
+    m_body->setObjectName(QStringLiteral("body"));
     m_body->setPlaceholderText(tr("Type the line…"));
     m_body->setMinimumHeight(70);
     lay->addWidget(m_body);
@@ -171,6 +172,7 @@ TextEditor::TextEditor(QWidget* parent)
     // will render, and whitespace is text there like anything else: a trailing empty line is a line.
     // A viewer's preference, so it is remembered for the application, not stored in the workspace.
     m_showWhitespace = new QCheckBox(tr("Show whitespace"), this);
+    m_showWhitespace->setObjectName(QStringLiteral("showWhitespace"));
     m_showWhitespace->setToolTip(tr("Show spaces (·), tabs (→) and line ends (¶) in this box.\n"
                                     "Only here — the balloon is drawn as it will render."));
     lay->addWidget(m_showWhitespace);
@@ -199,6 +201,7 @@ TextEditor::TextEditor(QWidget* parent)
     m_form = form;
 
     m_family = new QFontComboBox(this);
+    m_family->setObjectName(QStringLiteral("family"));
     // A font combo asks for the width of the longest family name it knows, which is what pushed the
     // panel past its narrowest and brought up a horizontal scroll bar. It takes the room it is given.
     m_family->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -206,6 +209,7 @@ TextEditor::TextEditor(QWidget* parent)
     form->addRow(tr("Font"), m_family);
 
     m_size = new MixedSpinBox(this);
+    m_size->setObjectName(QStringLiteral("size"));
     m_size->setRange(k_textSizeMin, k_textSizeMax);
     m_size->setProperty(NumberBox::k_barMaxProperty, k_textSizeBarMax);
     m_size->setSuffix(tr(" px"));
@@ -215,12 +219,15 @@ TextEditor::TextEditor(QWidget* parent)
     form->addRow(tr("Size"), m_size);
 
     m_bold = new QCheckBox(tr("Bold"), this);
+    m_bold->setObjectName(QStringLiteral("bold"));
     form->addRow(QString(), m_bold);
 
     m_italic = new QCheckBox(tr("Italic"), this);
+    m_italic->setObjectName(QStringLiteral("italic"));
     form->addRow(QString(), m_italic);
 
     m_lineSpacing = new QSpinBox(this);
+    m_lineSpacing->setObjectName(QStringLiteral("lineSpacing"));
     m_lineSpacing->setRange(k_lineSpacingMin, k_lineSpacingMax);
     m_lineSpacing->setProperty(NumberBox::k_barMaxProperty, k_lineSpacingBarMax);
     m_lineSpacing->setSingleStep(5);
@@ -229,6 +236,7 @@ TextEditor::TextEditor(QWidget* parent)
     form->addRow(tr("Line spacing"), m_lineSpacing);
 
     m_letterSpacing = new QSpinBox(this);
+    m_letterSpacing->setObjectName(QStringLiteral("letterSpacing"));
     m_letterSpacing->setRange(k_letterSpacingMin, k_letterSpacingMax);
     m_letterSpacing->setProperty(NumberBox::k_barMaxProperty, k_letterSpacingBarMax);
     m_letterSpacing->setSingleStep(10);
@@ -238,11 +246,13 @@ TextEditor::TextEditor(QWidget* parent)
     form->addRow(tr("Letter spacing"), m_letterSpacing);
 
     m_kerning = new QCheckBox(tr("Kerning"), this);
+    m_kerning->setObjectName(QStringLiteral("kerning"));
     m_kerning->setToolTip(tr("Set pairs of letters as the font's own kerning says. Off, each letter takes\n"
                              "its own width: for a font whose kerning is poor."));
     form->addRow(QString(), m_kerning);
 
     m_direction = new QComboBox(this);
+    m_direction->setObjectName(QStringLiteral("direction"));
     m_direction->addItem(tr("Across"), int(Across));
     m_direction->addItem(tr("Down, columns to the right"), int(DownColumnsRight));
     m_direction->addItem(tr("Down, columns to the left"), int(DownColumnsLeft));
@@ -253,12 +263,14 @@ TextEditor::TextEditor(QWidget* parent)
     form->addRow(tr("Direction"), m_direction);
 
     m_align = new QComboBox(this);
+    m_align->setObjectName(QStringLiteral("align"));
     m_align->addItem(tr("Centre"), int(Qt::AlignHCenter));
     m_align->addItem(tr("Left"),   int(Qt::AlignLeft));
     m_align->addItem(tr("Right"),  int(Qt::AlignRight));
     form->addRow(tr("Align"), m_align);
 
     m_valign = new QComboBox(this);
+    m_valign->setObjectName(QStringLiteral("valign"));
     m_valign->addItem(tr("Middle"), int(Qt::AlignVCenter));
     m_valign->addItem(tr("Top"),    int(Qt::AlignTop));
     m_valign->addItem(tr("Bottom"), int(Qt::AlignBottom));
@@ -266,6 +278,7 @@ TextEditor::TextEditor(QWidget* parent)
     form->addRow(tr("Vertical"), m_valign);
 
     m_warp = new QCheckBox(tr("Warp"), this);
+    m_warp->setObjectName(QStringLiteral("warp"));
     // The words' state, not a switch: a warp is made on the strip, by bending the curve edit mode offers.
     m_warp->setEnabled(false);
     m_warp->setToolTip(tr("Whether the lettering is bent along a curve. Double-click the text to edit it: drag\n"
@@ -275,6 +288,7 @@ TextEditor::TextEditor(QWidget* parent)
     // The letters' paint: a colour, or a halftone over it.
     m_fill.build(this, form, &TextProperties::fill, tr("Colour"), m_values, m_populating,
                  [this] { rowChanged(); }, [this] { emit committed(); });
+    m_fill.nameRows(QStringLiteral("fill"));
 
     // The outline: its width, 0 for none, then its paint, shown once there is one.
     m_outlineWidth.build(this, form, "textOutline", k_outlineRows, k_trContext, m_values, m_populating, [this] {
@@ -283,6 +297,7 @@ TextEditor::TextEditor(QWidget* parent)
     });
     m_outline.build(this, form, &TextProperties::outline, tr("Outline colour"), m_values, m_populating,
                     [this] { rowChanged(); }, [this] { emit committed(); });
+    m_outline.nameRows(QStringLiteral("outline"));
 
     // The shadow, the balloon's own rows: solid with no offset it is a second outline, soft a glow.
     m_shadow.build(this, form, &TextProperties::shadow, &TextProperties::shadowFill, tr("Shadow"),

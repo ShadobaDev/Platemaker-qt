@@ -1,7 +1,10 @@
 ﻿cmake_minimum_required(VERSION 3.25)
-project(Platemaker VERSION 1.6.0 LANGUAGES CXX)
+project(Platemaker VERSION 1.7.0 LANGUAGES CXX)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Widgets Concurrent Svg)
+if(LINUX)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)   # the desktop's accent colour (AppTheme)
+endif()
 
 qt_standard_project_setup()
 
@@ -35,7 +38,9 @@ qt_add_executable(Platemaker
     mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp mainwindow/scripts.cpp
     mainwindow/renderbatch.cpp
     mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/fonts.cpp mainwindow/package.cpp
-    mainwindow/advisories.cpp
+    mainwindow/advisories.cpp mainwindow/assistant.cpp mainwindow/assistant_script.cpp mainwindow/assistant_objects.cpp
+    mainwindow/assistant_styles.cpp mainwindow/assistant_pages.cpp
+    mainwindow/assistant_profiles.cpp mainwindow/assistant.hpp
     mainwindow/mainwindow.ui
 
     # Project — class split across per-concern .cpp (same Project class).
@@ -46,6 +51,15 @@ qt_add_executable(Platemaker
 
     # The undo history: one timeline, its scopes, one kind of step (QtGui only, so the unit tests build it).
     widgets/history/history.cpp widgets/history/history.hpp
+
+    # The AI assistant's way in: MCP over a local socket (never a network one), and the bridge its client starts.
+    # The socket is ours (localpipe), not Qt Network's: the application links no network library.
+    mcp/localpipe.hpp
+    mcp/mcptools.cpp mcp/mcptools.hpp
+    mcp/mcpserver.cpp mcp/mcpserver.hpp
+    mcp/mcpbridge.cpp mcp/mcpbridge.hpp
+    mcp/mcpcontrol.cpp mcp/mcpcontrol.hpp
+    mcp/mcpplaces.cpp mcp/mcpplaces.hpp
 
     # Widgets / dialogs — each in its own folder under widgets/ (.cpp/.hpp/.ui together).
     widgets/imagetile/imagetile.cpp widgets/imagetile/imagetile.hpp widgets/imagetile/imagetile.ui
@@ -146,6 +160,7 @@ qt_add_executable(Platemaker
     widgets/composition/bezier.cpp widgets/composition/bezier.hpp
     widgets/composition/styles.cpp widgets/composition/styles.hpp
     widgets/composition/edgewalk.cpp widgets/composition/edgewalk.hpp
+    widgets/composition/lengthof.hpp
     widgets/composition/outline.cpp widgets/composition/outline.hpp
     widgets/composition/silhouette.cpp widgets/composition/lettering.cpp
     widgets/composition/painter.cpp widgets/composition/painter.hpp
@@ -184,6 +199,8 @@ qt_add_executable(Platemaker
 
     # Badges — the rounded chips, shared by the item-view delegates and the status bar.
     widgets/badge/badge.cpp widgets/badge/badge.hpp
+    widgets/flash/flash.cpp widgets/flash/flash.hpp
+    widgets/placename/placename.hpp
     widgets/pageswitcher/pageswitcher.cpp widgets/pageswitcher/pageswitcher.hpp
     widgets/badge/badgeitemdelegate.cpp widgets/badge/badgeitemdelegate.hpp
     # A scroll gesture stays on what it started on.
@@ -215,6 +232,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/mainwindow
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/project
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/history
+    ${CMAKE_CURRENT_SOURCE_DIR}/mcp
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/imagetile
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/projecttile
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/canvasprofiledialog
@@ -242,6 +260,8 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/badge
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/flash
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/placename
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/wheelguard
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/numberbox
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/pageswitcher
@@ -283,7 +303,7 @@ include(FetchContent)
 # ───────────────────────────────────────────────────────────────────────────────
 # Minimum libplatemaker version required by the GUI. A plain variable, not a cache entry: it is a
 # requirement of these sources, so raising it here must reach every existing build directory.
-set(LIBPLATEMAKER_VERSION "0.7.1")
+set(LIBPLATEMAKER_VERSION "0.7.2")
 set(LIBPLATEMAKER_DIR "" CACHE PATH "Path to a local platemaker dev package")
 message("Local libplatemaker path: ${LIBPLATEMAKER_DIR}")
 
@@ -294,10 +314,9 @@ endif()
 
 # Pinned: without a minimum, an older install would configure cleanly and only fail later as confusing
 # compile errors. The same variable drives the download URL below, so the required and fetched versions
-# cannot drift apart. The floor is 0.7.1: the GUI asks WorkspaceEditor whether a project name is taken and
-# renames through it (projectNameTaken(), renameProject(), new in 0.7.1). The package's config-version file
-# is SameMinorVersion, so a later 0.MINOR is rejected as well. Until 0.7.1 is on GitHub Releases, build
-# against a locally installed dev package via LIBPLATEMAKER_DIR.
+# cannot drift apart. The floor is 0.7.2: its Linux package links with the libvips 8.15 of Ubuntu 24.04, it draws masks
+# and censors there, and its first calls may come from several threads at once. The package's config-version
+# file is SameMinorVersion, so a later 0.MINOR is rejected as well.
 find_package(platemaker ${LIBPLATEMAKER_VERSION} CONFIG QUIET)
 
 if(NOT platemaker_FOUND)
@@ -509,6 +528,19 @@ if(WIN32)
     # DirectWrite: which files an installed font is made of, for the workspace package (fontfiles.cpp).
     target_link_libraries(Platemaker PRIVATE dwrite)
 endif()
+if(LINUX)
+    target_link_libraries(Platemaker PRIVATE Qt::DBus)
+    # DT_RPATH, not DT_RUNPATH: a package carries libvips and what it needs, distribution libraries with no path of
+    # their own, and only an RPATH of the program is searched for the libraries of its libraries.
+    target_link_options(Platemaker PRIVATE -Wl,--disable-new-dtags)
+endif()
+# The AI assistant's local socket, per system: a named pipe (advapi32 for its DACL) or a Unix-domain socket.
+if(WIN32)
+    target_sources(Platemaker PRIVATE mcp/localpipe_win.cpp)
+    target_link_libraries(Platemaker PRIVATE advapi32)
+else()
+    target_sources(Platemaker PRIVATE mcp/localpipe_unix.cpp)
+endif()
 
 # A switch over an enum with no default must name every value: a table such as categoryOf() then fails to build
 # until a value added later is given its place, instead of falling through unseen.
@@ -523,6 +555,13 @@ install(TARGETS Platemaker
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
+
+# Linux: Qt deploys the X11 platform plugin only, so Wayland's is asked for by name; the plugins for a screen with
+# no desktop on it stay out.
+if(LINUX)
+    set(_pm_platform_plugins INCLUDE_PLUGINS qwayland)
+    set(_pm_no_desktop egldeviceintegrations)
+endif()
 
 qt_generate_deploy_app_script(
     TARGET Platemaker
@@ -540,7 +579,8 @@ qt_generate_deploy_app_script(
     # (qschannelbackend, qcertonlybackend, qnetworklistmanager). Shipping an unused network+TLS stack is
     # dead weight and part of the "can exfiltrate data" profile AV/ML heuristics weight; dropping those
     # plugin types (Qt 6.10+) also removes the Qt6Network.dll dependency they pulled in.
-    EXCLUDE_PLUGIN_TYPES generic tls networkinformation
+    EXCLUDE_PLUGIN_TYPES generic tls networkinformation ${_pm_no_desktop}
+    ${_pm_platform_plugins}
 )
 install(SCRIPT ${deploy_script})   # windeployqt — deploys Qt's DLLs (not the compiler runtime; see above)
 

@@ -15,7 +15,7 @@ work happens in.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.5.0 released (2026-12-05)** (`CMakeLists.txt`), lib pin **0.7.0**. What each release brought
+Baseline: **1.6.0 released (2026-12-21)** (`CMakeLists.txt`), lib pin **0.7.2**. What each release brought
 is in the CHANGELOG.
 
 ---
@@ -23,24 +23,6 @@ is in the CHANGELOG.
 ## PATCH — after 1.6.0
 
 Bug fixes, cosmetics and internal cleanups — no new capability, no change to an existing workflow.
-
-- [~] **Pre-flight sanitize off the UI thread — won't do (by design).** `project.sanitize()` hashes
-  every input + output on the main thread before launching, which can briefly pause the UI on a very
-  large project. Decision after review: **leave it on the UI thread.**
-  - The pre-flight hash is small next to the render that immediately follows and re-reads every input
-    anyway; the user has already committed to a wait by pressing Render.
-  - `sanitize()` **mutates** the live, UI-thread-owned model (the render worker runs on *value copies*,
-    not the live model), so off-threading it means sanitize-on-a-copy + merge-back — real complexity and
-    race surface for a pause this small.
-  - Reacting to *config* changes does **not** need this: `sanitize()` really does two things — a cheap
-    in-memory config-staleness pass (`detectCanvasConfigChange` / `detectInputCompositionChange`) and the
-    expensive disk hashing. Config edits don't change file bytes, so they never need the hash. The
-    output-profile axis is already surfaced live and cheaply via `outputsConfigStale()` on every
-    `populate()`; the canvas-profile / reorder axes are caught at the next Refresh/render (only a minor
-    tile-freshness lag — never a wrong render, since pre-flight re-derives full-vs-partial).
-  - **Deferred option** if that tile-freshness lag ever matters: extract the cheap in-memory axes out of
-    `sanitize()` into a `refreshConfigStaleness()` and call *only that* on config-change signals — no
-    hashing, no threads. Not worth doing now.
 
 - [~] **`MainWindow::m_savedSnapshot` — keep as-is (by design).** Original question: store a sha256
   instead of the full serialized string, and is it even useful. After analysis: **keep the full string.**
@@ -58,9 +40,6 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
   - Separate minor smell noted for later: the title-bar `*` (driven by `m_dirty`) can be a false
     positive after undoing back to the saved state; harmless because the save prompt uses the
     authoritative check.
-
-
-- [ ] **ImageTile** rework to be more eye-appealing
 
 - [ ] **The mouse wheel does nothing during a drag (Windows).** Holding a script box, a Project input
   tile or an object-stack row and turning the wheel does not scroll the view, unless the mouse also
@@ -129,10 +108,9 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   parsing — dedicated future task. When implemented, **re-enable the group and drop the
   "Coming soon" stopgap** in `project.cpp` (see the completed PATCH item).
 
-- [ ] **Output size estimation / limits (UI)** — show estimated avg/max slice size
-  and total batch size, and warn on platform caps (Webtoon ≤ 2 MB/slice,
-  ≤ 25 MB/chapter). Estimate computed by the lib (mirrored in lib TODO); GUI
-  displays before render and/or reports after.
+- [ ] **Output size estimation / limits (UI)** — estimate the avg/max slice size and the total before a render,
+  and warn on platform caps (Webtoon ≤ 2 MB/slice, ≤ 25 MB/chapter). After a render its summary already gives the
+  heaviest slice and the total. The estimate would be the lib's.
 
 - [ ] **OS-level crash handler for hard faults (segfault / SEH) — DEFERRED, likely not worth it yet.**
   Verdict from the cost/benefit analysis: a minidump /
@@ -155,10 +133,16 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   so only an old workspace has an empty id. Pick one: refuse (the fallback then serves only a stale id) or
   render with the fallback (the guard goes).
 
-- [ ] **Check the look on Linux.** `AppTheme` gives every platform the dark scheme, `AppStyle` over the
-  platform's default style and the application stylesheet; Windows 10 gets Fusion with an explicit dark
-  palette, Windows 11 its native windows11 style. Linux keeps its default style with no palette of ours,
-  which has not been looked at: if it renders light or plain, give it the Fusion path's palette as Windows 10.
+- [ ] **Fine-tune the look and behaviour on Linux.** A session of its own, on a Linux desktop rather than by pictures
+  from Windows. Linux has Fusion with our dark palette, as Windows 10, and the desktop's accent and font, seen on
+  Ubuntu (GNOME). Known so far:
+  - On Wayland the assistant's bar lies inside the window: in a small one it covers the top (the *Canvas* and *Output*
+    tabs of the profiles window). The content could move down by the bar's height for the session.
+  - The profile managers' selected row is a fixed blue, not the accent (on Windows as well).
+  - The oddities the author has seen on Ubuntu: to be listed at the start of the session.
+  - *Export package…* does not pack a font installed only in the system: on Windows DirectWrite names a family's files,
+    on Linux nothing does yet (Fontconfig could).
+  - Not seen yet: KDE.
 
 - [ ] **Adopt an imported drawing as a balloon** — a hand-drawn silhouette (someone's own SVG) becomes a
   real parametric object: recolourable, styleable, and able to grow tails. Today an import is artwork
@@ -324,20 +308,20 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 
 ---
 
-- [ ] **An MCP server: an AI assistant drives the open Platemaker.** The author watches the assistant work in
-  the running GUI: workspaces, projects, canvas and output profiles, templates, the script, and the strip's
-  objects (balloons, their words, tails and styles, shapes, pictures, masks).
-  - *Inside the GUI, not beside it.* Every tool calls the action a menu or a button calls, so it is drawn at
-    once and is one undo step the author can take back. A separate process editing the workspace's files
-    would need every panel to reload what changed under it, and its edits would bypass the undo stack. The
-    CLI keeps its place for what needs no window (batch processing, CI); an assistant may call it as well.
-  - *Transport:* the GUI listens on localhost only, with a token, and only while the author has turned it on.
-    Either the GUI serves MCP over HTTP itself, or a small stdio bridge forwards to it through a local socket
-    (`QLocalServer`); which one depends on what the MCP clients the author uses accept (not verified yet).
-  - *Order:* first reading (the open workspace, its projects, a strip's objects, the script) and a picture of
-    a page or the strip, so the assistant sees what it changed; then the script and balloons; then the rest.
-  - *Screenshots for the manual:* a view of the GUI drawn to an image (`QWidget::grab()`) for a named screen
-    and state, so the manual's pictures are regenerated, not retaken by hand. The same server can serve it.
+- [x] **An MCP server: an AI assistant works in the open Platemaker.** Shipped for 1.7.0: reading (the
+  workspace, a project's outline, one object, where the author is, the script and its schema, presets, fonts,
+  profiles, a render's progress), a picture of a window, and writing: the script and its sync with the strip, the
+  strip's objects and their styles, presets and packs, fonts, pages, profiles, templates, render; each change shown
+  in its view or window. The control session: frame and bar on every window, HALT, one undo step, keep or undo
+  after a halt. Local pipe only, no network library. The wiki's *AI assistant* pages describe it.
+
+- [x] **Screenshots for the manual.** Named screens drawn to images by an assistant on the demo of `tests/mcp`, so the
+  manual's pictures are made again rather than retaken by hand. The installer's and the system's own file dialogs stay
+  taken by hand. The wiki's *AI assistant (MCP server)* page tells how.
+
+- [x] **Platemaker and its assistant on Linux.** Checked with `tests/mcp` on Wayland and X11, and packaged as a
+  `.deb`, an AppImage and a `.tar.gz`, published as experimental until the look is tuned (*Fine-tune the look and
+  behaviour on Linux*, above). macOS is not planned: there is no Mac to build or run it on.
 
 - [ ] **Sketch templates from a description.** An assistant builds a page's rough from the author's
   description: the panel layout, stick figures in their poses, a background in perspective. The pages stay
@@ -346,7 +330,8 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   - A background drawn from a 3D scene: a tool driven by a script (Blender has a Python API and renders
     lines, not shading, through *Line Art* and *Freestyle*) builds the room or the street from the
     description, places the camera to the panel and renders its lines as an image placed on the page.
-  - Needs the MCP server first, and the investigation under *To establish / test*.
+  - The assistant writes the strip's objects already (above); needs the investigation under *To establish /
+    test*.
 
 ## MAJOR — next: 2.0.0
 

@@ -1,4 +1,5 @@
 #include "bezier.hpp"
+#include "lengthof.hpp"
 
 #include <QtMath>
 
@@ -23,7 +24,7 @@ constexpr qreal k_newHandle = 1.0 / 3.0;
 
 qreal length(const QPointF& v)
 {
-    return std::hypot(v.x(), v.y());
+    return Geometry::lengthOf(v);
 }
 
 //! The node after @p i, round the end of a closed path.

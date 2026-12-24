@@ -80,7 +80,9 @@ PresetsDialog::PresetsDialog(PresetStore& store, const QString& select, PresetUs
     ui->listPresets->setIconSize(QSize(k_bubbleThumbW, k_bubbleThumbH));
     // One kind of preset at a time. A tab bar, not a tab widget: the list under it is the same list.
     // Built here because Designer offers no bare tab bar; it sits at the top of the form's list column.
+    m_groups.nameParts();
     m_kindTabs = new QTabBar(this);
+    m_kindTabs->setObjectName(QStringLiteral("presetKinds"));
     m_kindTabs->addTab(tr("Bubbles"));
     m_kindTabs->addTab(tr("Text"));
     ui->verticalLayoutList->insertWidget(0, m_kindTabs);

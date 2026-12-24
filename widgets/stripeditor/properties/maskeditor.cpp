@@ -58,10 +58,12 @@ MaskEditor::MaskEditor(QWidget* parent)
 
     // A mask object's view on the strip (Mask::hued); the render applies it either way.
     m_applied = new QToolButton(this);
+    m_applied->setObjectName(QStringLiteral("applied"));
     m_applied->setText(tr("Applied"));
     m_applied->setToolTip(tr("Show only what the mask does: the objects below it hidden where it lies. Only on the "
                              "strip: the render applies the mask."));
     m_hued = new QToolButton(this);
+    m_hued->setObjectName(QStringLiteral("hued"));
     m_hued->setText(tr("Hued"));
     m_hued->setToolTip(tr("Show where the mask lies, black where it hides, half see-through. Only on the strip: the "
                           "render applies the mask."));
@@ -69,12 +71,14 @@ MaskEditor::MaskEditor(QWidget* parent)
     form->addRow(tr("View:"), m_view);
 
     m_keep = new QCheckBox(tr("Keep inside"), this);
+    m_keep->setObjectName(QStringLiteral("keep"));
     m_keep->setToolTip(tr("Show only what is inside the mask, and hide the rest of the object: a balloon tucked into "
                           "a panel, the mask traced along the panel's frame."));
     form->addRow(QString(), m_keep);
 
     // Where it fades, then how.
     m_shape = new QComboBox(this);
+    m_shape->setObjectName(QStringLiteral("shape"));
     m_shape->addItem(tr("None"), int(Mask::Fade::None));
     m_shape->addItem(tr("Linear"), int(Mask::Fade::Linear));
     m_shape->addItem(tr("Rectangle"), int(Mask::Fade::Rectangle));
@@ -86,6 +90,7 @@ MaskEditor::MaskEditor(QWidget* parent)
     form->addRow(tr("Fade:"), m_shape);
 
     m_width = new QDoubleSpinBox(this);
+    m_width->setObjectName(QStringLiteral("width"));
     m_width->setRange(0.0, k_edgeWidthMaxPx);
     m_width->setProperty(NumberBox::k_barMaxProperty, k_edgeWidthBarMaxPx);
     m_width->setDecimals(k_pxDecimals);
@@ -96,6 +101,7 @@ MaskEditor::MaskEditor(QWidget* parent)
 
     // Smooth, or a fill's patterns, named for what they do to a fade.
     m_transition = new QComboBox(this);
+    m_transition->setObjectName(QStringLiteral("transition"));
     m_transition->addItem(tr("Smooth"), int(Mask::Transition::Smooth));
     m_transition->addItem(tr("Halftone"), int(Mask::Transition::Halftone));
     m_transition->addItem(tr("Hatch"), int(Mask::Transition::Hatch));
@@ -108,6 +114,7 @@ MaskEditor::MaskEditor(QWidget* parent)
     form->addRow(tr("Transition:"), m_transition);
 
     m_spacing = new QDoubleSpinBox(this);
+    m_spacing->setObjectName(QStringLiteral("spacing"));
     m_spacing->setRange(k_spacingMinPx, k_spacingMaxPx);
     m_spacing->setDecimals(k_pxDecimals);
     m_spacing->setSuffix(tr(" px"));
@@ -115,6 +122,7 @@ MaskEditor::MaskEditor(QWidget* parent)
     form->addRow(tr("Spacing:"), m_spacing);
 
     m_angle = new QSpinBox(this);
+    m_angle->setObjectName(QStringLiteral("angle"));
     m_angle->setRange(0, k_angleMax);
     m_angle->setWrapping(true);
     m_angle->setSuffix(QStringLiteral("°"));
@@ -129,6 +137,7 @@ MaskEditor::MaskEditor(QWidget* parent)
         emit changed();
     };
     m_fadeRows.build(this, form, m_tone, m_populating, edited, [this] { emit committed(); }, /*withShape=*/false);
+    m_fadeRows.nameRows(QString());
 
     // As every row: changed() is what carries the edit into the object (committed() alone would commit it as it was).
     connect(m_hued, &QToolButton::toggled, this, edited);

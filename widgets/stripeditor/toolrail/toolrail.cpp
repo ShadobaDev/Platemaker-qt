@@ -1,4 +1,5 @@
 #include "toolrail/toolrail.hpp"
+#include "placename.hpp"
 
 #include "flowlayout.hpp"
 #include "toolrail/colourpair.hpp"
@@ -70,6 +71,9 @@ ToolRail::ToolRail(QWidget* host, QWidget* specialized)
         auto*       b     = new QToolButton(tiles);
         if (!t.icon.isEmpty())
             b->setIcon(QIcon(t.icon));
+        b->setObjectName(QStringLiteral("tool-") + t.id);
+        b->setAccessibleName(tr(t.name));
+        goesSomewhere(b);   // its options, and what a press on the strip will do: nothing yet
         b->setToolTip(toolTooltip(t));   // the name, and the same sentence TOOL OPTIONS shows
         b->setCheckable(true);
         b->setAutoRaise(true);

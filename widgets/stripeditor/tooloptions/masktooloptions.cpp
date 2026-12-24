@@ -33,36 +33,39 @@ MaskToolOptions::MaskToolOptions(QWidget* parent)
 {
     auto* form = m_form = new QFormLayout(this);
 
-    m_add      = segment(tr("Add"), tr("What you draw is added to the selected mask: it hides more."));
-    m_subtract = segment(tr("Subtract"), tr("What you draw is taken from the selected mask: it hides less."));
+    m_add      = segment(QStringLiteral("add"), tr("Add"), tr("What you draw is added to the selected mask: it hides more."));
+    m_subtract = segment(QStringLiteral("subtract"), tr("Subtract"), tr("What you draw is taken from the selected mask: it hides less."));
     form->addRow(tr("Mode"), segmented(this, new QButtonGroup(this), {m_add, m_subtract}));
 
     m_size = new QSpinBox(this);
+    m_size->setObjectName(QStringLiteral("size"));
     m_size->setRange(1, k_maxSizePx);
     m_size->setProperty(NumberBox::k_barMaxProperty, k_sizeBarMaxPx);
     m_size->setSuffix(tr(" px"));
     m_size->setToolTip(tr("The brush's diameter on the strip, whatever the zoom."));
     form->addRow(tr("Size"), m_size);
 
-    QToolButton* rectangle = segment(tr("Rectangle"), tr("Drag a box. Shift: a square; Alt: from its centre."));
-    m_ellipse = segment(tr("Ellipse"), tr("Drag the box round an ellipse. Shift: a circle; Alt: from its centre."));
+    QToolButton* rectangle = segment(QStringLiteral("rectangle"), tr("Rectangle"), tr("Drag a box. Shift: a square; Alt: from its centre."));
+    m_ellipse = segment(QStringLiteral("ellipse"), tr("Ellipse"), tr("Drag the box round an ellipse. Shift: a circle; Alt: from its centre."));
     m_shape   = segmented(this, new QButtonGroup(this), {rectangle, m_ellipse});
     form->addRow(tr("Shape"), m_shape);
 
-    QToolButton* freehand = segment(tr("Freehand"), tr("Drag round the area: letting go closes it."));
-    m_polygonal = segment(tr("Polygonal"),
+    QToolButton* freehand = segment(QStringLiteral("freehand"), tr("Freehand"), tr("Drag round the area: letting go closes it."));
+    m_polygonal = segment(QStringLiteral("polygonal"), tr("Polygonal"),
                           tr("Click each corner; a double click, Enter or a click on the first corner closes it. "
                              "Backspace takes a corner back, Esc drops it, Shift keeps an edge at 45°."));
     m_lasso = segmented(this, new QButtonGroup(this), {freehand, m_polygonal});
     form->addRow(tr("Lasso"), m_lasso);
 
     m_tolerance = new QSpinBox(this);
+    m_tolerance->setObjectName(QStringLiteral("tolerance"));
     m_tolerance->setRange(0, k_maxTolerance);
     m_tolerance->setToolTip(tr("How far a colour may be from the one clicked and still be taken, "
                                "on each of red, green and blue (0 to 255)."));
     form->addRow(tr("Tolerance"), m_tolerance);
 
     m_grow = new QSpinBox(this);
+    m_grow->setObjectName(QStringLiteral("grow"));
     m_grow->setRange(0, k_maxGrowPx);
     m_grow->setSuffix(tr(" px"));
     m_grow->setToolTip(tr("How far the area taken is widened all round: over the line beside a gutter, say."));

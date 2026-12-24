@@ -41,6 +41,13 @@ public:
     //! A spin for @p key, of a subclass the panel needs (e.g. one with an Auto value), or nullptr.
     using SpinFactory = std::function<QSpinBox*(const char* key)>;
 
+    //! Names the rows' controls as those of @p part of the panel (rowName()).
+    void nameRows(const QString& part)
+    {
+        for (const Row& r : m_rows)
+            r.box->setObjectName(rowName(part, QLatin1String(r.key)));
+    }
+
     /**
      * \brief Adds the rows to @p form, in the field list's order.
      * \param owner      Parents the spins, and is the context of their connections.
@@ -120,6 +127,7 @@ public:
                 }
                 if (spec->barMax > 0.0)
                     row.box->setProperty(NumberBox::k_barMaxProperty, spec->barMax);
+                row.box->setObjectName(QLatin1String(key));
                 row.box->setToolTip(QCoreApplication::translate(context, spec->tip));
                 // A check box says its title itself.
                 form->addRow(row.check ? QString() : QCoreApplication::translate(context, spec->title), row.box);
@@ -291,6 +299,7 @@ public:
             }
             part->rows.build(owner, form, "", part->section->rows, part->section->rowCount, Fields::k_trContext,
                              values.*member, populating, edited, makeSpin);
+            part->rows.nameRows(QLatin1String(part->section->name));
             m_parts.push_back(std::move(part));
         });
     }

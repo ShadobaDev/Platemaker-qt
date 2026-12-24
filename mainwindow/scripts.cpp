@@ -2,6 +2,7 @@
 // another program.
 
 #include "mainwindow.hpp"
+#include "mcpplaces.hpp"
 #include "ui_mainwindow.h"
 
 #include "composition.hpp"
@@ -489,6 +490,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     dock->setWindowTitle(scriptDockTitle(QString::fromStdString(
         m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].name)));
     dock->setProperty("projectUid", projectUid);
+    dock->setProperty(McpPlaces::k_placeName, "scriptPage");
     // No object name: restoreState() looks for docks by name among all the window's descendants, and would
     // pull a page out of its project's tab into the dock area, where an older saved layout had it.
     dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
@@ -585,6 +587,17 @@ void MainWindow::replaceScript(const QString &projectUid, Script::Document scrip
     refreshScriptEditor(dockForScriptEditor(idx));
 }
 
+void MainWindow::showScriptChange(int projectIndex, const QList<std::pair<int, int>> &texts, const QColor &colour,
+                                  int frameMs)
+{
+    if (stripDiffOf(projectIndex))   // the script stands beside the strip: it stays there
+        showView(dockForStripEditor(projectIndex));
+    else
+        openScriptEditorDock(projectIndex);
+    if (auto *editor = editorOf(dockForScriptEditor(projectIndex)))
+        editor->flash(texts, colour, frameMs);
+}
+
 void MainWindow::importScript(const QString &projectUid)
 {
     const QString path = QFileDialog::getOpenFileName(this, tr("Import Script"), defaultDialogDir(),
@@ -598,7 +611,6 @@ void MainWindow::importScript(const QString &projectUid)
         return;
     }
     const Script::Reading reading = Script::read(file.readAll());
-    using Kind                    = Script::Problem::Kind;
     if (!reading.error.isEmpty()) {
         warnScriptNotRead(path, reading.error, reading.errorLine, tr("Nothing was imported."));
         return;
@@ -608,8 +620,21 @@ void MainWindow::importScript(const QString &projectUid)
     logAction(LogLevel::Info, tr("Script imported: %1").arg(QDir::toNativeSeparators(path)));
 
     // What else the file has wrong is read all the same, and told with its line.
+    const QStringList told = scriptProblems(reading.problems);
+    if (!told.isEmpty()) {
+        QMessageBox box(QMessageBox::Information, tr("Import Script"),
+                        tr("The script was imported. Some lines of the file may not say what was meant."),
+                        QMessageBox::Ok, this);
+        box.setDetailedText(told.join(QLatin1Char('\n')));
+        box.exec();
+    }
+}
+
+QStringList MainWindow::scriptProblems(const QList<Script::Problem> &problems)
+{
+    using Kind = Script::Problem::Kind;
     QStringList told;
-    for (const Script::Problem &p : std::as_const(reading.problems)) {
+    for (const Script::Problem &p : problems) {
         QString what;
         switch (p.kind) {
         case Kind::Unknown: what = tr("something a script file does not have there: left out"); break;
@@ -619,13 +644,7 @@ void MainWindow::importScript(const QString &projectUid)
         }
         told << tr("Line %1: %2").arg(p.line).arg(what);
     }
-    if (!told.isEmpty()) {
-        QMessageBox box(QMessageBox::Information, tr("Import Script"),
-                        tr("The script was imported. Some lines of the file may not say what was meant."),
-                        QMessageBox::Ok, this);
-        box.setDetailedText(told.join(QLatin1Char('\n')));
-        box.exec();
-    }
+    return told;
 }
 
 void MainWindow::warnScriptNotRead(const QString &path, const QString &error, int line, const QString &consequence)
@@ -1463,7 +1482,7 @@ void MainWindow::stripAbsent(const QString &projectUid, int absent, bool keepOut
     });
 }
 
-void MainWindow::allWithStrip(const QString &projectUid, bool right)
+int MainWindow::allWithStrip(const QString &projectUid, bool right)
 {
     const int           idx   = projectIndexForUid(projectUid);
     const Script::Strip strip = scriptStripOf(idx, nullptr, true);
@@ -1478,23 +1497,17 @@ void MainWindow::allWithStrip(const QString &projectUid, bool right)
                 if (Script::balloonPage(after, strip, p, t))   // none on a free page-box: it waits for its page
                     balloons.append({p, t});
         const int count = int(changes.size() + balloons.size());
-        if (count == 0) {
-            QToolTip::showText(QCursor::pos(), tr("Nothing to give: the strip says what the script says, but for the "
-                                                  "texts of page-boxes bound to no page."));
-            return;
-        }
-        giveToStrip(idx, strip, changes, tr("Give all to the strip (%n texts)", nullptr, count), balloons);
-        return;
+        if (count > 0)
+            giveToStrip(idx, strip, changes, tr("Give all to the strip (%n texts)", nullptr, count), balloons);
+        return count;
     }
 
     // All →: counted first, so the step says how many.
     const int changed = Script::allToScript(after, strip);
-    if (changed == 0) {
-        QToolTip::showText(QCursor::pos(), tr("Nothing to take: the script says what the strip says."));
-        return;
-    }
-    editShownScript(projectUid, tr("Take all from the strip (%n texts)", nullptr, changed),
-                    [&](Script::Document &shown) { shown = after; });
+    if (changed > 0)
+        editShownScript(projectUid, tr("Take all from the strip (%n texts)", nullptr, changed),
+                        [&](Script::Document &shown) { shown = after; });
+    return changed;
 }
 
 void MainWindow::giveToStrip(int projectIndex, const Script::Strip &strip, const QList<Script::StripChange> &changes,

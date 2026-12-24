@@ -54,7 +54,11 @@ History::History(QObject* parent)
     };
 }
 
-History::~History() = default;
+History::~History()
+{
+    // A stack clears itself as it goes and says its index changed; its listener may be the owner being destroyed.
+    m_stack->blockSignals(true);
+}
 
 void History::add(HistoryScope* scope)
 {
@@ -121,6 +125,25 @@ bool History::edit(const QString& label, std::initializer_list<Touch> touched, c
     }
     if (changed.empty())
         return false;   // nothing changed: no step in the history
+    if (m_group && !m_grouping) {
+        m_stack->beginMacro(*m_group);
+        m_grouping = true;
+    }
     m_stack->push(new Step(this, done.label, std::move(changed)));
     return true;
+}
+
+void History::beginGroup(const QString& label)
+{
+    m_group = label;
+}
+
+bool History::endGroup()
+{
+    const bool held = m_grouping;
+    if (m_grouping)
+        m_stack->endMacro();
+    m_group.reset();
+    m_grouping = false;
+    return held;
 }

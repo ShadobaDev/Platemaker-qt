@@ -44,21 +44,26 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     // the canvas as well, so they work wherever the bubble was selected — but scoped per widget, so
     // Delete keeps deleting characters while the panel's text box has focus.
     m_actDuplicate = new QAction(tr("Duplicate"), this);
+    m_actDuplicate->setObjectName(QStringLiteral("actDuplicate"));
     m_actDuplicate->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
     m_actDuplicate->setShortcutContext(Qt::WidgetShortcut);
     connect(m_actDuplicate, &QAction::triggered, &m_objects, &ObjectController::duplicateSelectedOverlay);
 
     m_presetMenu = new QMenu(tr("Apply preset"), dialogParent);
+    m_presetMenu->setObjectName(QStringLiteral("presetMenu"));
     connect(m_presetMenu, &QMenu::aboutToShow, this, &ObjectMenu::rebuildPresetMenu);
 
     m_reanchorMenu = new QMenu(tr("Re-anchor to"), dialogParent);
+    m_reanchorMenu->setObjectName(QStringLiteral("reanchorMenu"));
     connect(m_reanchorMenu, &QMenu::aboutToShow, this, &ObjectMenu::rebuildReanchorMenu);
 
     // Blend, at last reachable. Built once; which entry is ticked is decided when it opens, because that
     // is the only moment it can be true.
     m_blendMenu = new QMenu(tr("Blend"), dialogParent);
+    m_blendMenu->setObjectName(QStringLiteral("blendMenu"));
     for (const auto& [mode, name] : blendModes()) {
         QAction* a = m_blendMenu->addAction(name);
+        a->setObjectName(QStringLiteral("blend%1").arg(static_cast<int>(mode)));
         a->setCheckable(true);
         a->setData(static_cast<int>(mode));
         connect(a, &QAction::triggered, this, [this, mode] { m_objects.setSelectionBlend(mode); });
@@ -74,20 +79,24 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     // The pair, spent from the menu as well as from the canvas — the gesture the bucket offers is easy to
     // miss, and an entry that names it is how it stops being folklore.
     m_actFill = new QAction(tr("Fill with primary colour"), this);
+    m_actFill->setObjectName(QStringLiteral("actFill"));
     connect(m_actFill, &QAction::triggered, this, [this] {
         if (m_colours)
             m_objects.applyColourToSelection(m_colours->primary(), Geometry::Part::Fill);
     });
     m_actOutline = new QAction(tr("Outline with secondary colour"), this);
+    m_actOutline->setObjectName(QStringLiteral("actOutline"));
     connect(m_actOutline, &QAction::triggered, this, [this] {
         if (m_colours)
             m_objects.applyColourToSelection(m_colours->secondary(), Geometry::Part::Outline);
     });
 
     m_actResetLook = new QAction(tr("Reset to default"), this);
+    m_actResetLook->setObjectName(QStringLiteral("actResetLook"));
     connect(m_actResetLook, &QAction::triggered, this, &ObjectMenu::resetLookRequested);
 
     m_actSavePreset = new QAction(tr("Save as preset…"), this);
+    m_actSavePreset->setObjectName(QStringLiteral("actSavePreset"));
     connect(m_actSavePreset, &QAction::triggered, this, &ObjectMenu::saveSelectionAsPreset);
 
     // **Convert crosses the one boundary there is.** An object either has a silhouette — to fill, to
@@ -100,6 +109,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     // kind, and something that is not an authored object — imported artwork, or a tail — can become
     // nothing, which is what greys the menu.
     m_convertMenu = new QMenu(tr("Convert to"), dialogParent);
+    m_convertMenu->setObjectName(QStringLiteral("convertMenu"));
     m_actToText   = m_convertMenu->addAction(tr("Text"));
     m_actToText->setCheckable(true);
     connect(m_actToText, &QAction::triggered, this,
@@ -135,21 +145,27 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     });
 
     m_actForward = new QAction(tr("Bring forward"), this);
+    m_actForward->setObjectName(QStringLiteral("actForward"));
     connect(m_actForward, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(true); });
     m_actBackward = new QAction(tr("Send back"), this);
+    m_actBackward->setObjectName(QStringLiteral("actBackward"));
     connect(m_actBackward, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(false); });
     m_actToFront = new QAction(tr("Bring to front"), this);
+    m_actToFront->setObjectName(QStringLiteral("actToFront"));
     connect(m_actToFront, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(true, true); });
     m_actToBack = new QAction(tr("Send to back"), this);
+    m_actToBack->setObjectName(QStringLiteral("actToBack"));
     connect(m_actToBack, &QAction::triggered, this, [this] { m_objects.moveSelectedInStack(false, true); });
 
     // Groups: made of the selection, and taken apart. A group row picked in the stack is its members, so the same
     // entries act on it.
     m_actGroup = new QAction(tr("Group"), this);
+    m_actGroup->setObjectName(QStringLiteral("actGroup"));
     m_actGroup->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
     m_actGroup->setShortcutContext(Qt::WidgetShortcut);
     connect(m_actGroup, &QAction::triggered, &m_objects, &ObjectController::groupSelection);
     m_addToGroupMenu = new QMenu(tr("Add to group"), dialogParent);
+    m_addToGroupMenu->setObjectName(QStringLiteral("addToGroupMenu"));
     connect(m_addToGroupMenu, &QMenu::aboutToShow, this, [this] {
         m_addToGroupMenu->clear();
         for (const auto& g : m_objects.groups()) {
@@ -159,48 +175,61 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
         }
     });
     m_actUngroupFrom = new QAction(tr("Remove from group"), this);
+    m_actUngroupFrom->setObjectName(QStringLiteral("actUngroupFrom"));
     connect(m_actUngroupFrom, &QAction::triggered, &m_objects, &ObjectController::removeSelectionFromGroup);
     m_actUngroup = new QAction(tr("Ungroup"), this);
+    m_actUngroup->setObjectName(QStringLiteral("actUngroup"));
     m_actUngroup->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
     m_actUngroup->setShortcutContext(Qt::WidgetShortcut);
     connect(m_actUngroup, &QAction::triggered, &m_objects, &ObjectController::ungroupSelection);
     m_actRenameGroup = new QAction(tr("Rename group"), this);
+    m_actRenameGroup->setObjectName(QStringLiteral("actRenameGroup"));
     connect(m_actRenameGroup, &QAction::triggered, &m_objects, &ObjectController::renameSelectedGroup);
 
     // Artwork's own two. They are not on a balloon's menu, because a balloon has no "own size": its
     // drawing is generated at whatever size it is given.
     m_actNaturalSize = new QAction(tr("Original size"), this);
+    m_actNaturalSize->setObjectName(QStringLiteral("actNaturalSize"));
     connect(m_actNaturalSize, &QAction::triggered, this, [this] { m_objects.scaleSelectedPicture(100.0); });
     m_actFitToStrip = new QAction(tr("Fit to strip width"), this);
+    m_actFitToStrip->setObjectName(QStringLiteral("actFitToStrip"));
     connect(m_actFitToStrip, &QAction::triggered, &m_objects, &ObjectController::fitSelectedPictureToStrip);
 
     // The same two OBJECT STATE offers under the panel — a right-click is where sizing an object is
     // looked for, beside the artwork's own two.
     m_actFitToText = new QAction(tr("Fit to text"), this);
+    m_actFitToText->setObjectName(QStringLiteral("actFitToText"));
     connect(m_actFitToText, &QAction::triggered, &m_objects, &ObjectController::fitSelectionToText);
     m_actAddWords = new QAction(tr("Add words"), this);
+    m_actAddWords->setObjectName(QStringLiteral("actAddWords"));
     connect(m_actAddWords, &QAction::triggered, &m_objects, &ObjectController::addWords);
     m_actAddBubble = new QAction(tr("Add bubble"), this);
+    m_actAddBubble->setObjectName(QStringLiteral("actAddBubble"));
     connect(m_actAddBubble, &QAction::triggered, &m_objects, &ObjectController::addBubble);
     m_actAddTail = new QAction(tr("Add tail"), this);
+    m_actAddTail->setObjectName(QStringLiteral("actAddTail"));
     m_actAddTail->setToolTip(tr("For a sound with more than one source. Drag the new handle to aim it."));
     connect(m_actAddTail, &QAction::triggered, &m_objects, &ObjectController::addTail);
     m_actAddMask = new QAction(tr("Add mask to object"), this);
+    m_actAddMask->setObjectName(QStringLiteral("actAddMask"));
     m_actAddMask->setToolTip(tr("Hide part of this object: a region of its own, which moves and resizes with it."));
     connect(m_actAddMask, &QAction::triggered, &m_objects, &ObjectController::addMask);
     // A mask object's view on the strip, toggled here; set in its Mask section too. The render applies it either way.
     m_actHued = new QAction(tr("Hued"), this);
+    m_actHued->setObjectName(QStringLiteral("actHued"));
     m_actHued->setCheckable(true);
     m_actHued->setToolTip(tr("Show where the mask lies, black where it hides, half see-through; off, only what it "
                              "does. Only on the strip: the render applies the mask."));
     connect(m_actHued, &QAction::triggered, this, [this](bool on) { m_objects.setSelectionHued(on); });
     m_actJoin = new QAction(tr("Join"), this);
+    m_actJoin->setObjectName(QStringLiteral("actJoin"));
     connect(m_actJoin, &QAction::triggered, &m_objects, &ObjectController::joinSelection);
 
     // Shape editing: entered here or by a double-click on the balloon, left here, by Esc, or
     // by a click outside it. Esc is a shortcut of its own, not an entry: the menu has nothing to show
     // for it.
     m_actEditShape = new QAction(tr("Edit shape"), this);
+    m_actEditShape->setObjectName(QStringLiteral("actEditShape"));
     m_actEditShape->setCheckable(true);
     connect(m_actEditShape, &QAction::triggered, &m_objects.shapeEdit(), &ShapeEditMode::setOn);
     // Esc steps out one level: a tail held to join first, then shape editing, then words or a bubble picked on their own. Not a QShortcut:
@@ -212,6 +241,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     // A Curve's own: the type of the node picked in shape editing — a right-click on a node
     // picks it, so the menu it opens is that node's — and the conversion that makes a Curve of a balloon.
     m_nodeTypeMenu = new QMenu(tr("Point type"), dialogParent);
+    m_nodeTypeMenu->setObjectName(QStringLiteral("nodeTypeMenu"));
     const QList<QPair<ShapeNode::Type, QString>> types{
         {ShapeNode::Type::Corner,    tr("Corner")},
         {ShapeNode::Type::Smooth,    tr("Smooth")},
@@ -219,22 +249,27 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     };
     for (const auto& [type, name] : types) {
         QAction* a = m_nodeTypeMenu->addAction(name);
+        a->setObjectName(QStringLiteral("nodeType%1").arg(static_cast<int>(type)));
         a->setCheckable(true);
         a->setData(static_cast<int>(type));
         connect(a, &QAction::triggered, this, [this, type] { m_objects.shapeEdit().setPickedNodeType(type); });
     }
     m_actAddHandles = new QAction(tr("Add handles"), this);
+    m_actAddHandles->setObjectName(QStringLiteral("actAddHandles"));
     connect(m_actAddHandles, &QAction::triggered, &m_objects.shapeEdit(), &ShapeEditMode::growPickedHandles);
     m_actToCurve = new QAction(tr("Convert to curve"), this);
+    m_actToCurve->setObjectName(QStringLiteral("actToCurve"));
     connect(m_actToCurve, &QAction::triggered, &m_objects.shapeEdit(), &ShapeEditMode::convertToCurve);
 
     // A new deal of whatever the style draws at random: a flash's strokes, a brush's, a texture's wobble.
     m_actReroll = new QAction(tr("Re-roll"), this);
+    m_actReroll->setObjectName(QStringLiteral("actReroll"));
     m_actReroll->setToolTip(tr("Deal the style's randomness again: a flash's or a brush's strokes, a "
                                "texture's wobble."));
     connect(m_actReroll, &QAction::triggered, &m_objects, &ObjectController::rerollSelection);
 
     m_actDelete = new QAction(tr("Delete"), this);
+    m_actDelete->setObjectName(QStringLiteral("actDelete"));
     m_actDelete->setShortcut(QKeySequence::Delete);
     m_actDelete->setShortcutContext(Qt::WidgetShortcut);
     connect(m_actDelete, &QAction::triggered, &m_objects, &ObjectController::deleteSelectedOverlay);
@@ -242,6 +277,7 @@ ObjectMenu::ObjectMenu(ObjectController& objects, const StripLayout& layout, Pre
     // Artwork drawn elsewhere — a balloon inked on a tablet, a logo — placed as an overlay like any
     // other. Always available, unlike Duplicate/Delete, because it needs no selection.
     m_actImport = new QAction(tr("Import artwork…"), this);
+    m_actImport->setObjectName(QStringLiteral("actImport"));
     connect(m_actImport, &QAction::triggered, this, &ObjectMenu::importPicture);
 
     // The menu is the widgets' own action list, so the canvas and the tree

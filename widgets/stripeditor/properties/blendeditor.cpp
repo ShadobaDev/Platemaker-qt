@@ -34,6 +34,7 @@ BlendEditor::BlendEditor(QWidget* parent)
     form->setContentsMargins(0, 0, 0, 0);
 
     m_combo = new QComboBox(this);
+    m_combo->setObjectName(QStringLiteral("combo"));
     for (const auto& [mode, name] : blendModes())
         m_combo->addItem(name, static_cast<int>(mode));
     m_combo->setToolTip(tr("How this object is mixed with the artwork under it. Normal simply draws "

@@ -18,11 +18,13 @@ NextTailEditor::NextTailEditor(QWidget* parent)
     form->setContentsMargins(0, 0, 0, 0);
 
     m_enabled = new QCheckBox(tr("Tail"), this);
+    m_enabled->setObjectName(QStringLiteral("enabled"));
     m_enabled->setToolTip(tr("Drag the round handle on the bubble to aim it — including outside it."));
     form->addRow(QString(), m_enabled);
 
     // Aiming is a drag on the strip; these are the two things a drag cannot say.
     m_width = new QSpinBox(this);
+    m_width->setObjectName(QStringLiteral("width"));
     m_width->setRange(k_tailWidthMinPx, k_tailWidthMaxPx);
     m_width->setProperty(NumberBox::k_barMaxProperty, k_tailWidthBarMaxPx);
     m_width->setSuffix(tr(" px"));
@@ -30,6 +32,7 @@ NextTailEditor::NextTailEditor(QWidget* parent)
     form->addRow(tr("Tail width:"), m_width);
 
     m_bend = new QSpinBox(this);
+    m_bend->setObjectName(QStringLiteral("bend"));
     m_bend->setRange(-k_tailBendPercent, k_tailBendPercent);
     m_bend->setSuffix(tr(" %"));
     m_bend->setToolTip(tr("Curves the tail sideways. 0 is straight."));

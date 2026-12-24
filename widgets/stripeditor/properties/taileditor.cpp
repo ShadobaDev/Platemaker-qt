@@ -17,6 +17,7 @@ TailEditor::TailEditor(QWidget* parent)
     form->setContentsMargins(0, 0, 0, 0);
 
     m_width = new QSpinBox(this);
+    m_width->setObjectName(QStringLiteral("width"));
     m_width->setRange(k_tailWidthMinPx, k_tailWidthMaxPx);
     m_width->setProperty(NumberBox::k_barMaxProperty, k_tailWidthBarMaxPx);
     m_width->setSuffix(tr(" px"));
@@ -24,12 +25,14 @@ TailEditor::TailEditor(QWidget* parent)
     form->addRow(tr("Width:"), m_width);
 
     m_bend = new QSpinBox(this);
+    m_bend->setObjectName(QStringLiteral("bend"));
     m_bend->setRange(-k_tailBendPercent, k_tailBendPercent);
     m_bend->setSuffix(tr(" %"));
     m_bend->setToolTip(tr("Curves this tail sideways. 0 is straight."));
     form->addRow(tr("Bend:"), m_bend);
 
     m_style = new QComboBox(this);
+    m_style->setObjectName(QStringLiteral("style"));
     for (int i = 0; i <= int(TailLook::k_lastStyle); ++i)
         m_style->addItem(QObject::tr(Geometry::tailStyleInfo(TailLook::Style(i)).title), i);
     m_style->setToolTip(tr("One taper, or a chain of ellipses getting smaller towards the tip, a thought's. "
@@ -37,6 +40,7 @@ TailEditor::TailEditor(QWidget* parent)
     form->addRow(tr("Style:"), m_style);
 
     m_tip = new QComboBox(this);
+    m_tip->setObjectName(QStringLiteral("tip"));
     for (int i = 0; i <= int(TailLook::k_lastTip); ++i)
         m_tip->addItem(QObject::tr(Geometry::tailTipInfo(TailLook::Tip(i)).title), i);
     m_tip->setToolTip(tr("How the tail ends: in a point, rounded, or cut straight across."));

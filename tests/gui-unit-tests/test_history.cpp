@@ -160,3 +160,53 @@ TEST(History, KeepsItsDepth)
         history.edit(QStringLiteral("step"), {{"a"}}, [&] { value = i; });
     EXPECT_EQ(history.stack()->count(), History::k_depth);
 }
+
+TEST(History, SaysNothingAsItIsDestroyed)
+{
+    int      value = 0;
+    int      said  = 0;
+    IntScope scope("a", value);
+    {
+        History history;
+        history.add(&scope);
+        history.edit(QStringLiteral("step"), {{"a"}}, [&] { value = 1; });
+        QObject::connect(history.stack(), &QUndoStack::indexChanged, [&said] { ++said; });
+    }
+    EXPECT_EQ(said, 0);
+}
+
+TEST(History, AGroupIsOneStepHoweverManyEditsItGathers)
+{
+    History  history;
+    int      value = 0;
+    IntScope scope("a", value);
+    history.add(&scope);
+    history.edit(QStringLiteral("before"), {{"a"}}, [&] { value = 1; });
+
+    history.beginGroup(QStringLiteral("AI: the job"));
+    for (int i = 2; i <= History::k_depth + 5; ++i)
+        history.edit(QStringLiteral("step"), {{"a"}}, [&] { value = i; });
+    EXPECT_TRUE(history.endGroup());
+    ASSERT_EQ(history.stack()->count(), 2);
+    EXPECT_EQ(history.stack()->undoText(), QStringLiteral("AI: the job"));
+
+    history.stack()->undo();
+    EXPECT_EQ(value, 1) << "one undo takes back the whole job, and only it";
+    history.stack()->redo();
+    EXPECT_EQ(value, History::k_depth + 5);
+}
+
+TEST(History, AGroupNothingWasRecordedInLeavesNoStep)
+{
+    History  history;
+    int      value = 0;
+    IntScope scope("a", value);
+    history.add(&scope);
+    history.beginGroup(QStringLiteral("AI: looked only"));
+    history.edit(QStringLiteral("nothing"), {{"a"}}, [&] { value = 0; });
+    EXPECT_FALSE(history.endGroup());
+    EXPECT_EQ(history.stack()->count(), 0);
+
+    history.edit(QStringLiteral("after"), {{"a"}}, [&] { value = 1; });
+    EXPECT_EQ(history.stack()->undoText(), QStringLiteral("after")) << "ended: later edits are steps of their own";
+}

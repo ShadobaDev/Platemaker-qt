@@ -20,6 +20,7 @@ TailListEditor::TailListEditor(QWidget* parent)
     row->addWidget(m_count, 1);
 
     m_add = new QPushButton(tr("Add tail"), this);
+    m_add->setObjectName(QStringLiteral("add"));
     m_add->setToolTip(tr("For a sound with more than one source. Drag the new handle to aim it."));
     row->addWidget(m_add);
 

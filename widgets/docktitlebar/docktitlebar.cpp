@@ -36,8 +36,9 @@ DockTitleBar::DockTitleBar(QDockWidget *dock, QWidget *parent)
     connect(m_dock, &QDockWidget::windowTitleChanged, m_title, &QLabel::setText);
     m_layout->addWidget(m_title, 1);
 
-    const auto addButton = [&](QStyle::StandardPixmap icon, const QString &tip) {
+    const auto addButton = [&](const QString &name, QStyle::StandardPixmap icon, const QString &tip) {
         auto *b = new QToolButton(this);
+        b->setObjectName(name);
         b->setIcon(style()->standardIcon(icon));
         b->setIconSize(QSize(15, 15));   // small glyphs, matching the native min/max/close buttons
         b->setToolTip(tip);
@@ -60,18 +61,18 @@ DockTitleBar::DockTitleBar(QDockWidget *dock, QWidget *parent)
     // nudged right by `nudge` and the following gap trimmed by the same, so the dash keeps its position
     // and the hover sits symmetrically around it — without moving maximise / close.
     addGap(gap + nudge);
-    QToolButton *minButton = addButton(QStyle::SP_TitleBarMinButton, tr("Dock ⇄ detach"));
+    QToolButton *minButton = addButton(QStringLiteral("detachDock"), QStyle::SP_TitleBarMinButton, tr("Dock ⇄ detach"));
     minButton->setIcon(dashIcon(minButton->iconSize().height()));
     connect(minButton, &QToolButton::clicked, this, &DockTitleBar::minimiseClicked);
 
     // Maximise ⇄ restore is identical for every dock, so handle it here.
     addGap(gap - nudge);
-    connect(addButton(QStyle::SP_TitleBarMaxButton, tr("Maximise to the full screen")),
+    connect(addButton(QStringLiteral("maximiseDock"), QStyle::SP_TitleBarMaxButton, tr("Maximise to the full screen")),
             &QToolButton::clicked, this, &DockTitleBar::toggleMaximise);
 
     // Close → the owner decides hide vs destroy.
     addGap(gap);
-    connect(addButton(QStyle::SP_TitleBarCloseButton, tr("Close")),
+    connect(addButton(QStringLiteral("closeDock"), QStyle::SP_TitleBarCloseButton, tr("Close")),
             &QToolButton::clicked, this, &DockTitleBar::closeClicked);
     addGap(offset);
 
@@ -92,6 +93,7 @@ void DockTitleBar::enableCollapse()
 {
     if (m_collapseButton) return;
     m_collapseButton = new QToolButton(this);
+    m_collapseButton->setObjectName(QStringLiteral("collapseButton"));
     m_collapseButton->setIconSize(QSize(15, 15));
     m_collapseButton->setAutoRaise(true);
     m_collapseButton->setFocusPolicy(Qt::NoFocus);

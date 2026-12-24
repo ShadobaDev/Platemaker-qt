@@ -55,6 +55,9 @@ your PC / unknown publisher"*. That is expected for an unsigned installer, **not
 unsafe. To proceed: **More info → Run anyway**, or right-click the downloaded file →
 **Properties → Unblock → OK** before running.
 
+The **Linux** packages (`.deb`, AppImage, `.tar.gz`; Ubuntu 24.04, Debian 13 and newer) are experimental: see
+[Installation](https://github.com/ShadobaDev/Platemaker-qt/wiki/Manual-Installation#linux).
+
 Since it isn't signed, you can verify the download yourself:
 
 **1. Checksum (SHA-256)** — confirm the file is byte-for-byte what was published:
@@ -153,7 +156,9 @@ Platemaker/
 ├── app/                           — main.cpp, resources.qrc, app.rc (manifest, icon, version)
 ├── mainwindow/                    — the application shell, one .cpp per concern
 │                                    (workspace, projects, render, profiles, templates,
-│                                     fonts, package, advisories, about)
+│                                     fonts, package, advisories, assistant, about)
+├── mcp/                           — the AI assistant's way in: bridge, local pipe, tools,
+│                                    control session (the wiki's AI assistant page)
 ├── widgets/                       — one folder per widget, its .cpp/.hpp/.ui together
 │   ├── project/                   — a chapter: inputs, outputs and its undo history
 │   ├── stripeditor/               — the strip editor, one folder per screen region
@@ -164,8 +169,10 @@ Platemaker/
 │   ├── advisories/, badge/, …     — shared widgets
 │   └── …dialog/                   — the profile, template and about dialogs
 ├── tests/gui-unit-tests/          — GoogleTest, the property model (PLATEMAKER_GUI_BUILD_TESTS)
+├── tests/mcp/                     — the running program, checked through the assistant's tools, and a demo workspace
 ├── icons/                         — app icons; tools/ and menu/ hold the SVG glyphs
-├── cmake/, scripts/               — installer and portable builds, the layer check
+├── cmake/, scripts/               — installer, portable and Linux packages, the layer check
+├── linux/                         — the desktop entry and the .tar.gz's install script
 ├── sbom/                          — the dependency manifest
 └── docs/
     ├── wiki/                      — the wiki, as a git submodule

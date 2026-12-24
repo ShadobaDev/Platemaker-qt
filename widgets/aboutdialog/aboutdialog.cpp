@@ -49,6 +49,18 @@ QString orUnknown(QString v)
     return v.isEmpty() ? QStringLiteral("unknown") : v;
 }
 
+// A file of credits/, which ships beside the program. On Linux the program may be started through a link
+// (/usr/bin/platemaker, an AppImage's AppRun), and Qt then may name the link's folder: ask for the file itself.
+QString creditsFile(const QString& name)
+{
+#ifdef Q_OS_LINUX
+    const QString folder = QFileInfo(QStringLiteral("/proc/self/exe")).canonicalPath();
+#else
+    const QString folder = QCoreApplication::applicationDirPath();
+#endif
+    return QDir(folder).filePath(QStringLiteral("credits/") + name);
+}
+
 // The licence-text file in credits/licenses/ for the rows the GUI itself knows — Platemaker, the lib and
 // Qt. The lib's linked components name their own file (LinkedComponent::licenceFile): the lib writes
 // that directory. Qt's LGPL-3.0-only shares the LGPL-3.0 body the lib ships as LGPL-3.0-or-later.txt.
@@ -165,9 +177,12 @@ AboutDialog::AboutDialog(Tab initial, QWidget* parent)
         + tr("<p>Built with %1 for %2.</p>")
               .arg(orUnknown(QString::fromStdString(libBuild.compiler)).toHtmlEscaped(),
                    orUnknown(QString::fromStdString(libBuild.platform)).toHtmlEscaped())
-        + tr("<p>The full set of bundled runtime components (the libvips DLL graph and the "
-             "compiler runtime) is listed with versions and licences in "
-             "<a href=\"pm-notices:all\">the third-party notices</a>.</p>")
+        // Absent where nothing is bundled: a .deb, whose libraries are the system's packages.
+        + (QFileInfo::exists(creditsFile(QStringLiteral("THIRD-PARTY-NOTICES.txt")))
+               ? tr("<p>The full set of bundled runtime components (the libvips DLL graph and the "
+                    "compiler runtime) is listed with versions and licences in "
+                    "<a href=\"pm-notices:all\">the third-party notices</a>.</p>")
+               : QString())
         + QStringLiteral("<p><a href=\"%1\">%1</a></p>").arg(QString::fromLatin1(kRepoUrl)));
 
     // Grow the dialog to fit the About tab instead of scrolling it. A QTextBrowser advertises a
@@ -199,8 +214,7 @@ AboutDialog::AboutDialog(Tab initial, QWidget* parent)
         // The full third-party notices for the bundled DLL graph (glib, libpng, libimagequant, …) —
         // shipped as credits/THIRD-PARTY-NOTICES.txt beside the executable.
         if (link.scheme() == QLatin1String("pm-notices")) {
-            const QString path = QDir(QCoreApplication::applicationDirPath())
-                                     .filePath(QStringLiteral("credits/THIRD-PARTY-NOTICES.txt"));
+            const QString path = creditsFile(QStringLiteral("THIRD-PARTY-NOTICES.txt"));
             LicenceDialog dlg(this);
             dlg.showLicence(tr("Third-party notices"), path);
             return;
@@ -214,8 +228,7 @@ AboutDialog::AboutDialog(Tab initial, QWidget* parent)
             const QString file  = named.isEmpty() ? licenceFileForSpdx(spdx) : named;
             const QString path = file.isEmpty()
                 ? QString()
-                : QDir(QCoreApplication::applicationDirPath())
-                      .filePath(QStringLiteral("credits/licenses/") + file);
+                : creditsFile(QStringLiteral("licenses/") + file);
             LicenceDialog dlg(this);
             dlg.showLicence(QStringLiteral("%1 — %2").arg(component, spdx), path);
             return;

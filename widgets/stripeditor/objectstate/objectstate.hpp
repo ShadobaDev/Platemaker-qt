@@ -56,6 +56,9 @@ class ObjectState : public QWidget
 public:
     ObjectState(PresetStore& presets, QWidget* parent = nullptr);
 
+    //! The width that holds every row of the panel, whatever is selected. Known once built, hidden rows included.
+    [[nodiscard]] int neededWidth() const { return m_neededWidth; }
+
     //! Shows \p a and names it in the header. Emits nothing.
     void setComposition(const Composition& a);
 
@@ -169,6 +172,7 @@ signals:
     void resetLookRequested();
 
 private:
+    int m_neededWidth = 0;
     void onControlChanged();   //!< A group reported an edit → collect, preview, arm the commit timer.
     //! Shows the sections this composition's kind has, and hides the rest.
     void applyKindVisibility();

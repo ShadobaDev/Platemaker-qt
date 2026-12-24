@@ -16,6 +16,8 @@ namespace {
 
 //! The offset a second balloon is merged at, and a new body placed at: any distance that tells the two apart.
 const QPointF k_apart(300, 40);
+//! How far a node that stays may end from where it was, in pixels.
+constexpr qreal k_nodePx = 1e-6;
 
 //! A balloon of one body with its words, as the Bubble tool places it.
 Composition balloon(const QString& words = QStringLiteral("Hey"))
@@ -397,6 +399,33 @@ TEST(Chain, APickedBubbleIsResizedAndReshapedAloneTheRestStaying)
     EXPECT_NE(bodyOf(dragged, second)->place.pos, bodyOf(c, second)->place.pos);
     EXPECT_EQ(dragged.balloon->bodies.first(), c.balloon->bodies.first());
     EXPECT_EQ(dragged.balloon->tails.last().tail.tip, tail.tail.tip);
+
+    // Left alone, the first bubble removed, it stands where it stood, off the origin, and so does its box; its node
+    // pulled past the box moves the object, and nothing else moves on the strip.
+    const Composition lone = withoutBody(c, bodyId(c, 0)).first();
+    ASSERT_EQ(bodyIds(lone), QList<ElementId>{second});
+    EXPECT_FALSE(sizedCorner(lone).isNull());
+    EXPECT_EQ(sizedCorner(lone), bodyOf(c, second)->place.pos);
+    Composition   pulled = lone;
+    const QPointF by     = vertex->drag(pulled, *vertex, vertex->at - QPointF(200, 200), context);
+    const auto    nodes  = [](const Composition& of) {
+        const Body&    b    = *bodyOf(of);
+        const qreal    line = of.balloon->style.line.strokeWidth / 2.0;   // the outline runs along its middle
+        const QRectF   box  = QRectF(b.place.pos, QSizeF(b.size)).adjusted(line, line, -line, -line);
+        QList<QPointF> at;
+        for (const ShapeNode& n : b.shape.nodes)
+            at << box.topLeft() + QPointF(n.at.x() * box.width(), n.at.y() * box.height());
+        return at;
+    };
+    EXPECT_EQ(pulled.balloon->tails.last().tail.tip + by, tail.tail.tip);
+    const QList<QPointF> was = nodes(lone), now = nodes(pulled);
+    ASSERT_EQ(now.size(), was.size());
+    for (qsizetype i = 0; i < was.size(); ++i) {
+        const QPointF expected = was.at(i) - (i == 0 ? QPointF(200, 200) : QPointF());
+        EXPECT_NEAR((now.at(i) + by).x(), expected.x(), k_nodePx) << "node " << i;
+        EXPECT_NEAR((now.at(i) + by).y(), expected.y(), k_nodePx) << "node " << i;
+        EXPECT_TRUE(QRectF(sizedCorner(pulled), QSizeF(sizeOf(pulled))).contains(now.at(i))) << "its box holds node " << i;
+    }
 }
 
 TEST(Chain, ABubblesTailsAreItsOwnAndABridgeIsNeverOneOfThem)

@@ -48,12 +48,14 @@ GradeToolOptions::GradeToolOptions(QWidget* parent)
     m_unavailable = new QLabel(this);
     m_unavailable->setWordWrap(true);
     m_toStrip = new QPushButton(tr("Select the strip"), this);
+    m_toStrip->setObjectName(QStringLiteral("toStrip"));
     connect(m_toStrip, &QPushButton::clicked, this, &GradeToolOptions::selectStripRequested);
     ui->verticalLayout->addWidget(m_unavailable);
     ui->verticalLayout->addWidget(m_toStrip);
 
     // --- the adjustments, one list entry and one page of controls each, in the same order ---------------
     m_list  = new QListWidget(this);
+    m_list->setObjectName(QStringLiteral("adjustments"));
     m_list->setSelectionMode(QAbstractItemView::SingleSelection);
     m_pages = new QStackedWidget(this);
 
@@ -72,13 +74,17 @@ GradeToolOptions::GradeToolOptions(QWidget* parent)
     // One row = label | slider | spin box, the slider and the spin box mirroring each other. Every control
     // belongs to one adjustment, and moving it edits that adjustment's fields and nothing else.
     const auto addRow = [this](QGridLayout* grid, int row, const QString& label, QSlider*& slider,
-                               QDoubleSpinBox*& spin, double min, double max, ColourAdjustment owner) {
+                               QDoubleSpinBox*& spin, double min, double max, ColourAdjustment owner, const QString& name) {
         grid->addWidget(new QLabel(label, this), row, 0);
         slider = new QSlider(Qt::Horizontal, this);
+        slider->setObjectName(name + QStringLiteral("Slider"));
+        slider->setAccessibleName(label);
         slider->setRange(static_cast<int>(std::lround(min * k_sliderScale)),
                          static_cast<int>(std::lround(max * k_sliderScale)));
         grid->addWidget(slider, row, 1);
         spin = new QDoubleSpinBox(this);
+        spin->setObjectName(name);
+        spin->setAccessibleName(label);
         spin->setRange(min, max);
         spin->setSingleStep(0.01);
         spin->setDecimals(2);
@@ -102,20 +108,23 @@ GradeToolOptions::GradeToolOptions(QWidget* parent)
     // Curves are not listed: the library runs them, but there is no editor for them here yet.
     QGridLayout* bc = addPage(ColourAdjustment::BrightnessContrast);
     addRow(bc, 0, tr("Brightness"), m_brightnessSlider, m_brightnessSpin, -1.0, 1.0,
-           ColourAdjustment::BrightnessContrast);
+           ColourAdjustment::BrightnessContrast, QStringLiteral("brightness"));
     addRow(bc, 1, tr("Contrast"), m_contrastSlider, m_contrastSpin, 0.0, 2.0,
-           ColourAdjustment::BrightnessContrast);
+           ColourAdjustment::BrightnessContrast, QStringLiteral("contrast"));
     QGridLayout* sat = addPage(ColourAdjustment::Saturation);
     addRow(sat, 0, tr("Saturation"), m_saturationSlider, m_saturationSpin, 0.0, 2.0,
-           ColourAdjustment::Saturation);
+           ColourAdjustment::Saturation, QStringLiteral("saturation"));
 
     // A short list, so no scrolling area pretending there might be more.
     m_list->setMaximumHeight(m_list->sizeHintForRow(0) * m_list->count() + 2 * m_list->frameWidth());
 
     m_controls = new QGroupBox(this);
+    m_controls->setObjectName(QStringLiteral("controls"));
     auto* groupLay = new QVBoxLayout(m_controls);
     groupLay->addWidget(m_pages);
     auto* reset = new QPushButton(tr("Reset"), m_controls);
+    reset->setObjectName(QStringLiteral("resetAdjustment"));
+    reset->setObjectName(QStringLiteral("reset"));
     reset->setToolTip(tr("Takes this adjustment off the strip. The others stay, and so do page exclusions."));
     groupLay->addWidget(reset);
 

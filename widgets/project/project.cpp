@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "placename.hpp"
 #include "painter.hpp"
 #include "objects/document.hpp"
 #include "geometry.hpp"
@@ -330,6 +331,8 @@ Project::Project(int projectIndex,
     // Multi-select (Ctrl/Shift) for multi-drag + multi-delete; right-click menu.
     ui->listInputImageTile->setSelectionMode(QAbstractItemView::ExtendedSelection);
     ui->listInputImageTile->setContextMenuPolicy(Qt::CustomContextMenu);
+    goesSomewhere(ui->pushButtonAssignCanvasProfiles);
+    goesSomewhere(ui->pushButtonViewStrip);
     connect(ui->listInputImageTile, &QWidget::customContextMenuRequested,
             this, &Project::onInputContextMenu);
 
@@ -499,8 +502,8 @@ void Project::applyProjectSnapshot(const QString& snapshot, EditScope scope)
 {
     // Restore the project (inputs, links, output-profile selection, output dir) from a ProjectEditor
     // snapshot. The project's name is workspace-owned and deliberately preserved by
-    // ProjectEditor::restore. Outputs are left as they are — their staleness is recomputed by
-    // sanitize() at the next Refresh/render, exactly as for a live reorder.
+    // ProjectEditor::restore. Outputs are left as they are — their staleness is derived when
+    // it is asked for (ProjectItem::detectStaleness()), exactly as for a live reorder.
     auto& item = m_workspace.projectItems[m_projectIndex];
 
     // **The overlays and their groups are not this scope's.** The snapshot was taken without them (ProjectScope),
@@ -808,8 +811,9 @@ void Project::refreshWorkflowMap()
     };
     auto gap = [this](int row) { m_workflowGrid->setRowMinimumHeight(row, k_workflowGap); };
     auto addFixed = [this, place](const QString& title, const QString& subtitle, const std::function<void()>& jump,
-                                  int row, int column) {
+                                  int row, int column, const QString& name) {
         auto* c = new StageCard;
+        c->setObjectName(name);
         c->setKind(StageCard::Kind::Fixed);
         c->setTitle(title);
         c->setSubtitle(subtitle);
@@ -821,10 +825,10 @@ void Project::refreshWorkflowMap()
 
     // The pages, down the first column.
     int row = 0;
-    StageCard* const inputs = addFixed(tr("Inputs"), tr("%1 pages").arg(nInputs), goPages, row++, PagesColumn);
+    StageCard* const inputs = addFixed(tr("Inputs"), tr("%1 pages").arg(nInputs), goPages, row++, PagesColumn, QStringLiteral("card-inputs"));
     gap(row++);
     const int cropRow = row;
-    StageCard* const crop = addFixed(tr("Margin crop"), tr("trim scan edges"), goPages, row++, PagesColumn);
+    StageCard* const crop = addFixed(tr("Margin crop"), tr("trim scan edges"), goPages, row++, PagesColumn, QStringLiteral("card-crop"));
     gap(row++);
 
     // Colour correction (optional), with exactly the grammar of Text & bubbles: greyed while there
@@ -832,6 +836,7 @@ void Project::refreshWorkflowMap()
     // and "−" to take it back out. What "−" removes is the grade itself — there is no switch that could
     // leave a grade parked where the render will not run it.
     auto* const grade = new StageCard;
+    grade->setObjectName(QStringLiteral("card-grade"));
     {
         StageCard* const c = grade;
         c->setKind(StageCard::Kind::Optional);
@@ -847,15 +852,16 @@ void Project::refreshWorkflowMap()
     }
     gap(row++);
 
-    StageCard* const resize = addFixed(tr("Resize"), tr("fit canvas width"), goPages, row++, PagesColumn);
+    StageCard* const resize = addFixed(tr("Resize"), tr("fit canvas width"), goPages, row++, PagesColumn, QStringLiteral("card-resize"));
     gap(row++);
-    StageCard* const slice = addFixed(tr("Slice"), tr("cut to slices"), goPages, row++, PagesColumn);
+    StageCard* const slice = addFixed(tr("Slice"), tr("cut to slices"), goPages, row++, PagesColumn, QStringLiteral("card-slice"));
 
     // Text & bubbles (optional), what the strip editor makes. A bubble only exists once authored in the
     // editor, so there is no in-place "+" — Edit / click / double-click open the editor; "−" clears the
     // overlays once there are any.
     const bool tbOn = nOverlays > 0;
     auto* lettering = new StageCard;
+    lettering->setObjectName(QStringLiteral("card-lettering"));
     lettering->setKind(StageCard::Kind::Optional);
     lettering->setTitle(tr("Text & bubbles"));
     lettering->setActive(tbOn);
@@ -869,6 +875,7 @@ void Project::refreshWorkflowMap()
     // The script (optional), in its own editor, which offers to make one while there is none.
     const bool scriptOn = m_scriptPages >= 0;
     auto* script = new StageCard;
+    script->setObjectName(QStringLiteral("card-script"));
     script->setKind(StageCard::Kind::Optional);
     script->setTitle(tr("Script"));
     script->setActive(scriptOn);
@@ -882,6 +889,7 @@ void Project::refreshWorkflowMap()
     // Sync strip (optional): the strip editor comparing the bubbles with the script. Nothing to compare
     // until there is a script.
     auto* sync = new StageCard;
+    sync->setObjectName(QStringLiteral("card-sync"));
     sync->setKind(StageCard::Kind::Optional);
     sync->setTitle(tr("Sync strip"));
     sync->setActive(scriptOn);
@@ -896,9 +904,9 @@ void Project::refreshWorkflowMap()
 
     // Overlay: where both lines meet, the bubbles drawn onto the slices.
     StageCard* const overlay =
-        addFixed(tr("Overlay"), tr("bubbles onto slices"), openEditor(QStringLiteral("bubble")), row++, LetteringColumn);
+        addFixed(tr("Overlay"), tr("bubbles onto slices"), openEditor(QStringLiteral("bubble")), row++, LetteringColumn, QStringLiteral("card-overlay"));
     gap(row++);
-    StageCard* const output = addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goPages, row++, LetteringColumn);
+    StageCard* const output = addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goPages, row++, LetteringColumn, QStringLiteral("card-output"));
     m_workflowGrid->setRowStretch(row, 1);   // the map at the top of a tall panel
 
     sheet->join(inputs, crop);
@@ -1151,16 +1159,14 @@ void Project::createOverlay(const Composition& composition, double xFrac, double
     reissueIds(created, taken);
     const QString dir = CompositionStore::ensureOverlaysDir(m_workspacePath);
     if (dir.isEmpty()) {
-        QMessageBox::warning(this, tr("Text & bubbles"),
-                             tr("Save the workspace first — bubbles are stored next to the workspace "
-                                "file, in an 'overlays' folder."));
+        tellUnwritten(tr("Save the workspace first — bubbles are stored next to the workspace "
+                         "file, in an 'overlays' folder."));
         return;
     }
 
     const QString asset = Svg::writeFile(dir, created);
     if (asset.isEmpty()) {
-        QMessageBox::warning(this, tr("Text & bubbles"),
-                             tr("Could not write the bubble to:\n%1").arg(dir));
+        tellUnwritten(tr("Could not write the bubble to:\n%1").arg(dir));
         return;
     }
 
@@ -1212,10 +1218,21 @@ void Project::warnUnwritten(const QStringList& files)
     // that touches it. Until then the render reads what the file still holds, which the artist must know.
     if (files.isEmpty())
         return;
-    QMessageBox::warning(this, tr("Text & bubbles"),
-                         tr("Could not write %n bubble file(s); the strip may render them as they were:\n%1",
-                            "", int(files.size()))
-                             .arg(files.join(QLatin1Char('\n'))));
+    tellUnwritten(tr("Could not write %n bubble file(s); the strip may render them as they were:\n%1", "",
+                     int(files.size()))
+                      .arg(files.join(QLatin1Char('\n'))));
+}
+
+void Project::tellUnwritten(const QString& why)
+{
+    emit filesUnwritten(why);
+    if (!m_unwrittenBox) {
+        m_unwrittenBox = new QMessageBox(QMessageBox::Warning, tr("Text & bubbles"), {}, QMessageBox::Ok, this);
+        m_unwrittenBox->setAttribute(Qt::WA_DeleteOnClose);
+        m_unwrittenBox->setModal(false);
+    }
+    m_unwrittenBox->setText(why);
+    m_unwrittenBox->show();
 }
 
 void Project::importOverlayPicture(const QString& sourceFile, double xFrac, double yFrac,
@@ -1376,7 +1393,7 @@ void Project::applyOverlays(std::vector<Platemaker::Models::StripOverlay> overla
     for (const Composition& c : std::as_const(pieces)) {
         assets << (dir.isEmpty() ? QString{} : Svg::writeFile(dir, c));
         if (assets.last().isEmpty()) {
-            QMessageBox::warning(this, tr("Text & bubbles"), tr("Could not write the bubble to:\n%1").arg(dir));
+            tellUnwritten(tr("Could not write the bubble to:\n%1").arg(dir));
             return;
         }
     }

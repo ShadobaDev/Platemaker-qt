@@ -1,4 +1,5 @@
 #include "chain.hpp"
+#include "lengthof.hpp"
 
 #include <QHash>
 #include <QLineF>
@@ -269,7 +270,7 @@ ChainError join(Composition& c, const Composition& other, const QPointF& by)
         for (const ElementId theirs : std::as_const(merged)) {
             if (!chainEnd(*next.balloon, theirs))
                 continue;
-            const qreal apart = QLineF(middle(own.id), middle(theirs)).length();
+            const qreal apart = Geometry::lengthOf(middle(theirs) - middle(own.id));
             if (apart < best) {
                 best = apart;
                 from = own.id;

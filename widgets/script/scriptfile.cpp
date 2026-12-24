@@ -20,17 +20,6 @@ constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter};
 constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
 
-//! @p value as an id: hex digits only (no sign, no `0x`), a positive number that fits; none otherwise.
-ElementId idFrom(const QString& value)
-{
-    for (const QChar c : value)
-        if (!c.isDigit() && !(c.toLower() >= u'a' && c.toLower() <= u'f'))
-            return {};
-    bool         ok = false;
-    const qint64 v  = value.toLongLong(&ok, 16);
-    return ok && v > 0 ? ElementId(v) : ElementId();
-}
-
 bool isBlank(const QString& line)
 {
     return line.trimmed().isEmpty();
@@ -206,7 +195,7 @@ private:
         Text text;
         readKeys(text.meta, k_textKeys);
         if (const QString value = valueOf(text.meta, k_id); !value.isEmpty()) {
-            const ElementId id = idFrom(value);
+            const ElementId id = ElementId::fromHex(value);
             if (!id)
                 problem(Problem::Kind::NotAnId);
             else if (m_ids.contains(id))
@@ -344,12 +333,7 @@ QStringList commentsOf(const Entries& entries)
 
 ElementId idOf(const Text& text)
 {
-    return idFrom(valueOf(text.meta, k_id));
-}
-
-QString idValue(ElementId id)
-{
-    return QString::number(id.value(), 16);
+    return ElementId::fromHex(valueOf(text.meta, k_id));
 }
 
 Reading read(const QByteArray& bytes)

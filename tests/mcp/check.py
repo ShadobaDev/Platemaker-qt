@@ -1,0 +1,366 @@
+"""Scripted checks of Platemaker's MCP tools, no model: each tool called as a client would, on a fresh copy of the
+demo, and what it changed read back. Exits 1 if any check fails.
+
+Usage: python -I tests/mcp/check.py --exe <build>/Platemaker.exe [--work DIR]
+"""
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # python -I leaves the script's folder out
+import mcptest  # noqa: E402
+
+PROJECT = "Chapter 01"
+#! Placements are fractions of the strip's width, written back through doubles: equal within this.
+PLACE_EPSILON = 1e-6
+#! A balloon made centred on a point is centred by its bubble, its drawing a stroke's width larger: within this.
+CENTRE_TOLERANCE = 0.02
+#! What the library gives a new output profile (JpegOptions, PngOptions, WebpOptions), as its editor shows it.
+NEW_PROFILE = {"spinBoxJpegQuality": "90", "spinBoxPngCompression": "6", "spinBoxWebpQuality": "80",
+               "spinBoxWebpEffort": "4", "spinBoxTargetWidth": "800", "spinBoxSliceHeight": "1280"}
+failures = []
+#! A script written ahead of the art: one page, its texts bound to nothing yet.
+SCRIPT = ('<?xml version="1.0" encoding="UTF-8"?>\n<script xmlns="https://github.com/ShadobaDev/Platemaker-qt/script">'
+          '<page><text speaker="A">Hey!</text><text speaker="A">Over here.</text><text speaker="B">Who?</text></page>'
+          '</script>')
+#! A censor as the program writes one: its shape drawn hidden, under the class the library shows.
+CENSOR_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900">'
+              '<g class="platemaker-coverage" opacity="0"><rect width="1600" height="900" fill="black"/></g></svg>')
+CENSOR = {"uid": "ov-censor", "sha256": "", "xFrac": 0.1, "yFrac": 0.1, "wFrac": 0.8, "enabled": True,
+          "blend": "Normal", "role": "Censor", "censor": "Pixelate", "censorSizeFrac": 0.06}
+
+
+def check(ok, what, detail=""):
+    print(("PASS " if ok else "FAIL ") + what + (f" ({detail})" if detail and not ok else ""))
+    if not ok:
+        failures.append(what)
+
+
+def close(a, b):
+    return abs(a - b) <= PLACE_EPSILON
+
+
+def outline(bridge):
+    return json.loads(bridge.call("project", {"project": PROJECT})[0])
+
+
+def objects(bridge):
+    return {o["uid"]: o for page in outline(bridge)["pages"] for o in page["objects"]}
+
+
+def walk(place):
+    for inner in place.get("in", []) + place.get("tabs", []):
+        yield inner
+        yield from walk(inner)
+
+
+#! Menus filled as they open, from the author's own lists: their entries are told by their text.
+LISTS_OF_THE_AUTHORS = {"recentMenu", "stripEditorsMenu"}
+
+
+def unnamed_and_doubled(place, path=()):
+    """The places in @p place with no name, and the names given twice in one place; a tab goes by its text."""
+    names = []
+    for inner in place.get("in", []):
+        name = inner.get("name", "")
+        here = path + (name or inner.get("text", inner["kind"]),)
+        if not name and place.get("name") not in LISTS_OF_THE_AUTHORS:
+            yield "no name: " + "/".join(here)
+        if name in names:
+            yield "twice: " + "/".join(here)
+        if name:
+            names.append(name)
+        yield from unnamed_and_doubled(inner, here)
+
+
+def check_names(bridge, window):
+    faults = list(unnamed_and_doubled(json.loads(bridge.call("places", {"window": window, "hidden": True})[0])))
+    check(not faults, f"every place of {window} has a name of its own", faults[:10])
+
+
+def windows(bridge):
+    return {w.get("name") or w.get("text"): w for w in json.loads(bridge.call("places")[0])}
+
+
+def check_reaching(b):
+    """Going to places and pressing them: every window behind a menu's entry, its names, and out again."""
+    def go(place, **more):
+        text, error, _ = b.call("go_to", {"place": place, **more})
+        return "" if error else text
+
+    def press(place, **more):
+        text, error, _ = b.call("press", {"place": place, **more})
+        return "" if error else text
+
+    # Wayland closes a menu no click of the author's opened: nothing to check of menus there.
+    menus = not os.environ.get("QT_QPA_PLATFORM", "").startswith("wayland")
+    opened = go("menuProfiles")
+    if menus:
+        check(opened and "menuProfiles" in windows(b), "go_to opens a menu and leaves it open")
+    picture = b.call("screenshot")[2]["content"][0]
+    check(picture.get("type") == "image", "screenshot draws the window with its open menu")
+    for entry, window in (("actionPreferences", "PreferencesDialog"), ("actionNew_canvas_profile", "CanvasProfileDialog"),
+                          ("actionNew_output_profile", "OutputProfileDialog"), ("actionManage_templates", "TemplatesDialog"),
+                          ("Version", "AboutDialog")):
+        go(entry, window="MainWindow")
+        opened = windows(b)
+        check(window in opened and "menuProfiles" not in opened, f"go_to opens {window}", list(opened))
+        if window in opened:
+            check_names(b, window)
+        if window == "OutputProfileDialog":
+            starts = {p.get("name"): p.get("value") for p in
+                      walk(json.loads(b.call("places", {"window": window, "hidden": True})[0]))}
+            check({name: starts.get(name) for name in NEW_PROFILE} == NEW_PROFILE,
+                  "a new output profile starts from the formats' defaults", starts)
+        text, error, _ = b.call("go_to", {"window": "MainWindow", "place": "menuEdit"})
+        check(error and "waits for an answer" in text, f"{window} waits: the main window is out of reach", text)
+        b.call("window", {"window": window, "close": True})
+        check(window not in windows(b), f"window closes {window}")
+    check(go("Workflow", window="MainWindow") and go("Pages", window="MainWindow"), "go_to switches a chapter's page")
+    text, error, _ = b.call("go_to", {"place": "actionSave_Ctrl_S"})
+    check(error and "does something" in text, "go_to does not press what changes something", text)
+
+    part = b.call("screenshot", {"place": "dockWidgetWorkspace"})[2]["content"][0]
+    check(part.get("type") == "image", "screenshot draws one place", part)
+    if menus:
+        press("listWidgetProjects", window="MainWindow", row=PROJECT, how="right")
+        menu = json.loads(b.call("places", {"window": "contextMenu"})[0]) if "contextMenu" in windows(b) else {}
+        check([p.get("name") for p in menu.get("in", [])], "press opens a right-click menu", menu)
+        check_names(b, "contextMenu")
+        check("rename" in json.dumps(menu), "a project's row is picked by the name on its tile", menu)
+        b.call("window", {"window": "contextMenu", "close": True})
+        press("tile-" + PROJECT, window="MainWindow", how="right")
+        check("contextMenu" in windows(b), "a right-click on a tile reaches the list under it")
+        press("rename", window="contextMenu")
+        asked = [w for w in windows(b).values() if w.get("waits")]
+        check(len(asked) == 1, "press on its entry opens what it asks", asked)
+        for w in asked:
+            b.call("window", {"window": w.get("name") or w["text"], "close": True})
+    press("actionPreferences", window="MainWindow")
+    press("assistantTab", window="PreferencesDialog")
+    press("pace", value="750 ms")
+    check('"value":"750 ms"' in b.call("places", {"window": "PreferencesDialog"})[0], "press sets a number")
+    b.call("window", {"window": "PreferencesDialog", "close": True})
+    text, _, _ = b.call("window", {"width": 1600, "height": 900})
+    check("1600 by 900" in text, "window sizes the main window", text)
+
+
+def slices(workspace):
+    return [path.read_bytes() for path in sorted((workspace.parent / "out").rglob("output_*"))]
+
+
+def check_censor(b, workspace):
+    """The chapter rendered again with a censor on its first page, put into the file: no tool adds one."""
+    plain = slices(workspace)
+    asset = workspace.with_name("censor.svg")
+    asset.write_text(CENSOR_SVG, encoding="utf-8")
+    content = json.loads(workspace.read_text(encoding="utf-8"))
+    chapter = content["projectItems"][0]
+    chapter["stripOverlays"] = [dict(CENSOR, assetPath=asset.as_posix(),
+                                     anchorInputUid=chapter["inputFiles"][0]["uid"])]
+    workspace.write_text(json.dumps(content), encoding="utf-8")
+    text, error, _ = b.call("workspace_open", {"path": workspace.as_posix(), "discard": True})
+    check(not error, "workspace_open opens the demo again, with a censor", text)
+    mcptest.rendered(b, PROJECT)
+    censored = slices(workspace)
+    check(len(plain) > 1 and len(censored) == len(plain) and censored[0] != plain[0] and censored[-1] == plain[-1],
+          "render obscures what a censor covers, and only that", (len(plain), len(censored)))
+
+    # Objects whose files are gone from the folder: a balloon's is made again from the workspace; one drawn elsewhere,
+    # as this censor, cannot be, and is asked about before a render.
+    b.call("take_control", {"application": "mcp-test"})
+    text, _, _ = b.call("balloon_add", {"project": PROJECT, "page": "002.png", "text": "Still here.", "level": 0.5})
+    b.call("release_control")
+    balloon = text.split()[-1].rstrip(".")
+    overlays = workspace.parent / "overlays"
+    drawn = list(overlays.glob("*.svg"))
+    check(drawn, "balloon_add writes the balloon's file")
+    shutil.rmtree(overlays)
+    mcptest.rendered(b, PROJECT)
+    lettered = slices(workspace)
+    check(balloon in objects(b) and any(path.is_file() for path in drawn),
+          "render makes a balloon's missing file again")
+    check(lettered[0] == censored[0] and lettered != censored, "render draws that balloon")
+
+    asset.unlink()
+    b.call("take_control", {"application": "mcp-test"})
+    b.call("text_set", {"project": PROJECT, "object": balloon, "text": "Changed."})
+    b.call("release_control")
+    status = mcptest.rendered(b, PROJECT)
+    check("missing" in json.dumps(status) and slices(workspace) == lettered,
+          "render stops when a censor's file is missing and cannot be made again", status)
+
+
+def main():
+    args = mcptest.arguments(__doc__.splitlines()[0])
+    workspace = mcptest.fresh_workspace(args.work)
+    manifest = json.loads((mcptest.REPO / "mcp" / "tools.json").read_text(encoding="utf-8"))
+    with mcptest.Instance(args.exe):
+        b = mcptest.Bridge(args.exe)
+        listed = [t["name"] for t in b.request("tools/list")["result"]["tools"]]
+        check(listed == [t["name"] for t in manifest["tools"]], "tools/list gives the manifest's tools, in its order")
+
+        broken = args.work / "broken" / "broken.platemaker.json"   # a file the library refuses, in a folder alone
+        broken.parent.mkdir(exist_ok=True)
+        broken.write_text('{"version": 3}', encoding="utf-8")
+        text, error, _ = b.call("workspace_open", {"path": broken.as_posix(), "discard": True})
+        check(error and "Cannot open workspace" in text, "workspace_open answers why a file is refused (no dialog)",
+              text)
+        beside = workspace.with_name("beside.platemaker.json")   # a second workspace in the demo's folder
+        shutil.copy(workspace, beside)
+        text, error, _ = b.call("workspace_open", {"path": workspace.as_posix(), "discard": True})
+        check(error and "chooses the one to keep" in text, "workspace_open refuses a folder of several workspaces",
+              text)
+        beside.unlink()
+        text, error, _ = b.call("workspace_open", {"path": workspace.as_posix(), "discard": True})
+        check(not error, "workspace_open opens the demo", text)
+        pages = outline(b)["pages"]
+        check(len(pages) == 3 and all(p["count"] == 0 for p in pages), "the demo: 3 pages, no objects")
+        check(mcptest.rendered(b, PROJECT)["last"]["rendered"] == [PROJECT], "render (anyway) renders the chapter")
+
+        # The map: found by what the author reads.
+        windows = json.loads(b.call("places")[0])
+        check([w.get("name") for w in windows] == ["MainWindow"], "places gives the windows open", windows)
+        places = {p.get("text"): p for p in walk(json.loads(b.call("places", {"window": "MainWindow"})[0]))}
+        check(places.get("Manage profiles…", {}).get("kind") == "entry" and places["Manage profiles…"].get("name"),
+              "places finds a menu's entry by its text, with its name")
+        text, error, _ = b.call("places", {"window": "No such"})
+        check(error and "The windows:" in text, "places says which windows there are when asked for another", text)
+
+        text, error, _ = b.call("balloon_add", {"project": PROJECT, "page": "001.png", "text": "No."})
+        check(error and "take_control" in text, "a write outside a session is refused", text)
+        b.call("take_control", {"application": "mcp-test"})
+
+        # Balloons and their tails.
+        text, error, _ = b.call("balloon_add", {"project": PROJECT, "page": "001.png", "text": "Who is there?",
+                                                "level": 0.5})
+        uid = text.split()[-1].rstrip(".")
+        check(not error and uid in objects(b), "balloon_add adds a balloon", text)
+        in_front = [p["text"] for p in walk(json.loads(b.call("places", {"window": "MainWindow"})[0]))
+                    if p["kind"] == "tab" and p.get("front")]
+        check("Strip" in in_front and PROJECT in in_front,
+              "places tells the chapter and the page in front", in_front)
+        b.call("text_set", {"project": PROJECT, "object": uid, "text": "Over here!"})
+        check(objects(b)[uid].get("text") == ["Over here!"], "text_set changes its words")
+        before = objects(b)[uid]
+        b.call("object_move", {"project": PROJECT, "objects": [uid], "dx": 0.05})
+        moved = objects(b)[uid]
+        check(close(moved["x"], before["x"] + 0.05) and close(moved["y"], before["y"]), "object_move moves it by dx")
+        b.call("tail_set", {"project": PROJECT, "object": uid, "x": 0.1, "y": 0.1})
+        tailed = objects(b)[uid]
+        check(tailed.get("tails") == 1, "tail_set adds a tail")
+        check(tailed["x"] < moved["x"] and tailed["y"] < moved["y"],
+              "a tail up and left moves the drawing's top-left with it")
+        text, error, _ = b.call("tail_set", {"project": PROJECT, "object": uid, "tail": 3, "x": 0, "y": 0})
+        check(error and "has no tail 3" in text, "tail_set refuses a tail the balloon does not have", text)
+        b.call("tail_set", {"project": PROJECT, "object": uid, "tail": 0, "remove": True})
+        back = objects(b)[uid]
+        check("tails" not in back and all(close(back[k], moved[k]) for k in ("x", "y", "w")),
+              "removing the tail puts the placement back where it was")
+        _, error, answer = b.call("page_picture", {"project": PROJECT, "page": "001.png"})
+        check(not error and answer["content"][0].get("type") == "image", "page_picture answers a picture")
+
+        # The script onto the strip: a page written ahead bound, a text made a balloon, another said in it too.
+        b.call("script_write", {"project": PROJECT, "script": SCRIPT})
+        text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
+        check(error and "script_bind" in text, "script_place refuses a text whose page is bound to nothing", text)
+        text, error, _ = b.call("script_bind", {"project": PROJECT, "page": 0, "strip_page": "001.png"})
+        check(not error, "script_bind binds a script page to a strip page", text)
+        text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
+        said = text.split()[1] if not error else ""
+        check(not error and objects(b).get(said, {}).get("text") == ["Hey!"], "script_place makes a balloon saying it",
+              text)
+        placed = objects(b)[said]
+        check(abs(placed["x"] + placed["w"] / 2 - 0.5) <= CENTRE_TOLERANCE
+              and abs(placed["y"] + placed["h"] / 2 - 0.1) <= CENTRE_TOLERANCE,
+              "project gives the place in fractions of the page that script_place was given", placed)
+        b.call("object_move", {"project": PROJECT, "objects": [said], "x": 0.2, "y": 0.3})
+        moved_to = objects(b)[said]
+        check(close(moved_to["x"], 0.2) and close(moved_to["y"], 0.3), "object_move places in fractions of the page")
+        text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
+        check(error and "already" in text, "script_place refuses a text already on the strip", text)
+        b.call("script_place", {"project": PROJECT, "page": 0, "text": 1, "balloon": said})
+        check(objects(b)[said].get("text") == ["Hey!", "Over here."], "script_place says a second text in one balloon")
+        check(b.call("script_read", {"project": PROJECT})[0].count('" id="') == 2,
+              "the script knows which words say both texts")
+        text, error, _ = b.call("words_set", {"project": PROJECT, "object": said, "words": 1,
+                                              "x": 0.1, "y": 0.55, "w": 0.8, "h": 0.4})
+        check(not error and "0.10, 0.55, 0.80 by 0.40" in text, "words_set puts a text area where it is asked", text)
+        b.call("words_set", {"project": PROJECT, "object": said, "text": "(sigh)"})
+        check(objects(b)[said].get("text") == ["Hey!", "Over here.", "(sigh)"], "words_set adds a text area")
+        b.call("words_set", {"project": PROJECT, "object": said, "words": 2, "remove": True})
+        check(objects(b)[said].get("text") == ["Hey!", "Over here."], "words_set removes one")
+        text, error, _ = b.call("balloon_fit", {"project": PROJECT, "object": said})
+        check(not error, "balloon_fit fits the balloon to its words", text)
+
+        # An object as an assistant writes it back: its ids are text, and what is left out stays.
+        def content():
+            return json.loads(b.call("object", {"project": PROJECT, "object": said})[0])["content"]
+        b.call("tail_set", {"project": PROJECT, "object": said, "x": 0.5, "y": 0.6})
+        fitted = content()
+        body = dict(fitted["balloon"]["bodies"][0])
+        check(isinstance(body["id"], str) and f'id="{fitted["words"][0]["id"]}"'
+              in b.call("script_read", {"project": PROJECT})[0], "object tells ids as text, as the script has them")
+        body["size"] = [body["size"][0] * 1.5 + 0.3, body["size"][1] * 1.5 + 0.3]
+        text, error, _ = b.call("object_write", {"project": PROJECT, "object": {
+            "uid": said, "content": {"balloon": {"bodies": [body]}}}})
+        bigger = content()
+        check(not error and bigger["balloon"]["bodies"][0]["size"] == [round(s) for s in body["size"]]
+              and bigger["words"] == fitted["words"] and bigger["balloon"]["tails"] == fitted["balloon"]["tails"],
+              "object_write of a bigger body keeps the words, the tail and their ids", text)
+        text, error, _ = b.call("strip_from_script", {"project": PROJECT})
+        check(sum(o.get("text") == ["Hey!", "Over here."] for o in objects(b).values()) == 1,
+              "the script still knows the balloon written", text)
+        b.call("balloon_fit", {"project": PROJECT, "object": said})
+        small = content()["balloon"]["bodies"][0]["size"]
+        text, error, _ = b.call("balloon_fit", {"project": PROJECT, "object": said, "padding": 0.5})
+        roomy = content()["balloon"]["bodies"][0]["size"]
+        check(not error and roomy[0] > small[0] and roomy[0] - small[0] == roomy[1] - small[1],
+              "balloon_fit leaves the padding asked for on every side", text)
+        overlay = Path(next(o for o in [json.loads(b.call("object", {"project": PROJECT, "object": said})[0])])["assetPath"])
+        overlay.chmod(0o444)
+        text, error, _ = b.call("balloon_fit", {"project": PROJECT, "object": said})
+        overlay.chmod(0o644)
+        check(error and "overlays" in text, "a balloon file that cannot be written makes the answer an error", text)
+
+        # Pages.
+        order = [p["uid"] for p in outline(b)["pages"]]
+        b.call("pages_order", {"project": PROJECT, "pages": order[::-1]})
+        check([p["uid"] for p in outline(b)["pages"]] == order[::-1], "pages_order reorders the pages")
+        b.call("pages_add", {"project": PROJECT, "files": [(args.work / "demo" / "spare.png").as_posix()]})
+        added = outline(b)["pages"]
+        check(len(added) == 4 and added[-1]["file"] == "spare.png", "pages_add adds a page last")
+        b.call("pages_remove", {"project": PROJECT, "pages": [added[-1]["uid"]]})
+        check(len(outline(b)["pages"]) == 3, "pages_remove removes it")
+
+        # Fonts and profiles.
+        font = mcptest.REPO / "fonts" / "AlegreyaSansSC-Bold.ttf"
+        text, error, _ = b.call("font_add", {"files": [font.as_posix()]})
+        check(not error and font.name in b.call("fonts")[0], "font_add adds a font to the workspace", text)
+        profiles = json.loads(b.call("profiles")[0])
+        check(any(c.get("name") == "webtoon-2pages" for c in profiles["bundle"]["canvasProfiles"]),
+              "profiles reads the canvas profile")
+
+        # The strip, the script beside it and every page of the chapter are open by now.
+        b.call("show", {"project": PROJECT, "view": "workflow"})
+        check_names(b, "MainWindow")
+        for view, window in (("profiles", "ProfilesWindow"), ("presets", "PresetsDialog"), ("fonts", "FontsWindow")):
+            b.call("show", {"view": view})
+            check_names(b, window)
+
+        for window in ("ProfilesWindow", "PresetsDialog", "FontsWindow"):
+            b.call("window", {"window": window, "close": True})
+        check_reaching(b)
+
+        text, error, _ = b.call("release_control")
+        check(not error and "one step" in text, "release_control makes the session one step", text)
+        check_censor(b, workspace)
+        b.close()
+    print(f"\n{len(failures)} failed" if failures else "\nall passed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

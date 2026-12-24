@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <optional>
 #include <vector>
 
 #include <platemaker/infrastructure/project_editor/project_editor.hpp>
@@ -25,6 +26,7 @@ class QListWidgetItem;
 class OutputFormatOptionsWidget;
 class QGridLayout;
 class QTabWidget;
+class QMessageBox;
 class History;
 class QUndoStack;
 class QEvent;
@@ -131,6 +133,29 @@ public:
      */
     void refreshOutputTiles();
 
+    // --- the pages, with no dialog: the buttons ask first and come here, an AI assistant comes here at once ---
+    //! Adds @p files as pages after the others, as *Add files…* does: one undo step.
+    void addPages(const QStringList& files);
+    //! The objects anchored to a page that would go, were only @p remainingPaths kept.
+    [[nodiscard]] QStringList objectsOnPagesGone(const std::vector<std::string>& remainingPaths) const;
+    //! Keeps only the pages @p remainingPaths, in their order, as a removal does once answered: one undo step named
+    //! @p undoText, which deletes the objects anchored to the pages that go when @p deleteThem, else leaves them
+    //! unanchored. Files on disk are not touched.
+    void removePages(const std::vector<std::string>& remainingPaths, const QString& undoText, bool deleteThem);
+    //! Puts the pages in the order of @p uids, every page's once, as a drag does: one undo step. False, and nothing
+    //! changed, when @p uids is not every page's.
+    bool reorderPages(const std::vector<std::string>& uids);
+    /**
+     * \brief Sets the project's profiles with no dialog: its canvas profiles to exactly @p canvasIds and its output
+     *        profile to @p outputId (empty: the workspace's default), each only when given; one undo step.
+     * \return What could not be set, one line each: a canvas profile of the same size as one linked, an id that
+     *         names no profile.
+     */
+    QStringList assignProfiles(const std::optional<std::vector<std::string>>& canvasIds,
+                               const std::optional<std::string>& outputId);
+    //! Lights up the tiles of the pages @p uids in @p colour, framed for @p frameMs (Flash), scrolled to the first.
+    void flashPages(const QStringList& uids, const QColor& colour, int frameMs);
+
     /**
      * \brief Persist a settled colour-correction edit onto this project as one undoable step named
      *        @p undoText (also refreshes the workflow map).
@@ -198,6 +223,9 @@ public:
     void refreshLetteringViews();
     //! Tells the artist which bubble files could not be written, if any: the render reads them as they were.
     void warnUnwritten(const QStringList& files);
+    //! Says @p why bubbles were not written, filesUnwritten() and a message box that blocks nothing, one for
+    //! all: an AI assistant's tools would wait for its OK.
+    void tellUnwritten(const QString& why);
 
     /**
      * \brief Returns the map of compositions associated with this project.
@@ -363,6 +391,7 @@ signals:
     //! Open the strip editor for this project, arming @p toolId there; an empty id keeps the armed tool.
     void viewStripRequested(int projectIndex, const QString& toolId);
     void scriptRequested(int projectIndex);   //!< Open the project's script in its own editor.
+    void filesUnwritten(const QString& why);  //!< Bubbles' files could not be written; the artist is told as well.
     void syncRequested(int projectIndex);     //!< Open the strip editor, comparing the strip with the script.
 
     /**
@@ -522,6 +551,7 @@ private:
     void onFilesCheckedOnDisk();   //!< Applies a finished checkFilesOnDisk() and repaints the tiles.
 
     Ui::Project* ui;                                        //!< Qt Designer-generated UI for this widget.
+    QPointer<QMessageBox> m_unwrittenBox;                   //!< tellUnwritten()'s, while it is open.
     int m_projectIndex;                                     //!< Index of this project within m_workspace.projectItems (kept in sync via setProjectIndex()).
     Platemaker::Models::Workspace& m_workspace;             //!< Reference to the workspace owning this project's data.
     QString     m_workspacePath;                            //!< Workspace file path — the root of overlays/.

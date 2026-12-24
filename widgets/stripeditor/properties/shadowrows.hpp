@@ -67,12 +67,15 @@ public:
         Shadow& s = values.*shadow;
 
         m_on = new QCheckBox(QCoreApplication::translate(k_trContext, "Drop a shadow"), owner);
+        m_on->setObjectName(QStringLiteral("shadow"));
         m_on->setToolTip(tip);
         form->addRow(title, m_on);
         m_rows.build(owner, form, "", k_rows, k_trContext, s, populating, edited);
         // Its paint, whose transparency is how dark it is; or a halftone of it, with no ground under.
         m_paint.build(owner, form, fill, QCoreApplication::translate(k_trContext, "Shadow colour"), values,
                       populating, edited, committed);
+        m_rows.nameRows(QStringLiteral("shadow"));
+        m_paint.nameRows(QStringLiteral("shadow"));
 
         QObject::connect(m_on, &QCheckBox::toggled, owner, [this, &s, &populating, edited, committed](bool on) {
             if (populating)

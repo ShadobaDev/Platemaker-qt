@@ -235,6 +235,7 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     // A toolbar's buttons: flat until the mouse is on one, an icon from :/icons/diff/, its text beside it or none.
     const auto tool = [](const QString& icon, const QString& text, Qt::ToolButtonStyle style) {
         auto* button = new QToolButton;
+        button->setObjectName(QStringLiteral("diff-") + icon);
         button->setIcon(QIcon(QStringLiteral(":/icons/diff/%1.svg").arg(icon)));
         button->setText(text);
         button->setToolButtonStyle(style);
@@ -285,8 +286,10 @@ View::View(QWidget* left, QWidget* parent) : QWidget(parent), m_left(left)
     allRight->setLayoutDirection(Qt::RightToLeft);   // its arrow after its text, pointing where everything goes
     allRight->setToolTip(tr("Everything the left side says, into the right, as far as it can go, as one step."));
     auto* apply = new QPushButton(tr("Apply"));
+    apply->setObjectName(QStringLiteral("apply"));
     apply->setToolTip(tr("Keeps what was taken, as one step that Undo takes back whole."));
     auto* cancel = new QPushButton(tr("Cancel"));
+    cancel->setObjectName(QStringLiteral("cancel"));
     cancel->setToolTip(tr("Puts the script back as it was before the diff opened."));
     // Three joined controls at the right end — how the sides are shown, where to go, what to take — a rule between.
     const auto rule = [] {

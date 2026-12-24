@@ -1,8 +1,12 @@
 #include "mainwindow.hpp"
+#include "placename.hpp"
 #include "preferencesdialog.hpp"
 #include "pageswitcher.hpp"
 #include "advisories.hpp"
 #include "advisorybar.hpp"
+#include "mcpcontrol.hpp"
+#include "mcpserver.hpp"
+#include "badge.hpp"
 #include "svg.hpp"
 #include "ui_mainwindow.h"
 #include "project.hpp"
@@ -23,6 +27,7 @@
 
 #include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
 
+#include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QCloseEvent>
 #include <QEvent>
@@ -35,6 +40,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -147,6 +153,12 @@ MainWindow::MainWindow(QWidget *parent)
     compactLayout->setContentsMargins(0, 0, 0, 0);
     m_compactActionStatus = new VerticalLabel(m_actionCompact);
     m_compactActionStatus->setText(ui->textBrowserActionStatus->placeholderText());
+    // A status is as tall as its lines: in a wide font it takes two.
+    for (QTextBrowser *status : {ui->textBrowserActionStatus, ui->textBrowserProjectStatus})
+        connect(status->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, status,
+                [status, least = status->maximumHeight()](const QSizeF &text) {
+                    status->setMaximumHeight(qMax(least, qCeil(text.height()) + 2 * status->frameWidth()));
+                });
     m_compactProgress = new QProgressBar(m_actionCompact);
     m_compactProgress->setOrientation(Qt::Vertical);
     m_compactProgress->setTextVisible(false);
@@ -155,6 +167,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_compactProjectStatus = new VerticalLabel(m_actionCompact);
     m_compactProjectStatus->setText(ui->textBrowserProjectStatus->placeholderText());
     m_compactStop = new QToolButton(m_actionCompact);
+    m_compactStop->setObjectName(QStringLiteral("compactStop"));
     m_compactStop->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
     m_compactStop->setToolTip(ui->pushButtonStop->text());
     m_compactStop->setFocusPolicy(Qt::NoFocus);
@@ -219,10 +232,12 @@ MainWindow::MainWindow(QWidget *parent)
     ui->actionStrip_editor->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
     connect(ui->actionStrip_editor, &QAction::triggered, this, [this]{ openStripEditorDock(currentProjectIndex()); });
     m_stripEditorsMenu = new QMenu(this);
+    m_stripEditorsMenu->setObjectName(QStringLiteral("stripEditorsMenu"));
     ui->actionStrip_editors->setMenu(m_stripEditorsMenu);
     connect(m_stripEditorsMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildStripEditorsMenu);
     // The chapter's manuscript, beside its strip.
     m_actionScriptEditor = new QAction(this);
+    m_actionScriptEditor->setObjectName(QStringLiteral("actionScriptEditor"));
     m_actionScriptEditor->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
     ui->menuView->addAction(m_actionScriptEditor);   // after the strip editors
     connect(m_actionScriptEditor, &QAction::triggered, this, [this]{ openScriptEditorDock(currentProjectIndex()); });
@@ -235,6 +250,7 @@ MainWindow::MainWindow(QWidget *parent)
     // "Open recent workspace" — attach a dynamic submenu to the existing action.
     // Rebuilt on every show so it always reflects the current QSettings list.
     m_recentMenu = new QMenu(this);
+    m_recentMenu->setObjectName(QStringLiteral("recentMenu"));
     m_recentMenu->setToolTipsVisible(true);
     ui->actionOpen_recent_workspace->setMenu(m_recentMenu);
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentMenu);
@@ -251,9 +267,13 @@ MainWindow::MainWindow(QWidget *parent)
     //     makes it a real submenu (no QMenu::exec() from a triggered handler — that fragile pattern was
     //     the earlier bug). Each submenu is rebuilt every time it opens, so recent lists stay current.
     m_importCanvasMenu = new QMenu(this);
+    m_importCanvasMenu->setObjectName(QStringLiteral("importCanvasMenu"));
     m_importOutputMenu = new QMenu(this);
+    m_importOutputMenu->setObjectName(QStringLiteral("importOutputMenu"));
     m_exportCanvasMenu = new QMenu(this);
+    m_exportCanvasMenu->setObjectName(QStringLiteral("exportCanvasMenu"));
     m_exportOutputMenu = new QMenu(this);
+    m_exportOutputMenu->setObjectName(QStringLiteral("exportOutputMenu"));
     ui->actionImport_canvas_profiles->setMenu(m_importCanvasMenu);
     ui->actionImport_output_profiles->setMenu(m_importOutputMenu);
     ui->actionExport_canvas_profiles->setMenu(m_exportCanvasMenu);
@@ -315,6 +335,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->actionHelp,    &QAction::triggered, this, &MainWindow::onShowHelp);
     connect(ui->actionSaveScriptSchema, &QAction::triggered, this, &MainWindow::saveScriptSchema);
 
+    // What only opens a window or a page of Platemaker's own; not those that ask for a file in the system's dialog.
+    for (QAction* a : {ui->actionManage_profiles, ui->actionNew_canvas_profile, ui->actionNew_output_profile,
+                       ui->actionManage_templates, ui->actionFonts, ui->actionPreferences, ui->actionShow_workspace_panel,
+                       ui->actionShow_action_panel, ui->actionStrip_editor, m_actionScriptEditor, ui->actionVersion,
+                       ui->actionAuthors})
+        goesSomewhere(a);
+
     // --- Undo / redo (Edit-menu actions; group routes Ctrl+Z / Ctrl+Y to the active context) ---
     setupUndo();
 
@@ -323,6 +350,43 @@ MainWindow::MainWindow(QWidget *parent)
     m_advisories = new Advisories(this);
     m_statusAdvisories = new AdvisoryBar(m_advisories, statusBar());
     statusBar()->addPermanentWidget(m_statusAdvisories);
+
+    // An AI assistant's way in, open only while Preferences say so; a chip in the status bar says when it is.
+    m_assistant = new McpServer(this);
+    QFile manifest(QStringLiteral(":/mcp/tools.json"));   // what the assistant is told it may call
+    QStringList wiring{manifest.open(QIODevice::ReadOnly) ? m_assistant->tools().declare(manifest.readAll())
+                                                          : QStringLiteral("mcp/tools.json is missing.")};
+    connect(m_assistant, &McpServer::changed, this, [this] {
+        delete m_assistantBadge;
+        m_assistantBadge = nullptr;
+        if (!m_assistant->isListening())
+            return;
+        const QString detail = m_assistant->tools().readOnly()
+            ? tr("An AI assistant can connect and read the workspace, without changing it.")
+            : tr("An AI assistant can connect and take control of the workspace.");
+        m_assistantBadge = makeBadge(toneBadge(BadgeTone::Neutral, tr("MCP enabled"), detail, palette()), statusBar());
+        statusBar()->addPermanentWidget(m_assistantBadge);
+    });
+    m_assistant->apply(McpSettings::load());
+    // What a session may touch: the workspace's timeline and every project's, made now if not yet.
+    m_assistantControl = new McpControl(*m_assistant, *this, [this] {
+        QList<History*> timelines{m_workspaceHistory};
+        for (int i = 0; i < int(m_workspace.projectItems.size()); ++i)
+            timelines << historyFor(i);
+        return timelines;
+    }, this);
+    registerAssistantTools();
+    // HALT stops a render the assistant started, as Stop would; one the author started is the author's.
+    connect(m_assistantControl, &McpControl::halted, this, [this] {
+        if (m_assistantRendering)
+            cancelRender();
+    });
+    // The manifest and the code must name the same tools: a slip shows on the first run.
+    wiring += m_assistant->tools().mismatches();
+    wiring.removeAll(QString());
+    for (const QString& wrong : std::as_const(wiring))
+        qCritical("AI assistant's tools: %s", qPrintable(wrong));
+    Q_ASSERT_X(wiring.isEmpty(), "MainWindow", "mcp/tools.json and the tools' work disagree");
 
     // Coming back to this window is when a takeover from another computer is worth hearing about — before
     // any more work goes into a workspace that can no longer be saved where it is.
@@ -400,6 +464,12 @@ void MainWindow::applyActionDockWidth()
     ui->dockWidgetAction->setFixedWidth(applied);
 }
 
+QSize MainWindow::dockMinimum() const
+{
+    const int line = dockedActionWidth() > 0 ? style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, this) : 0;
+    return layout()->totalMinimumSize() + QSize(line, 0);
+}
+
 int MainWindow::dockedActionWidth() const
 {
     const QDockWidget *action = ui->dockWidgetAction;
@@ -470,7 +540,7 @@ bool MainWindow::event(QEvent *event)
     if (event->type() == QEvent::LayoutRequest && m_dockRoom.isValid()) {
         // The Action column as it is now: collapsing it gives its width back.
         const QSize room(m_dockRoom.width() + dockedActionWidth(), m_dockRoom.height());
-        setMinimumSize(room.expandedTo(layout()->totalMinimumSize()));
+        setMinimumSize(room.expandedTo(dockMinimum()));
     }
     return handled;
 }
@@ -502,18 +572,18 @@ bool MainWindow::maybeSave()
     return false; // Cancel
 }
 
-void MainWindow::loadWorkspace(const QString &requested)
+void MainWindow::loadWorkspace(const QString &requested, QString *failure)
 {
     // The folder is claimed first: one in use elsewhere is not ours to tidy, so the wizard below — which
     // moves files to the Recycle Bin — only ever runs in a folder this window holds. Reopening the folder
     // already held keeps that hold across the close below.
     std::unique_ptr<WorkspaceLock> lock;
     if (!holdsFolderOf(requested)) {
-        lock = lockFolderOf(requested);
+        lock = lockFolderOf(requested, failure);
         if (!lock)
             return;
     }
-    const QString path = resolveSharedFolder(requested);
+    const QString path = resolveSharedFolder(requested, failure);
     if (path.isEmpty())
         return;
     if (!lock)
@@ -527,8 +597,13 @@ void MainWindow::loadWorkspace(const QString &requested)
     try {
         m_workspace = m_serializer.load(path.toStdString(), repair);
     } catch (const std::exception &e) {
-        QMessageBox::critical(this, tr("Error"),
-            tr("Cannot open workspace:\n%1").arg(e.what()));
+        const QString why = tr("Cannot open workspace:\n%1").arg(e.what());
+        if (failure) {
+            *failure = why;
+            logAction(LogLevel::Error, why);
+        } else {
+            QMessageBox::critical(this, tr("Error"), why);
+        }
         return;
     }
 

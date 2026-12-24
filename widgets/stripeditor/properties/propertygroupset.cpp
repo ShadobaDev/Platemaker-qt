@@ -7,6 +7,8 @@
 #include "properties/texteditor.hpp"
 #include "properties/textureeditor.hpp"
 
+#include <utility>
+
 namespace StripEdit {
 
 PropertyGroupSet::PropertyGroupSet(QWidget* host)
@@ -24,6 +26,18 @@ QList<PropertyGroupEditor*> PropertyGroupSet::all() const
     // The order the balloon is drawn in: its shape, its fill, its line, the texture over
     // them, the effects about it; then the words.
     return {m_shape, m_skin, m_style, m_texture, m_effects, m_text};
+}
+
+void PropertyGroupSet::nameParts() const
+{
+    const std::pair<PropertyGroupEditor*, QString> parts[] = {
+        {m_skin, QObject::tr("Fill")},       {m_style, QObject::tr("Line")}, {m_texture, QObject::tr("Texture")},
+        {m_effects, QObject::tr("Effects")}, {m_text, QObject::tr("Text")},
+    };
+    for (const auto& [editor, title] : parts) {
+        editor->setObjectName(QLatin1String(groupName(editor->group())));
+        editor->setAccessibleName(title);
+    }
 }
 
 void PropertyGroupSet::bind(const Composition& a) const

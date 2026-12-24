@@ -5,6 +5,7 @@
 #include <QFutureWatcher>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QJsonObject>
 #include <QList>
 #include <QPointer>
 #include <QStringList>
@@ -29,6 +30,7 @@ QT_END_NAMESPACE
 
 namespace Diff { class View; }
 
+class QDialog;
 class QDockWidget;
 class QListWidgetItem;
 class QMenu;
@@ -47,6 +49,8 @@ class Advisories;
 class ManageCanvasProfilesDialog;
 class ManageOutputProfilesDialog;
 class AdvisoryBar;
+class McpControl;
+class McpServer;
 class Project;
 class RenderWorker;
 class VerticalLabel;
@@ -153,10 +157,15 @@ private slots:
     void onImportBubblePresets();   //!< Imports a bubble-preset pack into the application's presets.
     //! *Manage presets*, on the preset whose uid is @p presetUid, listing the workspace's objects made from it.
     void openPresetsDialog(const QString& presetUid);
+    //! The same window, left open and not waited for when an AI assistant opens it (@p modal false).
+    void presetsWindow(const QString& presetUid, bool modal);
     void onExportBubblePresets();   //!< Exports the artist's own bubble presets as a pack.
     void onExportPackage();         //!< *File → Export package…*: the workspace and every file it uses, one zip.
     void onOpenPackage();           //!< *File → Open package…*: unpacked into a new folder, then opened.
     void onFonts();                 //!< *Tools → Fonts…*: the workspace's own fonts, the missing ones, Add font….
+    //! The same window, left open and not waited for when an AI assistant opens it (@p modal false), the fonts
+    //! whose file names are in @p marked selected.
+    void fontsWindow(bool modal, const QStringList& marked);
 
     // Template actions
     void onManageTemplates();       //!< Opens the template management dialog.
@@ -265,6 +274,10 @@ private:
      * When the queue empties it calls finishBatch().
      */
     void advanceBatch();
+
+    //! Renders the projects @p queue as a batch: none asks, a project that would is skipped with why; the caller
+    //! sets m_configChangePolicy first. *Refresh all* and an AI assistant's render both start here.
+    void startBatch(std::vector<int> queue);
 
     /// Reports the batch summary (rendered / skipped / failed) and clears the batch state.
     void finishBatch();
@@ -390,10 +403,16 @@ private:
     [[nodiscard]] int collapsedActionWidth() const;
     //! How much of the window's width the Action column takes now: none when it is detached or closed.
     [[nodiscard]] int dockedActionWidth() const;
+    //! The layout's minimum with the line beside the docked Action column, which Qt counts only for a window with a
+    //! central widget: without it the narrowest window has the dock beside the line lie over it.
+    [[nodiscard]] QSize dockMinimum() const;
 
     // --- Workspace helpers ---
     bool maybeSave();                           //!< True = safe to proceed
-    void loadWorkspace(const QString &path);    //!< Loads a workspace from disk, replacing the current workspace
+    //! Loads a workspace from disk, replacing the current workspace. A file the library refuses is said in a dialog, or,
+    //! given @p failure, there and in the action log instead, and nothing is asked (an assistant waits on no dialog):
+    //! a folder held elsewhere or shared by several workspaces is refused there too.
+    void loadWorkspace(const QString &path, QString *failure = nullptr);
 
     /**
      * \brief Asks where a workspace file should go, and keeps asking until the answer is a folder no other
@@ -427,11 +446,13 @@ private:
      * that writes there can be safe. The user picks the one to keep; the others go to the Recycle Bin, where
      * they can be restored from.
      *
-     * \param path The workspace the user asked to open.
+     * \param path    The workspace the user asked to open.
+     * \param failure Given (an assistant opening it), nothing is asked: such a folder is refused, and why is
+     *                set here. Which workspace to keep is the author's to choose.
      * \return The workspace to open now, or empty when the user cancelled or a file could not be moved.
      *         \p path itself when its folder holds nothing else.
      */
-    [[nodiscard]] QString resolveSharedFolder(const QString &path);
+    [[nodiscard]] QString resolveSharedFolder(const QString &path, QString *failure = nullptr);
 
     /**
      * \brief Claims the folder \p workspacePath lives in, asking the user where someone else holds it.
@@ -440,9 +461,12 @@ private:
      * case nothing here can detect — that computer is off, or Platemaker crashed there. A folder that
      * cannot be marked at all (read-only media) is opened unguarded rather than refused.
      *
+     * \param failure Given (an assistant opening it), nothing is asked: a folder held elsewhere is refused, and why
+     *                is set here. Taking one over is the author's to decide.
      * \return The lock, or null when the user cancelled or the folder is open in another window here.
      */
-    [[nodiscard]] std::unique_ptr<WorkspaceLock> lockFolderOf(const QString &workspacePath);
+    [[nodiscard]] std::unique_ptr<WorkspaceLock> lockFolderOf(const QString &workspacePath,
+                                                              QString *failure = nullptr);
 
     //! Whether the folder \p workspacePath lives in is the one this window holds, and still holds.
     [[nodiscard]] bool holdsFolderOf(const QString &workspacePath);
@@ -498,6 +522,13 @@ private:
      */
     void healFontFallbacks();
     /**
+     * \brief Writes the files of a project's objects that are gone from the workspace's folder again, each from its
+     *        composition — at open and when a font is added (healFontFallbacks() calls it), and before a render, which
+     *        would leave the object out. One whose font is missing, or that has no composition (drawn elsewhere), is
+     *        left to the advisory. Only with the folder held (the caller checks), since it writes there.
+     */
+    void restoreMissingOverlays(int projectIndex);
+    /**
      * \brief Rewrites the files of overlays @p uids, given ids of their own when the workspace was read (reissueIds()):
      *        each from its composition, its hash updated, the workspace marked modified — as healFontFallbacks() does.
      *        A file another overlay shares, or one outside the workspace's folder, is left to it: the overlay gets a
@@ -540,6 +571,29 @@ private:
     //! installed fonts are asked by every name as well (installedFontFiles()).
     [[nodiscard]] bool isInstalledFamily(const QString& family) const;
 
+    //! One file of the open workspace's `fonts/`, as *Tools → Fonts…* lists it (fonts.cpp).
+    struct WorkspaceFont
+    {
+        enum class State
+        {
+            Active,     //!< Registered: in use while the workspace is open.
+            NextOpen,   //!< Put in the folder while it was open: in use from its next open.
+            Unusable,   //!< Not a font Platemaker can read.
+        };
+        QString     file;        //!< Its path.
+        QStringList families;    //!< Every name the font database lists it under: the one a lettering uses.
+        QString     style;
+        State       state = State::Unusable;
+        bool        installed = false;   //!< Every one of its families is installed on this computer as well.
+    };
+    [[nodiscard]] QList<WorkspaceFont> workspaceFontList() const;
+    //! The fonts the bubbles use and this computer lacks, each with the objects drawn in a stand-in, in the order
+    //! met (objectsInStandIns()).
+    [[nodiscard]] QList<std::pair<QString, QStringList>> missingFontFamilies() const;
+    //! Copies @p files into the workspace's `fonts/` and puts them in use, as *Add font…* does; the lock is the
+    //! caller's to ask. Answers the families added and, one line each, what was not.
+    std::pair<QStringList, QStringList> addWorkspaceFonts(const QStringList& files);
+
     [[nodiscard]] QStringList objectsInStandIns(const Platemaker::Models::ProjectItem& project,
                                                 QStringList* families = nullptr) const;
 
@@ -575,6 +629,46 @@ private:
     [[nodiscard]] RenderGate askRenderGate(int projectIndex);
 
     [[nodiscard]] int     projectIndexForUid(const QString& projectUid) const;   //!< -1 when it is gone.
+    //! The project an assistant names, by uid or by name; -1 if none (assistant.cpp).
+    [[nodiscard]] int     projectIndexForAssistant(const QString& uidOrName) const;
+    //! The tools an AI assistant may call on this window, by group (assistant*.cpp).
+    void registerAssistantTools();
+    void registerAssistantScriptTools();
+    void registerAssistantObjectTools();
+    void registerAssistantStyleTools();
+    void registerAssistantPageTools();
+    void registerAssistantProfileTools();
+    //! What the assistant's tools share (assistant.cpp). The answer for a project not found: what there is.
+    [[nodiscard]] QJsonObject assistantUnknown(const QString &asked) const;
+    //! Why no object may be written now; empty when it may. Asked first: the project's doors would raise a
+    //! dialog instead, which the author cannot answer while a session's lock holds.
+    [[nodiscard]] QString assistantUnwritable() const;
+    //! The project's widget, the door to its objects, opened if it is not.
+    Project *assistantDoor(int projectIndex);
+    //! The project's page named by its uid or its file name, as its uid; empty when none is.
+    [[nodiscard]] QString assistantPage(int projectIndex, const QString &asked) const;
+    //! The uids of @p uids that the project does not have.
+    [[nodiscard]] QStringList assistantMissing(int projectIndex, QStringList uids) const;
+    /**
+     * Each page's box on the strip, by its uid, in the fractions of the strip's width an object is placed in (x from
+     * the strip's left, y from the page's own top): what turns a place in fractions of a page, the assistant's unit,
+     * into an object's placement and back. The render's sizes (layoutPagesFromHeaders(), headers only), as the strip
+     * editor is fed, so no strip needs to be open; a page the render would skip has none.
+     */
+    [[nodiscard]] QHash<QString, QRectF> assistantPageAreas(int projectIndex) const;
+    using ObjectsChange = std::function<void(std::vector<Platemaker::Models::StripOverlay> &, Composition::Map &)>;
+    //! Changes the project's objects as @p change says, on copies, then applies them as one undo step named
+    //! @p undoText, as a hand edit, and lights up @p shown.
+    void assistantEdit(int projectIndex, const QString &undoText, const ObjectsChange &change,
+                       const QStringList &shown);
+    //! @p asked as a file's path, a relative one from the workspace's folder. To be written (@p writing), it must be
+    //! inside that folder unless the author lets the assistant write anywhere (McpSettings::writeAnywhere); empty,
+    //! with why in @p why, when it may not be written there (assistant_styles.cpp).
+    [[nodiscard]] QString assistantPath(const QString &asked, bool writing, QString *why) const;
+    //! Opens @p window ("profiles", "presets" or "fonts") for the author to see, on @p item when given: a profile's
+    //! id or name, a preset's name, a font's file name. Left open, not waited for. Why not, or empty
+    //! (assistant_profiles.cpp).
+    QString assistantShowWindow(const QString &window, const QString &item);
     //! A project is **open** while one of its windows (project dock or strip editor) is: shown, floating, or a
     //! tab in a dock group, in front or behind. A closed one is hidden, not destroyed (closeDock), so the
     //! docks' hidden flag *is* the state — read here, never copied.
@@ -670,7 +764,7 @@ private:
     void removeProject(int modelIndex);     //!< Removes the project at the given model index from the workspace.
     [[nodiscard]] class QDockWidget *dockForProject(int modelIndex) const;  //!< Returns the QDockWidget for the project at the given model index, or nullptr if not found.
     [[nodiscard]] QString projectUidAt(int modelIndex) const;              //!< The uid of the project at @p modelIndex; empty when there is none.
-    [[nodiscard]] int projectIndexOf(const QDockWidget *dock) const;       //!< The model index of the project @p dock shows (by its "projectUid" property); -1 when it is gone.
+    [[nodiscard]] int projectIndexOf(const QDockWidget *dock) const;       //!< The model index of the project @p dock shows (by its "projectUid" property); -1 when it is gone, or for no dock.
 
     // --- project dock management ---
     /**
@@ -746,7 +840,9 @@ private:
     //! The profiles window on its @p tab, and *Templates*, opened on the profile of id @p showId (its row
     //! selected and outlined) when given: the slots open them on nothing, showWorkspaceStep() on a step's profile.
     enum class ProfileKind { Canvas, Output };
-    void manageProfiles(ProfileKind tab, const QString& showId);
+    //! The profiles window on @p tab, @p showId outlined: modal from a menu; left open, not waited for, when an AI
+    //! assistant opens it (@p modal false). Brought forward when it is open already.
+    void manageProfiles(ProfileKind tab, const QString& showId, bool modal = true);
     void manageTemplates(const QString& showId);
     //! Wires a manager, a page of the profiles window, to the workspace: what it shows, where its changes go.
     void setUpCanvasManager(ManageCanvasProfilesDialog& dlg);
@@ -788,6 +884,8 @@ private:
     QPointer<ManageCanvasProfilesDialog> m_canvasManager;   //!< The canvas profile manager while it is open.
     QPointer<ManageOutputProfilesDialog> m_outputManager;   //!< The output profile manager while it is open.
     QPointer<QTabWidget>                 m_profileTabs;     //!< The profiles window's tabs while it is open.
+    QPointer<QDialog>                    m_presetsWindow;   //!< The presets window while it is open.
+    QPointer<QDialog>                    m_fontsWindow;     //!< The fonts window while it is open.
     QSize m_dockRoom;                           //!< The window's least minimum, the Action column aside: a project and a strip editor, tabbed (reserveRoomForDocks()).
     QList<QDockWidget *> m_openStripDocks;      //!< Every strip-editor dock created (one per project), open or closed, keyed by the "projectUid" property.
     QWidget *m_actionGrip         = nullptr;    //!< Left-edge drag handle of the fixed-width Action column.
@@ -970,7 +1068,8 @@ private:
     //! The strip's words shown absent from the script, @p absent in their list: added to the script, or kept out of it.
     void stripAbsent(const QString &projectUid, int absent, bool keepOut);
     //! *All →* (@p right): the script takes everything the strip says; *All ←*: the strip takes the script's texts.
-    void allWithStrip(const QString &projectUid, bool right);
+    //! Answers how many texts went across; 0: there was nothing to take, and nothing changed.
+    int allWithStrip(const QString &projectUid, bool right);
     /**
      * \brief The project's strip given @p changes (texts through their lettering, pages) and a balloon for each text-box
      *        of @p balloons (page-box, text-box, as the script beside @p strip shows them) that has no words: saying
@@ -990,12 +1089,24 @@ private:
      *        is told with its line.
      */
     void importScript(const QString &projectUid);
+    //! What is wrong in a script that was read all the same, one line each: "Line 12: …".
+    [[nodiscard]] static QStringList scriptProblems(const QList<Script::Problem> &problems);
     //! Tells the author that @p path is no script (@p error at @p line, in the Action panel) and what follows.
     void warnScriptNotRead(const QString &path, const QString &error, int line, const QString &consequence);
     //! Help → Save the Script Schema and an Example…: the built-in schema and example, into a folder chosen.
     void saveScriptSchema();
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.
     void replaceScript(const QString &projectUid, Script::Document script, const QString &undoText);
+    //! Brings the project's script into view (beside the strip, if the strip shows it there) and lights up its
+    //! text-boxes @p texts (page-box, text-box) in @p colour, framed for @p frameMs: a change the author did not
+    //! make, shown as it happens.
+    void showScriptChange(int projectIndex, const QList<std::pair<int, int>> &texts, const QColor &colour,
+                          int frameMs);
+    //! Brings the project's strip into view and lights up its objects @p uids in @p colour, framed for @p frameMs:
+    //! a change the author did not make, shown as it happens. The selection is left as it is.
+    void showStripChange(int projectIndex, const QStringList &uids, const QColor &colour, int frameMs);
+    //! The project's page in front, as an assistant names it: "pages", "workflow", "strip" or "script".
+    [[nodiscard]] QString frontViewName(int projectIndex) const;
     //! Writes the project's script, with its page numbers and files, to a file the author picks.
     void exportScript(const QString &projectUid);
     //! A dock's title for the project @p name.
@@ -1018,6 +1129,10 @@ private:
      * bottom edge: the registry always allowed more than one subscriber, and this is the surface.
      */
     AdvisoryBar* m_statusAdvisories = nullptr;
+    McpServer*   m_assistant        = nullptr;   //!< Where an AI assistant connects (Preferences → AI assistant).
+    QString      m_filesUnwritten;               //!< What a project last said it could not write (Project::filesUnwritten()).
+    McpControl*  m_assistantControl = nullptr;   //!< The assistant in control, if any: its colour lights its writes.
+    QWidget*     m_assistantBadge   = nullptr;   //!< "MCP enabled" in the status bar, while it listens.
 
     QString m_workspacePath;                    //!< Path of the currently loaded workspace file (empty if none).
     bool    m_dirty = false;                    //!< Eager flag driving the title-bar asterisk (*)
@@ -1046,6 +1161,13 @@ private:
     QStringList      m_batchOk;         //!< Projects that rendered successfully.
     QStringList      m_batchSkipped;    //!< Projects skipped, each with the reason.
     QStringList      m_batchFailed;     //!< Projects whose render failed.
+    //! How the last batch ended, kept past finishBatch() for whoever asks later (an AI assistant's render_status).
+    struct BatchOutcome
+    {
+        QStringList rendered, skipped, failed;
+    } m_lastBatch;
+    bool m_assistantRendering = false;   //!< The batch in flight was started by an AI assistant: HALT stops it.
+    int  m_renderDone = 0, m_renderTotal = 0;   //!< Slices written so far of how many, in the render in flight.
 
     /** 
      * \brief Why the last project did not render, so the batch can report a useful reason

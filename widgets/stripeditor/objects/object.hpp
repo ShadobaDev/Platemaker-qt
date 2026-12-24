@@ -243,7 +243,7 @@ public:
      * \brief The rectangle the object is moved by and framed with, in item coordinates: its box, or a chain's
      *        every bubble (frameOf()). A chain's frame has no grips (isChain()).
      */
-    [[nodiscard]] virtual QRectF frameBox() const { return QRectF(QPointF(0, 0), boxSize()); }
+    [[nodiscard]] virtual QRectF frameBox() const { return box(); }
     //! Whether the object is a balloon of several bubbles: resized one bubble at a time, never as a whole.
     [[nodiscard]] virtual bool isChain() const { return false; }
     //! Where a press reaches the object, in item coordinates: its frame; a chain's every bubble and bridge.
@@ -255,8 +255,9 @@ public:
      */
     [[nodiscard]] virtual bool keepsAspect() const { return false; }
 
-    //! The box — what the grips move — in scene coordinates.
-    [[nodiscard]] QRectF sceneBox() const { return mapRectToScene(QRectF(QPointF(0, 0), boxSize())); }
+    //! The box — what the grips move — in item coordinates, and in the scene's.
+    [[nodiscard]] QRectF box() const { return QRectF(boxCorner(), boxSize()); }
+    [[nodiscard]] QRectF sceneBox() const { return mapRectToScene(box()); }
 
     /**
      * \brief Starts a drag of @p grip (and @p handle, for Grip::Handle) at @p scenePos.
@@ -316,6 +317,8 @@ public:
      * drift apart. Each kind answers from wherever its size actually lives.
      */
     [[nodiscard]] virtual QSizeF boxSize() const = 0;
+    //! Where that rectangle starts, in item coordinates.
+    [[nodiscard]] virtual QPointF boxCorner() const { return {}; }
 
     QRectF boundingRect() const override;   //!< The rectangle that contains the object and its tail tips, in item coordinates.
 

@@ -3498,7 +3498,8 @@ QString goldenCompositions()
  * \brief What a composition is written as does not change unless it is meant to — **byte for byte**.
  *
  * The guard for refactoring the geometry and the persistence: moving a shape's path, a style's
- * filter or a property's key to another file must leave every file written exactly as it was. A change
+ * filter or a property's key to another file must leave every file written exactly as it was. One file for every
+ * system: a balloon must not change shape when a project is edited on another one (lengthof.hpp). A change
  * that is meant is accepted by regenerating the golden file and reviewing its diff: run the tests with
  * `PLATEMAKER_UPDATE_GOLDEN=1` in the environment.
  */

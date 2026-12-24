@@ -1,0 +1,523 @@
+{
+  "instructions": "Platemaker is a comic-lettering application open on the author's screen. Reading needs nothing. To change anything, first call take_control, make the changes (the author watches them drawn), then call release_control. Meanwhile the author cannot use Platemaker, so release it as soon as the job is done; the author may stop you at any moment. Every job you finish is one step the author can undo. What the author calls things: a chapter (a project) is a tab with four pages, switched at the right end of the menu bar: Pages (input images, output slices), Workflow, Strip (the strip editor, with the balloons) and Script. The strip editor's panels: TOOL RAIL and TOOL OPTIONS at the left; OBJECT STATE (the selected object's look) and OBJECT STACK (the list of objects) at the right. The Workspace panel lists the chapters; the Action panel, at the far right, has the log. For anything else on screen, the places tool finds it by the text the author reads.",
+  "tools": [
+    {
+      "name": "take_control",
+      "title": "took control",
+      "kind": "control",
+      "description": "Take control of Platemaker before changing anything. The author watches your changes drawn and cannot use the application until you call release_control, so take it only when you are about to change something, and release it as soon as you are done.",
+      "inputSchema": {"type": "object", "properties": {
+        "application": {"type": "string", "description": "Optional, a courtesy: the application you run in (Claude Code, Hermes, Gemini CLI…). The window takes its colour from it."},
+        "model": {"type": "string", "description": "Optional, a courtesy: the model you are, e.g. claude-opus-5-5 or Qwen3-27B. The author sees it, and so does another assistant told that you are in control."}
+      }}
+    },
+    {
+      "name": "release_control",
+      "title": "released control",
+      "kind": "control",
+      "description": "Give Platemaker back to the author once your changes are done. Everything you changed since take_control becomes one step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "screenshot",
+      "title": "looked at the window",
+      "kind": "read",
+      "description": "A picture of a Platemaker window as it is on screen now, in its logical pixels: the main window, or another open window (a dialog, a floating panel) named by its title. An open menu is drawn over it. It shows what the author sees; it does not open or switch anything (go_to does).",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: the name or title of the window to picture, as places gives them; the main window if left out."},
+        "place": {"type": "string", "description": "Optional: only one place of it, by its name or text: a panel, a group, a tile. Without the menus open."}
+      }}
+    },
+    {
+      "name": "places",
+      "title": "looked at the map",
+      "kind": "read",
+      "description": "The map of the application, read as it is now. Without window: the windows and menus open. With window: every place in it (menus and their entries, tabs, buttons, fields, lists), nested as the author sees them, each with its name (unique in the window) and the text the author sees on it, and goes when using it only opens a window or a page (go_to), so find what the author calls \"Manage profiles…\" by its text. A menu that is filled only as it opens has no entries here.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: a window's name or title."},
+        "hidden": {"type": "boolean", "description": "Also the places not shown now (default false), each marked hidden."}
+      }}
+    },
+    {
+      "name": "go_to",
+      "title": "went to a place",
+      "kind": "control",
+      "description": "Takes the author to a place the places tool tells of: brings a window to the front, a tab, page or dock into view, scrolls to a button or a field, opens a menu and leaves it open, and opens the window or dialog behind an entry or a button marked goes. It presses nothing else. Only while you are in control. A dialog it opens may wait for an answer (waits): close it with the window tool. Use it to show something, or to make a picture of it with screenshot.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: the window's name or title, or an open menu's; the one in front if left out."},
+        "place": {"type": "string", "description": "The place's name, or the end of its path (\"dockWidgetAction/closeDock\"), or the text the author sees on it; none for the window itself."}
+      }}
+    },
+    {
+      "name": "press",
+      "title": "pressed something",
+      "kind": "control",
+      "staged": true,
+      "description": "Uses any place as the author would: presses a button or a menu's entry, ticks a box, sets a field, a choice, a number or a slider to value, picks a list's row, or right-clicks (how: right) to open the menu there. Only in this instance, started for it on a copy of a workspace. What it opens is told by places without window; a menu opened by a right-click is the window contextMenu.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: the window's name or title, or an open menu's; the one in front if left out."},
+        "place": {"type": "string", "description": "The place's name, or the end of its path, or the text the author sees on it."},
+        "value": {"type": ["string", "number"], "description": "For a field, a number, a slider or a choice: what to set it to (a choice: one of its options)."},
+        "row": {"type": "string", "description": "For a list: the text of the row to pick before pressing on it."},
+        "how": {"type": "string", "enum": ["click", "double", "right"], "description": "click (the default), a double click, or a right-click for the place's menu."}
+      }, "required": ["place"]}
+    },
+    {
+      "name": "window",
+      "title": "sized a window",
+      "kind": "control",
+      "description": "Sizes, maximizes or closes a window, for a picture of it: only when you were asked for one, since the author arranged their windows. Closing answers a dialog as its Cancel, and closes an open menu (name it) with nothing picked in it. Only while you are in control.",
+      "inputSchema": {"type": "object", "properties": {
+        "window": {"type": "string", "description": "Optional: its name or title; the main window if left out."},
+        "width": {"type": "integer", "description": "In logical pixels; a window has a least size of its own."},
+        "height": {"type": "integer", "description": "In logical pixels."},
+        "maximized": {"type": "boolean"},
+        "close": {"type": "boolean", "description": "Closes it; the main window stays."}
+      }}
+    },
+    {
+      "name": "workspace",
+      "title": "read the workspace",
+      "kind": "read",
+      "description": "The open workspace as Platemaker holds it now, unsaved changes included: its file, its projects (uid, name, pages, objects on the strip) and its canvas and output profiles. Start here: the other tools name a project as this one lists it.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "workspace_open",
+      "title": "opened a workspace",
+      "kind": "control",
+      "description": "Opens a workspace file (*.platemaker.json) in place of the one open, as File, Open Workspace... does. Only while nobody is in control: call it before take_control. If the open workspace has unsaved changes it is refused, unless discard is true; ask the author before discarding. Then show opens a project on the page you want.",
+      "inputSchema": {"type": "object", "properties": {
+        "path": {"type": "string", "description": "The workspace file; a relative path is from the open workspace's folder."},
+        "discard": {"type": "boolean", "description": "Drop the open workspace's unsaved changes (default false: refused)."}
+      }, "required": ["path"]}
+    },
+    {
+      "name": "project",
+      "title": "read a project",
+      "kind": "read",
+      "description": "One project's outline: its pages in strip order, each with how many objects are on it and those objects in drawing order (uid, kind, x and y: the top-left of what it draws, w and h: its size, all as fractions of its page, 0 to 1 across and down it as page_picture's grid shows; the text of its words); objects on no page come last, placed in fractions of the strip's width. The object tool gives one object whole.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "object",
+      "title": "read an object",
+      "kind": "read",
+      "description": "One object of a project whole, as the workspace file keeps it: its placement (in fractions of the strip's width, the file's own unit: the other tools use fractions of the page) and its content (a balloon's shapes, tails and style, its words with their lettering, a picture, a mask's regions). The project tool lists the objects' uids.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
+        "object": {"type": "string", "description": "The object's uid, as the project tool lists it."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "script_read",
+      "title": "read the script",
+      "kind": "read",
+      "description": "A project's script (its manuscript: pages, who says what) as Platemaker's XML; script_schema gives the schema it follows, script_write replaces it.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "script_write",
+      "title": "wrote the script",
+      "kind": "write",
+      "description": "Replaces a project's script with the XML given, in script_schema's form: what script_read gives, changed. One step the author can undo. A text you add has no id: an id binds a text to a balloon's words, and only Platemaker writes it. Lines the format does not have are left out and named in the answer; XML that is no script changes nothing.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
+        "script": {"type": "string", "description": "The whole script, as XML."}
+      }, "required": ["project", "script"]}
+    },
+    {
+      "name": "page_picture",
+      "title": "looked at a page",
+      "kind": "read",
+      "description": "A picture of one page of a project as the strip shows it, its balloons and other objects on it, with a grid in tenths of the page's width and height (0 to 1 across and down, labelled at the top and the left): find on it where something is drawn, e.g. a speaker for tail_set. Only a page of a strip that is open (show, view strip).",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "page": {"type": "string", "description": "The page: its uid or its file name, as the project tool lists it."}
+      }, "required": ["project", "page"]}
+    },
+    {
+      "name": "view",
+      "title": "looked where the author is",
+      "kind": "read",
+      "description": "Where the author is: the open chapters, the one in front and its page in front (pages, workflow, strip or script), and the objects selected on its strip. Ask it when the author says \"this balloon\" or \"this page\".",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "show",
+      "title": "showed a view",
+      "kind": "write",
+      "description": "Brings something to the front for the author. A chapter's page: pages, workflow, strip or script, with project; objects named by uid are shown on the strip, scrolled to, lit up and framed in your colour; the author's selection is left as it is. Or one of the application's windows, which stays open for the author: profiles, presets or fonts, with item to point at (a profile's id or name, a preset's name, a font's file name); the tools that change those open their window by themselves. The frame stays until the author clicks or types (until_click), so one call is enough to point at something: use it whenever you talk about particular objects. Only while you are in control.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project, for a chapter's page: its name, as the workspace tool lists it, or its uid."},
+        "view": {"type": "string", "enum": ["pages", "workflow", "strip", "script", "profiles", "presets", "fonts"], "description": "What to show; for a project, the strip when objects are given, else pages."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "Optional: uids of objects to show on the strip, as the project tool lists them."},
+        "item": {"type": "string", "description": "Optional, for profiles, presets or fonts: what to point at in that window."},
+        "until_click": {"type": "boolean", "description": "Keep their frame until the author clicks or types (default true); false: for the time the author set in Preferences."}
+      }}
+    },
+    {
+      "name": "strip_from_script",
+      "title": "gave the script to the strip",
+      "kind": "write",
+      "description": "Letters the strip from the script, as Sync strip's All ← does: every balloon's words become what the script says, and each text of a page bound to the strip that has no balloon gets one, fitted to it and placed clear of the others. The script stands beside the strip, and what changed lights up. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "script_from_strip",
+      "title": "took the strip into the script",
+      "kind": "write",
+      "description": "Brings the script up to the strip, as Sync strip's All → does: every text takes what its balloon says, and words on the strip the script lacks are added on their page. The script stands beside the strip, and what changed lights up. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "script_bind",
+      "title": "bound a script page",
+      "kind": "write",
+      "description": "Binds a page of the script to a page of the strip, as the author drags a page-box onto a strip page (Bind to page): a script written ahead of the art has pages bound to nothing, and its texts are lettered only once their page is bound. page counts from 0 as script_read gives them; a bound page carries its strip page's file in script_read. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "page": {"type": "integer", "description": "The script's page, from 0, as script_read gives them."},
+        "strip_page": {"type": "string", "description": "The strip's page: its file name or uid, as the project tool lists it."}
+      }, "required": ["project", "page", "strip_page"]}
+    },
+    {
+      "name": "script_place",
+      "title": "placed a script text",
+      "kind": "write",
+      "description": "Puts one text of the script on the strip, as the author drags its text-box there: with x and y, a balloon of its own on its page, centred there (0 to 1 across and down the page, as page_picture's grid shows); with balloon, said in that balloon beside what it says already, so one balloon holds several of the script's texts (in the script's order). The script then knows which words say it. page and text count from 0 as script_read gives them (the n-th page element, its n-th text element). Its page must be bound to a page of the strip (strip_from_script does all the unplaced texts at once instead). One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "page": {"type": "integer", "description": "The script's page, from 0, as script_read gives them."},
+        "text": {"type": "integer", "description": "The text on that page, from 0."},
+        "x": {"type": "number", "description": "Where the new balloon's middle goes, across its page: 0 left, 1 right."},
+        "y": {"type": "number", "description": "Where the new balloon's middle goes, down its page: 0 top, 1 bottom."},
+        "balloon": {"type": "string", "description": "Instead of x and y: the uid of a balloon to say it in, beside its other texts."}
+      }, "required": ["project", "page", "text"]}
+    },
+    {
+      "name": "balloon_add",
+      "title": "added a balloon",
+      "kind": "write",
+      "description": "Adds a balloon saying the text on a page, as the Balloon tool makes it: fitted to its words and placed clear of what the page has. level: how far down the page, 0 its top to 1 its bottom. preset: a preset's name (the presets tool lists them) for its look. Move it after with object_move if it must stand elsewhere.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "page": {"type": "string", "description": "The page: its uid or its file name, as the project tool lists it."},
+        "text": {"type": "string", "description": "What the balloon says; lines separated by a newline."},
+        "level": {"type": "number", "description": "How far down the page, 0 (top, the default) to 1 (bottom)."},
+        "preset": {"type": "string", "description": "Optional: the name of a preset to give it."}
+      }, "required": ["project", "page", "text"]}
+    },
+    {
+      "name": "object_move",
+      "title": "moved objects",
+      "kind": "write",
+      "description": "Moves objects: x and y set where an object's top-left stands, dx and dy move it by so much; all in fractions of its page (0 to 1 across and down it), as the project tool gives places and page_picture's grid shows. page moves it onto another page, at the same place there, or at x and y of that page.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."},
+        "x": {"type": "number", "description": "Where its top-left goes, across its page: 0 left, 1 right."},
+        "y": {"type": "number", "description": "Where its top-left goes, down its page: 0 top, 1 bottom."},
+        "dx": {"type": "number", "description": "By how much it moves across, a fraction of its page's width."},
+        "dy": {"type": "number", "description": "By how much it moves down, a fraction of its page's height."},
+        "page": {"type": "string", "description": "Optional: the page to move them onto, its uid or file name."}
+      }, "required": ["project", "objects"]}
+    },
+    {
+      "name": "text_set",
+      "title": "changed a text",
+      "kind": "write",
+      "description": "Gives an object's words a new text, their lettering kept where its characters are. words: which of the object's texts, counted from 0 as the project tool lists them.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The object's uid."},
+        "text": {"type": "string", "description": "The new text; lines separated by a newline."},
+        "words": {"type": "integer", "description": "Which of its texts, from 0 (the default)."}
+      }, "required": ["project", "object", "text"]}
+    },
+    {
+      "name": "object_delete",
+      "title": "deleted objects",
+      "kind": "write",
+      "description": "Deletes objects from the strip. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."}
+      }, "required": ["project", "objects"]}
+    },
+    {
+      "name": "object_order",
+      "title": "reordered an object",
+      "kind": "write",
+      "description": "Changes where an object is drawn among the others: front (over all), back (under all), up or down (past the next one).",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The object's uid."},
+        "to": {"type": "string", "enum": ["front", "back", "up", "down"]}
+      }, "required": ["project", "object", "to"]}
+    },
+    {
+      "name": "object_write",
+      "title": "wrote an object",
+      "kind": "write",
+      "description": "Writes an object whole, in the form the object tool reads: change what object gave and write it back (a body's shape, a style; a tail's bend or width). What is left out stays as it was: a placement key, a part of content (words, balloon), a part of the balloon (tails, bodies, style); a part given is taken whole, and an empty one ([]) is removed. The ids (id, seat, root, to) are text and tie the parts and the script together: give them back as they are. Without a uid it is a new object, and content is needed. For the everyday, balloon_add, object_move and text_set are simpler.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "object", "description": "The object as the object tool gives it: uid, anchorInputUid, xFrac, yFrac, wFrac, enabled, content."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "tail_set",
+      "title": "set a tail",
+      "kind": "write",
+      "description": "Points a balloon's tail at whoever speaks: x and y are where its tip goes on the balloon's page, 0 to 1 across and down it, as page_picture's grid shows (look there for the speaker's mouth or head). Without tail it adds one, in the balloon's tail look (circles for a thought); with tail it aims that one again, or removes it with remove. The project tool gives each balloon's tail count. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The balloon's uid."},
+        "x": {"type": "number", "description": "Where the tip goes, across the page: 0 its left, 1 its right."},
+        "y": {"type": "number", "description": "Where the tip goes, down the page: 0 its top, 1 its bottom."},
+        "tail": {"type": "integer", "description": "Optional: which tail, counted from 0; none adds one."},
+        "remove": {"type": "boolean", "description": "Removes the tail given."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "words_set",
+      "title": "set a text area",
+      "kind": "write",
+      "description": "A balloon's text areas, where its words are laid in: x, y, w and h place one in fractions of the bubble it sits on (0 to 1 across and down its box; look at page_picture to see the balloon). With words, that text area is moved or resized (and text, if given, replaces its words); without, a new text area is added on the balloon's bubble, the bubble's area shared with the ones there, saying text; remove takes one away. balloon_fit afterwards grows or shrinks the balloon to what it says. A text from the script goes in with script_place instead, so the script knows where it is. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The balloon's uid."},
+        "words": {"type": "integer", "description": "Optional: which text area, counted from 0 as the project tool lists its texts; none adds one."},
+        "text": {"type": "string", "description": "Optional: what it says; lines separated by a newline."},
+        "x": {"type": "number", "description": "The area's left, a fraction of the bubble's width."},
+        "y": {"type": "number", "description": "The area's top, a fraction of the bubble's height."},
+        "w": {"type": "number", "description": "The area's width, a fraction of the bubble's width."},
+        "h": {"type": "number", "description": "The area's height, a fraction of the bubble's height."},
+        "remove": {"type": "boolean", "description": "Removes the text area given."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "balloon_fit",
+      "title": "fitted a balloon",
+      "kind": "write",
+      "description": "Fits a balloon to its words, as Fit to text does: its bubble grows or shrinks around what its text areas say. Use it after a text grew or a text area was added; with padding, to make a balloon bigger than its words need. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The balloon's uid."},
+        "padding": {"type": "number", "description": "Optional: room left on every side, in heights of the balloon's text: 0.5 is half its height, 0 (the default) the smallest balloon, 5 the most."}
+      }, "required": ["project", "object"]}
+    },
+    {
+      "name": "style_set",
+      "title": "changed a style",
+      "kind": "write",
+      "description": "Sets part of a look on many objects at once, merged into each: only the keys given change. The keys are the object tool's: style as content.balloon.style, shape as a body's shape (every body of a balloon), lettering as a words' text (every words of an object; text and runs are left alone, text_set changes words). One step the author can undo. The answer names objects that had nothing to take it and keys that did not come out as given.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."},
+        "style": {"type": "object", "description": "Part of a balloon's style, e.g. {\"line\": {\"strokeWidth\": 4}}."},
+        "shape": {"type": "object", "description": "Part of a balloon's shape, as its bodies have it."},
+        "lettering": {"type": "object", "description": "Part of the words' lettering, e.g. {\"fontSize\": 36, \"bold\": true}."}
+      }, "required": ["project", "objects"]}
+    },
+    {
+      "name": "presets",
+      "title": "read the presets",
+      "kind": "read",
+      "description": "The presets, named looks the author picks: each one's name, kind (balloon, or text: lettering only) and whether it is the author's own or built in. Given a preset's name, that preset's look in the object tool's keys: its balloon's shape and style, its lettering. Presets are the application's, shared by every workspace.",
+      "inputSchema": {"type": "object", "properties": {
+        "preset": {"type": "string", "description": "Optional: a preset's name, for its look."}
+      }}
+    },
+    {
+      "name": "preset_apply",
+      "title": "applied a preset",
+      "kind": "write",
+      "description": "Gives objects a preset's look, as the object menu's Apply preset does: a balloon takes its shape and style, every object its lettering; the words, sizes and tails stay. Pictures and masks are left out. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "objects": {"type": "array", "items": {"type": "string"}, "description": "The objects' uids."},
+        "preset": {"type": "string", "description": "The preset's name, as the presets tool lists it."}
+      }, "required": ["project", "objects", "preset"]}
+    },
+    {
+      "name": "preset_save",
+      "title": "saved a preset",
+      "kind": "write",
+      "description": "Saves an object's look as one of the author's presets, as the object menu's Save as preset does. Presets are the application's, not the workspace's: undoing your job does not take it back, so say what you saved.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "object": {"type": "string", "description": "The uid of the balloon or text object whose look it is."},
+        "name": {"type": "string", "description": "The preset's name."},
+        "replace": {"type": "boolean", "description": "Overwrite a preset of the author's of that name (default false: refused)."}
+      }, "required": ["project", "object", "name"]}
+    },
+    {
+      "name": "preset_delete",
+      "title": "deleted a preset",
+      "kind": "write",
+      "description": "Deletes one of the author's own presets; built-in ones stay. Objects that wear it keep their look. Not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "preset": {"type": "string", "description": "The preset's name."}
+      }, "required": ["preset"]}
+    },
+    {
+      "name": "preset_rename",
+      "title": "renamed a preset",
+      "kind": "write",
+      "description": "Renames one of the author's own presets; objects that wear it follow. Not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "preset": {"type": "string", "description": "The preset's name now."},
+        "to": {"type": "string", "description": "Its new name."}
+      }, "required": ["preset", "to"]}
+    },
+    {
+      "name": "preset_pack_import",
+      "title": "imported presets",
+      "kind": "write",
+      "description": "Adds the presets of a pack file (the JSON preset_pack_export writes) to the author's; one named as one of theirs replaces it. Read from anywhere; a relative path is from the workspace's folder. Not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "path": {"type": "string", "description": "The pack file."}
+      }, "required": ["path"]}
+    },
+    {
+      "name": "preset_pack_export",
+      "title": "exported presets",
+      "kind": "write",
+      "description": "Writes the author's own presets to a pack file, to share or keep. Only inside the workspace's folder, unless the author allowed writing elsewhere in Preferences; a relative path is from that folder, and .json is added when the name has no extension.",
+      "inputSchema": {"type": "object", "properties": {
+        "path": {"type": "string", "description": "The file to write."}
+      }, "required": ["path"]}
+    },
+    {
+      "name": "fonts",
+      "title": "read the fonts",
+      "kind": "read",
+      "description": "The fonts, as Tools, Fonts... shows them: the workspace's own (files in its fonts folder, used while it is open; each with the family names a lettering's fontFamily takes), and the fonts the objects use but this computer lacks, with those objects (drawn in a stand-in until the font is added). Given a filter, the installed families whose name holds it; without one, only how many there are.",
+      "inputSchema": {"type": "object", "properties": {
+        "filter": {"type": "string", "description": "Optional: part of a family name, case aside, e.g. \"comic\"."}
+      }}
+    },
+    {
+      "name": "font_add",
+      "title": "added a font",
+      "kind": "write",
+      "description": "Adds font files to the workspace's own (its fonts folder), as Tools, Fonts..., Add font... does: in use at once, and objects drawn in a stand-in for them are set in them again. Read from anywhere; a relative path is from the workspace's folder. Nothing is installed on the computer. A file copied in is not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "files": {"type": "array", "items": {"type": "string"}, "description": "The font files: .ttf, .otf or .ttc."}
+      }, "required": ["files"]}
+    },
+    {
+      "name": "pages_add",
+      "title": "added pages",
+      "kind": "write",
+      "description": "Adds image files as a project's pages, after the others, as Add files... on the Pages page does; a file already a page is left where it is. Read from anywhere; a relative path is from the workspace's folder. One step the author can undo; the Pages page comes forward with the new pages lit.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "files": {"type": "array", "items": {"type": "string"}, "description": "The image files: .png, .jpg, .webp, .tif."}
+      }, "required": ["project", "files"]}
+    },
+    {
+      "name": "pages_remove",
+      "title": "removed pages",
+      "kind": "write",
+      "description": "Removes pages from a project; their files stay on disk. Objects anchored to a page removed are left unanchored (a render leaves them out until object_move gives them a page), or deleted with it when delete_objects is true; the answer names them. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "pages": {"type": "array", "items": {"type": "string"}, "description": "The pages: uids or file names, as the project tool lists them."},
+        "delete_objects": {"type": "boolean", "description": "Delete the objects anchored to them too (default false: kept, unanchored)."}
+      }, "required": ["project", "pages"]}
+    },
+    {
+      "name": "pages_order",
+      "title": "reordered the pages",
+      "kind": "write",
+      "description": "Puts a project's pages in a new order: every page once, first to last. Objects move with their page. One step the author can undo; the pages that moved light up.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "pages": {"type": "array", "items": {"type": "string"}, "description": "Every page, uids or file names, in the new order."}
+      }, "required": ["project", "pages"]}
+    },
+    {
+      "name": "render",
+      "title": "started a render",
+      "kind": "write",
+      "description": "Renders a project's output slices, as Render does, and answers at once; render_status reports how it goes and how it ended. Nothing stops to ask the author: a project with an error the render gate would show, or one rendered with other settings before (its slices would be regenerated and those the settings no longer make deleted), is not rendered, and the answer says why. For the second, ask the author, then call again with anyway: true. HALT stops a render you started.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "anyway": {"type": "boolean", "description": "Re-render though the settings changed since the last render (default false: not rendered)."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "render_status",
+      "title": "read the render's progress",
+      "kind": "read",
+      "description": "Whether a render is running, which project and how many slices of how many are written; and how the last render ended: the projects rendered, skipped (with why) and failed.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "profiles",
+      "title": "read the profiles",
+      "kind": "read",
+      "description": "The workspace's profiles. bundle: its canvas profiles (the page canvas, its margins, how pages are matched to it) and its own output profiles (slice size and format), in Platemaker's profile-bundle form, each with its id; outputPresets: the built-in output profiles in the same form, which any project may use and a new profile of the author's may copy (without their id); projects: each project's canvas profile ids and its output profile id (empty: the workspace's default).",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "profiles_write",
+      "title": "wrote profiles",
+      "kind": "write",
+      "description": "Writes profiles in the bundle form the profiles tool gives, with its version: a profile with the id of one of the workspace's replaces it, one without an id (or with an unknown one) is added. Change what profiles gave and write back only the profiles you changed. A change of the canvas profiles that would put already rendered pages out of sync is refused with what it would do; tell the author, and call again with anyway: true if they agree. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "bundle": {"type": "object", "description": "The bundle: {version, canvasProfiles: [...], outputProfiles: [...]}."},
+        "anyway": {"type": "boolean", "description": "Write though rendered pages go out of sync (default false: refused)."}
+      }, "required": ["bundle"]}
+    },
+    {
+      "name": "profile_delete",
+      "title": "deleted a profile",
+      "kind": "write",
+      "description": "Deletes one of the workspace's canvas or output profiles; a built-in output preset stays. A canvas profile whose deletion puts rendered pages out of sync is refused with what it would do, unless anyway is true (ask the author first). Projects that used a deleted output profile fall back to the workspace's default. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "profile": {"type": "string", "description": "The profile's id, or its name when no other has it."},
+        "anyway": {"type": "boolean", "description": "Delete though rendered pages go out of sync (default false: refused)."}
+      }, "required": ["profile"]}
+    },
+    {
+      "name": "project_profiles",
+      "title": "chose a project's profiles",
+      "kind": "write",
+      "description": "Sets which profiles a project renders with, as its Pages page does: canvas, every canvas profile it uses (the list replaces the one it has; two of the same canvas size cannot both be linked), and output, its output profile (a workspace one or a built-in preset; empty for the workspace's default). Give either or both. One step the author can undo.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name or uid."},
+        "canvas": {"type": "array", "items": {"type": "string"}, "description": "Canvas profile ids (or names no other profile has)."},
+        "output": {"type": "string", "description": "An output profile id or preset id (or a name no other has); empty: the default."}
+      }, "required": ["project"]}
+    },
+    {
+      "name": "template_generate",
+      "title": "generated a template",
+      "kind": "write",
+      "description": "Writes a canvas profile's template, the empty page an artist draws on (its canvas, margins and guides), into the workspace's templates folder, as the canvas profile manager's Generate does. An existing template file is refused unless overwrite is true. A file, so not undone with your job.",
+      "inputSchema": {"type": "object", "properties": {
+        "profile": {"type": "string", "description": "The canvas profile's id, or its name when no other has it."},
+        "overwrite": {"type": "boolean", "description": "Write over an existing template (default false: refused)."}
+      }, "required": ["profile"]}
+    },
+    {
+      "name": "script_schema",
+      "title": "read the script's schema",
+      "kind": "read",
+      "description": "The XML Schema (XSD) a script follows: what script_read gives, and what a script must be to be written.",
+      "inputSchema": {"type": "object", "properties": {}}
+    }
+  ]
+}

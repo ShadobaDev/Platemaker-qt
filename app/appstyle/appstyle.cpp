@@ -18,6 +18,25 @@ bool isNested(const QWidget *widget)
 }
 } // namespace
 
+bool AppStyle::overFusion() const
+{
+    return baseStyle()->name() == QLatin1String("fusion");
+}
+
+int AppStyle::styleHint(StyleHint hint, const QStyleOption *opt, const QWidget *widget, QStyleHintReturn *result) const
+{
+    return hint == SH_DialogButtonBox_ButtonsHaveIcons ? 0 : QProxyStyle::styleHint(hint, opt, widget, result);
+}
+
+QIcon AppStyle::standardIcon(StandardPixmap icon, const QStyleOption *opt, const QWidget *widget) const
+{
+    if (overFusion() && icon == SP_TitleBarMaxButton)
+        return QIcon(QStringLiteral(":/icons/window/maximise.svg"));
+    if (overFusion() && icon == SP_TitleBarCloseButton)
+        return QIcon(QStringLiteral(":/icons/window/close.svg"));
+    return QProxyStyle::standardIcon(icon, opt, widget);
+}
+
 QSize AppStyle::sizeFromContents(ContentsType type, const QStyleOption *opt,
                                              const QSize &size, const QWidget *widget) const
 {
@@ -63,7 +82,7 @@ void AppStyle::drawControl(ControlElement element, const QStyleOption *opt,
             // windows11 marks a hovered or open item with a neutral patch, where the accent's text (black on a
             // light accent) would be wrong.
             const bool onAccent = (mbi->state & State_Selected) && (mbi->state & State_Sunken)
-                                  && baseStyle()->name() == QLatin1String("fusion");
+                                  && overFusion();
             const QPalette::ColorRole role = onAccent ? QPalette::HighlightedText : QPalette::ButtonText;
             drawItemText(p, textRect,
                          Qt::AlignLeft | Qt::AlignVCenter | Qt::TextShowMnemonic,
@@ -110,6 +129,9 @@ QRect AppStyle::subControlRect(ComplexControl control, const QStyleOptionComplex
     // level with the title.
     if (sc == SC_GroupBoxLabel)
         r.moveLeft(left + kTitleInset);
+    // Fusion puts the title above the frame, where the line's break for it would be a gap under it.
+    if (sc == SC_GroupBoxFrame && overFusion() && !box->text.isEmpty())
+        r.setTop(QProxyStyle::subControlRect(control, opt, SC_GroupBoxLabel, widget).center().y());
     return r;
 }
 
@@ -123,6 +145,7 @@ void AppStyle::drawComplexControl(ComplexControl control, const QStyleOptionComp
     }
     QStyleOptionSpinBox frame = *box;
     frame.subControls         = SC_SpinBoxFrame;   // the platform's field, without its arrows
+    frame.buttonSymbols       = QAbstractSpinBox::NoButtons;   // Fusion draws them whatever the sub-controls say
     QProxyStyle::drawComplexControl(control, &frame, p, widget);
 
     p->save();
@@ -154,6 +177,9 @@ void AppStyle::drawComplexControl(ComplexControl control, const QStyleOptionComp
 void AppStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,
                                          const QWidget *widget) const
 {
+    // A number box's text lies over the bar: its field, filled by Fusion, would hide it.
+    if (element == PE_PanelLineEdit && widget && NumberBox::isBarBox(widget->parentWidget()))
+        return;
     // A group box's frame: a thin rounded box in a tint of the text's colour, fainter for a group inside
     // another. The caller (QCommonStyle, or the stylesheet style) has already clipped out the title, so the
     // top line breaks around it on its own.

@@ -1,0 +1,1002 @@
+[
+ {
+  "anchorInputUid": "file-689d16cbda3009d64be9ebda598ed650",
+  "blend": "Over",
+  "content": {
+   "balloon": {
+    "bodies": [
+     {
+      "id": 3088523085484425687,
+      "place": {
+       "pos": [
+        0,
+        0
+       ]
+      },
+      "shape": {
+       "corner": {
+        "cornerRadius": 0
+       },
+       "edge": "none",
+       "nodes": [
+        [
+         0.5,
+         0
+        ],
+        [
+         0.5958,
+         0.1426
+        ],
+        [
+         0.75,
+         0.067
+        ],
+        [
+         0.7616,
+         0.2384
+        ],
+        [
+         0.933,
+         0.25
+        ],
+        [
+         0.8574,
+         0.4042
+        ],
+        [
+         1,
+         0.5
+        ],
+        [
+         0.8574,
+         0.5958
+        ],
+        [
+         0.933,
+         0.75
+        ],
+        [
+         0.7616,
+         0.7616
+        ],
+        [
+         0.75,
+         0.933
+        ],
+        [
+         0.5958,
+         0.8574
+        ],
+        [
+         0.5,
+         1
+        ],
+        [
+         0.4042,
+         0.8574
+        ],
+        [
+         0.25,
+         0.933
+        ],
+        [
+         0.2384,
+         0.7616
+        ],
+        [
+         0.067,
+         0.75
+        ],
+        [
+         0.1426,
+         0.5958
+        ],
+        [
+         0,
+         0.5
+        ],
+        [
+         0.1426,
+         0.4042
+        ],
+        [
+         0.067,
+         0.25
+        ],
+        [
+         0.2384,
+         0.2384
+        ],
+        [
+         0.25,
+         0.067
+        ],
+        [
+         0.4042,
+         0.1426
+        ]
+       ],
+       "shape": "polygon"
+      },
+      "size": [
+       88,
+       60
+      ]
+     }
+    ],
+    "id": 6830677687028308056,
+    "style": {
+     "effects": {
+      "shadow": false,
+      "shadowAngle": 45,
+      "shadowColour": "#6e000000",
+      "shadowKind": "solid",
+      "shadowSize": 3,
+      "shadowSoftness": 0,
+      "shadowSpacing": 6,
+      "shadowSpread": 6,
+      "shadowX": 0,
+      "shadowY": 0
+     },
+     "fill": {
+      "fill": "#ffffffff",
+      "fillAngle": 45,
+      "fillFadeBottomFrom": 100,
+      "fillFadeBottomTo": 100,
+      "fillFadeCentreX": 50,
+      "fillFadeCentreY": 50,
+      "fillFadeLeftFrom": 100,
+      "fillFadeLeftTo": 100,
+      "fillFadeReversed": false,
+      "fillFadeRightFrom": 100,
+      "fillFadeRightTo": 100,
+      "fillFadeRound": false,
+      "fillFadeTopFrom": 100,
+      "fillFadeTopTo": 100,
+      "fillKind": "solid",
+      "fillSecond": "#ff141414",
+      "fillSize": 3,
+      "fillSpacing": 6
+     },
+     "line": {
+      "line": "clean",
+      "stroke": "#ff141414",
+      "strokeAngle": 45,
+      "strokeKind": "solid",
+      "strokeSecond": "#ffffffff",
+      "strokeSize": 3,
+      "strokeSpacing": 6,
+      "strokeWidth": 7
+     },
+     "nextTail": {
+      "style": "plain",
+      "tip": "sharp"
+     },
+     "texture": {
+      "texture": "rough"
+     }
+    },
+    "tails": [
+     {
+      "bend": 0,
+      "id": 4239135609806582542,
+      "look": {
+       "style": "plain",
+       "tip": "sharp"
+      },
+      "root": 3088523085484425687,
+      "stream": 1038511592,
+      "tip": [
+       -171.41666666666666,
+       165.91666666666683
+      ],
+      "width": 34
+     }
+    ]
+   },
+   "preset": {
+    "name": "Shout",
+    "uid": "builtin-shout"
+   },
+   "seed": 3541997360,
+   "words": [
+    {
+     "id": 3126653780786046484,
+     "seat": 3088523085484425687,
+     "text": {
+      "align": 4,
+      "bold": true,
+      "columnsLeft": false,
+      "fontFamily": "Alegreya Sans SC",
+      "fontSize": 38,
+      "kerning": true,
+      "letterSpacing": 0,
+      "lineSpacing": 100,
+      "text": "",
+      "textAngle": 45,
+      "textColour": "#ff141414",
+      "textKind": "solid",
+      "textOutline": "#ffffffff",
+      "textOutlineAngle": 45,
+      "textOutlineKind": "solid",
+      "textOutlineSecond": "#ff141414",
+      "textOutlineSize": 3,
+      "textOutlineSpacing": 6,
+      "textOutlineWidth": 0,
+      "textSecond": "#ffffffff",
+      "textShadow": false,
+      "textShadowAngle": 45,
+      "textShadowColour": "#6e000000",
+      "textShadowKind": "solid",
+      "textShadowSize": 3,
+      "textShadowSoftness": 0,
+      "textShadowSpacing": 6,
+      "textShadowSpread": 6,
+      "textShadowX": 0,
+      "textShadowY": 0,
+      "textSize": 3,
+      "textSpacing": 6,
+      "valign": 128,
+      "vertical": false,
+      "warp": []
+     }
+    }
+   ]
+  },
+  "enabled": true,
+  "wFrac": 0.260889748549323,
+  "xFrac": 0.290174081237911,
+  "yFrac": 0.4757446808510638
+ },
+ {
+  "anchorInputUid": "file-f460da1f7d1d6206e8d27a70d783604a",
+  "blend": "Over",
+  "content": {
+   "balloon": {
+    "bodies": [
+     {
+      "id": 8165701965555231911,
+      "place": {
+       "pos": [
+        0,
+        0
+       ]
+      },
+      "shape": {
+       "edge": "none",
+       "nodes": [],
+       "shape": "cloud"
+      },
+      "size": [
+       207,
+       53
+      ]
+     }
+    ],
+    "id": 1226237953593676260,
+    "style": {
+     "effects": {
+      "shadow": false,
+      "shadowAngle": 45,
+      "shadowColour": "#6e000000",
+      "shadowKind": "solid",
+      "shadowSize": 3,
+      "shadowSoftness": 0,
+      "shadowSpacing": 6,
+      "shadowSpread": 6,
+      "shadowX": 0,
+      "shadowY": 0
+     },
+     "fill": {
+      "fill": "#ffffffff",
+      "fillAngle": 45,
+      "fillFadeBottomFrom": 100,
+      "fillFadeBottomTo": 100,
+      "fillFadeCentreX": 50,
+      "fillFadeCentreY": 50,
+      "fillFadeLeftFrom": 100,
+      "fillFadeLeftTo": 100,
+      "fillFadeReversed": false,
+      "fillFadeRightFrom": 100,
+      "fillFadeRightTo": 100,
+      "fillFadeRound": false,
+      "fillFadeTopFrom": 100,
+      "fillFadeTopTo": 100,
+      "fillKind": "solid",
+      "fillSecond": "#ff141414",
+      "fillSize": 3,
+      "fillSpacing": 6
+     },
+     "line": {
+      "line": "clean",
+      "stroke": "#ff141414",
+      "strokeAngle": 45,
+      "strokeKind": "solid",
+      "strokeSecond": "#ffffffff",
+      "strokeSize": 3,
+      "strokeSpacing": 6,
+      "strokeWidth": 4
+     },
+     "nextTail": {
+      "style": "plain",
+      "tip": "sharp"
+     },
+     "texture": {
+      "texture": "none"
+     }
+    },
+    "tails": [
+     {
+      "bend": 0,
+      "id": 2995115323192502494,
+      "look": {
+       "style": "plain",
+       "tip": "sharp"
+      },
+      "root": 8165701965555231911,
+      "stream": 4218303966,
+      "tip": [
+       -82.75116279069769,
+       90.36334883720959
+      ],
+      "width": 34
+     }
+    ]
+   },
+   "preset": {
+    "name": "Thought",
+    "uid": "builtin-thought"
+   },
+   "seed": 0,
+   "words": [
+    {
+     "id": 1772929511672656358,
+     "seat": 8165701965555231911,
+     "text": {
+      "align": 4,
+      "bold": true,
+      "columnsLeft": false,
+      "fontFamily": "Alegreya Sans SC",
+      "fontSize": 30,
+      "kerning": true,
+      "letterSpacing": 0,
+      "lineSpacing": 100,
+      "text": "",
+      "textAngle": 45,
+      "textColour": "#ff141414",
+      "textKind": "solid",
+      "textOutline": "#ffffffff",
+      "textOutlineAngle": 45,
+      "textOutlineKind": "solid",
+      "textOutlineSecond": "#ff141414",
+      "textOutlineSize": 3,
+      "textOutlineSpacing": 6,
+      "textOutlineWidth": 0,
+      "textSecond": "#ffffffff",
+      "textShadow": false,
+      "textShadowAngle": 45,
+      "textShadowColour": "#6e000000",
+      "textShadowKind": "solid",
+      "textShadowSize": 3,
+      "textShadowSoftness": 0,
+      "textShadowSpacing": 6,
+      "textShadowSpread": 6,
+      "textShadowX": 0,
+      "textShadowY": 0,
+      "textSize": 3,
+      "textSpacing": 6,
+      "valign": 128,
+      "vertical": false,
+      "warp": []
+     }
+    }
+   ]
+  },
+  "enabled": true,
+  "wFrac": 0.31785036459894117,
+  "xFrac": 0.2965113375287184,
+  "yFrac": 0.8597446808510637
+ },
+ {
+  "anchorInputUid": "file-689d16cbda3009d64be9ebda598ed650",
+  "blend": "Over",
+  "content": {
+   "balloon": {
+    "bodies": [
+     {
+      "id": 364616440601542348,
+      "place": {
+       "pos": [
+        0,
+        0
+       ]
+      },
+      "shape": {
+       "edge": "torn",
+       "nodes": [],
+       "shape": "box"
+      },
+      "size": [
+       146,
+       56
+      ]
+     }
+    ],
+    "id": 6808050888981809158,
+    "style": {
+     "effects": {
+      "shadow": false,
+      "shadowAngle": 45,
+      "shadowColour": "#6e000000",
+      "shadowKind": "solid",
+      "shadowSize": 3,
+      "shadowSoftness": 0,
+      "shadowSpacing": 6,
+      "shadowSpread": 6,
+      "shadowX": 0,
+      "shadowY": 0
+     },
+     "fill": {
+      "fill": "#ffffffff",
+      "fillAngle": 45,
+      "fillFadeBottomFrom": 100,
+      "fillFadeBottomTo": 100,
+      "fillFadeCentreX": 50,
+      "fillFadeCentreY": 50,
+      "fillFadeLeftFrom": 100,
+      "fillFadeLeftTo": 100,
+      "fillFadeReversed": false,
+      "fillFadeRightFrom": 100,
+      "fillFadeRightTo": 100,
+      "fillFadeRound": false,
+      "fillFadeTopFrom": 100,
+      "fillFadeTopTo": 100,
+      "fillKind": "solid",
+      "fillSecond": "#ff141414",
+      "fillSize": 3,
+      "fillSpacing": 6
+     },
+     "line": {
+      "line": "clean",
+      "stroke": "#ff141414",
+      "strokeAngle": 45,
+      "strokeKind": "solid",
+      "strokeSecond": "#ffffffff",
+      "strokeSize": 3,
+      "strokeSpacing": 6,
+      "strokeWidth": 5
+     },
+     "nextTail": {
+      "style": "plain",
+      "tip": "sharp"
+     },
+     "texture": {
+      "texture": "rough"
+     }
+    },
+    "tails": [
+     {
+      "bend": 0,
+      "id": 2686102848489706697,
+      "look": {
+       "style": "plain",
+       "tip": "sharp"
+      },
+      "root": 364616440601542348,
+      "stream": 2963165601,
+      "tip": [
+       -129.64935064935068,
+       26.73558441558456
+      ],
+      "width": 34
+     }
+    ]
+   },
+   "preset": {
+    "name": "Marker",
+    "uid": "builtin-marker"
+   },
+   "seed": 1215606247,
+   "words": [
+    {
+     "id": 1168652552759998303,
+     "seat": 364616440601542348,
+     "text": {
+      "align": 4,
+      "bold": true,
+      "columnsLeft": false,
+      "fontFamily": "Alegreya Sans SC",
+      "fontSize": 30,
+      "kerning": true,
+      "letterSpacing": 0,
+      "lineSpacing": 100,
+      "text": "",
+      "textAngle": 45,
+      "textColour": "#ff141414",
+      "textKind": "solid",
+      "textOutline": "#ffffffff",
+      "textOutlineAngle": 45,
+      "textOutlineKind": "solid",
+      "textOutlineSecond": "#ff141414",
+      "textOutlineSize": 3,
+      "textOutlineSpacing": 6,
+      "textOutlineWidth": 0,
+      "textSecond": "#ffffffff",
+      "textShadow": false,
+      "textShadowAngle": 45,
+      "textShadowColour": "#6e000000",
+      "textShadowKind": "solid",
+      "textShadowSize": 3,
+      "textShadowSoftness": 0,
+      "textShadowSpacing": 6,
+      "textShadowSpread": 6,
+      "textShadowX": 0,
+      "textShadowY": 0,
+      "textSize": 3,
+      "textSpacing": 6,
+      "valign": 128,
+      "vertical": false,
+      "warp": []
+     }
+    }
+   ]
+  },
+  "enabled": true,
+  "wFrac": 0.2921302230197385,
+  "xFrac": 0.28978467059728275,
+  "yFrac": 1.243744680851064
+ },
+ {
+  "anchorInputUid": "file-f460da1f7d1d6206e8d27a70d783604a",
+  "blend": "Over",
+  "content": {
+   "balloon": {
+    "bodies": [
+     {
+      "id": 7923387131568127264,
+      "place": {
+       "pos": [
+        0,
+        0
+       ]
+      },
+      "shape": {
+       "edge": "torn",
+       "nodes": [],
+       "shape": "box"
+      },
+      "size": [
+       260,
+       52
+      ]
+     }
+    ],
+    "id": 2369694389240636215,
+    "style": {
+     "effects": {
+      "shadow": false,
+      "shadowAngle": 45,
+      "shadowColour": "#6e000000",
+      "shadowKind": "solid",
+      "shadowSize": 3,
+      "shadowSoftness": 0,
+      "shadowSpacing": 6,
+      "shadowSpread": 6,
+      "shadowX": 0,
+      "shadowY": 0
+     },
+     "fill": {
+      "fill": "#ffffffff",
+      "fillAngle": 45,
+      "fillFadeBottomFrom": 100,
+      "fillFadeBottomTo": 100,
+      "fillFadeCentreX": 50,
+      "fillFadeCentreY": 50,
+      "fillFadeLeftFrom": 100,
+      "fillFadeLeftTo": 100,
+      "fillFadeReversed": false,
+      "fillFadeRightFrom": 100,
+      "fillFadeRightTo": 100,
+      "fillFadeRound": false,
+      "fillFadeTopFrom": 100,
+      "fillFadeTopTo": 100,
+      "fillKind": "solid",
+      "fillSecond": "#ff141414",
+      "fillSize": 3,
+      "fillSpacing": 6
+     },
+     "line": {
+      "line": "clean",
+      "stroke": "#ff141414",
+      "strokeAngle": 45,
+      "strokeKind": "solid",
+      "strokeSecond": "#ffffffff",
+      "strokeSize": 3,
+      "strokeSpacing": 6,
+      "strokeWidth": 5
+     },
+     "nextTail": {
+      "style": "plain",
+      "tip": "sharp"
+     },
+     "texture": {
+      "rough": {
+       "roughBlur": 0.6,
+       "roughDisplacement": 3,
+       "roughFrequency": 0.07,
+       "roughOctaves": 2
+      },
+      "texture": "rough"
+     }
+    },
+    "tails": [
+     {
+      "bend": 0,
+      "id": 3571123592814974298,
+      "look": {
+       "style": "plain",
+       "tip": "sharp"
+      },
+      "root": 7923387131568127264,
+      "stream": 523101031,
+      "tip": [
+       -65.01492537313436,
+       -36.05313432835813
+      ],
+      "width": 34
+     }
+    ]
+   },
+   "preset": {
+    "name": "Ink",
+    "uid": "builtin-ink"
+   },
+   "seed": 2695703535,
+   "words": [
+    {
+     "id": 3697167192091993221,
+     "seat": 7923387131568127264,
+     "text": {
+      "align": 4,
+      "bold": true,
+      "columnsLeft": false,
+      "fontFamily": "Alegreya Sans SC",
+      "fontSize": 30,
+      "kerning": true,
+      "letterSpacing": 0,
+      "lineSpacing": 100,
+      "text": "",
+      "textAngle": 45,
+      "textColour": "#ff141414",
+      "textKind": "solid",
+      "textOutline": "#ffffffff",
+      "textOutlineAngle": 45,
+      "textOutlineKind": "solid",
+      "textOutlineSecond": "#ff141414",
+      "textOutlineSize": 3,
+      "textOutlineSpacing": 6,
+      "textOutlineWidth": 0,
+      "textSecond": "#ffffffff",
+      "textShadow": false,
+      "textShadowAngle": 45,
+      "textShadowColour": "#6e000000",
+      "textShadowKind": "solid",
+      "textShadowSize": 3,
+      "textShadowSoftness": 0,
+      "textShadowSpacing": 6,
+      "textShadowSpread": 6,
+      "textShadowX": 0,
+      "textShadowY": 0,
+      "textSize": 3,
+      "textSpacing": 6,
+      "valign": 128,
+      "vertical": false,
+      "warp": []
+     }
+    }
+   ]
+  },
+  "enabled": true,
+  "wFrac": 0.35176794734425226,
+  "xFrac": 0.2907852441451095,
+  "yFrac": 1.5908244298178478
+ },
+ {
+  "anchorInputUid": "file-689d16cbda3009d64be9ebda598ed650",
+  "blend": "Over",
+  "content": {
+   "balloon": {
+    "bodies": [
+     {
+      "id": 1856094043880936264,
+      "place": {
+       "pos": [
+        0,
+        0
+       ]
+      },
+      "shape": {
+       "edge": "none",
+       "nodes": [],
+       "shape": "ellipse"
+      },
+      "size": [
+       108,
+       58
+      ]
+     }
+    ],
+    "id": 801731058772226472,
+    "style": {
+     "effects": {
+      "shadow": false,
+      "shadowAngle": 45,
+      "shadowColour": "#6e000000",
+      "shadowKind": "solid",
+      "shadowSize": 3,
+      "shadowSoftness": 0,
+      "shadowSpacing": 6,
+      "shadowSpread": 6,
+      "shadowX": 0,
+      "shadowY": 0
+     },
+     "fill": {
+      "fill": "#ffffffff",
+      "fillAngle": 45,
+      "fillFadeBottomFrom": 100,
+      "fillFadeBottomTo": 100,
+      "fillFadeCentreX": 50,
+      "fillFadeCentreY": 50,
+      "fillFadeLeftFrom": 100,
+      "fillFadeLeftTo": 100,
+      "fillFadeReversed": false,
+      "fillFadeRightFrom": 100,
+      "fillFadeRightTo": 100,
+      "fillFadeRound": false,
+      "fillFadeTopFrom": 100,
+      "fillFadeTopTo": 100,
+      "fillKind": "solid",
+      "fillSecond": "#ff141414",
+      "fillSize": 3,
+      "fillSpacing": 6
+     },
+     "line": {
+      "line": "flash",
+      "stroke": "#ff141414",
+      "strokeAngle": 45,
+      "strokeKind": "solid",
+      "strokeSecond": "#ffffffff",
+      "strokeSize": 3,
+      "strokeSpacing": 6,
+      "strokeWidth": 5
+     },
+     "nextTail": {
+      "style": "plain",
+      "tip": "sharp"
+     },
+     "texture": {
+      "texture": "none"
+     }
+    },
+    "tails": [
+     {
+      "bend": 0,
+      "id": 5027764029343536353,
+      "look": {
+       "style": "plain",
+       "tip": "sharp"
+      },
+      "root": 1856094043880936264,
+      "stream": 3312228363,
+      "tip": [
+       -228.00000000000006,
+       -162.35999999999933
+      ],
+      "width": 34
+     }
+    ]
+   },
+   "preset": {
+    "name": "Flash",
+    "uid": "builtin-flash"
+   },
+   "seed": 4143302673,
+   "words": [
+    {
+     "id": 4160147497232305576,
+     "seat": 1856094043880936264,
+     "text": {
+      "align": 4,
+      "bold": true,
+      "columnsLeft": false,
+      "fontFamily": "Alegreya Sans SC",
+      "fontSize": 30,
+      "kerning": true,
+      "letterSpacing": 0,
+      "lineSpacing": 100,
+      "text": "",
+      "textAngle": 45,
+      "textColour": "#ff141414",
+      "textKind": "solid",
+      "textOutline": "#ffffffff",
+      "textOutlineAngle": 45,
+      "textOutlineKind": "solid",
+      "textOutlineSecond": "#ff141414",
+      "textOutlineSize": 3,
+      "textOutlineSpacing": 6,
+      "textOutlineWidth": 0,
+      "textSecond": "#ffffffff",
+      "textShadow": false,
+      "textShadowAngle": 45,
+      "textShadowColour": "#6e000000",
+      "textShadowKind": "solid",
+      "textShadowSize": 3,
+      "textShadowSoftness": 0,
+      "textShadowSpacing": 6,
+      "textShadowSpread": 6,
+      "textShadowX": 0,
+      "textShadowY": 0,
+      "textSize": 3,
+      "textSpacing": 6,
+      "valign": 128,
+      "vertical": false,
+      "warp": []
+     }
+    }
+   ]
+  },
+  "enabled": true,
+  "wFrac": 0.28510638297872337,
+  "xFrac": 0.27659574468085113,
+  "yFrac": 1.896851063829787
+ },
+ {
+  "anchorInputUid": "file-f460da1f7d1d6206e8d27a70d783604a",
+  "blend": "Over",
+  "content": {
+   "balloon": {
+    "bodies": [
+     {
+      "id": 7592499764720936445,
+      "place": {
+       "pos": [
+        0,
+        0
+       ]
+      },
+      "shape": {
+       "edge": "none",
+       "nodes": [],
+       "shape": "ellipse"
+      },
+      "size": [
+       169,
+       54
+      ]
+     }
+    ],
+    "id": 3332505432927617088,
+    "style": {
+     "effects": {
+      "shadow": false,
+      "shadowAngle": 45,
+      "shadowColour": "#6e000000",
+      "shadowKind": "solid",
+      "shadowSize": 3,
+      "shadowSoftness": 0,
+      "shadowSpacing": 6,
+      "shadowSpread": 6,
+      "shadowX": 0,
+      "shadowY": 0
+     },
+     "fill": {
+      "fill": "#ffffffff",
+      "fillAngle": 45,
+      "fillFadeBottomFrom": 100,
+      "fillFadeBottomTo": 100,
+      "fillFadeCentreX": 50,
+      "fillFadeCentreY": 50,
+      "fillFadeLeftFrom": 100,
+      "fillFadeLeftTo": 100,
+      "fillFadeReversed": false,
+      "fillFadeRightFrom": 100,
+      "fillFadeRightTo": 100,
+      "fillFadeRound": false,
+      "fillFadeTopFrom": 100,
+      "fillFadeTopTo": 100,
+      "fillKind": "solid",
+      "fillSecond": "#ff141414",
+      "fillSize": 3,
+      "fillSpacing": 6
+     },
+     "line": {
+      "line": "clean",
+      "stroke": "#ff5a5a5a",
+      "strokeAngle": 45,
+      "strokeKind": "solid",
+      "strokeSecond": "#ffffffff",
+      "strokeSize": 3,
+      "strokeSpacing": 6,
+      "strokeWidth": 3
+     },
+     "nextTail": {
+      "style": "plain",
+      "tip": "sharp"
+     },
+     "texture": {
+      "texture": "none"
+     }
+    },
+    "tails": [
+     {
+      "bend": 0,
+      "id": 1745243701290919714,
+      "look": {
+       "style": "plain",
+       "tip": "sharp"
+      },
+      "root": 7592499764720936445,
+      "stream": 2698912687,
+      "tip": [
+       -101.3757062146893,
+       -147.74576271186444
+      ],
+      "width": 34
+     }
+    ]
+   },
+   "preset": {
+    "name": "Whisper",
+    "uid": "builtin-whisper"
+   },
+   "seed": 0,
+   "words": [
+    {
+     "id": 2028708017414765045,
+     "seat": 7592499764720936445,
+     "text": {
+      "align": 4,
+      "bold": true,
+      "columnsLeft": false,
+      "fontFamily": "Alegreya Sans SC",
+      "fontSize": 26,
+      "kerning": true,
+      "letterSpacing": 0,
+      "lineSpacing": 100,
+      "text": "",
+      "textAngle": 45,
+      "textColour": "#ff464646",
+      "textKind": "solid",
+      "textOutline": "#ffffffff",
+      "textOutlineAngle": 45,
+      "textOutlineKind": "solid",
+      "textOutlineSecond": "#ff141414",
+      "textOutlineSize": 3,
+      "textOutlineSpacing": 6,
+      "textOutlineWidth": 0,
+      "textSecond": "#ffffffff",
+      "textShadow": false,
+      "textShadowAngle": 45,
+      "textShadowColour": "#6e000000",
+      "textShadowKind": "solid",
+      "textShadowSize": 3,
+      "textShadowSoftness": 0,
+      "textShadowSpacing": 6,
+      "textShadowSpread": 6,
+      "textShadowX": 0,
+      "textShadowY": 0,
+      "textSize": 3,
+      "textSpacing": 6,
+      "valign": 128,
+      "vertical": false,
+      "warp": []
+     }
+    }
+   ]
+  },
+  "enabled": true,
+  "wFrac": 0.2969726443768997,
+  "xFrac": 0.29717629179331306,
+  "yFrac": 2.236498480243161
+ }
+]

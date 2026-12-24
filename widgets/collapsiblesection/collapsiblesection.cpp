@@ -1,4 +1,5 @@
 #include "collapsiblesection.hpp"
+#include "placename.hpp"
 
 #include <QSignalBlocker>
 #include <QToolButton>
@@ -12,7 +13,10 @@ CollapsibleSection::CollapsibleSection(const QString& title, QWidget* parent)
     m_lay->setSpacing(2);
 
     m_header = new QToolButton(this);
+    m_header->setObjectName(QStringLiteral("header"));
     m_header->setText(title);
+    setAccessibleName(title);
+    goesSomewhere(m_header);
     m_header->setCheckable(true);
     m_header->setChecked(false);
     m_header->setAutoRaise(true);                       // a header, not a button to press

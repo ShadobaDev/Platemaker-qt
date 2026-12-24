@@ -262,7 +262,7 @@ TEST(Script, ProblemsAreToldWithTheirLines)
         EXPECT_EQ(read(one).problems, (QList<Problem>{{1, K::NotAnId}})) << id << ": not a positive 63-bit number";
     }
     const ElementId  largest(std::numeric_limits<qint64>::max());
-    const QByteArray written = "<script><page><text id=\"" + idValue(largest).toUtf8() + "\">x</text></page></script>";
+    const QByteArray written = "<script><page><text id=\"" + largest.toHex().toUtf8() + "\">x</text></page></script>";
     EXPECT_EQ(idOf(read(written).document.pages[0].texts[0]), largest) << "the whole id, read back as itself";
 }
 

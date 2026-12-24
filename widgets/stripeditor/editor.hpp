@@ -5,7 +5,9 @@
 #include <functional>
 #include <QHash>
 #include <QList>
+#include <QImage>
 #include <QPixmap>
+#include <QPointer>
 #include <QRectF>
 #include <QSize>
 #include <QString>
@@ -42,6 +44,8 @@ class QDropEvent;
 class QListWidgetItem;
 class AdvisoryBar;
 class Advisories;
+
+class QGraphicsObject;
 
 namespace Ui { class Editor; }
 namespace Diff { class View; }
@@ -221,6 +225,15 @@ public:
     void hoverObject(const QString& uid);
     //! The objects picked on the strip, in pick order: not those only carrying a picked element.
     [[nodiscard]] QStringList pickedObjects() const;
+    //! Objects @p uids light up in @p colour and fade, framed for @p frameMs (Flash); the first is brought into
+    //! view. What changed, shown as it happens (an assistant's write); the selection is left as it is.
+    void flash(const QStringList& uids, const QColor& colour, int frameMs);
+    //! Page @p pageUid as the strip shows it, with its objects and nothing of the editor's own (selection, seams,
+    //! marks), @p longest pixels on its longer side; null when the page is not on the strip.
+    [[nodiscard]] QImage pagePicture(const QString& pageUid, int longest) const;
+    //! The point of page @p pageUid at @p fraction of its width and height (0 to 1 each), in the strip's scene; none
+    //! when the page is not on the strip.
+    [[nodiscard]] std::optional<QPointF> pagePoint(const QString& pageUid, const QPointF& fraction) const;
     //! The words picked on their own; none otherwise.
     [[nodiscard]] ElementRef pickedWords() const;
 
@@ -449,6 +462,8 @@ private:
     QGraphicsView  *m_view       = nullptr; //!< == ui->graphicsView (cached).
     QGraphicsScene *m_scene      = nullptr; //!< The scene that holds the strip and the seam guides (owned by the view).
     PageDrop            m_pageDrop;               //!< setPageDrop().
+    //! Each object's flash (flash()) while it lasts: a newer one of the same object takes its place.
+    QHash<QString, QPointer<QGraphicsObject>> m_flashes;
     QGraphicsRectItem*  m_pageLight = nullptr;    //!< The page a drag would land on, lit; the scene's (cleared with it).
     //! Lights strip page @p page for a drag over it (-1: none).
     void lightPage(int page);

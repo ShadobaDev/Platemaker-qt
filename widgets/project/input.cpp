@@ -1,8 +1,10 @@
 #include "project.hpp"
+#include "placename.hpp"
 #include "history.hpp"
 #include "profileimpact.hpp"
 #include "ui_project.h"
 #include "imagetile.hpp"
+#include "flash.hpp"
 #include "canvasprofiledialog.hpp"
 #include "profiledistinction.hpp"
 #include "outputformatoptionswidget.hpp"
@@ -34,6 +36,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <utility>
 
 using namespace Platemaker::Models;
 
@@ -130,7 +133,10 @@ void Project::refreshCanvasProfilesList()
             nameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
             // Create a remove button with a tooltip and connect its clicked signal to a lambda that removes the profile from the project's assigned profiles and refreshes the list.
+            row->setObjectName(QStringLiteral("profile-") + QString::fromStdString(cp.id));
+            row->setAccessibleName(QString::fromStdString(cp.name));
             auto* removeBtn = new QToolButton;
+            removeBtn->setObjectName(QStringLiteral("unlink"));
             removeBtn->setText(QStringLiteral("×"));
             removeBtn->setAutoRaise(true);
             removeBtn->setFixedSize(16, 16);
@@ -364,7 +370,40 @@ void Project::onAddFiles()
     const QStringList files = QFileDialog::getOpenFileNames(
         this, tr("Add Input Files"), {}, imageFileFilter());
     if (files.isEmpty()) return;
+    addPages(files);
+}
+
+void Project::addPages(const QStringList& files)
+{
     commitEdit(tr("Add files"), [&]{ addInputPaths(files); }, EditScope::InputFiles);
+}
+
+bool Project::reorderPages(const std::vector<std::string>& uids)
+{
+    bool done = false;
+    commitEdit(tr("Reorder inputs"), [&]{
+        if (!(done = Platemaker::Infrastructure::ProjectEditor(m_workspace.projectItems[m_projectIndex]).setInputOrder(uids)))
+            return;
+        populate();
+        emit projectModified();
+    }, EditScope::InputFiles);
+    return done;
+}
+
+void Project::flashPages(const QStringList& uids, const QColor& colour, int frameMs)
+{
+    const auto& pi   = m_workspace.projectItems[m_projectIndex];
+    auto*       list = ui->listInputImageTile;
+    bool        first = true;
+    for (int i = 0; i < list->count(); ++i) {
+        QListWidgetItem* item = list->item(i);
+        if (!uids.contains(QString::fromStdString(uidForPath(pi, item->data(Qt::UserRole).toString()))))
+            continue;
+        if (std::exchange(first, false))
+            list->scrollToItem(item);
+        if (QWidget* tile = list->itemWidget(item))
+            Flash::overWidget(tile, colour, frameMs);
+    }
 }
 
 void Project::onClearInputs()
@@ -495,9 +534,9 @@ void Project::onInputContextMenu(const QPoint& pos)
     QMenu menu(this);
     // Replace first: it is the gesture for "a newer scan of this page", which is what most people
     // reaching for Remove on a single page actually want — and it strands nothing.
-    QAction* replaceAction = menu.addAction(tr("Replace file…"));
+    QAction* replaceAction = named(menu.addAction(tr("Replace file…")), "replaceFile");
     replaceAction->setEnabled(n == 1);
-    QAction* removeAction = menu.addAction(tr("Remove %n file(s) from list", nullptr, n));
+    QAction* removeAction = named(menu.addAction(tr("Remove %n file(s) from list", nullptr, n)), "removeFiles");
     const QAction* chosen = menu.exec(ui->listInputImageTile->viewport()->mapToGlobal(pos));
     if (chosen == replaceAction) {
         replaceInput(selected.first()->data(Qt::UserRole).toString());
@@ -535,20 +574,7 @@ void Project::onInputContextMenu(const QPoint& pos)
 void Project::removeInputs(const std::vector<std::string>& remainingPaths, const QString& title,
                            const QString& question, const QString& undoText)
 {
-    auto& item = m_workspace.projectItems[m_projectIndex];
-
-    // Which pages go, by uid — anchors name uids, not files.
-    const std::set<std::string> kept(remainingPaths.begin(), remainingPaths.end());
-    std::set<std::string> going;
-    for (const auto& f : item.getInputImages())
-        if (!kept.count(f.filePath))
-            going.insert(f.uid);
-
-    QStringList stranded;
-    for (const auto& o : item.getStripOverlays())
-        if (going.count(o.anchorInputUid))
-            stranded << QString::fromStdString(o.uid);
-
+    const QStringList stranded = objectsOnPagesGone(remainingPaths);
     const QString onDisk = tr("Files on disk are not deleted.");
     bool deleteThem = false;
 
@@ -583,6 +609,30 @@ void Project::removeInputs(const std::vector<std::string>& remainingPaths, const
             return;
     }
 
+    removePages(remainingPaths, undoText, deleteThem);
+}
+
+QStringList Project::objectsOnPagesGone(const std::vector<std::string>& remainingPaths) const
+{
+    const auto& item = m_workspace.projectItems[m_projectIndex];
+    // Which pages go, by uid — anchors name uids, not files.
+    const std::set<std::string> kept(remainingPaths.begin(), remainingPaths.end());
+    std::set<std::string> going;
+    for (const auto& f : item.getInputImages())
+        if (!kept.count(f.filePath))
+            going.insert(f.uid);
+
+    QStringList stranded;
+    for (const auto& o : item.getStripOverlays())
+        if (going.count(o.anchorInputUid))
+            stranded << QString::fromStdString(o.uid);
+    return stranded;
+}
+
+void Project::removePages(const std::vector<std::string>& remainingPaths, const QString& undoText, bool deleteThem)
+{
+    auto&             item     = m_workspace.projectItems[m_projectIndex];
+    const QStringList stranded = objectsOnPagesGone(remainingPaths);
     // One click is one undo step, though underneath it is two scopes: the pages (Project) and the
     // lettering (Lettering). The edits inside this one join it, so a single Ctrl+Z puts back both.
     m_history->edit(undoText, {}, [&] {
@@ -591,7 +641,7 @@ void Project::removeInputs(const std::vector<std::string>& remainingPaths, const
             populate();
             emit projectModified();
         }, EditScope::InputFiles);
-        if (deleteThem)
+        if (deleteThem && !stranded.isEmpty())
             deleteOverlays(stranded, tr("Delete %n object(s)", "", stranded.size()));
     });
 }

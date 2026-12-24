@@ -15,6 +15,9 @@
  *   shows wherever the background is not exactly the palette's.
  * - **Number boxes with a bar** (NumberBox::isBarBox()): − on the left, + on the right, and behind the text a fill
  *   for the value between the minimum and the maximum. The box keeps the platform's size and frame.
+ * - **Over Fusion alone** (Windows 10, Linux): a group's top line at the height of its title, as windows11 has it, and
+ *   maximise and close glyphs that read on a dark ground.
+ * - **A dialog's buttons without icons**, which some desktops ask for.
  *
  * Every other control is delegated unchanged to the underlying platform style.
  */
@@ -69,11 +72,21 @@ public:
     void drawComplexControl(ComplexControl control, const QStyleOptionComplex *opt, QPainter *p,
                             const QWidget *widget = nullptr) const override;
 
-    //! Moves a group box's title in from its left line; lays out a number box's −, field and +.
+    //! Moves a group box's title in from its left line, and Fusion's top line up to it; lays out a number box's −, field and +.
     QRect subControlRect(ComplexControl control, const QStyleOptionComplex *opt, SubControl sc,
                          const QWidget *widget) const override;
 
+    //! No icons on a dialog's buttons; every other hint is the platform's.
+    int styleHint(StyleHint hint, const QStyleOption *opt = nullptr, const QWidget *widget = nullptr,
+                  QStyleHintReturn *result = nullptr) const override;
+
+    //! Maximise and close, drawn by us over Fusion: its own are dark, for a light title bar.
+    QIcon standardIcon(StandardPixmap icon, const QStyleOption *opt = nullptr,
+                       const QWidget *widget = nullptr) const override;
+
 private:
+    [[nodiscard]] bool overFusion() const;
+
     static constexpr int kPad = 10;  //!< Left/right padding inside the item (also the hover margin).
     static constexpr int kGap = 4;   //!< Gap between icon and text.
     static constexpr int kDockSeparatorThinning = 1;   //!< Taken off the platform's line between two docks.

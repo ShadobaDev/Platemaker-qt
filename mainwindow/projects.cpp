@@ -1,4 +1,6 @@
 #include "mainwindow.hpp"
+#include "placename.hpp"
+#include "mcpplaces.hpp"
 #include "ui_mainwindow.h"
 #include "project.hpp"
 #include "canvasprofiledialog.hpp"
@@ -16,6 +18,8 @@
 #include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
 
 #include <QCloseEvent>
+#include <QCursor>
+#include <QToolTip>
 #include <QCollator>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -117,17 +121,17 @@ void MainWindow::onProjectsContextMenu(const QPoint &pos)
     QMenu menu(this);
     if (item) {
         const int modelIndex = item->data(Qt::UserRole).toInt();
-        connect(menu.addAction(tr("Rename")), &QAction::triggered, this,
+        connect(named(menu.addAction(tr("Rename")), "rename"), &QAction::triggered, this,
                 [this, modelIndex]{ renameProject(modelIndex); });
         // "New from this…" rather than "Duplicate": the copy is a new, unrendered project seeded from
         // this one's inputs + profile, not a byte-for-byte duplicate (no outputs, no output folder).
-        connect(menu.addAction(tr("New from this…")), &QAction::triggered, this,
+        connect(named(menu.addAction(tr("New from this…")), "newFromThis"), &QAction::triggered, this,
                 [this, modelIndex]{ duplicateProject(modelIndex); });
-        connect(menu.addAction(tr("Delete")), &QAction::triggered, this,
+        connect(named(menu.addAction(tr("Delete")), "delete"), &QAction::triggered, this,
                 [this, modelIndex]{ removeProject(modelIndex); });
         menu.addSeparator();
     }
-    connect(menu.addAction(tr("New")), &QAction::triggered,
+    connect(named(menu.addAction(tr("New")), "new"), &QAction::triggered,
             this, &MainWindow::onNewProject);
 
     menu.exec(ui->listWidgetProjects->viewport()->mapToGlobal(pos));
@@ -269,7 +273,8 @@ QString MainWindow::projectUidAt(int modelIndex) const
 
 int MainWindow::projectIndexOf(const QDockWidget *dock) const
 {
-    return projectIndexForUid(dock->property("projectUid").toString());
+    // No dock, no project: a view not opened yet (dockForScriptEditor() before the Script view was ever shown).
+    return dock ? projectIndexForUid(dock->property("projectUid").toString()) : -1;
 }
 
 // ---------------------------------------------------------------------------
@@ -354,6 +359,7 @@ void MainWindow::openProjectDock(int projectIndex)
     showScript();
     connect(historyFor(projectIndex)->stack(), &QUndoStack::indexChanged, projectWidget, showScript);
     connect(projectWidget, &Project::scriptRequested, this, &MainWindow::openScriptEditorDock);
+    connect(projectWidget, &Project::filesUnwritten, this, [this](const QString& why) { m_filesUnwritten = why; });
     connect(projectWidget, &Project::syncRequested, this, [this, projectUid](int idx) {
         openStripEditorDock(idx);
         compareWithScript(projectUid, true);
@@ -592,6 +598,28 @@ void MainWindow::closeDock(QDockWidget *dock)
 // Strip editor dock (per-project, floating, custom title bar)
 // ---------------------------------------------------------------------------
 
+void MainWindow::showStripChange(int projectIndex, const QStringList &uids, const QColor &colour, int frameMs)
+{
+    openStripEditorDock(projectIndex);   // opened, or brought forward
+    const QDockWidget *dock = dockForStripEditor(projectIndex);
+    if (auto *strip = dock ? qobject_cast<StripEdit::Editor *>(dock->widget()) : nullptr)
+        strip->flash(uids, colour, frameMs);
+}
+
+QString MainWindow::frontViewName(int projectIndex) const
+{
+    const Project *pw    = projectWidget(projectIndex);
+    const QWidget *front = pw ? pw->frontPage() : nullptr;
+    if (!front)
+        return {};
+    if (front == dockForStripEditor(projectIndex))
+        return QStringLiteral("strip");
+    if (front == dockForScriptEditor(projectIndex))
+        return QStringLiteral("script");
+    const QList<QWidget *> own = pw->ownPages();   // Pages, Workflow
+    return front == own.value(0) ? QStringLiteral("pages") : QStringLiteral("workflow");
+}
+
 QDockWidget *MainWindow::dockForStripEditor(int modelIndex) const
 {
     const QString uid = projectUidAt(modelIndex);
@@ -662,7 +690,7 @@ void MainWindow::reserveRoomForDocks()
 
     // The layout's minimum, tab bar included. Measured before the scratch dock leaves it.
     // Without the Action column, whose width changes as it collapses and expands: the minimum adds it as it is.
-    m_dockRoom = layout()->totalMinimumSize() - QSize(dockedActionWidth(), 0);
+    m_dockRoom = dockMinimum() - QSize(dockedActionWidth(), 0);
     removeDockWidget(&project);
     setMinimumSize(m_dockRoom + QSize(dockedActionWidth(), 0));
 }
@@ -687,6 +715,7 @@ void MainWindow::openStripEditorDock(int projectIndex)
     auto *dock = new QDockWidget;   // a page of the project's tab: no dock features, no title row
     dock->setWindowTitle(tr("Strip — %1").arg(name));
     dock->setProperty("projectUid", projectUid);
+    dock->setProperty(McpPlaces::k_placeName, "stripPage");
     // No object name: restoreState() looks for docks by name among all the window's descendants, and would
     // pull a page out of its project's tab into the dock area, where an older saved layout had it.
     dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
@@ -702,7 +731,13 @@ void MainWindow::openStripEditorDock(int projectIndex)
             [this, projectUid](bool on) { compareWithScript(projectUid, on); });
     connect(editor, &StripEdit::Editor::selectionChanged, this, [this, projectUid] { markStripPicked(projectUid); });
     connect(editor->diff(), &Diff::View::allRequested, this,
-            [this, projectUid](bool right) { allWithStrip(projectUid, right); });
+            [this, projectUid](bool right) {
+        if (allWithStrip(projectUid, right) == 0)
+            QToolTip::showText(QCursor::pos(),
+                               right ? tr("Nothing to take: the script says what the strip says.")
+                                     : tr("Nothing to give: the strip says what the script says, but for the texts of "
+                                          "page-boxes bound to no page."));
+    });
     connect(editor->diff(), &Diff::View::sidesChanged, this, [this, projectUid] {
         refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
     });

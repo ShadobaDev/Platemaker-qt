@@ -23,6 +23,7 @@ CensorEditor::CensorEditor(QWidget* parent)
     m_form->setContentsMargins(0, 0, 0, 0);
 
     m_effect = new QComboBox(this);
+    m_effect->setObjectName(QStringLiteral("effect"));
     for (const Censor::Effect e : {Censor::Effect::Solid, Censor::Effect::Pixelate, Censor::Effect::Blur})
         m_effect->addItem(censorEffectTitle(e), int(e));
     m_effect->setToolTip(tr("What it does to everything below it in the stack, the pages and the objects: covers it "
@@ -30,12 +31,14 @@ CensorEditor::CensorEditor(QWidget* parent)
     m_form->addRow(tr("Effect:"), m_effect);
 
     m_size = new QDoubleSpinBox(this);
+    m_size->setObjectName(QStringLiteral("size"));
     m_size->setRange(Censor::k_minSize, Censor::k_maxSize);
     m_size->setDecimals(k_sizeDecimals);
     m_size->setSuffix(tr(" px"));
     m_form->addRow(tr("Block:"), m_size);
 
     m_swatch = new QPushButton(tr("Colour"), this);
+    m_swatch->setObjectName(QStringLiteral("swatch"));
     m_swatch->setToolTip(tr("The colour it covers with."));
     m_form->addRow(tr("Colour:"), m_swatch);
 

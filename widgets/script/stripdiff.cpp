@@ -219,7 +219,7 @@ Comparison compare(const Document& script, const Strip& strip)
             TextState       s;
             const ElementId id = idOf(text);
             if (!id || carried.contains(id)) {
-                row.append({ScriptOnly});
+                row.append(TextState{ScriptOnly});
                 continue;
             }
             carried.insert(id);
@@ -334,7 +334,7 @@ bool addToScript(Document& script, const Strip& strip, int words)
     if (words < 0 || words >= strip.words.size())
         return false;
     Text text;
-    text.meta.append({Entry::Kind::Pair, QString(k_id), idValue(strip.words[words].id)});
+    text.meta.append({Entry::Kind::Pair, QString(k_id), strip.words[words].id.toHex()});
     text.text = strip.words[words].text;
     return add(script, strip, words, text);
 }
@@ -344,7 +344,7 @@ bool keepOutOfScript(Document& script, const Strip& strip, int words)
     if (words < 0 || words >= strip.words.size())
         return false;
     Text text;
-    text.meta.append({Entry::Kind::Pair, QString(k_id), idValue(strip.words[words].id)});
+    text.meta.append({Entry::Kind::Pair, QString(k_id), strip.words[words].id.toHex()});
     text.meta.append({Entry::Kind::Pair, QString(k_keptOut), QString(k_yes)});
     return add(script, strip, words, text);
 }
@@ -384,9 +384,9 @@ void setId(Document& script, int page, int text, ElementId id)
         return e.kind == Entry::Kind::Pair && e.key.compare(k_id, Qt::CaseInsensitive) == 0;
     });
     if (at != meta.end())
-        at->value = idValue(id);
+        at->value = id.toHex();
     else
-        meta.append({Entry::Kind::Pair, QString(k_id), idValue(id)});
+        meta.append({Entry::Kind::Pair, QString(k_id), id.toHex()});
 }
 
 namespace {

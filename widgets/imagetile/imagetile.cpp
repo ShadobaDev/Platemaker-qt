@@ -78,6 +78,8 @@ void ImageTile::setFileInfo(const QString& filePath,
     m_filePath = filePath;
 
     ui->imageLabel->setText(QFileInfo(filePath).fileName());
+    setObjectName(QStringLiteral("tile-") + QFileInfo(filePath).fileName());
+    setAccessibleName(QFileInfo(filePath).fileName());
 
     m_shown.reset();   // the status line names the file: a new one is stated again whatever its status
     setStatus(status, renderedWithoutProfile);

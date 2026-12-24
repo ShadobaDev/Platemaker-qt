@@ -14,6 +14,7 @@ CensorToolOptions::CensorToolOptions(QWidget* parent)
     auto* lay = new QVBoxLayout(this);
 
     auto* shapeGroup = new QGroupBox(tr("Shape"), this);
+    shapeGroup->setObjectName(QStringLiteral("censorShapeGroup"));
     auto* shapeLay   = new QVBoxLayout(shapeGroup);
     m_shape          = new ShapeEditor(shapeGroup);
     m_shape->setTailless(true);
@@ -22,6 +23,7 @@ CensorToolOptions::CensorToolOptions(QWidget* parent)
     lay->addWidget(shapeGroup);
 
     auto* effectGroup = new QGroupBox(tr("Effect"), this);
+    effectGroup->setObjectName(QStringLiteral("censorEffectGroup"));
     auto* effectLay   = new QVBoxLayout(effectGroup);
     m_effect          = new CensorEditor(effectGroup);
     effectLay->addWidget(m_effect);

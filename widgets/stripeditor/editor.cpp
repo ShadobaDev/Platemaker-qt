@@ -2,6 +2,7 @@
 #include "ui_editor.h"
 #include "advisorybar.hpp"
 #include "barbutton.hpp"
+#include "flash.hpp"
 #include "numberbox.hpp"
 #include "properties/colouradjustment.hpp"
 #include "toolrail/colourpair.hpp"
@@ -112,12 +113,9 @@ constexpr qreal k_specializedRailRows = 2.5;
 /**
  * \brief How wide the **right** column starts, and the least it can be dragged to.
  *
- * A number rather than a question, and the difference between this column and the tool column is the
- * whole reason: the properties panel builds its controls when something is *selected*, so at
- * construction it has none and answers **55** — while the width has to be settled before anything is
- * selected, and asking again afterwards would be the column widening under the pointer, which is the
- * bug the scroll areas exist to stop. So it is measured, by hand: with a balloon selected the panel
- * asks for 252 points, and 290 leaves room for the vertical scroll bar and for wider objects.
+ * The least of it: a font wider than the one this was measured with needs more, which the object panel tells
+ * (ObjectState::neededWidth()). It is settled before anything is selected, since asking again afterwards would
+ * be the column widening under the pointer, which is the bug the scroll areas exist to stop.
  *
  * It is enforced as a *minimum* and not only as a starting size, because a size is outvoted by whatever
  * the artist last had saved — someone whose saved layout predates this would otherwise go on reading
@@ -223,14 +221,16 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
 
     // How the strip is looked at — the zoom, the seams, the script beside it — and *Render*: TOOL RAIL's furniture,
     // built here, where it is wired, and handed to the rail below. Each group is one control of joined buttons.
-    const auto barButton = [](const QString& text, const QString& tip) {
+    const auto barButton = [](const QString& name, const QString& text, const QString& tip) {
         auto* button = new QToolButton;
+        button->setObjectName(name);
         button->setText(text);
         button->setToolTip(tip);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         return button;
     };
     m_zoomBox = new QSpinBox;
+    m_zoomBox->setObjectName(QStringLiteral("zoomBox"));
     m_zoomBox->setRange(k_minZoomPercent, k_maxZoomPercent);
     m_zoomBox->setSingleStep(k_zoomStepPercent);
     m_zoomBox->setSuffix(tr(" %"));
@@ -238,21 +238,21 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
     m_zoomBox->setKeyboardTracking(false);   // a typed zoom applies on Enter, not at each digit
     m_zoomBox->setToolTip(tr("How large the strip is shown: 100 % is one strip pixel per screen pixel."));
     connect(m_zoomBox, &QSpinBox::valueChanged, this, [this](int percent) { applyZoom(percent / k_percent); });
-    auto* fit = barButton(tr("Fit"), tr("Shows the strip as wide as the view."));
+    auto* fit = barButton(QStringLiteral("fitWidth"), tr("Fit"), tr("Shows the strip as wide as the view."));
     connect(fit, &QToolButton::clicked, this, &Editor::fitWidth);
-    auto* actual = barButton(tr("100 %"), tr("One strip pixel per screen pixel."));
+    auto* actual = barButton(QStringLiteral("actualSize"), tr("100 %"), tr("One strip pixel per screen pixel."));
     connect(actual, &QToolButton::clicked, this, &Editor::resetZoom);
-    m_seams = barButton(tr("Seams"), tr("Show a guide line at each slice boundary."));
+    m_seams = barButton(QStringLiteral("seams"), tr("Seams"), tr("Show a guide line at each slice boundary."));
     m_seams->setCheckable(true);
     connect(m_seams, &QToolButton::toggled, this, [this](bool on) {
         for (QGraphicsLineItem *seam : std::as_const(m_seamItems))
             seam->setVisible(on);
     });
     // Comparing with the script: the canvas becomes the left side of a diff, the owner gives the right.
-    m_compare = barButton(tr("Script"), tr("Compares the strip with the chapter's script, side by side."));
+    m_compare = barButton(QStringLiteral("compareScript"), tr("Script"), tr("Compares the strip with the chapter's script, side by side."));
     m_compare->setCheckable(true);
     connect(m_compare, &QToolButton::toggled, this, &Editor::comparingRequested);
-    m_render = barButton(tr("Render"), tr("Renders the chapter and shows its output."));
+    m_render = barButton(QStringLiteral("renderChapter"), tr("Render"), tr("Renders the chapter and shows its output."));
     connect(m_render, &QToolButton::clicked, this, [this] { emit renderAndViewRequested(); });
 
     // The zoom: the box, and *Fit* and *100 %* joined under it, one control.
@@ -603,16 +603,18 @@ Editor::Editor(PresetStore& presets, QWidget *parent)
         ui->editorBody->setStretchFactor(1, 1);   // canvas
         ui->editorBody->setStretchFactor(2, 0);   // right panel
         // Neither side column can be dragged under what its panel needs. The tool column knows that
-        // because its panel is complete (the bubble's options are the widest of its panels); the right
-        // column is told, because its panel is not yet.
+        // because its panel is complete (the bubble's options are the widest of its panels), and the right
+        // column's says it.
         const int toolW = columnWidthFor(m_bubbleOptions);
         ui->toolColumn->setMinimumWidth(toolW);
-        ui->rightPanel->setMinimumWidth(k_rightColumnPx);
+        const int rightW = qMax(k_rightColumnPx, m_objectState->neededWidth()
+                                                     + m_objectState->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+        ui->rightPanel->setMinimumWidth(rightW);
         ui->editorBody->setChildrenCollapsible(false);   // no column can be dragged out of existence
         // It opens as wide as its panel would like, and can be dragged down to what the panel needs.
         const int toolStart = qMax(toolW, m_bubbleOptions->sizeHint().width()
                                               + m_bubbleOptions->style()->pixelMetric(QStyle::PM_ScrollBarExtent));
-        ui->editorBody->setSizes({toolStart, 700, k_rightColumnPx});
+        ui->editorBody->setSizes({toolStart, 700, rightW});
         ui->toolColumn->setStretchFactor(0, 0);    // the common rail keeps its height
         ui->toolColumn->setStretchFactor(1, 0);    // the specialized rail too
         ui->toolColumn->setStretchFactor(2, 1);    // the options absorb the rest
@@ -1163,6 +1165,63 @@ void Editor::selectWords(const QString& uid, ElementId words, bool alone)
 QStringList Editor::pickedObjects() const
 {
     return m_objects->pickedSubjects();
+}
+
+void Editor::flash(const QStringList& uids, const QColor& colour, int frameMs)
+{
+    // Next turn: an edit just applied feeds the strip its objects anew first.
+    QTimer::singleShot(0, this, [this, uids, colour, frameMs] {
+        bool first = true;
+        for (const QString& uid : uids) {
+            const Object* object = m_objects ? m_objects->object(uid) : nullptr;
+            if (!object || !object->isVisible())
+                continue;
+            const QRectF rect = object->sceneBoundingRect();
+            if (std::exchange(first, false))
+                m_view->ensureVisible(rect);
+            delete m_flashes.value(uid);   // its last one, where it stood then
+            m_flashes.insert(uid, Flash::inScene(m_scene, rect, colour, frameMs));
+        }
+    });
+}
+
+QImage Editor::pagePicture(const QString& pageUid, int longest) const
+{
+    const int page = m_layout.pageForAnchor(pageUid);
+    if (page < 0 || !m_item || longest <= 0)
+        return {};
+    const QRectF rect = m_layout.pageRect(page);
+    if (rect.isEmpty())
+        return {};
+    // The pages and the objects only: the editor's own items over them (selection, seams, marks, the page light) are
+    // hidden for the picture and shown again. By their boxes: a mark has no shape, so as not to take a click.
+    QList<QGraphicsItem*> hidden;
+    for (QGraphicsItem* item : m_scene->items(rect, Qt::IntersectsItemBoundingRect))
+        if (!item->parentItem() && item != m_item && !dynamic_cast<const Object*>(item) && item->isVisible()) {
+            item->hide();
+            hidden.append(item);
+        }
+    const QSize size = rect.size().scaled(longest, longest, Qt::KeepAspectRatio).toSize();
+    QImage      picture(size, QImage::Format_RGB32);
+    picture.fill(Qt::white);
+    {
+        QPainter p(&picture);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        m_scene->render(&p, QRectF(QPointF(), QSizeF(size)), rect, Qt::IgnoreAspectRatio);
+    }
+    for (QGraphicsItem* item : std::as_const(hidden))
+        item->show();
+    return picture;
+}
+
+std::optional<QPointF> Editor::pagePoint(const QString& pageUid, const QPointF& fraction) const
+{
+    const int page = m_layout.pageForAnchor(pageUid);
+    if (page < 0)
+        return std::nullopt;
+    const QRectF r = m_layout.pageRect(page);
+    return r.topLeft() + QPointF(fraction.x() * r.width(), fraction.y() * r.height());
 }
 
 ElementRef Editor::pickedWords() const

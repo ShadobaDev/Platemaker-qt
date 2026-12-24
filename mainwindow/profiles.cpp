@@ -1,4 +1,5 @@
 #include "mainwindow.hpp"
+#include "placename.hpp"
 #include "history.hpp"
 #include "profileimpact.hpp"
 #include "ui_mainwindow.h"
@@ -84,22 +85,43 @@ void MainWindow::onManageProfiles()
     manageProfiles(ProfileKind::Canvas, {});
 }
 
-void MainWindow::manageProfiles(ProfileKind tab, const QString& showId)
+void MainWindow::manageProfiles(ProfileKind tab, const QString& showId, bool modal)
 {
     // Skip if no workspace is loaded
     if (m_workspacePath.isEmpty()) {
         QMessageBox::information(this, tr("No Workspace"), tr("Open a workspace first."));
         return;
     }
+    // Open already (one an AI assistant opened, which does not wait): brought forward on the page asked for.
+    if (m_profileTabs) {
+        m_profileTabs->window()->raise();
+        m_profileTabs->window()->activateWindow();
+        m_profileTabs->setCurrentWidget(tab == ProfileKind::Canvas ? static_cast<QWidget*>(m_canvasManager.data())
+                                                                   : m_outputManager.data());
+        if (!showId.isEmpty()) {
+            if (tab == ProfileKind::Canvas)
+                m_canvasManager->showProfile(showId);
+            else
+                m_outputManager->showProfile(showId);
+        }
+        return;
+    }
 
     // One window, a tab per kind: the two managers are its pages, each as it is on its own.
-    QDialog dlg(this);
+    auto* dlgp = new QDialog(this);
+    dlgp->setAttribute(Qt::WA_DeleteOnClose);
+    QDialog& dlg = *dlgp;
+    dlg.setObjectName(QStringLiteral("ProfilesWindow"));
     dlg.setWindowTitle(tr("Profiles"));
     auto* tabs   = new QTabWidget(&dlg);
+    tabs->setObjectName(QStringLiteral("tabs"));
     auto* canvas = new ManageCanvasProfilesDialog;
     auto* output = new ManageOutputProfilesDialog;
     canvas->embed();
     output->embed();
+    // Both have the same buttons: each is a place of its own on the assistant's map.
+    canvas->setAccessibleName(tr("Canvas"));
+    output->setAccessibleName(tr("Output"));
     tabs->addTab(canvas, tr("Canvas"));
     tabs->addTab(output, tr("Output"));
     setUpCanvasManager(*canvas);
@@ -122,7 +144,12 @@ void MainWindow::manageProfiles(ProfileKind tab, const QString& showId)
             else
                 output->showProfile(showId);
         });
-    dlg.exec();
+    // The author's: modal, as every manager. An AI assistant's: shown and left open, so its answer is not held
+    // and its next change is not refused (a modal window stops writes); the author has it after the session.
+    if (modal)
+        dlg.exec();
+    else
+        dlg.show();
 }
 
 void MainWindow::setUpCanvasManager(ManageCanvasProfilesDialog& dlg)
@@ -498,7 +525,7 @@ void MainWindow::populateImportMenu(QMenu* menu, bool canvasKind)
         return;
     }
 
-    connect(menu->addAction(tr("Browse for a file…")), &QAction::triggered, this,
+    connect(named(menu->addAction(tr("Browse for a file…")), "browseForAFile"), &QAction::triggered, this,
         [this, canvasKind]{
             importProfilesFlow(canvasKind, QFileDialog::getOpenFileName(
                 this, tr("Import profiles from"), defaultDialogDir(),
@@ -507,7 +534,7 @@ void MainWindow::populateImportMenu(QMenu* menu, bool canvasKind)
 
     const QString libPath = userProfileLibraryPath();
     if (QFileInfo::exists(libPath))
-        connect(menu->addAction(tr("From your profile library")), &QAction::triggered, this,
+        connect(named(menu->addAction(tr("From your profile library")), "fromYourProfileLibrary"), &QAction::triggered, this,
                 [this, canvasKind, libPath]{ importProfilesFlow(canvasKind, libPath); });
 
     menu->addSection(tr("Recent workspaces"));
@@ -540,9 +567,9 @@ void MainWindow::populateExportMenu(QMenu* menu, bool canvasKind)
         menu->addAction(tr("(open a workspace first)"))->setEnabled(false);
         return;
     }
-    connect(menu->addAction(tr("To a bundle file…")), &QAction::triggered, this,
+    connect(named(menu->addAction(tr("To a bundle file…")), "toABundleFile"), &QAction::triggered, this,
             [this, canvasKind]{ exportProfilesFlow(canvasKind, /*toFile=*/true); });
-    connect(menu->addAction(tr("Add to my profile library")), &QAction::triggered, this,
+    connect(named(menu->addAction(tr("Add to my profile library")), "addToMyProfileLibrary"), &QAction::triggered, this,
             [this, canvasKind]{ exportProfilesFlow(canvasKind, /*toFile=*/false); });
 }
 
@@ -811,6 +838,13 @@ void MainWindow::exportProfilesFlow(bool canvasKind, bool toFile)
 
 void MainWindow::openPresetsDialog(const QString& presetUid)
 {
+    presetsWindow(presetUid, true);
+}
+
+void MainWindow::presetsWindow(const QString& presetUid, bool modal)
+{
+    if (m_presetsWindow)   // open already (an AI assistant's): opened again, on the preset asked for
+        m_presetsWindow->close();
     // Every project's objects, open or not: "where else did I use this look" is a workspace question.
     const auto uses = [this](const QString& uid) {
         QList<StripEdit::PresetUse> out;
@@ -835,20 +869,29 @@ void MainWindow::openPresetsDialog(const QString& presetUid)
         }
         return out;
     };
-    StripEdit::PresetsDialog dialog(*m_presets, presetUid, uses, this);
-    dialog.exec();
-    const auto& use = dialog.shown();
-    if (!use)
-        return;
-    const int idx = projectIndexForUid(use->projectUid);
-    if (idx < 0)
-        return;
-    openStripEditorDock(idx);
-    if (QDockWidget* dock = dockForStripEditor(idx)) {
-        if (auto* editor = qobject_cast<StripEdit::Editor*>(dock->widget()))
-            editor->selectAfterFeed({use->objectUid});
-        refreshStripEditor(dock);   // the feed that selects it
-    }
+    auto* dialog = new StripEdit::PresetsDialog(*m_presets, presetUid, uses, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    m_presetsWindow = dialog;
+    // When it closes, an object it was asked to show (one made from the preset) is shown on its strip.
+    connect(dialog, &QDialog::finished, this, [this, dialog] {
+        const auto& use = dialog->shown();
+        if (!use)
+            return;
+        const int idx = projectIndexForUid(use->projectUid);
+        if (idx < 0)
+            return;
+        openStripEditorDock(idx);
+        if (QDockWidget* dock = dockForStripEditor(idx)) {
+            if (auto* editor = qobject_cast<StripEdit::Editor*>(dock->widget()))
+                editor->selectAfterFeed({use->objectUid});
+            refreshStripEditor(dock);   // the feed that selects it
+        }
+    });
+    // Modal from the author; an AI assistant's is left open (see manageProfiles()).
+    if (modal)
+        dialog->exec();
+    else
+        dialog->show();
 }
 
 void MainWindow::onImportBubblePresets()

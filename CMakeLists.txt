@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.25)
-project(Platemaker VERSION 1.6.0 LANGUAGES CXX)
+project(Platemaker VERSION 1.7.0 LANGUAGES CXX)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Widgets Concurrent Svg)
 if(LINUX)
@@ -303,7 +303,7 @@ include(FetchContent)
 # ───────────────────────────────────────────────────────────────────────────────
 # Minimum libplatemaker version required by the GUI. A plain variable, not a cache entry: it is a
 # requirement of these sources, so raising it here must reach every existing build directory.
-set(LIBPLATEMAKER_VERSION "0.7.1")
+set(LIBPLATEMAKER_VERSION "0.7.2")
 set(LIBPLATEMAKER_DIR "" CACHE PATH "Path to a local platemaker dev package")
 message("Local libplatemaker path: ${LIBPLATEMAKER_DIR}")
 
@@ -314,10 +314,9 @@ endif()
 
 # Pinned: without a minimum, an older install would configure cleanly and only fail later as confusing
 # compile errors. The same variable drives the download URL below, so the required and fetched versions
-# cannot drift apart. The floor is 0.7.1: the GUI asks WorkspaceEditor whether a project name is taken and
-# renames through it (projectNameTaken(), renameProject(), new in 0.7.1). The package's config-version file
-# is SameMinorVersion, so a later 0.MINOR is rejected as well. Until 0.7.1 is on GitHub Releases, build
-# against a locally installed dev package via LIBPLATEMAKER_DIR.
+# cannot drift apart. The floor is 0.7.2: its Linux package links with the libvips 8.15 of Ubuntu 24.04, it draws masks
+# and censors there, and its first calls may come from several threads at once. The package's config-version
+# file is SameMinorVersion, so a later 0.MINOR is rejected as well.
 find_package(platemaker ${LIBPLATEMAKER_VERSION} CONFIG QUIET)
 
 if(NOT platemaker_FOUND)

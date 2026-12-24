@@ -15,7 +15,7 @@ work happens in.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.6.0 released (2026-12-21)** (`CMakeLists.txt`), lib pin **0.7.1**. What each release brought
+Baseline: **1.6.0 released (2026-12-21)** (`CMakeLists.txt`), lib pin **0.7.2**. What each release brought
 is in the CHANGELOG.
 
 ---

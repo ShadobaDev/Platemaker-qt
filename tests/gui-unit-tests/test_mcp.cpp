@@ -369,6 +369,20 @@ TEST(LocalPipe, AClientInterruptedBeforeItReadsDoesNotWait)
     client.close();
 }
 
+#ifdef Q_OS_UNIX
+TEST(LocalPipe, ANameTooLongForASocketIsRefusedNotCut)
+{
+    constexpr int       k_longerThanAnAddress = 200;   // a socket's address holds 108 bytes, or 104 on macOS
+    const QString       name(k_longerThanAnAddress, QLatin1Char('n'));
+    LocalPipe::Listener listener;
+    QString             error;
+    EXPECT_FALSE(listener.listen(name, error));
+    EXPECT_FALSE(error.isEmpty());
+    LocalPipe::Client client;
+    EXPECT_FALSE(client.connect(name, k_waitMs));
+}
+#endif
+
 TEST(McpServer, ASecondListenerUnderTheSameNameIsRefused)
 {
     const QString name = testSocketName();

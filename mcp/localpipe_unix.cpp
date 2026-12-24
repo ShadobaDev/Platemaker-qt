@@ -7,8 +7,10 @@
 #include <QFile>
 #include <QSocketNotifier>
 
+#include <algorithm>
 #include <cerrno>
-#include <cstring>
+#include <optional>
+#include <system_error>
 
 #include <fcntl.h>
 #include <sys/socket.h>
@@ -30,8 +32,9 @@ constexpr int k_sendFlags = MSG_NOSIGNAL;   // a reader gone is an error, not a 
 constexpr int k_sendFlags = 0;   // macOS: SO_NOSIGPIPE is set on the socket instead
 #endif
 
-//! The user's runtime directory ($XDG_RUNTIME_DIR, user-only by its definition), else the temporary one.
-sockaddr_un addressOf(const QString& name)
+//! In the user's runtime directory ($XDG_RUNTIME_DIR, user-only by its definition), else the temporary one.
+//! None if the path is longer than a socket's address holds: cut short, it would name another file.
+std::optional<sockaddr_un> addressOf(const QString& name)
 {
     QString dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
     if (dir.isEmpty())
@@ -39,7 +42,9 @@ sockaddr_un addressOf(const QString& name)
     const QByteArray path = QFile::encodeName(dir + QLatin1Char('/') + name);
     sockaddr_un      a{};
     a.sun_family = AF_UNIX;
-    std::strncpy(a.sun_path, path.constData(), sizeof a.sun_path - 1);
+    if (path.size() >= qsizetype(sizeof a.sun_path))   // the last byte is the terminating zero
+        return std::nullopt;
+    std::copy(path.cbegin(), path.cend(), a.sun_path);
     return a;
 }
 
@@ -143,7 +148,12 @@ Listener::Listener(QObject* parent)
 
 bool Listener::listen(const QString& name, QString& error)
 {
-    d->address = addressOf(name);
+    const std::optional<sockaddr_un> address = addressOf(name);
+    if (!address) {
+        error = QStringLiteral("the path of the socket is too long (see XDG_RUNTIME_DIR)");
+        return false;
+    }
+    d->address = *address;
 
     // A socket file someone answers on is theirs; one nobody answers on was left by a crash, and goes.
     const int probe = newSocket();
@@ -160,7 +170,7 @@ bool Listener::listen(const QString& name, QString& error)
     const bool   bound    = ::bind(d->fd, reinterpret_cast<const sockaddr*>(&d->address), sizeof d->address) == 0;
     ::umask(umaskWas);
     if (!bound || ::chmod(d->address.sun_path, k_userOnly) != 0 || ::listen(d->fd, SOMAXCONN) != 0) {
-        error = QString::fromLocal8Bit(std::strerror(errno));
+        error = QString::fromLocal8Bit(std::generic_category().message(errno));
         ::close(d->fd);
         d->fd = -1;
         return false;
@@ -209,9 +219,11 @@ Client::~Client()
 
 bool Client::connect(const QString& name, int /*timeoutMs: a listening socket accepts at once*/)
 {
-    const sockaddr_un address = addressOf(name);
-    d->fd                     = newSocket();
-    if (::connect(d->fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) != 0) {
+    const std::optional<sockaddr_un> address = addressOf(name);
+    if (!address)
+        return false;
+    d->fd = newSocket();
+    if (::connect(d->fd, reinterpret_cast<const sockaddr*>(&*address), sizeof *address) != 0) {
         ::close(d->fd);
         d->fd = -1;
         return false;

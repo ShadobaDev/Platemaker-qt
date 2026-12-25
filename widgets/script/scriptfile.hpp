@@ -14,12 +14,14 @@
  *        binds it to the strip.
  *
  * Pure: bytes in, a Document out, and back. The file is XML, its schema `docs/script.xsd`:
- * - `<script>` holds `<note>`s, then `<page>`s; a `<page>` holds `<note>`s, then `<text>`s; a `<text>` holds
- *   `<note>`s, then its words. A note is the author's comment.
+ * - `<script>` holds `<note>`s, then `<page>`s; a `<page>` holds `<note>`s, then `<panel>`s and `<text>`s; each of
+ *   those holds `<note>`s, then its words. A note is the author's comment.
+ * - A `<panel>` stands before the texts said in it, not around them: a Platemaker that does not know it passes over it
+ *   and still reads them.
  * - The keys below are the attributes of their element. Anything else (another attribute or element, words outside a
- *   `<text>`) is a Problem::Kind::Unknown: told, and left out.
- * - A `<text>`'s words and a `<note>`'s text keep their line breaks. Blank lines at either end are dropped; then, when
- *   every other line starts with the same spaces, those spaces are dropped (the file's indentation), and when the
+ *   `<text>` or a `<panel>`) is a Problem::Kind::Unknown: told, and left out.
+ * - A `<text>`'s words, a `<panel>`'s and a `<note>`'s text keep their line breaks. Blank lines at either end are
+ *   dropped; then, when every other line starts with the same spaces, those spaces are dropped (the file's indentation), and when the
  *   lines start differently, every space is kept as written. A text whose lines all start with the same spaces
  *   therefore loses them: they move no line against another.
  */
@@ -71,19 +73,26 @@ bool setComment(Entries& entries, qsizetype nth, const QString& value);
 //! The texts of @p entries' comments, in order.
 [[nodiscard]] QStringList commentsOf(const Entries& entries);
 
-//! A text-box: one words' text and its metadata.
+/**
+ * \brief A text-box: one words' text and its metadata. Or a panel: what the comic's panel shows, for the author and
+ *        whoever draws or stages it, never lettered.
+ *
+ * The texts after a panel, to the next one or its page-box's end, are said in it. A panel is the script's alone: on the
+ * strip it is drawn into its page, so nothing there is compared with it.
+ */
 struct Text
 {
     Entries meta;
-    QString text;   //!< Its lines joined by '\n', with no blank line at either end.
+    QString text;            //!< Its lines joined by '\n', with no blank line at either end.
+    bool    panel = false;   //!< A panel, its text what it shows.
 
-    [[nodiscard]] bool operator==(const Text& o) const { return meta == o.meta && text == o.text; }
+    [[nodiscard]] bool operator==(const Text& o) const { return meta == o.meta && text == o.text && panel == o.panel; }
 };
 
 //! The words @p text is bound to: its `id`, a positive number in hex; none when it has no such `id`.
 [[nodiscard]] ElementId idOf(const Text& text);
 
-//! A page-box: its metadata (none for a free one, bound to no strip page yet) and its text-boxes in order.
+//! A page-box: its metadata (none for a free one, bound to no strip page yet), its text-boxes and panels in order.
 struct Page
 {
     Entries     meta;
@@ -131,7 +140,8 @@ struct Reading
 
 /**
  * \brief @p document as a file: UTF-8, LF, its namespace and schema named, indented by k_indent. The keys of each
- *        element in the order above, an unknown key left out; a text with neither metadata nor words left out.
+ *        element in the order above, an unknown key left out; a text (not a panel) with neither metadata nor words left
+ *        out.
  *        read() gives @p document back, but for the spaces every line of a text starts with (see the namespace).
  */
 [[nodiscard]] QByteArray write(const Document& document);
@@ -145,13 +155,20 @@ inline constexpr int k_indent = 2;
  */
 bool movePage(Document& document, int from, int before);
 
+//! How many of @p page's text-boxes from the panel at @p panel on are its: itself and the texts said in it.
+[[nodiscard]] int panelSize(const Page& page, int panel);
+
+//! Where a panel dropped before @p page's text-box @p before stands: before the next panel, or last, so that it comes
+//! between two panels and takes no text of either.
+[[nodiscard]] int panelPlace(const Page& page, int before);
+
 //! Moves text-box @p text of page-box @p page into page-box @p toPage, before its text-box now at @p before, as
-//! movePage() does.
+//! movePage() does. A panel goes with the texts said in it, to its panelPlace().
 bool moveText(Document& document, int page, int text, int toPage, int before);
 
 /**
  * \brief Moves text-box @p text of page-box @p page one place @p down or up: past its page-box's end, to the nearer end
- *        of the next page-box that way.
+ *        of the next page-box that way. A panel goes past a whole panel.
  * @return Where it now stands (page-box, text-box); {-1, -1} when it did not move: the script's first or last text.
  */
 std::pair<int, int> stepText(Document& document, int page, int text, bool down);

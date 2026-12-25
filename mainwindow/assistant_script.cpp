@@ -45,6 +45,15 @@ std::pair<int, int> shownIndexOf(Script::Document& shown, const Script::Document
     return {-1, -1};
 }
 
+//! Where @p page's text element @p nth (from 0, its panels not counted) stands among its text-boxes; -1 when it has none.
+int textElement(const Script::Page& page, int nth)
+{
+    for (int t = 0; nth >= 0 && t < page.texts.size(); ++t)
+        if (!page.texts[t].panel && nth-- == 0)
+            return t;
+    return -1;
+}
+
 //! The text-boxes of @p script, followed beside @p strip, bound to words none of @p before's texts was bound to.
 QList<std::pair<int, int>> newlyBound(const Script::Document& before, Script::Document script, const Script::Strip& strip)
 {
@@ -119,7 +128,7 @@ void MainWindow::registerAssistantScriptTools()
         if (!changed.isEmpty())
             showScriptChange(i, changed, m_assistantControl->sessionColour(), McpSettings::load().markMs());
 
-        QString answer = QStringLiteral("The script was written: %1 text(s) added or changed, %2 removed.")
+        QString answer = QStringLiteral("The script was written: %1 text(s) and panel(s) added or changed, %2 removed.")
                              .arg(changed.size())
                              .arg(removed.size());
         if (!removed.isEmpty())
@@ -266,10 +275,11 @@ void MainWindow::registerAssistantScriptTools()
         const QString          uid  = projectUidAt(i);
         const Script::Document doc  = m_scripts.document(uid);
         const int              page = a.value("page").toInt(-1);
-        const int              text = a.value("text").toInt(-1);
-        if (page < 0 || page >= doc.pages.size() || text < 0 || text >= doc.pages[page].texts.size())
+        const int              asText = a.value("text").toInt(-1);
+        const int              text   = page < 0 || page >= doc.pages.size() ? -1 : textElement(doc.pages[page], asText);
+        if (text < 0)
             return McpTools::text(QStringLiteral("No text %1 on page %2 of the script: both counted from 0, as "
-                                                 "script_read gives them.").arg(text).arg(page), true);
+                                                 "script_read gives them.").arg(asText).arg(page), true);
         const QString into = a.value("balloon").toString();
         if (into.isEmpty() && (!a.contains("x") || !a.contains("y")))
             return McpTools::text(QStringLiteral("Say where: x and y on its page, or a balloon to say it in."), true);

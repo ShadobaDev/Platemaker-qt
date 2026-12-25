@@ -66,7 +66,7 @@ struct PageState
     [[nodiscard]] bool operator==(const PageState& o) const { return binding == o.binding && page == o.page; }
 };
 
-//! What sets a text-box apart from its words; none of it is *in step*.
+//! What sets a text-box apart from its words; none of it is *in step*, nor is there anything to settle (settled()).
 enum TextFlag : unsigned {
     ScriptOnly  = 1U << 0,   //!< It carries no id, or one an earlier text-box has: the script's alone.
     Gone        = 1U << 1,   //!< Its id is on no words of the strip.
@@ -74,7 +74,11 @@ enum TextFlag : unsigned {
     TextDiffers = 1U << 3,
     PageDiffers = 1U << 4,   //!< Its words' page is on the strip, and its page-box is another page's.
     Waiting     = 1U << 5,   //!< Its words wait on a removed page, or its page-box has no page: not compared.
+    Panel       = 1U << 6,   //!< A panel: the script's alone, never compared.
 };
+
+//! Whether a text-box with these TextFlag asks nothing of the author: in step, kept out on purpose, or a panel.
+[[nodiscard]] constexpr bool settled(unsigned flags) { return (flags & ~unsigned(Excluded | Panel)) == 0; }
 
 //! Where a text-box stands.
 struct TextState
@@ -105,7 +109,8 @@ struct Comparison
 /**
  * \brief Makes @p script follow @p strip's pages, as the view always shows it: bound page-boxes in the strip's order,
  *        an empty bound page-box for every strip page no page-box is bound or lined up with (in its place among
- *        them; one lined up keeps its page open for bind()), and in every page-box the text-boxes whose words are on the strip in reading order.
+ *        them; one lined up keeps its page open for bind()), and in every page-box the text-boxes whose words are on the
+ *        strip in reading order, those of a panel among themselves: a text stays in its panel.
  *
  * What is bound to nothing (a free or waiting page-box, a text-box of the script's own) keeps its place after the one
  * it followed. Page numbers follow from the order and are not written here.

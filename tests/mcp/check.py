@@ -21,9 +21,9 @@ CENTRE_TOLERANCE = 0.02
 NEW_PROFILE = {"spinBoxJpegQuality": "90", "spinBoxPngCompression": "6", "spinBoxWebpQuality": "80",
                "spinBoxWebpEffort": "4", "spinBoxTargetWidth": "800", "spinBoxSliceHeight": "1280"}
 failures = []
-#! A script written ahead of the art: one page, its texts bound to nothing yet.
+#! A script written ahead of the art: one page, its texts bound to nothing yet, said in a panel.
 SCRIPT = ('<?xml version="1.0" encoding="UTF-8"?>\n<script xmlns="https://github.com/ShadobaDev/Platemaker-qt/script">'
-          '<page><text speaker="A">Hey!</text><text speaker="A">Over here.</text><text speaker="B">Who?</text></page>'
+          '<page><panel>A and B at the corner.</panel><text speaker="A">Hey!</text><text speaker="A">Over here.</text><text speaker="B">Who?</text></page>'
           '</script>')
 #! A censor as the program writes one: its shape drawn hidden, under the class the library shows.
 CENSOR_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900">'
@@ -311,6 +311,8 @@ def main():
               and bigger["words"] == fitted["words"] and bigger["balloon"]["tails"] == fitted["balloon"]["tails"],
               "object_write of a bigger body keeps the words, the tail and their ids", text)
         text, error, _ = b.call("strip_from_script", {"project": PROJECT})
+        check(not any("corner" in said for o in objects(b).values() for said in o.get("text", [])),
+              "what a panel shows is never lettered")
         check(sum(o.get("text") == ["Hey!", "Over here."] for o in objects(b).values()) == 1,
               "the script still knows the balloon written", text)
         b.call("balloon_fit", {"project": PROJECT, "object": said})

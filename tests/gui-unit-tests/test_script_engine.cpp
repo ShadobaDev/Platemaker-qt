@@ -697,3 +697,65 @@ TEST(ScriptEngine, AnImportedTextLandsOnlyWhereItsOrderAllows)
     EXPECT_EQ(textsOf(d, 1), (QStringList{"Three.", "Four.", "Six."}));
     EXPECT_FALSE(idOf(d.pages[1].texts[2])) << "a copy binds to no words";
 }
+
+/**
+ * \brief A panel is the script's alone: nothing on the strip is compared with it, no arrow changes it, and the texts
+ *        said in it stay in it when the strip's order sorts them.
+ */
+TEST(ScriptEngine, APanelIsNeverComparedAndKeepsItsTexts)
+{
+    const Strip strip{{"p"}, {words(1, "one", "p"), words(2, "two", "p"), words(3, "three", "p")}};
+    Document    d = read(R"(<script><page id="p">
+        <panel>First</panel><text id="2">two</text><text>own</text><text id="1">one</text>
+        <panel>Second</panel><text id="3">three!</text>
+        <panel>Third</panel></page></script>)").document;
+    follow(d, strip);
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"First", "one", "two", "own", "Second", "three!", "Third"}));
+
+    const Comparison c = compare(d, strip);
+    EXPECT_EQ(c.texts[0][0], (TextState{Panel, -1}));
+    EXPECT_TRUE(c.stripOnly.isEmpty());
+    EXPECT_TRUE(settled(c.texts[0][0].flags) && settled(k_inStep) && settled(Excluded));
+    EXPECT_FALSE(settled(c.texts[0][5].flags)) << "three!";
+    Document same = d;
+    EXPECT_FALSE(toScript(same, strip, 0, 0));
+    EXPECT_FALSE(toStrip(d, strip, 0, 0)) << "nothing to give the strip";
+    EXPECT_FALSE(balloonPage(d, strip, 0, 0)) << "and no balloon to make";
+    EXPECT_EQ(same, d);
+
+    EXPECT_EQ(allToScript(same, strip), 2) << "the text that differs, and the script's own";
+    EXPECT_EQ(textsOf(same, 0), (QStringList{"First", "one", "two", "Second", "three", "Third"}));
+
+    // The strip's order against the panels': each text stays where it is said.
+    const Strip turned{{"p"}, {words(3, "three", "p"), words(1, "one", "p"), words(2, "two", "p")}};
+    follow(same, turned);
+    EXPECT_EQ(textsOf(same, 0), (QStringList{"First", "one", "two", "Second", "three", "Third"}));
+    // A page-box with a panel alone is the author's work: no other page takes its place.
+    const Document alone = read(R"(<script><page id="p"><panel>A</panel></page><page/></script>)").document;
+    EXPECT_TRUE(pagesToBind(alone, strip, 1).isEmpty());
+}
+
+/**
+ * \brief An imported file's panels are taken as its texts are, paired with panels only, and what lands without a pair
+ *        is said in the panel of the text before it, not in one only the project has.
+ */
+TEST(ScriptEngine, AnImportsPanelsPairWithPanelsOnly)
+{
+    const Document file = read(R"(<script><page><panel>The kitchen at dawn</panel><text>Hello.</text><text>New.</text>
+        <panel>The cup</panel><text>Bye.</text></page></script>)").document;
+    Document words = read("<script><page><text>Hello.</text><text>The cup</text><text>Bye.</text></page></script>").document;
+    ImportComparison c = compareImport(words, file);
+    EXPECT_TRUE(c.texts[0][3].project.isNull()) << "a text saying the same is no panel";
+    EXPECT_EQ(takeAll(words, file), 3);
+    EXPECT_EQ(textsOf(words, 0), (QStringList{"The kitchen at dawn", "Hello.", "The cup", "New.", "The cup", "Bye."}));
+    EXPECT_TRUE(words.pages[0].texts[4].panel);
+
+    Document staged = read(R"(<script><page><panel>The kitchen, at dusk</panel><text>Hello.</text>
+        <panel>Her hands</panel><text>Bye.</text></page></script>)").document;
+    c = compareImport(staged, file);
+    EXPECT_EQ(c.texts[0][0].project, (Address{0, 0}));
+    EXPECT_TRUE(c.texts[0][0].textDiffers) << "a description rewritten";
+    EXPECT_TRUE(take(staged, file, 0, 2));
+    EXPECT_EQ(textsOf(staged, 0), (QStringList{"The kitchen, at dusk", "Hello.", "New.", "Her hands", "Bye."}))
+        << "said after Hello., so in its panel";
+}

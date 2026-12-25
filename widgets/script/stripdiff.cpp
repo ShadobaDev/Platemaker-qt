@@ -216,6 +216,10 @@ Comparison compare(const Document& script, const Strip& strip)
         const QString    mine = uidOf(script, strip, c.pages[p], p);
         QList<TextState> row;
         for (const Text& text : script.pages[p].texts) {
+            if (text.panel) {
+                row.append(TextState{Panel});
+                continue;
+            }
             TextState       s;
             const ElementId id = idOf(text);
             if (!id || carried.contains(id)) {
@@ -280,10 +284,23 @@ void follow(Document& script, const Strip& strip)
 
     const Comparison c = compare(script, strip);
     for (int p = 0; p < script.pages.size(); ++p) {
-        QList<int> words;
-        for (const TextState& s : c.texts[p])
-            words.append(s.words);
-        orderBy(script.pages[p].texts, words);
+        QList<Text> ordered;
+        QList<Text> part;    // a panel and its texts, or those before the first panel
+        QList<int>  words;
+        const auto  close = [&] {
+            orderBy(part, words);
+            ordered += part;
+            part.clear();
+            words.clear();
+        };
+        for (int t = 0; t < c.texts[p].size(); ++t) {
+            if (script.pages[p].texts[t].panel)
+                close();
+            part.append(script.pages[p].texts[t]);
+            words.append(c.texts[p][t].words);
+        }
+        close();
+        script.pages[p].texts = ordered;
     }
 }
 
@@ -309,6 +326,8 @@ bool toScript(Document& script, const Strip& strip, int page, int text)
     if (page < 0 || page >= c.texts.size() || text < 0 || text >= c.texts[page].size())
         return false;
     const TextState s = c.texts[page][text];
+    if (s.flags & Panel)
+        return false;
     if (s.flags & (ScriptOnly | Gone | Excluded)) {
         script.pages[page].texts.removeAt(text);
         return true;

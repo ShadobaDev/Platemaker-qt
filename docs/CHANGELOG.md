@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
+  (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with
+  the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.
+- **A script before the art.** *Create script* works in a project with no pages yet, and starts with a panel to describe.
+
 ## [1.7.1] — Unreleased
 
 Requires libplatemaker **0.7.2**.

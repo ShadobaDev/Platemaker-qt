@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Platemaker's script file: a chapter's text, page by page and text by text. The manual's page "The script file
+  Platemaker's script file: a chapter's text, page by page, panel by panel and text by text. The manual's page "The script file
   format" says what Platemaker does with each element; script-format.pmscript.xml is an example that follows it.
 -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
@@ -43,13 +43,17 @@
   <xs:complexType name="Page">
     <xs:annotation>
       <xs:documentation>
-        A comic page: its notes, then its texts in reading order. A page written ahead of the art has no attributes;
-        Platemaker writes them when the page is bound to the strip.
+        A comic page: its notes, then its panels and its texts in reading order. The texts after a panel, up to the
+        next one, are said in it; texts before the first panel are said in none. A page written ahead of the art has
+        no attributes; Platemaker writes them when the page is bound to the strip.
       </xs:documentation>
     </xs:annotation>
     <xs:sequence>
       <xs:element name="note" type="pm:Note" minOccurs="0" maxOccurs="unbounded"/>
-      <xs:element name="text" type="pm:Text" minOccurs="0" maxOccurs="unbounded"/>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="panel" type="pm:Panel"/>
+        <xs:element name="text" type="pm:Text"/>
+      </xs:choice>
     </xs:sequence>
     <xs:attribute name="number" type="xs:positiveInteger">
       <xs:annotation>
@@ -66,6 +70,19 @@
         <xs:documentation>The strip page it is bound to, written by Platemaker: never write it by hand.</xs:documentation>
       </xs:annotation>
     </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="Panel" mixed="true">
+    <xs:annotation>
+      <xs:documentation>
+        What a panel of the comic shows, after its notes: who, where, seen from where. For the author and whoever draws
+        or stages it, never lettered. It stands before the texts said in it, not around them. Its lines are read as a
+        text's.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:sequence>
+      <xs:element name="note" type="pm:Note" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
   </xs:complexType>
 
   <xs:complexType name="Text" mixed="true">

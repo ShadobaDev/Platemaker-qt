@@ -22,6 +22,9 @@
  * one before it, past the project's text-boxes alone there (the script's own stay above what the file brings), and
  * before the one paired with the next. Only a copy goes anywhere.
  *
+ * A panel is one of the text-boxes, paired with a panel only. A text that lands does not pass into a panel only the
+ * project has: it is said in the panel of the text before it.
+ *
  * Pure, like the file it reads.
  */
 namespace Script {

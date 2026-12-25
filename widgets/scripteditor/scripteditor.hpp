@@ -30,6 +30,9 @@ class QVBoxLayout;
  * is the main window's. Each page-box says which strip page it stands for (bound, lined up by order, waiting for a
  * removed page, or with no page yet); a text-box shows its speaker and whether it carries a comment, never its id.
  *
+ * A panel (Script::Text::panel) is one of the text-boxes, numbered through the chapter and set apart by its ground: what
+ * it shows is typed in it, and it moves with the texts said in it.
+ *
  * Page-boxes and text-boxes are added and deleted from their ⋮ menu (or a right click), and dragged by their
  * handle. A bound page-box is neither dragged nor deleted: it stands for its strip page, which is always in the
  * script in the strip's order (Script::follow()). Its text-boxes are, as any.
@@ -194,6 +197,7 @@ private:
     {
         Mark        mark;
         bool        marked   = false;   //!< The marks reach it.
+        int         panel    = 0;       //!< A panel's number in the chapter, from 1; 0 for a text.
         QString     speaker;
         QColor      colour;   //!< The speaker's: by their place among the chapter's, so it moves when they do.
         QStringList comments;
@@ -211,6 +215,7 @@ private:
         bool                        grip   = false;   //!< It may be dragged to another place.
         QStringList                 comments;
         QList<bool>                 excluded;         //!< Its text-boxes, each kept out of the script or not.
+        QList<bool>                 panels;           //!< Its text-boxes, each a panel or not.
         QList<std::pair<int, Absent>> absent;         //!< What the other side has alone in it, by its index.
 
         [[nodiscard]] bool operator==(const PageLook&) const = default;
@@ -252,8 +257,8 @@ private:
 
     bool eventFilter(QObject* watched, QEvent* event) override;
     /**
-     * \brief The keys of a text being typed in (@p watched): Ctrl+Enter a text-box after it, Ctrl+Shift+Enter a
-     *        page-box after its page-box, Tab / Shift+Tab the next / previous text, Esc disarms it, F2 its speaker.
+     * \brief The keys of a text being typed in (@p watched): Ctrl+Enter a text-box after it, Alt+Enter a panel after
+     *        it, Ctrl+Shift+Enter a page-box after its page-box, Tab / Shift+Tab the next / previous text, Esc disarms it, F2 its speaker.
      *        True when @p key is one of them; done only when @p act.
      */
     bool keyPressed(const QObject* watched, const QKeyEvent* key, bool act);
@@ -299,6 +304,8 @@ private:
     [[nodiscard]] QMenu*   pageMenu(int page, QWidget* parent);
     [[nodiscard]] QMenu*   textMenu(int page, int text, QWidget* parent);
     void                   addText(int page, int before);
+    //! A panel before text-box @p before, typed in: the texts from there to the next panel are then said in it.
+    void                   addPanel(int page, int before);
     //! Makes text-box @p text's badge row and comments anew for @p look.
     void                   renewBadges(int page, int text, const TextLook& look);
     //! Puts a field in place of text-box @p text's speaker chip: the chapter's names offered, any typed.
@@ -315,6 +322,7 @@ private:
     [[nodiscard]] QWidget* note(qsizetype nth, const QString& comment, const CommentSetter& set);
     //! Adds an empty note to @p notes, the comment @p nth to come, and types in it: said once the focus leaves it.
     void                   addNote(QWidget* notes, qsizetype nth, const CommentSetter& set);
+    //! A panel goes alone: its texts are then said in the one above.
     void                   deleteText(int page, int text);
     //! Script::stepText(), the text then typed in.
     void                   stepText(int page, int text, bool down);

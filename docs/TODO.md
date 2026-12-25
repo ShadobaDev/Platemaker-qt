@@ -323,15 +323,14 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   `.deb`, an AppImage and a `.tar.gz`, published as experimental until the look is tuned (*Fine-tune the look and
   behaviour on Linux*, above). macOS is not planned: there is no Mac to build or run it on.
 
-- [ ] **Sketch templates from a description.** An assistant builds a page's rough from the author's
-  description: the panel layout, stick figures in their poses, a background in perspective. The pages stay
-  drawn by hand; the rough is a layer under them that saves the background's construction.
-  - The panels and the figures are vector work an assistant can do through the MCP server above.
-  - A background drawn from a 3D scene: a tool driven by a script (Blender has a Python API and renders
-    lines, not shading, through *Line Art* and *Freestyle*) builds the room or the street from the
-    description, places the camera to the panel and renders its lines as an image placed on the page.
-  - The assistant writes the strip's objects already (above); needs the investigation under *To establish /
-    test*.
+- [~] **Plan a chapter before drawing it.** The script's panels are laid out on a strip, and the accepted plan
+  is cut into page templates to draw on. An optional step before *Pages*. The script has panels already.
+  - A planner beside the script: a frame for each panel, moved and resized on the strip, its words as labels.
+  - Cutting between panels into pages of a wanted shape, within the drawing program's limits (longest side and
+    total pixels, set by the user), reusing the workspace's canvas profiles before making new ones.
+  - A PSD for each page, its panels on a guide layer under the margins' template.
+  - 3D scenes in the frames, as a guide to draw over: a GLB made by an assistant or found elsewhere, its camera,
+    lens and light set in the panel. Figures posed in Platemaker come later.
 
 ## MAJOR — next: 2.0.0
 
@@ -352,48 +351,9 @@ Investigations, testing and manual/wiki work that ships no code change on their 
   size cap. The first published chapter used JPEG purely to fit 20 MB per chapter, which is a
   constraint rather than a considered choice. Feeds `Manual-Output-Profiles`.
 
-- [ ] **Can a line drawing of a 3D scene serve as a background rough?** Before sketch templates are planned:
-  an assistant builds a simple room from a description, sets the camera, renders its lines, and the result
-  is judged on a real panel. Two candidates, each a separate program the assistant drives: Sculta (a 3D
-  modeller made for agents, with its own MCP server and a PNG renderer that draws silhouettes; a line-art
-  mode of its own not seen) and Blender run without its window (*Line Art* or *Freestyle*). Measure: the time
-  from the description to the image, whether the perspective and the camera are right, and whether the lines
-  save the author the construction or still have to be redrawn anyway.
-
 ---
 
 ## Distribution & installer trust (no paid signing) — no release impact
-
-Windows SmartScreen warns on our installer because it is **unsigned**. Only a paid Authenticode
-certificate removes that warning — OV ≈ 200-400 USD/yr (still needs SmartScreen reputation to build up),
-EV ≈ 300-700 USD/yr (instant reputation), or Azure Trusted Signing ≈ 10 USD/mo (cheapest legit,
-needs a 3-yr-old org or individual verification). A self-signed cert does **not** help — Windows
-doesn't trust it. **Decision: don't pay.** The items below instead give users a *verifiable* integrity
-and provenance trail; they do **not** remove the SmartScreen warning (set that expectation in docs).
-
-- [ ] **Free code signing via SignPath.io OSS** — reconsider the "don't pay" stance: SignPath's Open
-  Source program grants a **free real Authenticode cert** (OV-class), which is the one option that
-  actually clears the Defender `Wacatac!ml` FP.
-
-  | option | fixes the Wacatac FP? | what it is actually for |
-  |---|---|---|
-  | **Sigstore** (cosign/gitsign) | **No** | Artifact/commit provenance. Not an Authenticode signature — Windows, Defender and SmartScreen ignore it for `.exe`. We already get the equivalent from the build-provenance attestation in `release.yml`. |
-  | **SignPath.io OSS** | **Yes — the one** | Free, real Authenticode cert + signing pipeline for verified OSS. A genuine publisher identity is what lifts a binary out of the anonymous-unsigned ML dice-roll. |
-  | **GnuPG / GPG** | **No** | Detached sigs for tags/tarballs (pairs with our SHA256SUMS). Web-of-trust; Windows ignores it for execution. |
-
-  Caveats: approval needs their OSS verification (public repo + OSI licence — GPL-3.0 qualifies), and it
-  is not instant. The free certs are **OV, not EV** — that kills "unknown publisher" and is exactly what
-  stops the `Wacatac!ml` FP, but SmartScreen *download* reputation still accrues over time (only a paid
-  EV cert is instant). Signing runs on their infrastructure via a GitHub Actions step.
-
-  **Paid fallback if approval stalls:** Azure Trusted Signing ≈ $10/mo (Microsoft-run Authenticode,
-  short-lived certs, especially effective vs Defender — but historically wants a 3+ year org history,
-  which can block an individual dev); OV ≈ $200–400/yr, EV ≈ $300–700/yr. This does not overturn the
-  standing "don't pay" decision — it records that SignPath OSS is a *free* route to a real signature,
-  which the earlier "only a paid cert removes the warning" framing missed.
-
-  **Next research step:** confirm SignPath's exact OSS eligibility criteria and how their Actions signing
-  step slots into `release.yml` — sign the installer **and** the portable exe before the VirusTotal scan.
 
 - [ ] **Submit to winget (`winget-pkgs`)** — free community channel giving users a trusted
   `winget install Platemaker` path; the manifest validates the installer's SHA-256. Cleaner than a raw

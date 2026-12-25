@@ -57,9 +57,11 @@ constexpr int k_typingPauseMs = 800;
 //! How much of a page-box's first line a menu shows.
 constexpr int k_commentPreview = 40;
 
-//! Keys while writing in a text, as the menus show them: a new text-box after it, its speaker. Shown as Enter, the
-//! key's name on the keyboard, which Qt gives Key_Enter (Key_Return it calls Return); keyPressed() takes both.
-const QKeySequence k_addTextKey(Qt::CTRL | Qt::Key_Enter), k_speakerKey(Qt::Key_F2);
+//! Keys while writing in a text, as the menus show them: a new text-box after it, a new panel, its speaker. Shown as
+//! Enter, the key's name on the keyboard, which Qt gives Key_Enter (Key_Return it calls Return); keyPressed() takes
+//! both.
+const QKeySequence k_addTextKey(Qt::CTRL | Qt::Key_Enter), k_addPanelKey(Qt::ALT | Qt::Key_Enter),
+    k_speakerKey(Qt::Key_F2);
 
 //! @p tip with @p key after it, as a tooltip says a shortcut.
 QString withKey(const QString& tip, const QKeySequence& key)
@@ -167,6 +169,16 @@ QStringList speakersOf(const Script::Document& script)
                 names << name;
     names.sort(Qt::CaseInsensitive);
     return names;
+}
+
+//! The number of the panel at text-box @p text of page-box @p page among @p script's, from 1.
+int panelNumber(const Script::Document& script, int page, int text)
+{
+    int number = 0;
+    for (int p = 0; p <= page; ++p)
+        for (int t = 0; t < script.pages[p].texts.size() && (p < page || t <= text); ++t)
+            number += script.pages[p].texts[t].panel ? 1 : 0;
+    return number;
 }
 
 //! The colour of the speaker in @p place of the chapter's: neighbours in the list are far apart on the wheel.
@@ -833,13 +845,15 @@ bool Editor::keyPressed(const QObject* watched, const QKeyEvent* key, bool act)
     };
     if (enter && held == Qt::ControlModifier)
         return ours([&] { addText(page, text + 1); });
+    if (enter && held == Qt::AltModifier)
+        return ours([&] { addPanel(page, text + 1); });
     if (enter && held == (Qt::ControlModifier | Qt::ShiftModifier))
         return ours([&] { addWritingPage(page + 1); });
     if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab)   // a tab is never script text
         return ours([&] { typeNext(page, text, key->key() == Qt::Key_Tab); });
     if (key->key() == Qt::Key_Escape && held == Qt::NoModifier)   // disarmed: a press drags it again
         return ours([&] { m_pages[page].texts[text].edit->clearFocus(); });
-    if (key->key() == Qt::Key_F2 && held == Qt::NoModifier)
+    if (key->key() == Qt::Key_F2 && held == Qt::NoModifier && !m_script.pages[page].texts[text].panel)
         return ours([&] { editSpeaker(page, text); });
     return false;
 }
@@ -902,9 +916,9 @@ void Editor::rebuild()
         m_layout->addWidget(new QLabel(tr("This project has no script yet.")));
         auto* create = new QPushButton(tr("Create script"));
         create->setObjectName(QStringLiteral("createScript"));
-        create->setEnabled(!m_strip.pages.isEmpty());
-        if (m_strip.pages.isEmpty())
-            create->setToolTip(tr("Add pages to the project first: the script starts with one page-box per page."));
+        create->setToolTip(m_strip.pages.isEmpty()
+                               ? tr("The project has no pages yet: the script starts with one panel to describe.")
+                               : tr("The script starts with one page-box for each page of the project."));
         connect(create, &QPushButton::clicked, this, &Editor::createRequested);
         m_layout->addWidget(create, 0, Qt::AlignLeft);
     } else if (!m_paged) {
@@ -994,7 +1008,7 @@ void Editor::showSelected()
             // on the frame alone, by a style sheet, rounded as the style's frame is.
             const int frame = selected ? k_selectedFrameWidth : k_plainFrameWidth;
             view.box->setStyleSheet(
-                QStringLiteral("#%1 { border: %2px solid %3; border-radius: %4px; padding: %5px; %6}")
+                QStringLiteral("#%1 { border: %2px solid %3; border-radius: %4px; padding: %5px; %6%7}")
                     .arg(view.box->objectName())
                     .arg(frame)
                     .arg(selected ? QStringLiteral("palette(accent)") : QStringLiteral("palette(window-text)"))
@@ -1002,7 +1016,8 @@ void Editor::showSelected()
                     .arg(k_selectedFrameWidth - frame)
                     .arg(typing ? QStringLiteral("border-left: %1px solid palette(accent); padding-left: 0px; ")
                                       .arg(k_typingEdgeWidth)
-                                : QString()));
+                                : QString(),
+                         view.look.panel > 0 ? QStringLiteral("background-color: palette(alternate-base); ") : QString()));
         }
 }
 
@@ -1250,8 +1265,10 @@ Editor::PageLook Editor::pageLook(int page, const Script::PageState& state) cons
     look.dimmed       = !bound && !headed;
     look.grip         = !bound && !m_readOnly;   // a bound page-box stands where its strip page does
     look.comments = Script::commentsOf(m_script.pages[page].meta);
-    for (const Script::Text& text : m_script.pages[page].texts)
+    for (const Script::Text& text : m_script.pages[page].texts) {
         look.excluded.append(keptOut(text));
+        look.panels.append(text.panel);
+    }
     for (int a = 0; a < m_absent.size(); ++a)
         if (m_absent[a].page == page)
             look.absent.append({a, m_absent[a]});
@@ -1271,6 +1288,8 @@ Editor::TextLook Editor::textLook(int page, int text) const
         look.colour = speakerColour(m_speakers.indexOf(look.speaker, 0, Qt::CaseInsensitive));
     look.comments = Script::commentsOf(t.meta);
     look.excluded = keptOut(t);
+    if (t.panel)
+        look.panel = panelNumber(m_script, page, text);
     return look;
 }
 
@@ -1302,6 +1321,7 @@ QMenu* Editor::pageMenu(int page, QWidget* parent)
     auto* menu = new QMenu(parent);
     menu->setToolTipsVisible(true);
     entry(menu, "addText", tr("Add text"), this, [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
+    entry(menu, "addPanel", tr("Add panel"), this, [this, page] { addPanel(page, int(m_script.pages[page].texts.size())); });
     entry(menu, "addComment", tr("Add comment"), this, [this, page] {   // once the menu is gone, which takes the focus back
         QTimer::singleShot(0, this, [this, page] {
             addNote(m_pages[page].notes, Script::commentsOf(m_script.pages[page].meta).size(), pageComments(page));
@@ -1357,10 +1377,12 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
         entry(menu, "copyTo", tr("Copy to…"), this, [this, page, text] { emit copyRequested(page, text); });
         return menu;
     }
-    // Once the menu is gone: it would take the focus back from the speaker's field.
-    entry(menu, "setSpeaker", tr("Set speaker…"), this, [this, page, text] {
-            QTimer::singleShot(0, this, [this, page, text] { editSpeaker(page, text); });
-        })->setShortcut(k_speakerKey);   // shown; the key itself is the text's (keyPressed())
+    const bool panel = m_script.pages[page].texts[text].panel;
+    if (!panel)
+        // Once the menu is gone: it would take the focus back from the speaker's field.
+        entry(menu, "setSpeaker", tr("Set speaker…"), this, [this, page, text] {
+                QTimer::singleShot(0, this, [this, page, text] { editSpeaker(page, text); });
+            })->setShortcut(k_speakerKey);   // shown; the key itself is the text's (keyPressed())
     entry(menu, "addComment", tr("Add comment"), this, [this, page, text] {
         QTimer::singleShot(0, this, [this, page, text] {
             addNote(m_pages[page].texts[text].notes, m_pages[page].texts[text].look.comments.size(),
@@ -1368,11 +1390,28 @@ QMenu* Editor::textMenu(int page, int text, QWidget* parent)
         });
     });
     menu->addSeparator();
-    entry(menu, "addTextBefore", tr("Add text before"), this, [this, page, text] { addText(page, text); });
-    entry(menu, "addTextAfter", tr("Add text after"), this, [this, page, text] { addText(page, text + 1); })
-        ->setShortcut(k_addTextKey);
+    if (panel) {
+        entry(menu, "addTextAfter", tr("Add text"), this, [this, page, text] { addText(page, text + 1); })
+            ->setShortcut(k_addTextKey);
+        entry(menu, "addPanelBefore", tr("Add panel before"), this, [this, page, text] { addPanel(page, text); });
+        entry(menu, "addPanelAfter", tr("Add panel after"), this, [this, page, text] {
+            addPanel(page, text + Script::panelSize(m_script.pages[page], text));   // below its texts
+        });
+    } else {
+        entry(menu, "addTextBefore", tr("Add text before"), this, [this, page, text] { addText(page, text); });
+        entry(menu, "addTextAfter", tr("Add text after"), this, [this, page, text] { addText(page, text + 1); })
+            ->setShortcut(k_addTextKey);
+        entry(menu, "addPanelBefore", tr("Start a panel here"), this, [this, page, text] { addPanel(page, text); });
+        entry(menu, "addPanelAfter", tr("Start a panel after it"), this, [this, page, text] { addPanel(page, text + 1); })
+            ->setShortcut(k_addPanelKey);
+    }
     menu->addSeparator();
-    entry(menu, "deleteText", tr("Delete text"), this, [this, page, text] { deleteText(page, text); });
+    QAction* remove = entry(menu, "deleteText", panel ? tr("Delete panel") : tr("Delete text"), this,
+                            [this, page, text] { deleteText(page, text); });
+    if (panel) {
+        remove->setToolTip(tr("Its texts stay, said in the panel above."));
+        menu->setToolTipsVisible(true);
+    }
     return menu;
 }
 
@@ -1439,8 +1478,8 @@ void Editor::addNote(QWidget* notes, qsizetype nth, const CommentSetter& set)
 void Editor::deleteText(int page, int text)
 {
     commit();
-    m_script.pages[page].texts.removeAt(text);
-    changed(tr("Delete script text"));
+    const bool panel = m_script.pages[page].texts.takeAt(text).panel;
+    changed(panel ? tr("Delete panel") : tr("Delete script text"));
 }
 
 void Editor::stepText(int page, int text, bool down)
@@ -1450,7 +1489,7 @@ void Editor::stepText(int page, int text, bool down)
     if (toPage < 0)
         return;
     m_focusAfter = {toPage, toText};
-    changed(tr("Move script text"));
+    changed(m_script.pages[toPage].texts[toText].panel ? tr("Move panel") : tr("Move script text"));
 }
 
 void Editor::addPage(int before)
@@ -1480,6 +1519,14 @@ void Editor::addText(int page, int before)
     m_script.pages[page].texts.insert(before, Script::Text{});
     m_focusAfter = {page, before};
     changed(tr("Add script text"));
+}
+
+void Editor::addPanel(int page, int before)
+{
+    commit();
+    m_script.pages[page].texts.insert(before, Script::Text{{}, {}, true});
+    m_focusAfter = {page, before};
+    changed(tr("Add panel"));
 }
 
 Editor::PageView Editor::pageBox(int page, const PageLook& look)
@@ -1518,6 +1565,8 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
                               [this, page] { stepPage(page, true); }};
         buttons << Button{QStringLiteral("addText"), QStringLiteral("add-text.svg"), {}, tr("Add text"),
                           [this, page] { addText(page, int(m_script.pages[page].texts.size())); }}
+                << Button{QStringLiteral("addPanel"), QStringLiteral("add-panel.svg"), {}, tr("Add panel"),
+                          [this, page] { addPanel(page, int(m_script.pages[page].texts.size())); }}
                 << Button{QStringLiteral("addPage"), QStringLiteral("add-page.svg"), {}, tr("Add page after"), [this, page] { addPage(page + 1); }}
                 << Button{QStringLiteral("delete"), QStringLiteral("delete.svg"), {},
                           look.grip ? tr("Delete page")
@@ -1551,7 +1600,7 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
     auto* endRow = new QHBoxLayout(end);
     endRow->setContentsMargins(0, 0, 0, 0);
     if (texts == 0)
-        endRow->addWidget(badge(tr("No text on this page yet.")));
+        endRow->addWidget(badge(tr("Nothing on this page yet.")));
     if (!m_readOnly) {
         auto* add = new QPushButton(tr("Add text"));
         add->setObjectName(QStringLiteral("addTextLast"));
@@ -1559,6 +1608,13 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
         connect(add, &QPushButton::clicked, this,
                 [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
         endRow->addWidget(add);
+        auto* panel = new QPushButton(tr("Add panel"));
+        panel->setObjectName(QStringLiteral("addPanelLast"));
+        panel->setFlat(true);
+        panel->setToolTip(tr("What the comic's next panel shows; the texts after it are said in it."));
+        connect(panel, &QPushButton::clicked, this,
+                [this, page] { addPanel(page, int(m_script.pages[page].texts.size())); });
+        endRow->addWidget(panel);
     }
     endRow->addStretch();
     layout->addWidget(end);
@@ -1644,18 +1700,24 @@ Editor::TextView Editor::textBox(int page, int text)
     const MenuMaker menu    = [this, page, text](QWidget* parent) { return textMenu(page, text, parent); };
     Buttons*        buttons = nullptr;
     if (!m_readOnly) {
+        const bool panel = view.look.panel > 0;
         buttons = new Buttons(
-            box, {{QStringLiteral("up"), {}, QChar(k_upGlyph), tr("Move this text up"), [this, page, text] { stepText(page, text, false); }},
-                  {QStringLiteral("down"), {}, QChar(k_downGlyph), tr("Move this text down"),
+            box, {{QStringLiteral("up"), {}, QChar(k_upGlyph),
+                   panel ? tr("Move this panel up, its texts with it") : tr("Move this text up"),
+                   [this, page, text] { stepText(page, text, false); }},
+                  {QStringLiteral("down"), {}, QChar(k_downGlyph),
+                   panel ? tr("Move this panel down, its texts with it") : tr("Move this text down"),
                    [this, page, text] { stepText(page, text, true); }},
-                  {QStringLiteral("addText"), QStringLiteral("add-text.svg"), {}, withKey(tr("Add text after"), k_addTextKey),
+                  {QStringLiteral("addText"), QStringLiteral("add-text.svg"), {},
+                   withKey(panel ? tr("Add text in this panel") : tr("Add text after"), k_addTextKey),
                    [this, page, text] { addText(page, text + 1); }},
-                  {QStringLiteral("delete"), QStringLiteral("delete.svg"), {}, tr("Delete text"),
+                  {QStringLiteral("delete"), QStringLiteral("delete.svg"), {},
+                   panel ? tr("Delete panel; its texts stay, said in the panel above") : tr("Delete text"),
                    [this, page, text] { deleteText(page, text); }}},
             true);
         outer->addWidget(buttons, 0, Qt::AlignTop);
     }
-    outer->addWidget(menuButton(tr("Text actions"), menu), 0, Qt::AlignTop);
+    outer->addWidget(menuButton(view.look.panel > 0 ? tr("Panel actions") : tr("Text actions"), menu), 0, Qt::AlignTop);
     openOnRightClick(box, menu);
     new Hover(box, [this, page, text](bool on) { emit textHovered(on ? page : -1, on ? text : -1); });
     // On the file's side of a diff, a text it may take is dragged onto the script; on the script, it is moved.
@@ -1678,6 +1740,8 @@ Editor::TextView Editor::textBox(int page, int text)
     auto* edit = new QTextEdit;
     edit->setObjectName(QStringLiteral("words"));
     makeFlat(edit, m_script.pages[page].texts[text].text);
+    if (view.look.panel > 0)
+        edit->setPlaceholderText(tr("What this panel shows"));
     layout->addWidget(edit);
     layout->addWidget(view.notes);   // under the text
     view.edit = edit;
@@ -1703,6 +1767,14 @@ QWidget* Editor::badgeRow(int page, int text, const TextLook& look)
     auto* row    = new QWidget;
     auto* badges = new QHBoxLayout(row);
     badges->setContentsMargins(0, 0, 0, 0);
+    if (look.panel > 0) {
+        auto* number = new QLabel(tr("Panel %1").arg(look.panel));
+        number->setObjectName(QStringLiteral("panelNumber"));
+        QFont bold = number->font();
+        bold.setBold(true);
+        number->setFont(bold);
+        badges->addWidget(number);
+    }
     if (!look.speaker.isEmpty()) {
         QWidget* chip = nullptr;
         if (m_readOnly) {
@@ -1859,6 +1931,8 @@ Editor::Spot Editor::dropAt(int y, QRect* line, bool pageBox) const
     int                    before = 0;
     while (before < texts.size() && (texts[before].box->isHidden() || middle(texts[before].box) < y))
         ++before;   // a hidden one (differences only) has no place to show: the drop goes past it
+    if (m_dragged.page >= 0 && m_script.pages[m_dragged.page].texts.value(m_dragged.text).panel)
+        before = Script::panelPlace(m_script.pages[page], before);
     const QWidget* below = before < texts.size() ? texts[before].box : m_pages[page].end;
     lineAt(below, at(below).y());
     return {page, before};
@@ -1921,9 +1995,10 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
     const Spot from = std::exchange(m_dragged, Spot{});
     // Changed once the drag is over: the box dragged is part of the content rebuilt.
     QTimer::singleShot(0, this, [this, from, to] {
+        const bool panel = from.text >= 0 && m_script.pages[from.page].texts[from.text].panel;
         if (from.text < 0 ? Script::movePage(m_script, from.page, to.page)
                           : Script::moveText(m_script, from.page, from.text, to.page, to.text))
-            changed(from.text < 0 ? tr("Move script page") : tr("Move script text"));
+            changed(from.text < 0 ? tr("Move script page") : panel ? tr("Move panel") : tr("Move script text"));
     });
     return true;
 }

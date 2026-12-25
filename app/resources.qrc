@@ -8,6 +8,7 @@
     <file alias="window/close.svg">../icons/window/close.svg</file>
     <file alias="script/add-text.svg">../icons/script/add-text.svg</file>
     <file alias="script/add-page.svg">../icons/script/add-page.svg</file>
+    <file alias="script/add-panel.svg">../icons/script/add-panel.svg</file>
     <file alias="script/delete.svg">../icons/script/delete.svg</file>
     <file alias="diff/only.svg">../icons/diff/only.svg</file>
     <file alias="diff/together.svg">../icons/diff/together.svg</file>

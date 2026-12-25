@@ -76,8 +76,8 @@ bool rewritten(const QString& a, const QString& b)
 
 // The keys two items are paired by: a shared id, or else (texts) an equal text. An item with neither can never be
 // paired by its key, only in order; the two sides' "neither" differ so that they never match each other.
-const QString k_shared(QStringLiteral("=")), k_byText(QStringLiteral("t")), k_importOnly(QStringLiteral("i")),
-    k_projectOnly(QStringLiteral("p"));
+const QString k_shared(QStringLiteral("=")), k_byText(QStringLiteral("t")), k_panel(QStringLiteral("f")),
+    k_importOnly(QStringLiteral("i")), k_projectOnly(QStringLiteral("p"));
 
 QString pageIdOf(const Page& p)
 {
@@ -169,17 +169,28 @@ Range rangeOf(const ImportComparison& c, const Document& project, const Document
     return r;
 }
 
-/**
- * \brief Where in the project's page-box @p onto an imported text-box lands after the project's @p after: right after
- *        it (first, when it stands on another page-box), then past the project's text-boxes alone there. The
- *        script's own stay above what the file brings.
- */
-int placeIn(const ImportComparison& c, int onto, const Address& after)
+//! Where the project's text-boxes alone in its page-box @p onto end after its @p after (its start, when that stands on
+//! another page-box): the lowest an imported text-box before the next pair may stand.
+int lowestIn(const ImportComparison& c, int onto, const Address& after)
 {
     int at = onto == after.page ? after.text + 1 : 0;
     while (at < c.project[onto].size() && c.project[onto][at].isNull())
         ++at;
     return at;
+}
+
+/**
+ * \brief Where in the project's page-box @p onto an imported text-box lands after the project's @p after: past the
+ *        project's text-boxes alone there (lowestIn()), as the script's own stay above what the file brings, but not
+ *        into a further panel: it is said in the one it comes after.
+ */
+int placeIn(const ImportComparison& c, const Document& project, int onto, const Address& after)
+{
+    const int first = onto == after.page ? after.text + 1 : 0, last = lowestIn(c, onto, after);
+    for (int at = std::max(first, 1); at < last; ++at)
+        if (project.pages[onto].texts[at].panel)
+            return at;
+    return last;
 }
 
 /**
@@ -195,8 +206,9 @@ bool land(Document& project, const Document& imported, int page, int text, const
     if (r.first < 0 || onto < r.first || onto > r.last)
         return false;
     const int first = onto == r.after.page ? r.after.text + 1 : 0;   // right after the pair of the one before it
-    const int last  = placeIn(c, onto, r.after);                       // before the next pair
-    project.pages[onto].texts.insert(before < 0 ? last : std::clamp(before, first, last), what);
+    const int last  = lowestIn(c, onto, r.after);                      // before the next pair
+    project.pages[onto].texts.insert(before < 0 ? placeIn(c, project, onto, r.after) : std::clamp(before, first, last),
+                                     what);
     return true;
 }
 
@@ -220,6 +232,8 @@ ImportComparison compareImport(const Document& project, const Document& imported
     for (const Address& a : from)
         theirs.insert(idOf(textOf(imported, a)));
     const auto key = [&](const Text& t, const QSet<ElementId>& other) {
+        if (t.panel)
+            return k_panel + t.text;
         const ElementId id = idOf(t);
         return id && other.contains(id) ? k_shared + id.toHex() : k_byText + t.text;
     };
@@ -234,7 +248,10 @@ ImportComparison compareImport(const Document& project, const Document& imported
     const bool across   = noPages(imported);
     fillGaps(at, to.size(), [&](qsizetype i, qsizetype j) {
         const int pair = c.pages[from[i].page];
-        return (pair < 0 ? across : to[j].page == pair) && rewritten(textOf(imported, from[i]).text, textOf(project, to[j]).text);
+        const Text& theirs = textOf(imported, from[i]);
+        const Text& mine   = textOf(project, to[j]);
+        return (pair < 0 ? across : to[j].page == pair) && theirs.panel == mine.panel
+            && rewritten(theirs.text, mine.text);
     });
 
     for (const Page& p : imported.pages)
@@ -301,7 +318,7 @@ Address landsAt(const Document& project, const Document& imported, int page, int
         return {};
     const int own  = c.pages[page];
     const int onto = own >= r.first && own <= r.last ? own : r.first;
-    return {onto, placeIn(c, onto, r.after)};
+    return {onto, placeIn(c, project, onto, r.after)};
 }
 
 bool take(Document& project, const Document& imported, int page, int text)

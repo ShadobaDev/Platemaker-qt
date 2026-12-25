@@ -12,13 +12,15 @@ namespace Script {
 
 namespace {
 
-constexpr QLatin1StringView k_script("script"), k_pageElement("page"), k_textElement("text"), k_note("note");
+constexpr QLatin1StringView k_script("script"), k_pageElement("page"), k_textElement("text"),
+    k_panelElement("panel"), k_note("note");
 constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 
 // Each element's keys, in the order write() puts them.
 constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter};
 constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
+constexpr std::initializer_list<QLatin1StringView> k_panelKeys{};
 
 bool isBlank(const QString& line)
 {
@@ -185,9 +187,19 @@ private:
                 page.meta.append({Entry::Kind::Comment, {}, readWords(nullptr)});
             else if (ours(k_textElement))
                 readText(page);
+            else if (ours(k_panelElement))
+                readPanel(page);
             else
                 unknown();
         }
+    }
+
+    void readPanel(Page& page)
+    {
+        Text& panel = page.texts.emplace_back();
+        panel.panel = true;
+        readKeys(panel.meta, k_panelKeys);
+        panel.text = readWords(&panel.meta);
     }
 
     void readText(Page& page)
@@ -363,17 +375,55 @@ bool movePage(Document& document, int from, int before)
     return moveBefore(document.pages, from, before);
 }
 
+int panelSize(const Page& page, int panel)
+{
+    int size = 1;
+    while (panel + size < page.texts.size() && !page.texts[panel + size].panel)
+        ++size;
+    return size;
+}
+
+int panelPlace(const Page& page, int before)
+{
+    while (before < page.texts.size() && !page.texts[before].panel)
+        ++before;
+    return before;
+}
+
+namespace {
+
+//! moveText() of a panel, its texts with it.
+bool movePanel(Document& document, int page, int panel, int toPage, int before)
+{
+    QList<Text>& from = document.pages[page].texts;
+    const int    size = panelSize(document.pages[page], panel);
+    int          to   = panelPlace(document.pages[toPage], before);
+    if (page == toPage && to >= panel && to <= panel + size)
+        return false;   // its own place
+    const QList<Text> run = from.mid(panel, size);
+    from.remove(panel, size);
+    if (page == toPage && to > panel)
+        to -= size;
+    for (int i = 0; i < size; ++i)
+        document.pages[toPage].texts.insert(to + i, run[i]);
+    return true;
+}
+
+}  // namespace
+
 bool moveText(Document& document, int page, int text, int toPage, int before)
 {
     const int pages = int(document.pages.size());
     if (page < 0 || page >= pages || toPage < 0 || toPage >= pages)
         return false;
-    if (page == toPage)
-        return moveBefore(document.pages[page].texts, text, before);
     QList<Text>& from = document.pages[page].texts;
     QList<Text>& to   = document.pages[toPage].texts;
     if (text < 0 || text >= from.size() || before < 0 || before > to.size())
         return false;
+    if (from[text].panel)
+        return movePanel(document, page, text, toPage, before);
+    if (page == toPage)
+        return moveBefore(from, text, before);
     to.insert(before, from.takeAt(text));
     return true;
 }
@@ -382,10 +432,23 @@ std::pair<int, int> stepText(Document& document, int page, int text, bool down)
 {
     if (page < 0 || page >= document.pages.size() || text < 0 || text >= document.pages[page].texts.size())
         return {-1, -1};
-    const bool out = down ? text + 1 == document.pages[page].texts.size() : text == 0;
+    const Page& here  = document.pages[page];
+    const bool  panel = here.texts[text].panel;
+    const int   size  = panel ? panelSize(here, text) : 1;
+    int         above = text - 1;   // what it goes above, going up: a panel, the panel before it
+    while (panel && above >= 0 && !here.texts[above].panel)
+        --above;
+    const bool out = down ? text + size == here.texts.size() : above < 0;
     const int  to  = out ? (down ? page + 1 : page - 1) : page;
     if (to < 0 || to >= document.pages.size())
         return {-1, -1};
+    if (panel) {
+        const Page& there  = document.pages[to];
+        const int   next   = !out && down ? panelSize(here, text + size) : 0;   // the panel it goes below
+        const int   before = out ? (down ? 0 : int(there.texts.size())) : down ? text + size + next : above;
+        const int   at     = out ? panelPlace(there, before) : down ? text + next : above;
+        return moveText(document, page, text, to, before) ? std::pair{to, at} : std::pair{-1, -1};
+    }
     const int at = !out ? (down ? text + 1 : text - 1) : down ? 0 : int(document.pages[to].texts.size());
     // moveText() counts where it lands among the texts as they are, this one still in its place.
     if (!moveText(document, page, text, to, !out && down ? text + 2 : at))
@@ -410,7 +473,8 @@ QByteArray write(const Document& document)
         const QString attributes = attributesOf(page.meta, k_pageKeys);
         QList<const Text*> texts;
         for (const Text& t : page.texts)   // one with nothing to write would read back as none
-            if (!attributesOf(t.meta, k_textKeys).isEmpty() || !commentsOf(t.meta).isEmpty() || !t.text.isEmpty())
+            if (t.panel || !attributesOf(t.meta, k_textKeys).isEmpty() || !commentsOf(t.meta).isEmpty()
+                || !t.text.isEmpty())
                 texts << &t;
         if (texts.isEmpty() && commentsOf(page.meta).isEmpty()) {
             w.lines << QString(k_indent, u' ') + u'<' + k_pageElement + attributes + QStringLiteral("/>");
@@ -419,7 +483,8 @@ QByteArray write(const Document& document)
         w.lines << QString(k_indent, u' ') + u'<' + k_pageElement + attributes + u'>';
         w.notes(2, page.meta);
         for (const Text* t : std::as_const(texts))
-            w.element(2, k_textElement, attributesOf(t->meta, k_textKeys), t->meta, t->text);
+            w.element(2, t->panel ? k_panelElement : k_textElement,
+                      attributesOf(t->meta, t->panel ? k_panelKeys : k_textKeys), t->meta, t->text);
         w.lines << QString(k_indent, u' ') + QStringLiteral("</") + k_pageElement + u'>';
     }
     w.lines << QStringLiteral("</script>") << QString();   // the file ends with its last line's newline

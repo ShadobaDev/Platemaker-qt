@@ -115,7 +115,7 @@
       "name": "script_read",
       "title": "read the script",
       "kind": "read",
-      "description": "A project's script (its manuscript: pages, who says what) as Platemaker's XML; script_schema gives the schema it follows, script_write replaces it.",
+      "description": "A project's script (its manuscript: pages, their panels and what each shows, who says what) as Platemaker's XML; script_schema gives the schema it follows, script_write replaces it.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
       }, "required": ["project"]}
@@ -124,7 +124,7 @@
       "name": "script_write",
       "title": "wrote the script",
       "kind": "write",
-      "description": "Replaces a project's script with the XML given, in script_schema's form: what script_read gives, changed. One step the author can undo. A text you add has no id: an id binds a text to a balloon's words, and only Platemaker writes it. Lines the format does not have are left out and named in the answer; XML that is no script changes nothing.",
+      "description": "Replaces a project's script with the XML given, in script_schema's form: what script_read gives, changed. One step the author can undo. A text you add has no id: an id binds a text to a balloon's words, and only Platemaker writes it. A script written ahead of the art is one page without attributes: a panel element for each panel of the comic, saying what it shows (who, where, seen from where), then the texts said in it, beside it and not inside it. Lines the format does not have are left out and named in the answer; XML that is no script changes nothing.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
         "script": {"type": "string", "description": "The whole script, as XML."}

@@ -515,9 +515,14 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     });
     connect(editor, &ScriptEdit::Editor::absentClicked, this,
             [this, projectUid](int absent, bool keepOut) { stripAbsent(projectUid, absent, keepOut); });
-    // A script is made only when the author asks: one page-box per strip page, as one undoable step.
-    connect(editor, &ScriptEdit::Editor::createRequested, this,
-            [this, projectUid] { replaceScript(projectUid, {}, tr("Create script")); });
+    // A script is made only when the author asks: one page-box per strip page, as one undoable step. Written ahead of
+    // the art, it starts with one panel to describe, on a page-box bound to no page.
+    connect(editor, &ScriptEdit::Editor::createRequested, this, [this, projectUid] {
+        Script::Document script;
+        if (scriptStripOf(projectIndexForUid(projectUid)).pages.isEmpty())
+            script.pages = {Script::Page{{}, {Script::Text{{}, {}, true}}}};
+        replaceScript(projectUid, script, tr("Create script"));
+    });
     connect(editor, &ScriptEdit::Editor::importRequested, this, [this, projectUid] { importScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::exportRequested, this, [this, projectUid] { exportScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::textFocused, this,
@@ -1124,7 +1129,7 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
     };
     const auto bottom = [](std::pair<int, int> span) { return span.first + span.second; };
     const auto hidden = [strip](unsigned flags) {
-        return strip->diff()->differencesOnly() && (flags == 0 || flags == Script::Excluded);
+        return strip->diff()->differencesOnly() && Script::settled(flags);
     };
     auto pairs = [both, strip, editor] {
         QList<Diff::PagePair> out;
@@ -1147,7 +1152,7 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
         const Both b = both();
         for (int p = 0; p < b.c.texts.size(); ++p)
             for (int t = 0; t < b.c.texts[p].size(); ++t)
-                if (const unsigned flags = b.c.texts[p][t].flags; flags != 0 && flags != Script::Excluded)
+                if (!Script::settled(b.c.texts[p][t].flags))
                     out.append({false, editor->textSpan(p, t).first,
                                 [strip, editor, s = b.strip, w = b.c.texts[p][t].words, p, t] {
                                     if (w >= 0)
@@ -1186,6 +1191,8 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
             for (int t = 0; t < b.c.texts[p].size(); ++t) {
                 const Script::TextState &state         = b.c.texts[p][t];
                 const auto [rightTop, rightHeight]     = editor->textSpan(p, t);
+                if (state.flags & Script::Panel)
+                    continue;   // the script's alone: it stands for nothing on the strip
                 if (state.words < 0) {
                     // Where ← would put its balloon, made alone; else below the last joined above it.
                     // ponytail: the balloon is fitted to its text at each paint; cache it if a long script drags.

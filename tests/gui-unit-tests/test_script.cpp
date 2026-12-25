@@ -147,7 +147,10 @@ TEST(Script, TheAuthorsExampleIsReadAsWritten)
     EXPECT_EQ(shown[4].text, QStringLiteral("##########\n  +5 HP, a sound effect & a <beep>."));
     for (const Text& t : shown)
         EXPECT_TRUE(idOf(t).isNull()) << "no id written by hand";
-    ASSERT_EQ(format.document.pages[1].texts.size(), 1);
+    const QList<Text>& staged = format.document.pages[1].texts;
+    ASSERT_EQ(staged.size(), 3);
+    EXPECT_TRUE(staged[0].panel && !staged[1].panel && staged[2].panel);
+    EXPECT_EQ(staged[0].text, QStringLiteral("Mara in the doorway, seen from the bridge below. Rain."));
 }
 
 //! Bytes that are not XML, or not a script, are not read at all: why, and at which line.
@@ -364,6 +367,82 @@ TEST(Script, ADraggedBoxStandsWhereItWasDropped)
     EXPECT_EQ(stepText(d, 0, 0, false), At(-1, -1)) << "the script's first text";
     const int last = int(d.pages[2].texts.size()) - 1;
     EXPECT_EQ(stepText(d, 2, last, true), At(-1, -1)) << "the script's last text";
+}
+
+/**
+ * \brief A panel stands before the texts said in it, in the file and in the script: it is read and written in its place
+ *        with its notes, empty or not, and goes with its texts wherever it is moved, always between two panels. A text
+ *        moved alone goes from panel to panel.
+ */
+TEST(Script, APanelGoesWithTheTextsSaidInIt)
+{
+    const QByteArray bytes = write(read(R"(<script>
+  <page>
+    <text>before</text>
+    <panel><note>low sun</note>
+      Mara at the table,
+      seen from the door.
+    </panel>
+    <text>a1</text>
+    <text>a2</text>
+    <panel/>
+    <panel>The cup.</panel>
+    <text>c1</text>
+  </page>
+  <page><panel>Outside.</panel></page>
+</script>)").document);
+    const Reading again = read(bytes);
+    EXPECT_TRUE(again.problems.isEmpty());
+    const Document doc = again.document;
+    EXPECT_EQ(write(doc), bytes);
+    ASSERT_EQ(doc.pages.size(), 2);
+    const QList<Text>& texts = doc.pages[0].texts;
+    ASSERT_EQ(texts.size(), 7) << "an empty panel stays: it parts the texts around it";
+    EXPECT_EQ(texts[1], (Text{{comment("low sun")}, QStringLiteral("Mara at the table,\nseen from the door."), true}));
+    EXPECT_EQ(texts[4], (Text{{}, {}, true}));
+    EXPECT_FALSE(texts[0].panel);
+    EXPECT_TRUE(bytes.contains("\n    <panel/>\n    <panel>The cup.</panel>\n")) << bytes.constData();
+    EXPECT_EQ(read("<script><page><panel id=\"x\">A</panel></page></script>").problems.size(), 1) << "it has no keys yet";
+
+    // By their first letters: A the first panel, B the empty one, C the cup, O outside.
+    const auto shape = [](const Page& p) {
+        QString s;
+        for (const Text& t : p.texts)
+            s += !t.panel ? t.text.first(1) + t.text.last(1) + u' ' : (t.text.isEmpty() ? QStringLiteral("B") : t.text.startsWith(u'M') ? QStringLiteral("A") : t.text.startsWith(u'T') ? QStringLiteral("C") : QStringLiteral("O")) + u' ';
+        return s.trimmed();
+    };
+    EXPECT_EQ(shape(doc.pages[0]), "be A a1 a2 B C c1");
+    EXPECT_EQ(panelSize(doc.pages[0], 1), 3);
+    EXPECT_EQ(panelSize(doc.pages[0], 4), 1);
+
+    Document d = doc;
+    EXPECT_FALSE(moveText(d, 0, 1, 0, 3)) << "onto its own text";
+    EXPECT_FALSE(moveText(d, 0, 1, 0, 0)) << "above every panel: its own place, under the texts of none";
+    EXPECT_TRUE(moveText(d, 0, 1, 0, 6));
+    EXPECT_EQ(shape(d.pages[0]), "be B C c1 A a1 a2") << "dropped among another's texts: after them";
+    EXPECT_TRUE(moveText(d, 0, 2, 0, 0));
+    EXPECT_EQ(shape(d.pages[0]), "be C c1 B A a1 a2");
+    EXPECT_TRUE(moveText(d, 0, 4, 1, 0));
+    EXPECT_EQ(shape(d.pages[0]), "be C c1 B");
+    EXPECT_EQ(shape(d.pages[1]), "A a1 a2 O") << "to another page, whole";
+
+    using At = std::pair<int, int>;
+    d = doc;
+    EXPECT_EQ(stepText(d, 0, 1, true), At(0, 2));
+    EXPECT_EQ(shape(d.pages[0]), "be B A a1 a2 C c1") << "past a whole panel";
+    EXPECT_EQ(stepText(d, 0, 2, true), At(0, 4));
+    EXPECT_EQ(shape(d.pages[0]), "be B C c1 A a1 a2");
+    EXPECT_EQ(stepText(d, 0, 4, true), At(1, 0));
+    EXPECT_EQ(shape(d.pages[1]), "A a1 a2 O") << "to the next page's start";
+    EXPECT_EQ(stepText(d, 1, 0, false), At(0, 4)) << "and back to the end of the one before";
+    EXPECT_EQ(stepText(d, 0, 4, false), At(0, 2));
+    EXPECT_EQ(shape(d.pages[0]), "be B A a1 a2 C c1");
+    EXPECT_EQ(stepText(d, 0, 1, false), At(-1, -1)) << "the script's first panel";
+    EXPECT_EQ(stepText(d, 1, 0, true), At(-1, -1)) << "its last";
+
+    d = doc;
+    EXPECT_EQ(stepText(d, 0, 3, true), At(0, 4));
+    EXPECT_EQ(shape(d.pages[0]), "be A a1 B a2 C c1") << "a text goes into the next panel";
 }
 
 /**

@@ -8,7 +8,8 @@
     elements around it are. It reads without a single problem, so it can be copied and filled in, by hand or by a
     language model. Its schema, script.xsd, is named above, so an XML editor checks the file as it is written.
 
-    A script holds its notes, then its pages; a page its notes, then its texts; a text its notes, then its words.
+    A script holds its notes, then its pages; a page its notes, then its panels and texts; a panel or a text its
+    notes, then its words.
     A note is the author's own comment: shown in Platemaker, never lettered. "chapter" is the project's name,
     written by Platemaker.
   </note>
@@ -50,6 +51,14 @@
   </page>
 
   <page>
+    <panel>
+      <note>
+        A panel: what the comic's panel shows, never lettered. It is optional, and stands before the texts said in it,
+        up to the next panel.
+      </note>
+      Mara in the doorway, seen from the bridge below. Rain.
+    </panel>
     <text>Then go.</text>
+    <panel>Her hand on the rail, close.</panel>
   </page>
 </script>

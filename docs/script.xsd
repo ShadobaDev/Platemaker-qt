@@ -22,6 +22,39 @@
           <xs:documentation>The project's name, written by Platemaker for the reader.</xs:documentation>
         </xs:annotation>
       </xs:attribute>
+      <xs:attribute name="page-size">
+        <xs:annotation>
+          <xs:documentation>
+            The page the chapter is drawn on: width x height in pixels, without its margins: 1600x7680. The height is the one
+            the storyboard's cuts aim at. This and the next two are left out while the project's first canvas profile says it.
+          </xs:documentation>
+        </xs:annotation>
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:pattern value="\s*[1-9][0-9]{0,4}\s*x\s*[1-9][0-9]{0,4}\s*"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="page-margins">
+        <xs:annotation>
+          <xs:documentation>That page's margins in pixels: top, right, bottom, left: 300 300 300 300.</xs:documentation>
+        </xs:annotation>
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:pattern value="\s*[0-9]{1,5}(\s+[0-9]{1,5}){3}\s*"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="page-dpi">
+        <xs:annotation>
+          <xs:documentation>That page's resolution, in dots per inch.</xs:documentation>
+        </xs:annotation>
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:pattern value="\s*[1-9][0-9]{0,4}\s*"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
     </xs:complexType>
     <xs:unique name="pageId">
       <xs:selector xpath="pm:page"/>

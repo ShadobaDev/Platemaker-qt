@@ -1,25 +1,23 @@
 #pragma once
 
+#include "cutting.hpp"
 #include "scriptfile.hpp"
-#include "storyboardstrip.hpp"
 #include "stripdiff.hpp"
 
 #include <QStringList>
 #include <QWidget>
 
-class QCheckBox;
-class QLabel;
-class QPushButton;
-class QSpinBox;
+class StoryboardColumn;
+class StoryboardStrip;
 namespace ScriptEdit {
 class Editor;
 }
 
 /**
- * \brief The *Storyboard* page: the chapter's panels as frames on a strip, and its script beside them.
+ * \brief The *Storyboard* page: the chapter's panels as frames on a strip, between their forms and the script.
  *
- * Both sides are the one script: a frame is kept with its panel (storyboard.hpp). A panel picked on one side is picked on the
- * other. It shows the script it is given and says the script the author made of it; keeping it is the main window's.
+ * All three are the one script: a frame is kept with its panel (storyboard.hpp). A panel picked in one is picked in
+ * the others. It shows the script it is given and says the script the author made of it; keeping it is the main window's.
  * The script editor here is its own, and shows what the Script page's does.
  */
 class StoryboardPage : public QWidget
@@ -28,9 +26,10 @@ class StoryboardPage : public QWidget
 public:
     explicit StoryboardPage(QWidget* parent = nullptr);
 
-    //! Shows @p script, as ScriptEdit::Editor::setScript() takes it, on a strip as wide as @p drawing.
+    //! Shows @p script, as ScriptEdit::Editor::setScript() takes it, drawn on the page it keeps, or on
+    //! @p usual; @p canvases are the profiles there are.
     void setScript(const Script::Document& script, const Script::Strip& strip, const QStringList& fileNames, bool exists,
-                   const Storyboard::Drawing& drawing);
+                   const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases);
 
 signals:
     void edited(const Script::Document& script, const QString& undoText);
@@ -42,21 +41,13 @@ protected:
 
 private:
     void pick(int panel, bool fromScript);
-    void showMeasures();   //!< The boxes say the picked frame's measures.
-    void setMeasures();    //!< The picked frame takes the boxes' measures.
     void addPanel();
-    void cutPages();       //!< *Cut into pages…*: asks how, and cuts.
     //! The panel's place in the script (page-box, text-box); {-1, -1} for none.
     [[nodiscard]] std::pair<int, int> placeOf(int panel) const;
 
     Script::Document    m_script;
-    bool                m_exists = false;
-    Storyboard::Drawing m_drawing;
     bool                m_fitted = false;   //!< The zoom fits the view's width once, at the first look.
-    StoryboardStrip*          m_strip;
+    StoryboardColumn*   m_column;
+    StoryboardStrip*    m_strip;
     ScriptEdit::Editor* m_editor;
-    QSpinBox *          m_zoom, *m_gap, *m_left, *m_width, *m_height;
-    QCheckBox*          m_border;
-    QPushButton *       m_add, *m_cut;
-    QLabel*             m_length;
 };

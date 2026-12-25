@@ -19,21 +19,48 @@
  */
 namespace Storyboard {
 
-//! What the chapter is drawn on: the canvas profile its project has first, and those like it.
+//! The page a chapter is drawn on, in pixels: its size without the margins, the margins, its resolution.
+struct Shape
+{
+    int width = 1600, height = 7680;   //!< The height is the one to aim at: a page ends where the panels let it.
+    int top = 300, right = 300, bottom = 300, left = 300;
+    int dpi = 300;
+
+    [[nodiscard]] int  across() const { return left + right; }
+    [[nodiscard]] int  down() const { return top + bottom; }
+    [[nodiscard]] bool operator==(const Shape& o) const
+    {
+        return width == o.width && height == o.height && top == o.top && right == o.right && bottom == o.bottom && left == o.left
+               && dpi == o.dpi;
+    }
+};
+
+//! A canvas profile there is.
+struct Canvas
+{
+    QString name;
+    Shape   shape;
+};
+
+//! The shape @p script keeps, whatever it does not say taken from @p usual (the project's own).
+[[nodiscard]] Shape shapeOf(const Script::Document& script, const Shape& usual);
+//! @p script keeps @p shape; one like @p usual is not written, so it goes on following the project's.
+void setShape(Script::Document& script, const Shape& shape, const Shape& usual);
+
+//! What the strip is measured by: the page, and the heights there are canvas profiles for.
 struct Drawing
 {
-    //! A canvas profile with the same width and margins.
+    //! A canvas profile as wide as the page, with its margins.
     struct Size
     {
         QString name;
         int     height = 0;   //!< Without the margins.
     };
-    int         width         = 1600;   //!< In pixels, without the margins.
-    int         marginsAcross = 0;      //!< Left and right together.
-    int         marginsDown   = 0;      //!< Top and bottom together.
-    int         height        = 0;      //!< The first profile's; 0 when the project has none.
+    Shape       page;
     QList<Size> sizes;
 };
+//! @p page with those of @p canvases that fit it.
+[[nodiscard]] Drawing drawingOn(const Shape& page, const QList<Canvas>& canvases);
 
 //! What a page may be, in pixels of the drawing. Heights are without the margins.
 struct PageRules

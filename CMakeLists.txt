@@ -177,7 +177,7 @@ qt_add_executable(Platemaker
     widgets/scripteditor/scripteditor.cpp widgets/scripteditor/scripteditor.hpp
     # The storyboard: the script's panels as frames on a strip, before the chapter is drawn.
     widgets/storyboard/cutting.cpp widgets/storyboard/cutting.hpp
-    widgets/storyboard/cutdialog.cpp widgets/storyboard/cutdialog.hpp
+    widgets/storyboard/storyboardcolumn.cpp widgets/storyboard/storyboardcolumn.hpp
     widgets/storyboard/storyboard.cpp widgets/storyboard/storyboard.hpp
     widgets/storyboard/storyboardstrip.cpp widgets/storyboard/storyboardstrip.hpp
     widgets/storyboard/storyboardpage.cpp widgets/storyboard/storyboardpage.hpp
@@ -215,6 +215,7 @@ qt_add_executable(Platemaker
     widgets/numberbox/numberbox.hpp
     widgets/numberbox/numberbox.cpp
     widgets/numberbox/barvalue.hpp
+    widgets/splitterhandles/splitterhandles.hpp
     widgets/profiledistinction/profiledistinction.cpp widgets/profiledistinction/profiledistinction.hpp
     widgets/profileimpact/profileimpact.cpp widgets/profileimpact/profileimpact.hpp
 
@@ -271,6 +272,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/placename
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/wheelguard
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/numberbox
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/splitterhandles
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/pageswitcher
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/barbutton
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profiledistinction

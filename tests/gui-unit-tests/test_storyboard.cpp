@@ -275,6 +275,34 @@ TEST(Cutting, ADrawnPageStaysAsItIs)
  * \brief A cut is moved within the gap it is in, giving to one page what it takes from the other; taken away, the pages
  *        have no height and the panels stay where they stand.
  */
+TEST(Cutting, TheChapterKeepsThePageItIsDrawnOn)
+{
+    const Shape      usual{1600, 5120, 300, 300, 300, 300, 300};
+    Script::Document d = script("<panel/>");
+    EXPECT_EQ(shapeOf(d, usual), usual) << "until it is changed, the project's";
+
+    const Shape own{1400, 9000, 100, 200, 0, 50, 350};
+    setShape(d, own, usual);
+    const auto read = Script::read(Script::write(d));
+    EXPECT_EQ(read.document, d);
+    EXPECT_TRUE(read.problems.isEmpty());
+    EXPECT_EQ(shapeOf(read.document, usual), own);
+    EXPECT_EQ(shapeOf(read.document, Shape{}), own) << "whatever the project's is";
+    setShape(d, usual, usual);
+    EXPECT_EQ(d, script("<panel/>")) << "the project's own is not written";
+
+    const auto odd = Script::read(R"(<script page-size="1600 by 7680" page-margins="1 2 3" page-dpi="0"><page/></script>)");
+    EXPECT_EQ(odd.problems.size(), 3);
+    EXPECT_EQ(shapeOf(odd.document, usual), usual);
+
+    // Profiles as wide and with the same margins are its sizes, whatever their resolution.
+    const QList<Canvas> canvases{{"a", {1600, 7680, 300, 300, 300, 300, 72}}, {"b", {1600, 7680, 200, 300, 300, 300, 300}}, {"c", {800, 5120}}};
+    const Drawing       drawing = drawingOn(usual, canvases);
+    ASSERT_EQ(drawing.sizes.size(), 1);
+    EXPECT_EQ(drawing.sizes[0].name, "a");
+    EXPECT_EQ(drawing.sizes[0].height, 7680);
+}
+
 TEST(Cutting, ACutIsMovedWithinItsGap)
 {
     Script::Document d = column(6, 130, 30);

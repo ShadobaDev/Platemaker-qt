@@ -18,7 +18,7 @@ constexpr QLatin1StringView k_script("script"), k_pageElement("page"), k_textEle
 constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 
 // Each element's keys, in the order write() puts them.
-constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter};
+constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter, k_pageSize, k_pageMargins, k_pageDpi};
 constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId, k_cut};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
 constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_left, k_width, k_height, k_border};
@@ -174,6 +174,11 @@ private:
     {
         Document& doc = m_out.document;
         readKeys(doc.chapter, k_scriptKeys);
+        for (const QLatin1StringView k : {k_pageSize, k_pageMargins, k_pageDpi})
+            if (const QString value = valueOf(doc.chapter, k); !value.isEmpty() && !pageNumbersOf(k, value)) {
+                problem(Problem::Kind::NotAMeasure);
+                setValue(doc.chapter, k, {}, 0);
+            }
         while (nextChild()) {
             if (ours(k_note))
                 doc.chapter.append({Entry::Kind::Comment, {}, readWords(nullptr)});
@@ -362,6 +367,21 @@ QString measured(double fraction)
     if (s.endsWith(u'.'))
         s.chop(1);
     return (s == QLatin1StringView("-0") ? QStringLiteral("0") : s) + u'%';
+}
+
+std::optional<QList<int>> pageNumbersOf(QLatin1StringView key, const QString& value)
+{
+    // Up to five digits, as a measure's: past any canvas. Only a margin may be nothing.
+    static const QRegularExpression size(QStringLiteral(R"(^\s*([1-9]\d{0,4})\s*x\s*([1-9]\d{0,4})\s*$)")),
+        margins(QStringLiteral(R"(^\s*(\d{1,5})\s+(\d{1,5})\s+(\d{1,5})\s+(\d{1,5})\s*$)")),
+        dpi(QStringLiteral(R"(^\s*([1-9]\d{0,4})\s*$)"));
+    const QRegularExpressionMatch m = (key == k_pageSize ? size : key == k_pageMargins ? margins : dpi).match(value);
+    if (!m.hasMatch())
+        return std::nullopt;
+    QList<int> numbers;
+    for (int n = 1; n <= m.lastCapturedIndex(); ++n)
+        numbers.append(m.captured(n).toInt());
+    return numbers;
 }
 
 QStringList commentsOf(const Entries& entries)

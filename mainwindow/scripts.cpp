@@ -21,6 +21,7 @@
 #include <QDropEvent>
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <utility>
 
@@ -619,37 +620,31 @@ void MainWindow::refreshStoryboard(int projectIndex)
     const bool reviewed = m_scriptImports.contains(uid);
     storyboard->setEnabled(!reviewed);
     storyboard->setToolTip(reviewed ? tr("Apply or cancel the script's import first.") : QString());
-    storyboard->setScript(script, strip, files, m_scripts.has(uid), drawingOf(projectIndex));
+    const auto [usual, canvases] = canvasesOf(projectIndex);
+    storyboard->setScript(script, strip, files, m_scripts.has(uid), usual, canvases);
 }
 
-Storyboard::Drawing MainWindow::drawingOf(int projectIndex) const
+std::pair<Storyboard::Shape, QList<Storyboard::Canvas>> MainWindow::canvasesOf(int projectIndex) const
 {
     using Platemaker::Models::CanvasProfile;
-    const auto across = [](const CanvasProfile &p) { return p.margins.left + p.margins.right; };
-    const auto down   = [](const CanvasProfile &p) { return p.margins.top + p.margins.bottom; };
-
-    Storyboard::Drawing    drawing;
-    const CanvasProfile   *first    = nullptr;
-    const auto            &profiles = m_workspace.canvasProfiles();
-    for (const std::string &id : m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].canvasProfileIds()) {
-        const auto it = std::find_if(profiles.begin(), profiles.end(), [&](const CanvasProfile &p) { return p.id == id; });
-        if (it != profiles.end() && it->canvasSize.width > across(*it) && it->canvasSize.height > down(*it)) {
-            first = &*it;
-            break;
+    Storyboard::Shape         usual;   // the project's first profile, or what a new chapter is usually drawn on
+    QList<Storyboard::Canvas> canvases;
+    const auto &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].canvasProfileIds();
+    std::size_t first   = project.size();
+    for (const CanvasProfile &p : m_workspace.canvasProfiles()) {
+        const auto &m = p.margins;
+        const Storyboard::Shape shape{p.canvasSize.width - m.left - m.right, p.canvasSize.height - m.top - m.bottom,
+                                      m.top, m.right, m.bottom, m.left, int(std::lround(p.dpi))};
+        if (shape.width <= 0 || shape.height <= 0)
+            continue;
+        canvases.append({QString::fromStdString(p.name), shape});
+        const auto at = static_cast<std::size_t>(std::find(project.begin(), project.end(), p.id) - project.begin());
+        if (at < first) {
+            first = at;
+            usual = shape;
         }
     }
-    if (first) {
-        drawing.width         = first->canvasSize.width - across(*first);
-        drawing.marginsAcross = across(*first);
-        drawing.marginsDown   = down(*first);
-        drawing.height        = first->canvasSize.height - down(*first);
-    }
-    const Platemaker::Models::Margins margins = first ? first->margins : Platemaker::Models::Margins{};
-    for (const CanvasProfile &p : profiles)
-        if (p.canvasSize.width - across(p) == drawing.width && p.canvasSize.height > down(p) && p.margins.top == margins.top
-            && p.margins.bottom == margins.bottom && p.margins.left == margins.left && p.margins.right == margins.right)
-            drawing.sizes.append({QString::fromStdString(p.name), p.canvasSize.height - down(p)});
-    return drawing;
+    return {usual, canvases};
 }
 
 void MainWindow::replaceScript(const QString &projectUid, Script::Document script, const QString &undoText)
@@ -716,7 +711,7 @@ QStringList MainWindow::scriptProblems(const QList<Script::Problem> &problems)
         case Kind::Unknown: what = tr("something a script file does not have there: left out"); break;
         case Kind::DuplicateId: what = tr("an id another text has already: this text is the script's own"); break;
         case Kind::DuplicatePageId: what = tr("an id another page has already: this page is free"); break;
-        case Kind::NotAMeasure: what = tr("a page's or a panel's measure that is not a per cent (30%): left out"); break;
+        case Kind::NotAMeasure: what = tr("a measure not written as the format has it (30%; a page-size 1600x7680): left out"); break;
         case Kind::NotAnId: what = tr("an id that is not a number in hex: this text is the script's own"); break;
         }
         told << tr("Line %1: %2").arg(p.line).arg(what);

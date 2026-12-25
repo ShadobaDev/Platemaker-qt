@@ -4,6 +4,7 @@
 #include "barbutton.hpp"
 #include "flash.hpp"
 #include "numberbox.hpp"
+#include "splitterhandles.hpp"
 #include "properties/colouradjustment.hpp"
 #include "toolrail/colourpair.hpp"
 #include "toolrail/cursors.hpp"
@@ -90,17 +91,12 @@ namespace {
  * being asked.
  */
 constexpr QLatin1String k_picturePage{"artwork"};
-/**
- * \brief How wide a splitter's grab area is. Wider than the default 1 point, which was as hard to hit as it sounds.
- */
 //! The zoom, in percent of the strip's own pixels: its bounds, where its box's bar ends, and what − and + add.
 constexpr int    k_minZoomPercent    = 2;
 constexpr int    k_maxZoomPercent    = 800;
 constexpr int    k_zoomBarMaxPercent = 400;   //!< 100 % a quarter along the bar; typing and + reach the maximum.
 constexpr int    k_zoomStepPercent   = 10;
 constexpr double k_percent           = 100.0;
-
-constexpr int k_splitterHandlePx = 4;
 
 /**
  * \brief The least the tool's options may be squeezed to. Below this the panel is a heading with no controls under it, which says less than nothing about what the armed tool will do.
@@ -153,28 +149,6 @@ constexpr int k_objectCacheKiB = 2 * 3840 * 2160 * 4 / 1024;
 {
     return panel->minimumSizeHint().width()
          + panel->style()->pixelMetric(QStyle::PM_ScrollBarExtent);   // the bar it will want first
-}
-
-/**
- * \brief Makes @p splitter's handles visible, in the palette's own colours.
- *
- * Neither the native style nor Fusion paints anything on a splitter handle (checked, both), so widening
- * one only widens the gap. Filling it does say where the seam is — and which of the two neighbouring
- * greys reads as a line depends on the theme, so it is chosen the same way `widgets/badge/` chooses a
- * chip's lightness: against the window's own.
- * 
- * \param splitter The splitter to show the handles of.
- */
-void showHandles(QSplitter* splitter)
-{
-    splitter->setHandleWidth(k_splitterHandlePx);
-    const bool darkUi = splitter->palette().color(QPalette::Window).lightnessF() < 0.5;
-    for (int i = 1; i < splitter->count(); ++i) {
-        if (QSplitterHandle* handle = splitter->handle(i)) {
-            handle->setAutoFillBackground(true);
-            handle->setBackgroundRole(darkUi ? QPalette::Midlight : QPalette::Mid);
-        }
-    }
 }
 
 } // namespace

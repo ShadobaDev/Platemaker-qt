@@ -102,8 +102,8 @@ void StoryboardStrip::setScript(const Script::Document& script, const Storyboard
 {
     m_drag.reset();
     m_dragScroll.stop();
-    m_drawing       = drawing;
-    m_drawing.width = std::max(1, drawing.width);
+    m_drawing            = drawing;
+    m_drawing.page.width = std::max(1, drawing.page.width);
     take(script);
     if (m_picked >= m_panels.size())
         m_picked = -1;
@@ -138,6 +138,14 @@ QPointF StoryboardStrip::origin() const
 QRectF StoryboardStrip::shown(const QRectF& r) const
 {
     return {origin() + r.topLeft() * scale(), r.size() * scale()};
+}
+
+void StoryboardStrip::revealPage(int page)
+{
+    if (page < 0 || page >= m_pages.size())
+        return;
+    const double top = m_pages[page].top.value_or(m_panels[m_pages[page].first].rect.top());
+    verticalScrollBar()->setValue(verticalScrollBar()->value() + int(shown({0.0, top, 1.0, 0.0}).top()) - k_room / 2);
 }
 
 void StoryboardStrip::fitBars()
@@ -177,15 +185,15 @@ void StoryboardStrip::setZoom(double zoom)
 
 void StoryboardStrip::fit()
 {
-    zoomAt(double(viewport()->width() - 2 * k_room) / m_drawing.width, {viewport()->width() / 2.0, double(k_room)});
+    zoomAt(double(viewport()->width() - 2 * k_room) / m_drawing.page.width, {viewport()->width() / 2.0, double(k_room)});
 }
 
 void StoryboardStrip::fitPanels()
 {
     constexpr double k_panels = 2.0;   // of the default size: one whole, and what stands above and below it
     const Storyboard::Frame usual;
-    const double      high = (usual.gap + usual.height) * k_panels * m_drawing.width;
-    zoomAt(std::min(double(viewport()->width() - 2 * k_room) / m_drawing.width, (viewport()->height() - k_room) / high),
+    const double      high = (usual.gap + usual.height) * k_panels * m_drawing.page.width;
+    zoomAt(std::min(double(viewport()->width() - 2 * k_room) / m_drawing.page.width, (viewport()->height() - k_room) / high),
            {viewport()->width() / 2.0, double(k_room)});
 }
 
@@ -308,7 +316,7 @@ double StoryboardStrip::stickCut(const Script::Document& script, int box, double
         if (pages[p].box != box || !pages[p].bottom)
             continue;
         for (const Storyboard::Drawing::Size& size : m_drawing.sizes) {
-            const double tall = double(size.height) / m_drawing.width;
+            const double tall = double(size.height) / m_drawing.page.width;
             if (pages[p].top)
                 near(*pages[p].top + tall - *pages[p].bottom);
             if (p + 1 < pages.size() && pages[p + 1].bottom)
@@ -383,7 +391,7 @@ void StoryboardStrip::keyPressEvent(QKeyEvent* event)
         endDrag(false);
         return;
     }
-    const double step = k_arrowStep / m_drawing.width;
+    const double step = k_arrowStep / m_drawing.page.width;
     QPointF      by;
     switch (event->key()) {
     case Qt::Key_Left: by = {-step, 0}; break;
@@ -455,7 +463,7 @@ void StoryboardStrip::drawCut(QPainter& painter, int page) const
         return;
     constexpr double k_past = 14.0;   // the line past the strip's sides: a cut, not a line of the drawing
     const QRectF     r      = shown({0.0, *p.bottom, 1.0, 0.0});
-    const auto       height = p.height(m_drawing.width);
+    const auto       height = p.height(m_drawing.page.width);
     const bool       past   = height && m_tallest > 0 && *height > m_tallest;
     const QColor     colour = past ? k_wrong : k_cut;
     painter.setPen(QPen(colour, 2, Qt::DashLine));

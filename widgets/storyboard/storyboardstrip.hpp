@@ -37,6 +37,7 @@ public:
     [[nodiscard]] int picked() const { return m_picked; }
     //! Picks panel @p panel (-1: none), and with @p reveal scrolls to it.
     void pick(int panel, bool reveal);
+    void revealPage(int page);   //!< Scrolls to where page @p page (of Storyboard::pagesOf()) begins.
 
     [[nodiscard]] double zoom() const { return m_zoom; }
     void setZoom(double zoom);   //!< About the middle of what is seen; 1: a drawing pixel to a screen pixel.
@@ -78,7 +79,7 @@ private:
         bool             moved = false;
     };
 
-    [[nodiscard]] double  scale() const { return m_zoom * m_drawing.width; }   //!< Screen pixels to the strip's width.
+    [[nodiscard]] double  scale() const { return m_zoom * m_drawing.page.width; }   //!< Screen pixels to the strip's width.
     [[nodiscard]] QPointF origin() const;                                     //!< The strip's top left, in the viewport.
     [[nodiscard]] QRectF  shown(const QRectF& onStrip) const;
     [[nodiscard]] QPointF onStrip(QPointF shown) const { return (shown - origin()) / scale(); }

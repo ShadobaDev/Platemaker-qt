@@ -30,6 +30,10 @@ namespace Script {
 
 // The keys Platemaker reads and writes, as the attributes of their element.
 inline constexpr QLatin1StringView k_chapter{"chapter"};   //!< script: the project's name, for the reader.
+// What the chapter's pages are drawn on (Storyboard::Shape), when it is not the project's first canvas profile.
+inline constexpr QLatin1StringView k_pageSize{"page-size"};         //!< script: without margins, `1600x7680`.
+inline constexpr QLatin1StringView k_pageMargins{"page-margins"};   //!< script: top, right, bottom, left: `300 300 300 300`.
+inline constexpr QLatin1StringView k_pageDpi{"page-dpi"};           //!< script: its resolution, `300`.
 inline constexpr QLatin1StringView k_page{"number"};       //!< page: its number in the strip, for the reader.
 inline constexpr QLatin1StringView k_file{"file"};         //!< page: its file's name, for the reader.
 inline constexpr QLatin1StringView k_pageId{"id"};         //!< page: the strip page it is bound to.
@@ -86,6 +90,10 @@ bool setComment(Entries& entries, qsizetype nth, const QString& value);
 //! @p fraction as measureOf() reads it, to a hundredth of a per cent: a sixth of a pixel at 1600 px.
 [[nodiscard]] QString measured(double fraction);
 
+//! @p value of @p key, one of k_pageSize, k_pageMargins and k_pageDpi, as its whole numbers in order; none when it is not
+//! written as that key's is.
+[[nodiscard]] std::optional<QList<int>> pageNumbersOf(QLatin1StringView key, const QString& value);
+
 //! The texts of @p entries' comments, in order.
 [[nodiscard]] QStringList commentsOf(const Entries& entries);
 
@@ -134,7 +142,7 @@ struct Problem
         DuplicateId,       //!< A text's `id` another text has already (the same number).
         DuplicatePageId,   //!< A page's `id` another page has already.
         NotAnId,           //!< A text's `id` that is not a positive 63-bit number in hex.
-        NotAMeasure,       //!< A page's or a panel's measure that measureOf() does not read: left out.
+        NotAMeasure,       //!< A measure that measureOf(), or the script's that pageNumbersOf(), does not read: left out.
     };
 
     int  line = 0;   //!< In the file, from 1.

@@ -221,6 +221,51 @@ void deal(Script::Document& script, int from, int to, const QList<int>& ends)
 
 }  // namespace
 
+Shape shapeOf(const Script::Document& script, const Shape& usual)
+{
+    const auto numbers = [&](QLatin1StringView key) { return Script::pageNumbersOf(key, Script::valueOf(script.chapter, key)); };
+    Shape      shape   = usual;
+    if (const auto size = numbers(Script::k_pageSize)) {
+        shape.width  = size->at(0);
+        shape.height = size->at(1);
+    }
+    if (const auto margins = numbers(Script::k_pageMargins)) {
+        shape.top    = margins->at(0);
+        shape.right  = margins->at(1);
+        shape.bottom = margins->at(2);
+        shape.left   = margins->at(3);
+    }
+    if (const auto dpi = numbers(Script::k_pageDpi))
+        shape.dpi = dpi->at(0);
+    return shape;
+}
+
+void setShape(Script::Document& script, const Shape& shape, const Shape& usual)
+{
+    const bool own = !(shape == usual);
+    const auto set = [&](QLatin1StringView key, const QString& value) {
+        // After what is there already, before the author's notes.
+        Script::setValue(script.chapter, key, own ? value : QString(),
+                         script.chapter.size() - Script::commentsOf(script.chapter).size());
+    };
+    set(Script::k_pageSize, QStringLiteral("%1x%2").arg(shape.width).arg(shape.height));
+    set(Script::k_pageMargins, QStringLiteral("%1 %2 %3 %4").arg(shape.top).arg(shape.right).arg(shape.bottom).arg(shape.left));
+    set(Script::k_pageDpi, QString::number(shape.dpi));
+}
+
+Drawing drawingOn(const Shape& page, const QList<Canvas>& canvases)
+{
+    Drawing out{page, {}};
+    for (const Canvas& c : canvases) {
+        Shape like  = c.shape;
+        like.height = page.height;
+        like.dpi    = page.dpi;   // says nothing of the pixels
+        if (like == page)
+            out.sizes.append({c.name, c.shape.height});
+    }
+    return out;
+}
+
 int PageRules::tallest() const
 {
     const int across = width + marginsAcross;

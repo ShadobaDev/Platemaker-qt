@@ -1,0 +1,90 @@
+#pragma once
+
+#include "cutting.hpp"
+#include "storyboard.hpp"
+
+#include <QTimer>
+#include <QWidget>
+
+class CollapsibleSection;
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QPushButton;
+class QSpinBox;
+class QTreeWidget;
+
+/**
+ * \brief The Storyboard page's left column: the zoom, the forms and the pages.
+ *
+ * The forms: the picked panel's frame; the page the chapter is drawn on, kept in its script (Storyboard::Shape); and what
+ * cutting may do, which is the author's whatever the chapter, and remembered. Under them the pages the storyboard is cut into,
+ * and what cutting it as the forms say would give, told before it is done.
+ *
+ * It shows a script it is given and says the script an edit makes (edited()); keeping it is its owner's.
+ */
+class StoryboardColumn : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit StoryboardColumn(QWidget* parent = nullptr);
+
+    //! Shows @p script (@p exists: the project has one), drawn on @p drawing; @p usual is the project's own page, and
+    //! @p canvases the profiles there are.
+    void setScript(const Script::Document& script, bool exists, const Storyboard::Drawing& drawing,
+                   const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases);
+    void setPicked(int panel);    //!< -1: none.
+    void setZoom(double zoom);    //!< Says it; asks nothing.
+
+    //! The tallest page the drawing program takes.
+    [[nodiscard]] int tallest() const { return rules().tallest(); }
+
+signals:
+    void edited(const Script::Document& script, const QString& undoText);
+    void addPanelRequested();
+    void zoomPicked(double zoom);
+    void fitRequested();
+    void pagePicked(int page);   //!< Of Storyboard::pagesOf().
+    void limitsChanged();        //!< tallest() may be another.
+
+private:
+    [[nodiscard]] QWidget*              zoomControl();
+    [[nodiscard]] QWidget*              panelForm();
+    [[nodiscard]] QWidget*              pageForm();
+    [[nodiscard]] QWidget*              cuttingForm();
+    [[nodiscard]] QWidget*              pagesPart();
+    void                                showFrame();
+    void                                setFrame();   //!< The picked panel takes the form's measures.
+    void                                showShape();
+    void                                setShape();   //!< The chapter is drawn on what the form says.
+    void                                setShape(const Storyboard::Shape& shape);
+    void                                showPages();
+    [[nodiscard]] Storyboard::PageRules rules() const;
+    void                                saveRules();
+    void                                preview();    //!< What cutting would give, tried and told.
+    void                                cut();
+    void                                removeCuts();
+
+    Script::Document          m_script;
+    Script::Document          m_cut;          //!< m_script as preview() cut it.
+    bool                      m_exists = false;
+    Storyboard::Drawing       m_drawing;
+    Storyboard::Shape         m_usual;
+    QList<Storyboard::Canvas> m_canvases;
+    QList<Storyboard::Placed> m_panels;
+    int                       m_picked = -1;
+    QTimer                    m_later;        //!< preview() once the edits pause.
+
+    QSpinBox*           m_zoom;
+    QPushButton*        m_add;
+    CollapsibleSection *m_panelSection, *m_pageSection;
+    QSpinBox *          m_gap, *m_left, *m_width, *m_height;
+    QCheckBox*          m_border;
+    QComboBox*          m_like;
+    QSpinBox *          m_pageWidth, *m_pageHeight, *m_marginTop, *m_marginRight, *m_marginBottom, *m_marginLeft, *m_dpi;
+    QLabel*             m_canvas;
+    QSpinBox *          m_gaps, *m_side, *m_megapixels;
+    QPushButton *       m_cutButton, *m_remove;
+    QLabel*             m_says;
+    QTreeWidget*        m_pages;
+};

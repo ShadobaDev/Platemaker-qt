@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # python -I leaves the script's folder out
@@ -319,6 +320,15 @@ def main():
         laid = b.call("script_read", {"project": PROJECT})[0]
         check(not error and laid.count("<panel") == 2 and 'gap="0%"' in laid,
               "the Storyboard page adds a panel to the script and keeps its frame there", text or laid)
+        b.call("press", {"place": "storyboardCut"})
+        text, error, _ = b.call("press", {"place": "cutOk"})
+        for _ in range(50):   # press answers before it clicks
+            cut = b.call("script_read", {"project": PROJECT})[0]
+            if ' cut="' in cut:
+                break
+            time.sleep(0.1)
+        check(not error and ' cut="' in cut and cut.count("<panel") == 2 and cut.count("<text") == laid.count("<text"),
+              "the storyboard is cut into pages, every panel and text kept", text or cut)
         check(sum(o.get("text") == ["Hey!", "Over here."] for o in objects(b).values()) == 1,
               "the script still knows the balloon written", text)
         b.call("balloon_fit", {"project": PROJECT, "object": said})

@@ -176,6 +176,8 @@ qt_add_executable(Platemaker
     # The script editor: a chapter's manuscript as page-boxes and text-boxes, edited in place.
     widgets/scripteditor/scripteditor.cpp widgets/scripteditor/scripteditor.hpp
     # The storyboard: the script's panels as frames on a strip, before the chapter is drawn.
+    widgets/storyboard/cutting.cpp widgets/storyboard/cutting.hpp
+    widgets/storyboard/cutdialog.cpp widgets/storyboard/cutdialog.hpp
     widgets/storyboard/storyboard.cpp widgets/storyboard/storyboard.hpp
     widgets/storyboard/storyboardstrip.cpp widgets/storyboard/storyboardstrip.hpp
     widgets/storyboard/storyboardpage.cpp widgets/storyboard/storyboardpage.hpp

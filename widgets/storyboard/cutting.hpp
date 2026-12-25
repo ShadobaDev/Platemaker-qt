@@ -1,0 +1,100 @@
+#pragma once
+
+#include "storyboard.hpp"
+
+#include <QList>
+#include <QString>
+
+#include <optional>
+#include <utility>
+
+/**
+ * \brief The storyboard cut into the pages it will be drawn on.
+ *
+ * Pure. A cut is a page-box of the script that says how far below its panels it ends (Script::k_cut), so a page is as
+ * tall as what stands in it: a panel made taller makes its own page taller and leaves every other as it is.
+ *
+ * A page is cut between two panels, never through one. Panels that touch or stand beside or over one another are not
+ * parted.
+ */
+namespace Storyboard {
+
+//! What the chapter is drawn on: the canvas profile its project has first, and those like it.
+struct Drawing
+{
+    //! A canvas profile with the same width and margins.
+    struct Size
+    {
+        QString name;
+        int     height = 0;   //!< Without the margins.
+    };
+    int         width         = 1600;   //!< In pixels, without the margins.
+    int         marginsAcross = 0;      //!< Left and right together.
+    int         marginsDown   = 0;      //!< Top and bottom together.
+    int         height        = 0;      //!< The first profile's; 0 when the project has none.
+    QList<Size> sizes;
+};
+
+//! What a page may be, in pixels of the drawing. Heights are without the margins.
+struct PageRules
+{
+    int        width         = 1600;      //!< The strip's, without the margins.
+    int        marginsAcross = 0;         //!< Left and right together,
+    int        marginsDown   = 0;         //!< top and bottom together.
+    int        target        = 7680;      //!< The height to aim at.
+    int        longestSide   = 16384;     //!< The drawing program's limits, margins included: a side,
+    double     megapixels    = 134.0;     //!< and the whole canvas, in millions of pixels.
+    double     gapChange     = 0.05;      //!< How much a page's gaps may change, for it to be of a size there is.
+    QList<int> sizes;                     //!< The heights there are canvas profiles for.
+
+    //! The tallest page the limits let through; 0 when none is.
+    [[nodiscard]] int tallest() const;
+};
+
+//! A page of the storyboard: a page-box with panels.
+struct Page
+{
+    int                   box    = -1;    //!< In the script.
+    int                   first  = -1;    //!< Its panels, the numbers of the first and the last.
+    int                   last   = -1;
+    double                lowest = 0.0;   //!< The lowest edge of its panels and those before, in widths of the strip.
+    std::optional<double> top;            //!< Where it begins: the page before's end, none while that is not cut.
+    std::optional<double> bottom;         //!< Where it ends; none while it is not cut.
+
+    //! How tall it is on a strip @p width pixels wide; none while either end is not cut.
+    [[nodiscard]] std::optional<int> height(int width) const;
+};
+
+//! The script's page-boxes with panels, on the strip.
+[[nodiscard]] QList<Page> pagesOf(const Script::Document& script);
+
+//! What cutIntoPages() did, or why it did not.
+struct Cut
+{
+    QList<int>          heights;       //!< The pages', in order, those kept among them.
+    QList<int>          newSizes;      //!< Those there is no profile for.
+    double              gapChange = 0.0;   //!< The most a gap was changed by, as a share of it.
+    std::pair<int, int> stuck{-1, -1};     //!< Nothing was cut: these panels stand too close together for a page to hold.
+
+    [[nodiscard]] bool done() const { return stuck.first < 0; }
+};
+
+/**
+ * \brief Cuts @p script's storyboard into pages by @p rules: as near the target height as the gaps allow, of sizes there
+ *        are where they serve, a page's gaps changed together by up to PageRules::gapChange for that.
+ *
+ * The panels of the page-boxes are dealt to the new pages in their order. A page-box that stands for a page of the strip
+ * (Script::k_pageId) is that drawn page's: it stays as it is, its panels and its height with it, and what stands between
+ * two such is cut anew. The script is left as it was when it cannot be (Cut::stuck). The last page may end in empty room.
+ */
+Cut cutIntoPages(Script::Document& script, const PageRules& rules);
+
+//! Moves the end of the page of page-box @p box by @p by widths, within the gap it is in.
+void moveCut(Script::Document& script, int box, double by);
+//! How far moveCut() may move that end, up and down; none for one that is not cut.
+[[nodiscard]] std::optional<std::pair<double, double>> cutReach(const Script::Document& script, int box);
+
+//! Takes every cut away. The page-boxes stay.
+void removeCuts(Script::Document& script);
+
+}  // namespace Storyboard

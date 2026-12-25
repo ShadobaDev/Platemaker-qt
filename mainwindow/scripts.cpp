@@ -619,18 +619,37 @@ void MainWindow::refreshStoryboard(int projectIndex)
     const bool reviewed = m_scriptImports.contains(uid);
     storyboard->setEnabled(!reviewed);
     storyboard->setToolTip(reviewed ? tr("Apply or cancel the script's import first.") : QString());
-    storyboard->setScript(script, strip, files, m_scripts.has(uid), drawingWidthOf(projectIndex));
+    storyboard->setScript(script, strip, files, m_scripts.has(uid), drawingOf(projectIndex));
 }
 
-int MainWindow::drawingWidthOf(int projectIndex) const
+Storyboard::Drawing MainWindow::drawingOf(int projectIndex) const
 {
-    constexpr int k_usual = 1600;   // twice the width a webtoon is published at
-    const auto   &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
-    for (const std::string &id : project.canvasProfileIds())
-        for (const auto &profile : m_workspace.canvasProfiles())
-            if (profile.id == id && profile.canvasSize.width > profile.margins.left + profile.margins.right)
-                return profile.canvasSize.width - profile.margins.left - profile.margins.right;
-    return k_usual;
+    using Platemaker::Models::CanvasProfile;
+    const auto across = [](const CanvasProfile &p) { return p.margins.left + p.margins.right; };
+    const auto down   = [](const CanvasProfile &p) { return p.margins.top + p.margins.bottom; };
+
+    Storyboard::Drawing    drawing;
+    const CanvasProfile   *first    = nullptr;
+    const auto            &profiles = m_workspace.canvasProfiles();
+    for (const std::string &id : m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].canvasProfileIds()) {
+        const auto it = std::find_if(profiles.begin(), profiles.end(), [&](const CanvasProfile &p) { return p.id == id; });
+        if (it != profiles.end() && it->canvasSize.width > across(*it) && it->canvasSize.height > down(*it)) {
+            first = &*it;
+            break;
+        }
+    }
+    if (first) {
+        drawing.width         = first->canvasSize.width - across(*first);
+        drawing.marginsAcross = across(*first);
+        drawing.marginsDown   = down(*first);
+        drawing.height        = first->canvasSize.height - down(*first);
+    }
+    const Platemaker::Models::Margins margins = first ? first->margins : Platemaker::Models::Margins{};
+    for (const CanvasProfile &p : profiles)
+        if (p.canvasSize.width - across(p) == drawing.width && p.canvasSize.height > down(p) && p.margins.top == margins.top
+            && p.margins.bottom == margins.bottom && p.margins.left == margins.left && p.margins.right == margins.right)
+            drawing.sizes.append({QString::fromStdString(p.name), p.canvasSize.height - down(p)});
+    return drawing;
 }
 
 void MainWindow::replaceScript(const QString &projectUid, Script::Document script, const QString &undoText)
@@ -697,7 +716,7 @@ QStringList MainWindow::scriptProblems(const QList<Script::Problem> &problems)
         case Kind::Unknown: what = tr("something a script file does not have there: left out"); break;
         case Kind::DuplicateId: what = tr("an id another text has already: this text is the script's own"); break;
         case Kind::DuplicatePageId: what = tr("an id another page has already: this page is free"); break;
-        case Kind::NotAMeasure: what = tr("a panel's measure that is not a per cent (30%): left out"); break;
+        case Kind::NotAMeasure: what = tr("a page's or a panel's measure that is not a per cent (30%): left out"); break;
         case Kind::NotAnId: what = tr("an id that is not a number in hex: this text is the script's own"); break;
         }
         told << tr("Line %1: %2").arg(p.line).arg(what);

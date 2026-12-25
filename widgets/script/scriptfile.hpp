@@ -37,6 +37,9 @@ inline constexpr QLatin1StringView k_speaker{"speaker"};   //!< text: who says i
 inline constexpr QLatin1StringView k_keptOut{"kept-out"};  //!< text: k_yes for words kept out of the script.
 inline constexpr QLatin1StringView k_id{"id"};             //!< text: the words it is bound to, in hex.
 inline constexpr QLatin1StringView k_yes{"yes"};           //!< The value of k_keptOut that keeps words out.
+//! page: where it ends on the storyboard, below the lowest edge of its panels; none while it is not cut there. A
+//! measure as the panels'.
+inline constexpr QLatin1StringView k_cut{"cut"};
 // A panel's frame on the storyboard (Storyboard::Frame), in per cent of the strip's width: `30%`, `-12.5%`.
 inline constexpr QLatin1StringView k_gap{"gap"};           //!< panel: its top below the lowest edge above it.
 inline constexpr QLatin1StringView k_left{"left"};         //!< panel: its left edge from the strip's.
@@ -131,7 +134,7 @@ struct Problem
         DuplicateId,       //!< A text's `id` another text has already (the same number).
         DuplicatePageId,   //!< A page's `id` another page has already.
         NotAnId,           //!< A text's `id` that is not a positive 63-bit number in hex.
-        NotAMeasure,       //!< A panel's measure that measureOf() does not read: left out.
+        NotAMeasure,       //!< A page's or a panel's measure that measureOf() does not read: left out.
     };
 
     int  line = 0;   //!< In the file, from 1.

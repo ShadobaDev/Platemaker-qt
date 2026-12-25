@@ -325,10 +325,8 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 
 - [~] **Storyboard a chapter before drawing it.** The script's panels are laid out on a strip, and the accepted storyboard
   is cut into page templates to draw on. An optional step before *Pages*. The script has panels already, and the
-  *Storyboard* page lays them out as frames.
-  - Cutting between panels into pages of a wanted shape, within the drawing program's limits (longest side and
-    total pixels, set by the user), reusing the workspace's canvas profiles before making new ones.
-  - A PSD for each page, its panels on a guide layer under the margins' template.
+  *Storyboard* page lays them out as frames and cuts them into pages.
+  - A PSD for each page, with a canvas profile for each new size, its panels on a guide layer under the margins' template.
   - 3D scenes in the frames, as a guide to draw over: a GLB made by an assistant or found elsewhere, its camera,
     lens and light set in the panel (*Edit scene*). Figures posed in Platemaker come later.
 

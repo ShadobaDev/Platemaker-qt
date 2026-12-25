@@ -19,7 +19,7 @@ constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 
 // Each element's keys, in the order write() puts them.
 constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter};
-constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId};
+constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId, k_cut};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
 constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_left, k_width, k_height, k_border};
 
@@ -142,6 +142,16 @@ private:
                 meta.append({Entry::Kind::Pair, QString(k), value});
     }
 
+    //! Tells of the measures @p keys of @p meta that are none, and leaves them out.
+    void dropUnmeasured(Entries& meta, std::initializer_list<QLatin1StringView> keys)
+    {
+        for (const QLatin1StringView k : keys)
+            if (const QString value = valueOf(meta, k); !value.isEmpty() && !measureOf(value)) {
+                problem(Problem::Kind::NotAMeasure);
+                setValue(meta, k, {}, 0);
+            }
+    }
+
     //! The current element's words to its end, its `<note>`s into @p notes; none are allowed when it is null.
     QString readWords(Entries* notes)
     {
@@ -178,6 +188,7 @@ private:
     {
         Page& page = m_out.document.pages.emplace_back();
         readKeys(page.meta, k_pageKeys);
+        dropUnmeasured(page.meta, {k_cut});
         if (const QString id = valueOf(page.meta, k_pageId).toLower(); !id.isEmpty()) {
             if (m_pageIds.contains(id))
                 problem(Problem::Kind::DuplicatePageId);
@@ -200,11 +211,7 @@ private:
         Text& panel = page.texts.emplace_back();
         panel.panel = true;
         readKeys(panel.meta, k_panelKeys);
-        for (const QLatin1StringView k : {k_gap, k_left, k_width, k_height})
-            if (const QString value = valueOf(panel.meta, k); !value.isEmpty() && !measureOf(value)) {
-                problem(Problem::Kind::NotAMeasure);
-                setValue(panel.meta, k, {}, 0);
-            }
+        dropUnmeasured(panel.meta, {k_gap, k_left, k_width, k_height});
         panel.text = readWords(&panel.meta);
     }
 

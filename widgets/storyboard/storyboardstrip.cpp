@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QCursor>
 #include <QKeyEvent>
+#include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -41,8 +42,11 @@ constexpr double k_widest     = 0.62;           //!< A balloon at most this much
 //! Letters smaller than this on the screen are a grey nobody reads: not drawn.
 constexpr double k_smallestLetters = 4.0;
 
+//! A panel's number is never smaller than this on the screen: it is what tells the panels apart from afar.
+constexpr double k_smallestNumber = 11.0;
+
 const QColor k_paper(0xff, 0xff, 0xff), k_panelGround(0xec, 0xee, 0xf1), k_ink(0x20, 0x20, 0x20),
-    k_muted(0x77, 0x7c, 0x85);
+    k_muted(0x77, 0x7c, 0x85), k_cut(0x1f, 0x6f, 0xc4), k_wrong(0xc6, 0x28, 0x28);
 
 QFont lettersOf(const QFont& base, double px)
 {
@@ -76,7 +80,7 @@ Qt::CursorShape cursorOf(Qt::Edges edges, bool inside)
 
 }  // namespace
 
-StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent), m_drawingWidth(1)
+StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent)
 {
     setFrameShape(QFrame::NoFrame);
     setFocusPolicy(Qt::StrongFocus);
@@ -88,11 +92,18 @@ StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent),
     });
 }
 
-void StoryboardStrip::setScript(const Script::Document& script, int drawingWidth)
+void StoryboardStrip::setTallest(int height)
+{
+    m_tallest = height;
+    viewport()->update();
+}
+
+void StoryboardStrip::setScript(const Script::Document& script, const Storyboard::Drawing& drawing)
 {
     m_drag.reset();
     m_dragScroll.stop();
-    m_drawingWidth = std::max(1, drawingWidth);
+    m_drawing       = drawing;
+    m_drawing.width = std::max(1, drawing.width);
     take(script);
     if (m_picked >= m_panels.size())
         m_picked = -1;
@@ -102,6 +113,7 @@ void StoryboardStrip::take(const Script::Document& script)
 {
     m_script = script;
     m_panels = Storyboard::layOut(script);
+    m_pages  = Storyboard::pagesOf(script);
     fitBars();
     viewport()->update();
 }
@@ -165,16 +177,16 @@ void StoryboardStrip::setZoom(double zoom)
 
 void StoryboardStrip::fit()
 {
-    zoomAt(double(viewport()->width() - 2 * k_room) / m_drawingWidth, {viewport()->width() / 2.0, 0.0});
+    zoomAt(double(viewport()->width() - 2 * k_room) / m_drawing.width, {viewport()->width() / 2.0, double(k_room)});
 }
 
 void StoryboardStrip::fitPanels()
 {
     constexpr double k_panels = 2.0;   // of the default size: one whole, and what stands above and below it
     const Storyboard::Frame usual;
-    const double      high = (usual.gap + usual.height) * k_panels * m_drawingWidth;
-    zoomAt(std::min(double(viewport()->width() - 2 * k_room) / m_drawingWidth, (viewport()->height() - k_room) / high),
-           {viewport()->width() / 2.0, 0.0});
+    const double      high = (usual.gap + usual.height) * k_panels * m_drawing.width;
+    zoomAt(std::min(double(viewport()->width() - 2 * k_room) / m_drawing.width, (viewport()->height() - k_room) / high),
+           {viewport()->width() / 2.0, double(k_room)});
 }
 
 StoryboardStrip::Hit StoryboardStrip::hitAt(QPointF at) const
@@ -198,6 +210,9 @@ StoryboardStrip::Hit StoryboardStrip::hitAt(QPointF at) const
     if (m_picked >= 0)
         if (const Qt::Edges edges = edgesOf(m_picked))
             return {m_picked, edges};
+    for (const Storyboard::Page& page : m_pages)
+        if (page.bottom && std::abs(at.y() - shown({0.0, *page.bottom, 1.0, 0.0}).top()) <= k_edgeReach)
+            return {-1, {}, page.box};
     for (int p = int(m_panels.size()) - 1; p >= 0; --p)
         if (const Qt::Edges edges = edgesOf(p); edges || shown(m_panels[p].rect).contains(at))
             return {p, edges};
@@ -214,10 +229,12 @@ void StoryboardStrip::mousePressEvent(QMouseEvent* event)
     if (event->button() != Qt::LeftButton)
         return;
     const Hit hit = hitAt(event->position());
-    pick(hit.panel, false);
-    emit pickedByHand(hit.panel);
+    if (hit.cut < 0) {
+        pick(hit.panel, false);
+        emit pickedByHand(hit.panel);
+    }
     // The owner may have given the script back meanwhile: the drag starts from what is shown now.
-    if (hit.panel >= 0 && hit.panel < m_panels.size())
+    if ((hit.panel >= 0 && hit.panel < m_panels.size()) || hit.cut >= 0)
         m_drag = Drag{hit, onStrip(event->position()), m_script};
 }
 
@@ -233,7 +250,7 @@ void StoryboardStrip::mouseMoveEvent(QMouseEvent* event)
     }
     if (!m_drag) {
         const Hit hit = hitAt(at);
-        viewport()->setCursor(cursorOf(hit.edges, hit.panel >= 0));
+        viewport()->setCursor(hit.cut >= 0 ? Qt::SplitVCursor : cursorOf(hit.edges, hit.panel >= 0));
         return;
     }
     if (!m_drag->moved
@@ -252,7 +269,14 @@ void StoryboardStrip::drag(QPointF at, bool alone)
 {
     if (!m_drag)
         return;
-    const auto [panel, edges] = m_drag->hit;
+    const auto [panel, edges, cut] = m_drag->hit;
+    if (cut >= 0) {
+        Script::Document script = m_drag->before;
+        const double     by     = (onStrip(at) - m_drag->from).y();
+        Storyboard::moveCut(script, cut, by + stickCut(m_drag->before, cut, by));
+        take(script);
+        return;
+    }
     const QRectF was          = Storyboard::layOut(m_drag->before)[panel].rect;
     QPointF      by           = onStrip(at) - m_drag->from;
     const double reach        = k_stickReach / scale();
@@ -270,6 +294,30 @@ void StoryboardStrip::drag(QPointF at, bool alone)
     take(script);
 }
 
+double StoryboardStrip::stickCut(const Script::Document& script, int box, double by) const
+{
+    const QList<Storyboard::Page> pages = Storyboard::pagesOf(script);
+    double                        nearest = k_stickReach / scale(), more = 0.0;
+    const auto                    near = [&](double wanted) {
+        if (std::abs(wanted - by) < nearest) {
+            nearest = std::abs(wanted - by);
+            more    = wanted - by;
+        }
+    };
+    for (int p = 0; p < pages.size(); ++p) {
+        if (pages[p].box != box || !pages[p].bottom)
+            continue;
+        for (const Storyboard::Drawing::Size& size : m_drawing.sizes) {
+            const double tall = double(size.height) / m_drawing.width;
+            if (pages[p].top)
+                near(*pages[p].top + tall - *pages[p].bottom);
+            if (p + 1 < pages.size() && pages[p + 1].bottom)
+                near(*pages[p + 1].bottom - tall - *pages[p].bottom);
+        }
+    }
+    return more;
+}
+
 void StoryboardStrip::endDrag(bool keep)
 {
     if (!m_drag)
@@ -282,8 +330,14 @@ void StoryboardStrip::endDrag(bool keep)
         take(done.before);
         return;
     }
-    if (done.moved && !(now == done.before))
+    if (!done.moved || now == done.before)
+        return;
+    if (done.hit.cut >= 0) {
+        const auto page = std::find_if(m_pages.cbegin(), m_pages.cend(), [&](const Storyboard::Page& p) { return p.box == done.hit.cut; });
+        emit edited(now, tr("Move the end of page %1").arg(page - m_pages.cbegin() + 1));
+    } else {
         emit edited(now, (done.hit.edges ? tr("Resize panel %1") : tr("Move panel %1")).arg(done.hit.panel + 1));
+    }
 }
 
 void StoryboardStrip::mouseReleaseEvent(QMouseEvent* event)
@@ -293,7 +347,7 @@ void StoryboardStrip::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton)
         endDrag(true);
     const Hit hit = hitAt(event->position());
-    viewport()->setCursor(cursorOf(hit.edges, hit.panel >= 0));
+    viewport()->setCursor(hit.cut >= 0 ? Qt::SplitVCursor : cursorOf(hit.edges, hit.panel >= 0));
 }
 
 void StoryboardStrip::mouseDoubleClickEvent(QMouseEvent* event)
@@ -329,7 +383,7 @@ void StoryboardStrip::keyPressEvent(QKeyEvent* event)
         endDrag(false);
         return;
     }
-    const double step = k_arrowStep / m_drawingWidth;
+    const double step = k_arrowStep / m_drawing.width;
     QPointF      by;
     switch (event->key()) {
     case Qt::Key_Left: by = {-step, 0}; break;
@@ -376,6 +430,8 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
     // Over every frame: a balloon may reach out of its own.
     for (int p = 0; p < m_panels.size(); ++p)
         drawWords(painter, p);
+    for (int p = 0; p < m_pages.size(); ++p)
+        drawCut(painter, p);
 
     if (m_picked < 0)
         return;
@@ -392,6 +448,39 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
                 painter.drawRect(QRectF(x - k_handle / 2, y - k_handle / 2, k_handle, k_handle));
 }
 
+void StoryboardStrip::drawCut(QPainter& painter, int page) const
+{
+    const Storyboard::Page& p = m_pages[page];
+    if (!p.bottom)
+        return;
+    constexpr double k_past = 14.0;   // the line past the strip's sides: a cut, not a line of the drawing
+    const QRectF     r      = shown({0.0, *p.bottom, 1.0, 0.0});
+    const auto       height = p.height(m_drawing.width);
+    const bool       past   = height && m_tallest > 0 && *height > m_tallest;
+    const QColor     colour = past ? k_wrong : k_cut;
+    painter.setPen(QPen(colour, 2, Qt::DashLine));
+    painter.drawLine(QPointF(r.left() - k_past, r.top()), QPointF(r.right() + k_past, r.top()));
+
+    QString says = tr("Page %1").arg(page + 1);
+    if (height) {
+        says += tr("  %1 px").arg(QLocale().toString(*height));
+        const auto size = std::find_if(m_drawing.sizes.cbegin(), m_drawing.sizes.cend(),
+                                       [&](const Storyboard::Drawing::Size& s) { return s.height == *height; });
+        says += past ? tr("  too tall") : size != m_drawing.sizes.cend() ? u"  " + size->name : tr("  new size");
+    }
+    painter.setFont(font());
+    const QFontMetricsF metrics(font());
+    const QSizeF        tag(metrics.horizontalAdvance(says) + metrics.height(), metrics.height() * 1.3);
+    // Beside the strip while there is room, else on its right end: above the line, on the page it speaks of.
+    const bool   beside = r.right() + k_past + tag.width() <= viewport()->width();
+    const QRectF at(QPointF(beside ? r.right() + k_past : r.right() - tag.width(), r.top() - tag.height()), tag);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(colour);
+    painter.drawRoundedRect(at, 3, 3);
+    painter.setPen(k_paper);
+    painter.drawText(at, Qt::AlignCenter, says);
+}
+
 void StoryboardStrip::drawPanel(QPainter& painter, int panel) const
 {
     const Storyboard::Placed& placed = m_panels[panel];
@@ -403,7 +492,7 @@ void StoryboardStrip::drawPanel(QPainter& painter, int panel) const
     painter.drawRect(r);
 
     // Its number, readable at any zoom, in the corner.
-    painter.setFont(lettersOf(font(), std::max(11.0, k_letters * scale())));
+    painter.setFont(lettersOf(font(), std::max(k_smallestNumber, k_letters * scale())));
     const QString number = QString::number(panel + 1);
     const double  side   = painter.fontMetrics().height() * 1.25;
     const QRectF  tag(r.topLeft(), QSizeF(std::max(side, painter.fontMetrics().horizontalAdvance(number) + side / 2), side));
@@ -433,7 +522,7 @@ void StoryboardStrip::drawWords(QPainter& painter, int panel) const
     const QRectF r = shown(placed.rect);
     painter.setFont(lettersOf(font(), k_letters * scale()));
     const double em = k_letters * scale(), inset = k_inset * scale();
-    double       y  = r.top() + 2.5 * em;   // under its number
+    double       y  = r.top() + std::max(2.5 * em, 2.0 * k_smallestNumber);   // under its number
     bool         left = true;
     QString      speaker = Script::valueOf(texts[placed.text + 1].meta, Script::k_speaker);
     for (int t = placed.text + 1; t < end; ++t) {

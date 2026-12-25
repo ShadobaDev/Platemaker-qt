@@ -2,6 +2,7 @@
 
 #include "storyboard.hpp"
 #include "storyboardstrip.hpp"
+#include "cutdialog.hpp"
 #include "scripteditor.hpp"
 
 #include <QCheckBox>
@@ -15,6 +16,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -46,6 +48,9 @@ StoryboardPage::StoryboardPage(QWidget* parent) : QWidget(parent), m_strip(new S
     fit->setToolTip(tr("The strip as wide as the view"));
     m_add = new QPushButton(tr("Add panel"));
     m_add->setObjectName(QStringLiteral("storyboardAddPanel"));
+    m_cut = new QPushButton(tr("Cut into pages…"));
+    m_cut->setObjectName(QStringLiteral("storyboardCut"));
+    m_cut->setToolTip(tr("Parts the strip into the pages you will draw, between the panels"));
     m_length = new QLabel;
     m_length->setEnabled(false);   // muted
 
@@ -62,6 +67,7 @@ StoryboardPage::StoryboardPage(QWidget* parent) : QWidget(parent), m_strip(new S
     view->addWidget(m_zoom);
     view->addWidget(fit);
     view->addWidget(m_add);
+    view->addWidget(m_cut);
     view->addStretch();
     view->addWidget(m_length);
     auto* measures = new QHBoxLayout;
@@ -102,6 +108,7 @@ StoryboardPage::StoryboardPage(QWidget* parent) : QWidget(parent), m_strip(new S
     connect(m_zoom, &QSpinBox::valueChanged, this, [this](int percent) { m_strip->setZoom(percent / k_percent); });
     connect(fit, &QPushButton::clicked, m_strip, &StoryboardStrip::fit);
     connect(m_add, &QPushButton::clicked, this, &StoryboardPage::addPanel);
+    connect(m_cut, &QPushButton::clicked, this, &StoryboardPage::cutPages);
     for (const QSpinBox* b : {m_gap, m_left, m_width, m_height})
         connect(b, &QSpinBox::valueChanged, this, &StoryboardPage::setMeasures);
     connect(m_border, &QCheckBox::toggled, this, &StoryboardPage::setMeasures);
@@ -114,19 +121,24 @@ StoryboardPage::StoryboardPage(QWidget* parent) : QWidget(parent), m_strip(new S
 }
 
 void StoryboardPage::setScript(const Script::Document& script, const Script::Strip& strip, const QStringList& fileNames,
-                        bool exists, int drawingWidth)
+                        bool exists, const Storyboard::Drawing& drawing)
 {
     m_script       = script;
     m_exists       = exists;
-    m_drawingWidth = drawingWidth;
+    m_drawing      = drawing;
     m_editor->setScript(script, strip, fileNames, exists);
-    m_strip->setScript(script, drawingWidth);
+    m_strip->setScript(script, drawing);
+    m_strip->setTallest(CutDialog::savedRules(drawing).tallest());
     m_add->setEnabled(exists);
     m_add->setToolTip(exists ? tr("After the picked panel, or the last") : tr("Make the script first, beside."));
+    m_cut->setEnabled(!m_strip->panels().isEmpty());
+    const auto pages = Storyboard::pagesOf(script);
+    const auto cut   = std::count_if(pages.cbegin(), pages.cend(), [](const Storyboard::Page& p) { return p.bottom.has_value(); });
     m_length->setText(m_strip->panels().isEmpty()
                           ? tr("No panels yet")
-                          : tr("%n panel(s), %1 px", nullptr, int(m_strip->panels().size()))
-                                .arg(QLocale().toString(qlonglong(std::llround(Storyboard::lengthOf(m_strip->panels()) * drawingWidth)))));
+                          : (cut > 0 ? tr("%n page(s), ", nullptr, int(cut)) : QString())
+                                + tr("%n panel(s), %1 px", nullptr, int(m_strip->panels().size()))
+                                .arg(QLocale().toString(qlonglong(std::llround(Storyboard::lengthOf(m_strip->panels()) * drawing.width)))));
     showMeasures();
 }
 
@@ -166,7 +178,7 @@ void StoryboardPage::showMeasures()
     const auto  frame  = any ? panels[panel].frame : Storyboard::Frame{};
     for (const auto& [b, v] : {std::pair{m_gap, frame.gap}, {m_left, frame.left}, {m_width, frame.width}, {m_height, frame.height}}) {
         const QSignalBlocker quiet(b);
-        b->setValue(int(std::lround(v * m_drawingWidth)));
+        b->setValue(int(std::lround(v * m_drawing.width)));
         b->setEnabled(any);
     }
     const QSignalBlocker quiet(m_border);
@@ -178,14 +190,14 @@ void StoryboardPage::setMeasures()
 {
     const auto& panels = m_strip->panels();
     const int   panel  = m_strip->picked();
-    if (panel < 0 || panel >= panels.size() || m_drawingWidth <= 0)
+    if (panel < 0 || panel >= panels.size() || m_drawing.width <= 0)
         return;
     // Only what was changed: the others keep the hundredths of a per cent a pixel does not show.
     Storyboard::Frame       frame = panels[panel].frame;
     const Storyboard::Frame was   = frame;
     const auto        take  = [this](const QSpinBox* b, double& into) {
-        if (b->value() != int(std::lround(into * m_drawingWidth)))
-            into = double(b->value()) / m_drawingWidth;
+        if (b->value() != int(std::lround(into * m_drawing.width)))
+            into = double(b->value()) / m_drawing.width;
     };
     take(m_gap, frame.gap);
     take(m_left, frame.left);
@@ -212,4 +224,12 @@ void StoryboardPage::addPanel()
     m_strip->pick(Storyboard::panelAt(m_strip->panels(), page, text), true);
     showMeasures();
     m_editor->reveal(page, text, true);
+}
+
+void StoryboardPage::cutPages()
+{
+    CutDialog ask(m_script, m_drawing, this);
+    if (ask.exec() == QDialog::Accepted && !(ask.script() == m_script))
+        emit edited(ask.script(), ask.removed() ? tr("Remove the cuts") : tr("Cut into pages"));
+    m_strip->setTallest(CutDialog::savedRules(m_drawing).tallest());
 }

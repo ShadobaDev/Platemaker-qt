@@ -7,6 +7,9 @@
 - **A storyboard, before drawing.** The new **Storyboard** page lays the script's panels out as frames on a strip, the
   script beside them, with each panel's words drawn about as large as balloons will be. Drag a frame to move it, its
   edges to resize it: what is below follows (**Alt** leaves it in place). The storyboard is kept in the script.
+- **The storyboard cut into pages.** **Cut into pages…** ends each page between two panels, never through one, near the
+  height you ask for and within your drawing program's limits. It uses the sizes of your canvas profiles before new ones.
+  Drag a cut line to move it.
 - **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with
   the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.

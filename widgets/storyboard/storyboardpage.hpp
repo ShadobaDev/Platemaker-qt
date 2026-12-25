@@ -1,12 +1,12 @@
 #pragma once
 
 #include "scriptfile.hpp"
+#include "storyboardstrip.hpp"
 #include "stripdiff.hpp"
 
 #include <QStringList>
 #include <QWidget>
 
-class StoryboardStrip;
 class QCheckBox;
 class QLabel;
 class QPushButton;
@@ -28,9 +28,9 @@ class StoryboardPage : public QWidget
 public:
     explicit StoryboardPage(QWidget* parent = nullptr);
 
-    //! Shows @p script, as ScriptEdit::Editor::setScript() takes it, on a strip drawn @p drawingWidth pixels wide.
+    //! Shows @p script, as ScriptEdit::Editor::setScript() takes it, on a strip as wide as @p drawing.
     void setScript(const Script::Document& script, const Script::Strip& strip, const QStringList& fileNames, bool exists,
-                   int drawingWidth);
+                   const Storyboard::Drawing& drawing);
 
 signals:
     void edited(const Script::Document& script, const QString& undoText);
@@ -45,17 +45,18 @@ private:
     void showMeasures();   //!< The boxes say the picked frame's measures.
     void setMeasures();    //!< The picked frame takes the boxes' measures.
     void addPanel();
+    void cutPages();       //!< *Cut into pages…*: asks how, and cuts.
     //! The panel's place in the script (page-box, text-box); {-1, -1} for none.
     [[nodiscard]] std::pair<int, int> placeOf(int panel) const;
 
     Script::Document    m_script;
     bool                m_exists = false;
-    int                 m_drawingWidth = 0;
+    Storyboard::Drawing m_drawing;
     bool                m_fitted = false;   //!< The zoom fits the view's width once, at the first look.
     StoryboardStrip*          m_strip;
     ScriptEdit::Editor* m_editor;
     QSpinBox *          m_zoom, *m_gap, *m_left, *m_width, *m_height;
     QCheckBox*          m_border;
-    QPushButton*        m_add;
+    QPushButton *       m_add, *m_cut;
     QLabel*             m_length;
 };

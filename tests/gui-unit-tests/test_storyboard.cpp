@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
-#include "storyboard.hpp"
+#include "cutting.hpp"
+
+#include <algorithm>
 
 using namespace Storyboard;
 
@@ -114,4 +116,183 @@ TEST(Storyboard, AFrameIsKeptWithItsPanel)
     const Frame frame = layOut(bad.document)[0].frame;
     EXPECT_NEAR(frame.gap, Frame{}.gap, k_near);
     EXPECT_NEAR(frame.width, Frame{}.width, k_near) << "a width no frame can have";
+}
+
+namespace {
+
+//! The pages' heights on a strip 1600 px wide; -1 for one not cut.
+QList<int> heights(const Script::Document& d)
+{
+    QList<int> out;
+    for (const Page& p : pagesOf(d))
+        out << p.height(1600).value_or(-1);
+    return out;
+}
+
+//! @p n panels as tall as @p height and as far apart as @p gap, in per cent, all on one page-box.
+Script::Document column(int n, int height, int gap)
+{
+    QByteArray panels;
+    for (int i = 0; i < n; ++i)
+        panels += QByteArrayLiteral("<panel gap=\"") + QByteArray::number(gap) + "%\" height=\"" + QByteArray::number(height)
+                + "%\"/><text>t" + QByteArray::number(i) + "</text>";
+    return script(panels.constData());
+}
+
+//! No page of @p d ends within one of its panels.
+bool cutsBetweenPanels(const Script::Document& d)
+{
+    for (const Page& page : pagesOf(d))
+        for (const Placed& p : layOut(d))
+            if (page.bottom && *page.bottom > p.rect.top() + k_near && *page.bottom < p.rect.bottom() - k_near)
+                return false;
+    return true;
+}
+
+}  // namespace
+
+/**
+ * \brief A storyboard is cut between its panels into pages near the target height, of sizes there are profiles for where
+ *        the gaps allow, each gap changed by no more than was let. Every panel keeps its words, and a panel made taller
+ *        afterwards changes its own page alone.
+ */
+TEST(Cutting, PagesAreCutBetweenPanelsAtSizesThereAre)
+{
+    PageRules rules;
+    rules.sizes = {7680};
+    Script::Document d = column(9, 130, 30);   // three to a page
+    Cut              c = cutIntoPages(d, rules);
+    ASSERT_TRUE(c.done());
+    EXPECT_EQ(c.heights, (QList<int>{7680, 7680, 7680}));
+    EXPECT_TRUE(c.newSizes.isEmpty());
+    EXPECT_EQ(heights(d), c.heights);
+    EXPECT_LE(c.gapChange, rules.gapChange + k_near);
+    EXPECT_TRUE(cutsBetweenPanels(d));
+    ASSERT_EQ(d.pages.size(), 3);
+    EXPECT_EQ(d.pages[1].texts.size(), 6);
+    EXPECT_EQ(d.pages[1].texts[1].text, QStringLiteral("t3"));
+    EXPECT_EQ(Script::read(Script::write(d)).document, d) << "the cuts are kept in the script";
+
+    resize(d, 4, Qt::BottomEdge, {0, 0.25}, false);
+    EXPECT_EQ(heights(d), (QList<int>{7680, 8080, 7680})) << "its own page alone";
+    EXPECT_TRUE(cutsBetweenPanels(d));
+
+    // Uneven panels: the gaps give a little, and the sizes are few.
+    Script::Document uneven = script(R"(<panel height="70%"/><panel gap="25%" height="155%"/><panel gap="40%" height="60%"/>
+        <panel gap="20%" height="210%"/><panel gap="35%" height="95%"/><panel gap="30%" height="90%"/><panel gap="45%" height="120%"/>
+        <panel gap="25%" height="180%"/><panel gap="30%" height="75%"/><panel gap="35%" height="140%"/>)");
+    const QList<Placed> before = layOut(uneven);
+    c = cutIntoPages(uneven, rules);
+    ASSERT_TRUE(c.done());
+    EXPECT_EQ(heights(uneven), c.heights);
+    EXPECT_LE(c.gapChange, rules.gapChange + k_near);
+    EXPECT_LE(c.newSizes.size(), 2);
+    EXPECT_TRUE(cutsBetweenPanels(uneven));
+    const QList<Placed> after = layOut(uneven);
+    for (int p = 1; p < before.size(); ++p)
+        EXPECT_NEAR(after[p].frame.gap, before[p].frame.gap, before[p].frame.gap * rules.gapChange + 2 * k_near) << "gap above " << p + 1;
+
+    rules.gapChange = 0.0;
+    uneven          = column(9, 130, 30);
+    ASSERT_TRUE(cutIntoPages(uneven, rules).done());
+    for (const Placed& p : layOut(uneven))
+        EXPECT_NEAR(p.frame.gap, 0.30, k_near) << "no gap changed when none may be";
+
+    Script::Document one = script("<panel/>");
+    EXPECT_EQ(cutIntoPages(one, PageRules{}).heights.size(), 1);
+    Script::Document none;
+    EXPECT_TRUE(cutIntoPages(none, PageRules{}).heights.isEmpty());
+}
+
+/**
+ * \brief Panels that touch, or stand beside one another, share a page. A page is never past what the drawing program
+ *        takes, margins included; panels that would need one are named and nothing is cut.
+ */
+TEST(Cutting, APageIsNeverPastTheLimits)
+{
+    PageRules rules;
+    EXPECT_EQ(rules.tallest(), 16384);
+    rules.marginsAcross = rules.marginsDown = 400;
+    EXPECT_EQ(rules.tallest(), 15984);
+    rules.megapixels = 20.0;
+    EXPECT_EQ(rules.tallest(), 10000 - 400) << "20 million pixels, 2000 across";
+    rules.width = 20000;
+    EXPECT_EQ(rules.tallest(), 0);
+
+    rules             = PageRules{};
+    rules.longestSide = 8000;
+    // 500 % of 1600 px is 8000: a panel as tall as the limit, alone on its page with no gap at its sides.
+    Script::Document fits = script(R"(<panel gap="0%" height="500%"/>)");
+    EXPECT_EQ(cutIntoPages(fits, rules).heights, QList<int>{8000});
+    Script::Document past = script(R"(<panel gap="0%" height="100%"/><panel gap="20%" height="500.1%"/><panel/>)");
+    const Script::Document was = past;
+    Cut c = cutIntoPages(past, rules);
+    EXPECT_FALSE(c.done());
+    EXPECT_EQ(c.stuck, (std::pair{1, 1}));
+    EXPECT_EQ(past, was) << "left as it was";
+
+    Script::Document touching = script(R"(<panel/><panel gap="0%" height="200%"/><panel gap="-200%" left="50%" height="200%"/>
+        <panel gap="1%" height="200%"/><panel gap="30%"/>)");
+    c = cutIntoPages(touching, rules);
+    EXPECT_EQ(c.stuck, (std::pair{0, 3})) << "together they are taller than a page may be";
+    rules.longestSide = 16384;
+    c = cutIntoPages(touching, rules);
+    ASSERT_TRUE(c.done());
+    EXPECT_GE(pagesOf(touching)[0].last, 3) << "and with room for them, on one page";
+}
+
+/**
+ * \brief A page that is drawn (its page-box stands for a page of the strip) keeps its panels and its height, and the pages
+ *        after it theirs, however what is between is cut again.
+ */
+TEST(Cutting, ADrawnPageStaysAsItIs)
+{
+    PageRules        rules;
+    Script::Document d = column(12, 130, 30);
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    ASSERT_EQ(heights(d), (QList<int>{7680, 7680, 7680, 7680}));
+    Script::setValue(d.pages[2].meta, Script::k_pageId, QStringLiteral("file-3"), 0);
+    const Script::Page drawn = d.pages[2];
+
+    addPanel(d, 1);
+    resize(d, 1, Qt::BottomEdge, {0, 0.8}, false);
+    d.pages[1].meta.append({Script::Entry::Kind::Comment, {}, QStringLiteral("rain")});
+    const Cut c = cutIntoPages(d, rules);
+    ASSERT_TRUE(c.done());
+    EXPECT_EQ(heights(d), c.heights);
+    const auto same = std::find_if(d.pages.cbegin(), d.pages.cend(), [](const Script::Page& p) { return !Script::valueOf(p.meta, Script::k_pageId).isEmpty(); });
+    ASSERT_NE(same, d.pages.cend());
+    EXPECT_EQ(same->texts.size(), drawn.texts.size());
+    EXPECT_EQ(same->texts.last().text, drawn.texts.last().text);
+    const int at = int(same - d.pages.cbegin());
+    EXPECT_EQ(heights(d)[at], 7680);
+    EXPECT_EQ(heights(d).last(), 7680);
+    EXPECT_TRUE(cutsBetweenPanels(d));
+    EXPECT_EQ(Script::commentsOf(d.pages[1].meta), QStringList{"rain"}) << "what the author said stays";
+}
+
+/**
+ * \brief A cut is moved within the gap it is in, giving to one page what it takes from the other; taken away, the pages
+ *        have no height and the panels stay where they stand.
+ */
+TEST(Cutting, ACutIsMovedWithinItsGap)
+{
+    Script::Document d = column(6, 130, 30);
+    ASSERT_TRUE(cutIntoPages(d, PageRules{}).done());
+    ASSERT_EQ(d.pages.size(), 2);
+    const auto reach = cutReach(d, 0);
+    ASSERT_TRUE(reach);
+    EXPECT_NEAR(reach->second - reach->first, layOut(d)[3].frame.gap, 3 * k_near) << "the whole gap";
+    const int before = heights(d)[0] + heights(d)[1];
+    moveCut(d, 0, reach->second / 2);
+    EXPECT_GT(heights(d)[0], 7680);
+    EXPECT_NEAR(heights(d)[0] + heights(d)[1], before, 1);
+    moveCut(d, 0, 9.0);
+    EXPECT_TRUE(cutsBetweenPanels(d));
+    EXPECT_NEAR(*pagesOf(d)[0].bottom, layOut(d)[3].rect.top(), 2 * k_near) << "no further than the next panel";
+    const QList<int> stood = tops(d);
+    removeCuts(d);
+    EXPECT_EQ(heights(d), (QList<int>{-1, -1}));
+    EXPECT_EQ(tops(d), stood);
+    EXPECT_FALSE(cutReach(d, 0));
 }

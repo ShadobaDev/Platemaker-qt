@@ -17,6 +17,7 @@
 #include "names.hpp"
 #include "compositionstore.hpp"
 #include "scriptstore.hpp"
+#include "cutting.hpp"
 #include "stripdiff.hpp"
 
 #include <platemaker/infrastructure/control/cancellation_token.hpp>
@@ -1100,8 +1101,9 @@ private:
     void addStoryboardPage(Project *project, const QString &projectUid);
     //! Shows the project's script on its Storyboard page, while that is in front; it asks again when it comes there.
     void refreshStoryboard(int projectIndex);
-    //! How many pixels wide the project's strip is drawn: its first canvas profile's width without the margins, or 1600.
-    [[nodiscard]] int drawingWidthOf(int projectIndex) const;
+    //! What the project is drawn on: its first canvas profile, or 1600 px with no margins, and the workspace's profiles
+    //! of the same width and margins.
+    [[nodiscard]] Storyboard::Drawing drawingOf(int projectIndex) const;
     //! Help → Save the Script Schema and an Example…: the built-in schema and example, into a folder chosen.
     void saveScriptSchema();
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.

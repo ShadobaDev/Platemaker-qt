@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cutting.hpp"
 #include "storyboard.hpp"
 
 #include <QAbstractScrollArea>
@@ -17,6 +18,9 @@
  * A frame is dragged by its inside and resized by its edges, sticking to the strip's sides and middle; Alt moves or
  * resizes it alone (Storyboard::move()), Esc takes a drag back. The arrows move the picked one. The wheel scrolls, with Ctrl it
  * zooms, and the middle button drags the view, as on the strip.
+ *
+ * Cut into pages, it shows where each ends, how tall it is and which canvas profile that is. A cut is dragged within its
+ * gap, sticking where one of the two pages it parts is as tall as a profile there is.
  */
 class StoryboardStrip : public QAbstractScrollArea
 {
@@ -24,8 +28,10 @@ class StoryboardStrip : public QAbstractScrollArea
 public:
     explicit StoryboardStrip(QWidget* parent = nullptr);
 
-    //! Shows @p script, the strip drawn @p drawingWidth pixels wide at 100 %.
-    void setScript(const Script::Document& script, int drawingWidth);
+    //! Shows @p script, the strip as wide as @p drawing at 100 %.
+    void setScript(const Script::Document& script, const Storyboard::Drawing& drawing);
+    //! A page taller than @p height is shown as past what the drawing program takes.
+    void setTallest(int height);
     [[nodiscard]] const QList<Storyboard::Placed>& panels() const { return m_panels; }
 
     [[nodiscard]] int picked() const { return m_picked; }
@@ -56,11 +62,12 @@ protected:
     void focusOutEvent(QFocusEvent* event) override;
 
 private:
-    //! What is under a point: a panel, and the edges near enough to pull (none: its inside).
+    //! What is under a point: a panel, and the edges near enough to pull (none: its inside); or the end of a page.
     struct Hit
     {
         int       panel = -1;
         Qt::Edges edges;
+        int       cut = -1;   //!< The page-box that ends there.
     };
     //! A frame being moved or resized: the script as it was, so that every step starts from there.
     struct Drag
@@ -71,7 +78,7 @@ private:
         bool             moved = false;
     };
 
-    [[nodiscard]] double  scale() const { return m_zoom * m_drawingWidth; }   //!< Screen pixels to the strip's width.
+    [[nodiscard]] double  scale() const { return m_zoom * m_drawing.width; }   //!< Screen pixels to the strip's width.
     [[nodiscard]] QPointF origin() const;                                     //!< The strip's top left, in the viewport.
     [[nodiscard]] QRectF  shown(const QRectF& onStrip) const;
     [[nodiscard]] QPointF onStrip(QPointF shown) const { return (shown - origin()) / scale(); }
@@ -83,10 +90,15 @@ private:
     void                  take(const Script::Document& script);
     void                  drawPanel(QPainter& painter, int panel) const;
     void                  drawWords(QPainter& painter, int panel) const;
+    void                  drawCut(QPainter& painter, int page) const;
+    //! How far a cut moved @p by goes to make one of its two pages as tall as a profile near it.
+    [[nodiscard]] double  stickCut(const Script::Document& script, int box, double by) const;
 
     Script::Document    m_script;
     QList<Storyboard::Placed> m_panels;
-    int                 m_drawingWidth;
+    QList<Storyboard::Page> m_pages;
+    Storyboard::Drawing m_drawing;
+    int                 m_tallest = 0;
     double              m_zoom = 1.0;
     int                 m_picked = -1;
     std::optional<Drag> m_drag;

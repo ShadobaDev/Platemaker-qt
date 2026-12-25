@@ -57,6 +57,11 @@ QPushButton:default, QPushButton[primary="true"] {
 QPushButton:default:hover, QPushButton[primary="true"]:hover {
     border-color: palette(highlighted-text);
 }
+QPushButton:default:disabled, QPushButton[primary="true"]:disabled {
+    color: palette(placeholder-text);
+    background: rgba(255, 255, 255, 0.03);
+    border-color: transparent;
+}
 
 /* The inspector's sections: titled in the title type, as large as a group's; an open one is marked by the accent on
    its left (the title type has one weight, so bold says nothing more). */

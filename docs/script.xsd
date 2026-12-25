@@ -70,6 +70,14 @@
         <xs:documentation>The strip page it is bound to, written by Platemaker: never write it by hand.</xs:documentation>
       </xs:annotation>
     </xs:attribute>
+    <xs:attribute name="cut" type="pm:Measure">
+      <xs:annotation>
+        <xs:documentation>
+          Where the page ends on the storyboard, once that is cut into pages: below the lowest edge of its panels, in per
+          cent of the strip's width. Written by Platemaker.
+        </xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
   </xs:complexType>
 
   <xs:complexType name="Panel" mixed="true">

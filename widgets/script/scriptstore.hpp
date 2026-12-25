@@ -9,6 +9,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
 #include <utility>
 
 namespace Script {
@@ -69,6 +70,15 @@ public:
      *        under an old name. @return The files that could not be written.
      */
     QStringList save(const QString& workspacePath, const QList<Project>& projects);
+
+    //! A script's file: its name in the scripts folder, and its bytes.
+    struct File
+    {
+        QString    name;
+        QByteArray bytes;
+    };
+    //! @p project's script as save() would leave its file, changes not saved yet in it; nothing for one with no script.
+    [[nodiscard]] std::optional<File> fileOf(const Project& project) const;
 
     //! Whether a script differs from what its file holds, its labels aside: they are written at a save, never edited.
     [[nodiscard]] bool modified() const;

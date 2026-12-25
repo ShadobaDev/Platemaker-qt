@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.1] — Unreleased
+
+Requires libplatemaker **0.7.2**.
+
+### Fixed
+
+- **An exported package carries the scripts.** *Export package…* left every chapter's script out, without a word.
+
 ## [1.7.0] — 25.12.2026
 
 Requires libplatemaker **0.7.2**.

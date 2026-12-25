@@ -3,19 +3,22 @@
  * \brief *File → Export package… / Open package…*: the library's package of the workspace, plus what only
  *        the GUI knows.
  *
- * The library plans every file the model names (WorkspacePackager::plan()). Two kinds of file the model
+ * The library plans every file the model names (WorkspacePackager::plan()). Three kinds of file the model
  * does not name are added here, so the package is editable on the other machine and not only renderable:
  *  - **the picture behind a lettered picture** — named by its composition, beside the wrapper, never by a path
  *    in the model (the same rule collectOverlayFiles() follows);
  *  - **fonts** — the workspace's own `fonts/`, whole, and the installed files of every family a bubble
  *    names. The platform default (a composition with no family) is not packed: it was not chosen, and on a
- *    machine without it the missing-fonts advisory says so.
+ *    machine without it the missing-fonts advisory says so;
+ *  - **each project's script**, as a save would write it now (Script::Store::fileOf()): the model packed is the
+ *    one open, its unsaved changes in it, and so are the scripts.
  */
 
 #include "mainwindow.hpp"
 #include "ui_mainwindow.h"
 
 #include "fontfiles.hpp"
+#include "scriptstore.hpp"
 #include "workspacefolder.hpp"
 
 #include <platemaker/infrastructure/build_info/build_info.hpp>
@@ -37,6 +40,7 @@
 #include <QProgressDialog>
 #include <QSet>
 #include <QStatusBar>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -121,6 +125,7 @@ struct GuiPart {
     QStringList fonts;            //!< Font files packed, as targets.
     QStringList fontsNotPacked;   //!< Families a bubble names that no file could be found for.
     QStringList picturesMissing;  //!< Pictures behind lettered pictures that are not on disk.
+    QStringList scriptsNotPacked; //!< Projects whose script could not be made ready for the package.
 };
 
 //! Adds one file to \p plan unless its place is taken. The same file at the same place is not an error.
@@ -249,8 +254,22 @@ void MainWindow::onExportPackage()
             gui.fontsNotPacked << family;
     }
 
+    // The scripts, written aside first: a file on disk may be older than the script open here.
+    const QTemporaryDir aside;   // until the package is written, below
+    const QString       scripts = QFileInfo(Script::scriptsDir(m_workspacePath)).fileName();
+    for (const Script::Store::Project &project : scriptProjects()) {
+        const std::optional<Script::Store::File> script = m_scripts.fileOf(project);
+        if (!script)
+            continue;
+        QFile file(aside.filePath(script->name));
+        if (!aside.isValid() || !file.open(QIODevice::WriteOnly) || file.write(script->bytes) != script->bytes.size()
+            || !file.flush() || !files.add(file.fileName(), scripts + QLatin1Char('/') + script->name))
+            gui.scriptsNotPacked << project.name;
+    }
+
     QJsonObject details;
-    details[QStringLiteral("editable")]        = gui.fontsNotPacked.isEmpty() && gui.picturesMissing.isEmpty();
+    details[QStringLiteral("editable")]        = gui.fontsNotPacked.isEmpty() && gui.picturesMissing.isEmpty()
+                                             && gui.scriptsNotPacked.isEmpty();
     details[QStringLiteral("fonts")]           = QJsonArray::fromStringList(gui.fonts);
     details[QStringLiteral("fontsNotPacked")]  = QJsonArray::fromStringList(gui.fontsNotPacked);
     details[QStringLiteral("picturesMissing")] = QJsonArray::fromStringList(gui.picturesMissing);
@@ -266,6 +285,8 @@ void MainWindow::onExportPackage()
         gaps << tr("Missing picture behind lettering: %1").arg(p);
     for (const QString &f : std::as_const(gui.fontsNotPacked))
         gaps << tr("Font not packed (no file found): %1").arg(f);
+    for (const QString &s : std::as_const(gui.scriptsNotPacked))
+        gaps << tr("Script not packed (it could not be written to a temporary file): %1").arg(s);
     if (!gaps.isEmpty()) {
         QMessageBox box(QMessageBox::Warning, tr("Export Package"),
                         tr("%n item(s) cannot go into the package. It can still be exported: missing pages "

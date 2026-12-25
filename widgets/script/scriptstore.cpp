@@ -153,6 +153,17 @@ QStringList Store::save(const QString& workspacePath, const QList<Project>& proj
     return failed;
 }
 
+std::optional<Store::File> Store::fileOf(const Project& project) const
+{
+    const auto it = m_scripts.constFind(project.uid);
+    if (it == m_scripts.cend() || !has(project.uid))
+        return std::nullopt;
+    if (!it->error.isEmpty() && !edited(*it))
+        return File{it->file, it->onDisk};   // no script to read, but the author's file all the same
+    const Document shown = labelled(it->document, project.strip, project.name, project.files);
+    return File{fileName(project.name, project.uid), shown == it->saved ? it->onDisk : write(shown)};
+}
+
 bool Store::modified() const
 {
     return std::any_of(m_scripts.cbegin(), m_scripts.cend(), [](const Entry& e) { return edited(e); });

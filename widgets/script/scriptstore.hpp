@@ -14,6 +14,9 @@
 
 namespace Script {
 
+//! @p name with each character no file name can hold written `_`.
+[[nodiscard]] QString fileSafe(QString name);
+
 //! `<workspace folder>/scripts`, where every project's script lives.
 [[nodiscard]] QString scriptsDir(const QString& workspacePath);
 

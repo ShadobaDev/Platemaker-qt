@@ -89,8 +89,6 @@ private:
     void                  drag(QPointF at, bool alone);
     void                  endDrag(bool keep);
     void                  take(const Script::Document& script);
-    void                  drawPanel(QPainter& painter, int panel) const;
-    void                  drawWords(QPainter& painter, int panel) const;
     void                  drawCut(QPainter& painter, int page) const;
     //! How far a cut moved @p by goes to make one of its two pages as tall as a profile near it.
     [[nodiscard]] double  stickCut(const Script::Document& script, int box, double by) const;

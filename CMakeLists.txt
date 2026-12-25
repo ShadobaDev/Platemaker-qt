@@ -38,6 +38,7 @@ qt_add_executable(Platemaker
     mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp mainwindow/scripts.cpp
     mainwindow/renderbatch.cpp
     mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/fonts.cpp mainwindow/package.cpp
+    mainwindow/pagetemplates.cpp mainwindow/behindprogress.cpp mainwindow/behindprogress.hpp
     mainwindow/advisories.cpp mainwindow/assistant.cpp mainwindow/assistant_script.cpp mainwindow/assistant_objects.cpp
     mainwindow/assistant_styles.cpp mainwindow/assistant_pages.cpp
     mainwindow/assistant_profiles.cpp mainwindow/assistant.hpp
@@ -177,6 +178,8 @@ qt_add_executable(Platemaker
     widgets/scripteditor/scripteditor.cpp widgets/scripteditor/scripteditor.hpp
     # The storyboard: the script's panels as frames on a strip, before the chapter is drawn.
     widgets/storyboard/cutting.cpp widgets/storyboard/cutting.hpp
+    widgets/storyboard/pagefiles.cpp widgets/storyboard/pagefiles.hpp
+    widgets/storyboard/panelpainter.cpp widgets/storyboard/panelpainter.hpp
     widgets/storyboard/storyboardcolumn.cpp widgets/storyboard/storyboardcolumn.hpp
     widgets/storyboard/storyboard.cpp widgets/storyboard/storyboard.hpp
     widgets/storyboard/storyboardstrip.cpp widgets/storyboard/storyboardstrip.hpp
@@ -312,7 +315,7 @@ include(FetchContent)
 # ───────────────────────────────────────────────────────────────────────────────
 # Minimum libplatemaker version required by the GUI. A plain variable, not a cache entry: it is a
 # requirement of these sources, so raising it here must reach every existing build directory.
-set(LIBPLATEMAKER_VERSION "0.7.2")
+set(LIBPLATEMAKER_VERSION "0.7.3")
 set(LIBPLATEMAKER_DIR "" CACHE PATH "Path to a local platemaker dev package")
 message("Local libplatemaker path: ${LIBPLATEMAKER_DIR}")
 
@@ -323,8 +326,7 @@ endif()
 
 # Pinned: without a minimum, an older install would configure cleanly and only fail later as confusing
 # compile errors. The same variable drives the download URL below, so the required and fetched versions
-# cannot drift apart. The floor is 0.7.2: its Linux package links with the libvips 8.15 of Ubuntu 24.04, it draws masks
-# and censors there, and its first calls may come from several threads at once. The package's config-version
+# cannot drift apart. The floor is 0.7.3: a PSD template can hold further layers, as the guide on a storyboard's pages. The package's config-version
 # file is SameMinorVersion, so a later 0.MINOR is rejected as well.
 find_package(platemaker ${LIBPLATEMAKER_VERSION} CONFIG QUIET)
 

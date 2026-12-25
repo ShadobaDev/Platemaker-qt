@@ -106,13 +106,19 @@ struct Cut
     [[nodiscard]] bool done() const { return stuck.first < 0; }
 };
 
+//! The PSD made of @p page to draw on, under the workspace's `templates` folder; empty for none, and for a path that
+//! leads out of it.
+[[nodiscard]] QString templateOf(const Script::Page& page);
+void setTemplate(Script::Page& page, const QString& path);   //!< Empty: none.
+//! Whether cutting leaves @p page as it is: it is bound to a page of the strip, or is cut and has a PSD to draw on.
+[[nodiscard]] bool keepsItsCut(const Script::Page& page);
+
 /**
  * \brief Cuts @p script's storyboard into pages by @p rules: as near the target height as the gaps allow, of sizes there
  *        are where they serve, a page's gaps changed together by up to PageRules::gapChange for that.
  *
- * The panels of the page-boxes are dealt to the new pages in their order. A page-box that stands for a page of the strip
- * (Script::k_pageId) is that drawn page's: it stays as it is, its panels and its height with it, and what stands between
- * two such is cut anew. The script is left as it was when it cannot be (Cut::stuck). The last page may end in empty room.
+ * The panels of the page-boxes are dealt to the new pages in their order. One that is drawn, or being drawn
+ * (keepsItsCut()), stays as it is, its panels and its height with it, and what stands between two such is cut anew. The script is left as it was when it cannot be (Cut::stuck). The last page may end in empty room.
  */
 Cut cutIntoPages(Script::Document& script, const PageRules& rules);
 

@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
-#include "cutting.hpp"
+#include "pagefiles.hpp"
+
+#include <QTemporaryDir>
 
 #include <algorithm>
 
@@ -323,4 +325,156 @@ TEST(Cutting, ACutIsMovedWithinItsGap)
     EXPECT_EQ(heights(d), (QList<int>{-1, -1}));
     EXPECT_EQ(tops(d), stood);
     EXPECT_FALSE(cutReach(d, 0));
+}
+
+namespace {
+
+//! A chapter of @p pages pages of one panel each, cut: 1600 x 2560 each.
+Script::Document chapter(int pages)
+{
+    Script::Document d;
+    for (int p = 0; p < pages; ++p)
+        // From the second page on, half of the gap is the page's above.
+        d.pages += script(p == 0 ? R"(<panel gap="30%" height="100%">A</panel><text speaker="Mara">Hello?</text>)"
+                                 : R"(<panel gap="60%" height="100%">A</panel><text speaker="Mara">Hello?</text>)").pages;
+    for (Script::Page& page : d.pages)
+        Script::setValue(page.meta, Script::k_cut, QStringLiteral("30%"), 0);
+    return d;
+}
+
+}  // namespace
+
+/**
+ * \brief A page made for drawing keeps its file and its cut when the chapter is cut again, until its cut is taken away; its
+ *        file then goes with the page in its place, and one with no page left for it is let go. A path that leads out of
+ *        the folder is none.
+ */
+TEST(PageFiles, APageWithAFileKeepsItsCut)
+{
+    Script::Document d = chapter(3);
+    setTemplate(d.pages[1], QStringLiteral("C/C_002.psd"));
+    PageRules rules;   // one page would hold all three
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    ASSERT_EQ(d.pages.size(), 3);
+    EXPECT_EQ(templateOf(d.pages[1]), "C/C_002.psd");
+    EXPECT_EQ(pagesOf(d)[1].height(rules.width), 2560);
+
+    setTemplate(d.pages[0], QStringLiteral("C/C_001.psd"));
+    removeCuts(d);
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    ASSERT_EQ(d.pages.size(), 1);
+    EXPECT_EQ(templateOf(d.pages[0]), "C/C_001.psd");
+    EXPECT_EQ(Script::write(d).count("template="), 1) << "the other two pages' files are let go";
+
+    for (const char* out : {"../C_001.psd", "/C_001.psd", "D:/C_001.psd", "a/../../C_001.psd", "C_001.exe"}) {
+        setTemplate(d.pages[0], QString::fromLatin1(out));
+        EXPECT_TRUE(templateOf(d.pages[0]).isEmpty()) << out;
+    }
+}
+
+/**
+ * \brief Files are numbered on from the page before; a page put in between two that have theirs takes a letter, and no two
+ *        pages one name.
+ */
+TEST(PageFiles, AFileKeepsItsNameWhenAPageIsPutIn)
+{
+    Script::Document  d   = chapter(3);
+    const QStringList all = templatesFor(d, QStringLiteral("C"));
+    EXPECT_EQ(all, (QStringList{"C/C_001.psd", "C/C_002.psd", "C/C_003.psd"}));
+    for (int p = 0; p < 3; ++p)
+        setTemplate(d.pages[p], all[p]);
+
+    for (const Script::Page& page : chapter(2).pages)
+        d.pages.insert(2, page);
+    d.pages += chapter(1).pages;
+    d.pages.prepend(chapter(1).pages.first());
+    EXPECT_EQ(templatesFor(d, QStringLiteral("C")),
+              (QStringList{"C/C_000b.psd", all[0], all[1], "C/C_002b.psd", "C/C_002c.psd", all[2], "C/C_004.psd"}));
+
+    Script::Document turned = chapter(3);   // the pages with files in another order than their numbers
+    setTemplate(turned.pages[0], all[1]);
+    setTemplate(turned.pages[1], all[0]);
+    EXPECT_EQ(templatesFor(turned, QStringLiteral("C")), (QStringList{all[1], all[0], "C/C_001b.psd"}));
+    setTemplate(turned.pages[0], QStringLiteral("Old name/Old name_007 (2).psd"));
+    setTemplate(turned.pages[1], {});
+    EXPECT_EQ(templatesFor(turned, QStringLiteral("C")).at(1), "C/C_008.psd") << "a renamed chapter's numbers go on";
+}
+
+/**
+ * \brief A file tells what changed since it was made: the canvas, the number of panels, or which panels. A panel added on
+ *        an earlier page changes nothing on this one. What is known of it is kept in its folder.
+ */
+TEST(PageFiles, AFileSaysWhatChangedSinceItWasMade)
+{
+    constexpr int     width  = 1600;
+    Script::Document  d      = chapter(2);
+    const QString     canvas = QStringLiteral("cw=2200");
+    const auto        second = [&](const Script::Document& now) { return contentsOf(now, pagesOf(now).last(), width, canvas); };
+    const QJsonObject made   = second(d);
+
+    const QTemporaryDir folder;
+    EXPECT_TRUE(readRecords(folder.path()).isEmpty());
+    ASSERT_TRUE(writeRecords(folder.path(), {{QStringLiteral("C_002.psd"), {QStringLiteral("uid"), QStringLiteral("ab"), made}}}));
+    const Record kept = readRecords(folder.path()).value(QStringLiteral("C_002.psd"));
+    EXPECT_EQ(kept.project, "uid");
+    EXPECT_EQ(kept.sha256, "ab");
+    EXPECT_FALSE(changesOf(kept.contents, second(d)).any());
+
+    Script::Document earlier = d;
+    addPanel(earlier, 0);
+    EXPECT_FALSE(changesOf(made, second(earlier)).any());
+
+    Script::Document now = d;
+    now.pages[1].texts[1].text = QStringLiteral("Who is there?");
+    EXPECT_EQ(changesOf(made, second(now)).panels, QList<int>{0}) << "its words";
+    now                  = d;
+    now.pages[1].texts[0].text = QStringLiteral("B");
+    EXPECT_EQ(changesOf(made, second(now)).panels, QList<int>{0}) << "what it shows";
+    now         = d;
+    Frame frame = layOut(now)[1].frame;
+    frame.left += 0.01;
+    setFrame(now, 1, frame);
+    EXPECT_EQ(changesOf(made, second(now)).panels, QList<int>{0}) << "its place";
+    now = d;
+    addPanel(now, 1);
+    EXPECT_TRUE(changesOf(made, second(now)).count);
+    EXPECT_TRUE(changesOf(made, contentsOf(d, pagesOf(d).last(), width, QStringLiteral("cw=2000"))).canvas);
+}
+
+/**
+ * \brief The guide is as large as the page's canvas and transparent but for the panels, each where it stands on the page.
+ */
+TEST(PageFiles, TheGuideShowsThePagesPanelsWhereTheyStand)
+{
+    const Script::Document d = chapter(2);
+    const Shape            shape;
+    const QImage           guide = guideOf(d, pagesOf(d)[1], shape, QFont());
+    ASSERT_EQ(guide.size(), QSize(1600 + 600, 2560 + 600));
+    ASSERT_EQ(guide.format(), QImage::Format_RGBA8888);
+    const auto alpha = [&](int x, int y) { return qAlpha(guide.pixel(x, y)); };
+    const int  left = 300 + 80, top = 300 + 480;   // 5 % and 30 % of 1600, inside the margins
+    EXPECT_GT(alpha(left + 700, top), 0) << "its upper edge";
+    EXPECT_GT(alpha(left, top + 1500), 0) << "its left edge";
+    EXPECT_EQ(alpha(left + 700, top + 1200), 0) << "nothing inside";
+    EXPECT_EQ(alpha(left + 700, top - 100), 0);
+}
+
+/**
+ * \brief Pages drawn are compared with the storyboard's by number and size: more of them, or one of a size no page has, is
+ *        told; fewer, or a page the storyboard never had, is not.
+ */
+TEST(PageFiles, PagesUnlikeTheStoryboardAreFound)
+{
+    const Shape      shape;
+    const QSize      right(2200, 3160), wrong(1600, 2560);
+    Script::Document d = chapter(2);
+    EXPECT_FALSE(misfitsOf(d, shape, {{"a", right}}).any()) << "drawn a page at a time";
+    EXPECT_EQ(misfitsOf(d, shape, {{"a", right}, {"b", wrong}}).sizes, QList<int>{1});
+    d.pages += Script::Page{};   // as the script follows a strip with a page more
+    Script::setValue(d.pages.last().meta, Script::k_pageId, QStringLiteral("c"), 0);
+    EXPECT_EQ(misfitsOf(d, shape, {{"a", right}, {"b", right}, {"c", right}}).tooMany, 1);
+    d.pages.last().texts.append(Script::Text{{}, QStringLiteral("drawn without a storyboard")});
+    EXPECT_FALSE(misfitsOf(d, shape, {{"a", right}, {"b", right}, {"c", wrong}}).any());
+    removeCuts(d);
+    EXPECT_FALSE(misfitsOf(d, shape, {{"a", wrong}}).any()) << "not cut yet";
 }

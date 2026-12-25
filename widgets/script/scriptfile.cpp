@@ -19,7 +19,7 @@ constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 
 // Each element's keys, in the order write() puts them.
 constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter, k_pageSize, k_pageMargins, k_pageDpi};
-constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId, k_cut};
+constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId, k_cut, k_template};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
 constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_left, k_width, k_height, k_border};
 

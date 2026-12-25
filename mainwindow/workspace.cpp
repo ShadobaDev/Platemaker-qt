@@ -424,6 +424,20 @@ bool MainWindow::collectWorkspaceFiles(const QString &newWorkspacePath)
         }
     }
 
+    // The storyboards' pages to draw on: a script names them by where they are under the folder.
+    const QString pagesDir = Storyboard::k_templatesFolder + QStringLiteral("/%1");
+    for (const auto &project : m_workspace.projectItems)
+        for (const Script::Page &page : m_scripts.document(QString::fromStdString(project.uid)).pages) {
+            const QString file = Storyboard::templateOf(page);
+            for (const QString &rel : {file, QFileInfo(file).path() + u'/' + Storyboard::k_records}) {
+                const QString source = QDir(oldDir).filePath(pagesDir.arg(rel)), dest = QDir(newDir).filePath(pagesDir.arg(rel));
+                if (file.isEmpty() || !QFileInfo::exists(source))
+                    continue;
+                if (!QDir().mkpath(QFileInfo(dest).absolutePath()) || !copyUnlessIdentical(source, dest))
+                    return refuse(source);
+            }
+        }
+
     // The scripts, whole: copies the author kept beside a script are theirs too.
     const QDir oldScripts(Script::scriptsDir(m_workspacePath));
     const QDir newScripts(Script::scriptsDir(newWorkspacePath));

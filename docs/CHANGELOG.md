@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+Requires libplatemaker **0.7.3**.
+
 ### Added
 
 - **A storyboard, before drawing.** The new **Storyboard** page lays the script's panels out as frames on a strip, the
@@ -10,6 +12,10 @@
 - **The storyboard cut into pages.** Set the page you draw on (its size, margins and resolution) beside the strip, and **Cut into
   pages** ends each page between two panels, never through one, near that height and within your drawing program's
   limits. It uses the sizes of your canvas profiles before new ones. Drag a cut line to move it.
+- **A PSD to draw on for each page of the storyboard.** **Make PSD files** writes them beside the workspace: the canvas with its margins,
+  and the panels with their words on a layer of their own, *Guide*. A page of a new size gets its canvas profile. The list of
+  pages says which files are outdated and why, and a file changed in another program is never written over.
+- **A notice when the pages drawn are unlike the storyboard:** more of them, or of a size none of its pages has.
 - **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with
   the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.

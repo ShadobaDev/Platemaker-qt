@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cutting.hpp"
+#include "pagefiles.hpp"
 #include "scriptfile.hpp"
 #include "stripdiff.hpp"
 
@@ -27,13 +27,16 @@ public:
     explicit StoryboardPage(QWidget* parent = nullptr);
 
     //! Shows @p script, as ScriptEdit::Editor::setScript() takes it, drawn on the page it keeps, or on
-    //! @p usual; @p canvases are the profiles there are.
+    //! @p usual; @p canvases are the profiles there are, and @p pages its pages' PSD files.
     void setScript(const Script::Document& script, const Script::Strip& strip, const QStringList& fileNames, bool exists,
-                   const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases);
+                   const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases,
+                   const QList<Storyboard::PageFile>& pages);
 
 signals:
     void edited(const Script::Document& script, const QString& undoText);
     void createRequested();   //!< The author asked for a script for a project that has none.
+    void filesRequested(const QList<int>& pages);   //!< The PSD files of these pages are to be made.
+    void folderRequested();                         //!< The folder they are in is to be opened.
     void shown();             //!< It came to the front: it is to be given the script as it is now.
 
 protected:

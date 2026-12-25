@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cutting.hpp"
+#include "pagefiles.hpp"
 #include "storyboard.hpp"
 
 #include <QTimer>
@@ -19,7 +19,8 @@ class QTreeWidget;
  *
  * The forms: the picked panel's frame; the page the chapter is drawn on, kept in its script (Storyboard::Shape); and what
  * cutting may do, which is the author's whatever the chapter, and remembered. Under them the pages the storyboard is cut into,
- * and what cutting it as the forms say would give, told before it is done.
+ * and what cutting it as the forms say would give, told before it is done; and how each page's PSD file stands, those to be
+ * made ticked.
  *
  * It shows a script it is given and says the script an edit makes (edited()); keeping it is its owner's.
  */
@@ -30,9 +31,10 @@ public:
     explicit StoryboardColumn(QWidget* parent = nullptr);
 
     //! Shows @p script (@p exists: the project has one), drawn on @p drawing; @p usual is the project's own page, and
-    //! @p canvases the profiles there are.
+    //! @p canvases the profiles there are; @p files are its pages' PSD files.
     void setScript(const Script::Document& script, bool exists, const Storyboard::Drawing& drawing,
-                   const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases);
+                   const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases,
+                   const QList<Storyboard::PageFile>& files);
     void setPicked(int panel);    //!< -1: none.
     void setZoom(double zoom);    //!< Says it; asks nothing.
 
@@ -45,6 +47,8 @@ signals:
     void zoomPicked(double zoom);
     void fitRequested();
     void pagePicked(int page);   //!< Of Storyboard::pagesOf().
+    void filesRequested(const QList<int>& pages);   //!< The ticked ones' are to be made.
+    void folderRequested();
     void limitsChanged();        //!< tallest() may be another.
 
 private:
@@ -59,6 +63,8 @@ private:
     void                                setShape();   //!< The chapter is drawn on what the form says.
     void                                setShape(const Storyboard::Shape& shape);
     void                                showPages();
+    void                                countTicked();   //!< The button says how many files it makes.
+    [[nodiscard]] QList<int>            ticked() const;
     [[nodiscard]] Storyboard::PageRules rules() const;
     void                                saveRules();
     void                                preview();    //!< What cutting would give, tried and told.
@@ -71,6 +77,7 @@ private:
     Storyboard::Drawing       m_drawing;
     Storyboard::Shape         m_usual;
     QList<Storyboard::Canvas> m_canvases;
+    QList<Storyboard::PageFile> m_files;
     QList<Storyboard::Placed> m_panels;
     int                       m_picked = -1;
     QTimer                    m_later;        //!< preview() once the edits pause.
@@ -87,4 +94,5 @@ private:
     QPushButton *       m_cutButton, *m_remove;
     QLabel*             m_says;
     QTreeWidget*        m_pages;
+    QPushButton *       m_make, *m_folder;
 };

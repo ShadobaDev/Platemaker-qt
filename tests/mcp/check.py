@@ -5,6 +5,7 @@ Usage: python -I tests/mcp/check.py --exe <build>/Platemaker.exe [--work DIR]
 """
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -194,6 +195,13 @@ def check_censor(b, workspace):
           "render stops when a censor's file is missing and cannot be made again", status)
 
 
+def wait_for(done, seconds=30):
+    """Until done(): press answers before it clicks, and what a click starts takes its time."""
+    until = time.monotonic() + seconds
+    while not done() and time.monotonic() < until:
+        time.sleep(0.1)
+
+
 def main():
     args = mcptest.arguments(__doc__.splitlines()[0])
     workspace = mcptest.fresh_workspace(args.work)
@@ -264,6 +272,17 @@ def main():
         check(not error and answer["content"][0].get("type") == "image", "page_picture answers a picture")
 
         # The script onto the strip: a page written ahead bound, a text made a balloon, another said in it too.
+        # Its page as a storyboard's, while it is bound to no page of the strip; then the script as it was.
+        b.call("script_write", {"project": PROJECT, "script": SCRIPT})
+        b.call("show", {"project": PROJECT, "view": "storyboard"})
+        b.call("press", {"place": "storyboardCut"})
+        wait_for(lambda: ' cut="' in b.call("script_read", {"project": PROJECT})[0])
+        text, error, _ = b.call("press", {"place": "storyboardMakeFiles"})
+        wait_for(lambda: ' template="' in b.call("script_read", {"project": PROJECT})[0])
+        made = re.findall(r' template="([^"]+)"', b.call("script_read", {"project": PROJECT})[0])
+        files = [(workspace.parent / "templates" / f).read_bytes() for f in made]
+        check(files and all(f[:4] == b"8BPS" and b"Guide" in f for f in files),
+              "a page of the storyboard gets a PSD to draw on, its panels on a layer", text)
         b.call("script_write", {"project": PROJECT, "script": SCRIPT})
         text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
         check(error and "script_bind" in text, "script_place refuses a text whose page is bound to nothing", text)
@@ -322,11 +341,8 @@ def main():
               "the Storyboard page adds a panel to the script and keeps its frame there", text or laid)
         b.call("press", {"place": "pageMarginTop", "value": 200})
         text, error, _ = b.call("press", {"place": "storyboardCut"})
-        for _ in range(50):   # press answers before it clicks
-            cut = b.call("script_read", {"project": PROJECT})[0]
-            if ' cut="' in cut:
-                break
-            time.sleep(0.1)
+        wait_for(lambda: ' cut="' in b.call("script_read", {"project": PROJECT})[0])
+        cut = b.call("script_read", {"project": PROJECT})[0]
         check(not error and ' cut="' in cut and cut.count("<panel") == 2 and cut.count("<text") == laid.count("<text"),
               "the storyboard is cut into pages, every panel and text kept", text or cut)
         check('page-margins="200 ' in cut, "the page to draw on is kept in the script", cut)

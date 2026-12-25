@@ -92,6 +92,21 @@ private:
     QGridLayout* const m_grid;
 };
 
+//! How a page's file stands, in a few words and their colour: the templates' own (TemplatesDialog).
+const QColor k_good(0x7a, 0xba, 0x7a), k_old(0xe0, 0xa0, 0x60), k_bad(0xe0, 0x60, 0x60), k_plain(0x88, 0x88, 0x88);
+std::pair<QString, QColor> told(const Storyboard::PageFile& file)
+{
+    using State = Storyboard::PageFile::State;
+    switch (file.state) {
+    case State::NotMade: break;
+    case State::UpToDate: return {StoryboardColumn::tr("up to date"), k_good};
+    case State::Outdated: return {StoryboardColumn::tr("outdated: %1").arg(file.why), k_old};
+    case State::Missing: return {StoryboardColumn::tr("file missing"), k_bad};
+    case State::Drawn: return {StoryboardColumn::tr("drawn"), k_plain};
+    }
+    return {StoryboardColumn::tr("not made"), k_plain};
+}
+
 QLabel* muted(const QString& text = {})
 {
     auto* label = new QLabel(text);
@@ -275,36 +290,52 @@ QWidget* StoryboardColumn::pagesPart()
     m_says->setWordWrap(true);
     m_pages = new QTreeWidget;
     m_pages->setObjectName(QStringLiteral("storyboardPages"));
-    m_pages->setColumnCount(3);   // its number, its height, the canvas profile of that size
+    m_pages->setColumnCount(3);   // its number, its height, how its file stands
     m_pages->setHeaderHidden(true);
     m_pages->setRootIsDecorated(false);
     m_pages->setUniformRowHeights(true);
     m_pages->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_pages->header()->setStretchLastSection(true);
     connect(m_pages, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) { emit pagePicked(m_pages->indexOfTopLevelItem(item)); });
+    connect(m_pages, &QTreeWidget::itemChanged, this, &StoryboardColumn::countTicked);
+    m_make = new QPushButton;
+    m_make->setObjectName(QStringLiteral("storyboardMakeFiles"));
+    m_make->setProperty("primary", true);
+    m_make->setToolTip(tr("A PSD for each ticked page, to draw on: the canvas with its margins, and the panels on a layer of their "
+                          "own, Guide. A size with no canvas profile gets one."));
+    connect(m_make, &QPushButton::clicked, this, [this] { emit filesRequested(ticked()); });
+    m_folder = new QPushButton(tr("Open folder"));
+    m_folder->setObjectName(QStringLiteral("storyboardOpenFolder"));
+    connect(m_folder, &QPushButton::clicked, this, &StoryboardColumn::folderRequested);
 
     auto* title = new QLabel(tr("Pages"));
     title->setProperty("heading", true);   // the app's title type (style.qss)
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(m_cutButton, 1);
     buttons->addWidget(m_remove, 1);
+    auto* files = new QHBoxLayout;
+    files->addWidget(m_make, 1);
+    files->addWidget(m_folder, 1);
     auto* part = new QWidget;
     auto* rows = new QVBoxLayout(part);
     rows->addWidget(title);
     rows->addLayout(buttons);
     rows->addWidget(m_says);
     rows->addWidget(m_pages, 1);
+    rows->addLayout(files);
     return part;
 }
 
 void StoryboardColumn::setScript(const Script::Document& script, bool exists, const Storyboard::Drawing& drawing,
-                                 const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases)
+                                 const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases,
+                                 const QList<Storyboard::PageFile>& files)
 {
     m_script   = script;
     m_exists   = exists;
     m_drawing  = drawing;
     m_usual    = usual;
     m_canvases = canvases;
+    m_files    = files;
     m_panels   = Storyboard::layOut(script);
     m_add->setEnabled(exists);
     m_add->setToolTip(exists ? tr("After the picked panel, or the last") : tr("Make the script first, beside."));
@@ -410,18 +441,45 @@ void StoryboardColumn::showPages()
     const bool any = std::any_of(pages.cbegin(), pages.cend(), [](const Storyboard::Page& p) { return p.bottom.has_value(); });
     m_cutButton->setText(any ? tr("Cut again") : tr("Cut into pages"));
     m_remove->setEnabled(any);
+    const QSignalBlocker quiet(m_pages);
     m_pages->clear();
     const int tallest = this->tallest();
-    for (int p = 0; any && p < pages.size(); ++p) {
-        const std::optional<int> height = pages[p].height(m_drawing.page.width);
-        QString                  says   = tr("not cut");
-        if (height) {
-            const auto size = std::find_if(m_drawing.sizes.cbegin(), m_drawing.sizes.cend(),
-                                           [&](const Storyboard::Drawing::Size& s) { return s.height == *height; });
-            says = *height > tallest ? tr("too tall") : size != m_drawing.sizes.cend() ? size->name : tr("new size");
-        }
-        m_pages->addTopLevelItem(new QTreeWidgetItem({tr("Page %1").arg(p + 1), height ? tr("%1 px").arg(pixels(*height)) : QString(), says}));
+    for (int p = 0; any && p < pages.size() && p < m_files.size(); ++p) {
+        const std::optional<int>    height = pages[p].height(m_drawing.page.width);
+        const Storyboard::PageFile& file   = m_files[p];
+        const bool                  past   = height && *height > tallest;
+        const auto [says, colour]          = !height ? std::pair{tr("not cut"), k_plain} : past ? std::pair{tr("too tall"), k_bad} : told(file);
+        auto* row = new QTreeWidgetItem(m_pages, {tr("Page %1").arg(p + 1), height ? tr("%1 px").arg(pixels(*height)) : QString(), says});
+        row->setForeground(2, colour);
+        row->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
+        QStringList more{says};
+        if (height)
+            more << (file.profile.isEmpty() ? tr("A canvas profile of this size is made with the file.") : tr("Canvas profile: %1").arg(file.profile));
+        if (!file.path.isEmpty())
+            more << file.path;
+        for (int column = 0; column < m_pages->columnCount(); ++column)
+            row->setToolTip(column, more.join(u'\n'));
+        if (height && file.state != Storyboard::PageFile::State::Drawn)
+            row->setCheckState(0, file.wanted() && !past ? Qt::Checked : Qt::Unchecked);
     }
+    m_folder->setEnabled(std::any_of(m_files.cbegin(), m_files.cend(), [](const Storyboard::PageFile& f) { return !f.path.isEmpty(); }));
+    countTicked();
+}
+
+QList<int> StoryboardColumn::ticked() const
+{
+    QList<int> pages;
+    for (int p = 0; p < m_pages->topLevelItemCount(); ++p)
+        if (m_pages->topLevelItem(p)->data(0, Qt::CheckStateRole).toInt() == Qt::Checked)
+            pages << p;
+    return pages;
+}
+
+void StoryboardColumn::countTicked()
+{
+    const int count = int(ticked().size());
+    m_make->setText(count > 0 ? tr("Make %n PSD file(s)", nullptr, count) : tr("Make PSD files"));
+    m_make->setEnabled(count > 0);
 }
 
 Storyboard::PageRules StoryboardColumn::rules() const
@@ -489,12 +547,10 @@ void StoryboardColumn::preview()
                           .arg(told.join(QStringLiteral(", ")))};
     if (cut.gapChange > k_sameShare)
         lines << tr("Gaps change by up to %1 %.").arg(int(std::ceil(cut.gapChange * k_percent - k_sameShare)));
-    const auto drawn = std::count_if(m_script.pages.cbegin(), m_script.pages.cend(), [](const Script::Page& p) {
-        return !Script::valueOf(p.meta, Script::k_pageId).isEmpty()
-               && std::any_of(p.texts.cbegin(), p.texts.cend(), [](const Script::Text& t) { return t.panel; });
-    });
-    if (drawn > 0)
-        lines << tr("%n page(s) drawn already stay as they are.", nullptr, int(drawn));
+    const QList<Storyboard::Page> pages = Storyboard::pagesOf(m_script);
+    const auto kept = std::count_if(pages.cbegin(), pages.cend(), [this](const Storyboard::Page& p) { return Storyboard::keepsItsCut(m_script.pages[p.box]); });
+    if (kept > 0 && !same)
+        lines << tr("%n page(s) drawn, or with a PSD, stay as they are: Remove cuts first to cut those with a PSD anew.", nullptr, int(kept));
     m_says->setText(lines.join(u' '));
 }
 

@@ -52,6 +52,8 @@ StoryboardPage::StoryboardPage(QWidget* parent)
     connect(m_column, &StoryboardColumn::zoomPicked, m_strip, &StoryboardStrip::setZoom);
     connect(m_column, &StoryboardColumn::fitRequested, m_strip, &StoryboardStrip::fit);
     connect(m_column, &StoryboardColumn::pagePicked, m_strip, &StoryboardStrip::revealPage);
+    connect(m_column, &StoryboardColumn::filesRequested, this, &StoryboardPage::filesRequested);
+    connect(m_column, &StoryboardColumn::folderRequested, this, &StoryboardPage::folderRequested);
     connect(m_column, &StoryboardColumn::limitsChanged, this, [this] { m_strip->setTallest(m_column->tallest()); });
 
     connect(m_editor, &ScriptEdit::Editor::edited, this, &StoryboardPage::edited);
@@ -61,13 +63,14 @@ StoryboardPage::StoryboardPage(QWidget* parent)
 }
 
 void StoryboardPage::setScript(const Script::Document& script, const Script::Strip& strip, const QStringList& fileNames,
-                               bool exists, const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases)
+                               bool exists, const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases,
+                               const QList<Storyboard::PageFile>& pages)
 {
     m_script                          = script;
     const Storyboard::Drawing drawing = Storyboard::drawingOn(Storyboard::shapeOf(script, usual), canvases);
     m_editor->setScript(script, strip, fileNames, exists);
     m_strip->setScript(script, drawing);
-    m_column->setScript(script, exists, drawing, usual, canvases);
+    m_column->setScript(script, exists, drawing, usual, canvases, pages);
     m_column->setPicked(m_strip->picked());
     m_strip->setTallest(m_column->tallest());
 }

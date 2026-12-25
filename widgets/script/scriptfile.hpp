@@ -44,6 +44,8 @@ inline constexpr QLatin1StringView k_yes{"yes"};           //!< The value of k_k
 //! page: where it ends on the storyboard, below the lowest edge of its panels; none while it is not cut there. A
 //! measure as the panels'.
 inline constexpr QLatin1StringView k_cut{"cut"};
+//! page: the PSD made of it to draw on, under the workspace's `templates` folder: `Chapter 02/Chapter 02_003.psd`.
+inline constexpr QLatin1StringView k_template{"template"};
 // A panel's frame on the storyboard (Storyboard::Frame), in per cent of the strip's width: `30%`, `-12.5%`.
 inline constexpr QLatin1StringView k_gap{"gap"};           //!< panel: its top below the lowest edge above it.
 inline constexpr QLatin1StringView k_left{"left"};         //!< panel: its left edge from the strip's.

@@ -590,7 +590,10 @@ void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
 {
     auto *storyboard = new StoryboardPage;
     project->setStoryboardPage(storyboard);
-    const auto refresh = [this, projectUid] { refreshStoryboard(projectIndexForUid(projectUid)); };
+    const auto refresh = [this, projectUid] {
+        refreshStoryboard(projectIndexForUid(projectUid));
+        refreshStoryboardAdvisory(projectIndexForUid(projectUid));
+    };
     connect(storyboard, &StoryboardPage::shown, this, refresh);
     connect(storyboard, &StoryboardPage::createRequested, this, [this, projectUid] { createScript(projectUid); });
     connect(storyboard, &StoryboardPage::edited, this, [this, projectUid](const Script::Document &script, const QString &undoText) {
@@ -603,6 +606,8 @@ void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
     connect(historyFor(projectIndexForUid(projectUid)), &History::changed, storyboard, refresh,
             Qt::QueuedConnection);   // after the edit: showing it may say what was typed, an edit of its own
     connect(this, &MainWindow::workspaceChanged, storyboard, refresh);   // a canvas profile gives the drawing's width
+    connect(storyboard, &StoryboardPage::filesRequested, this, [this, projectUid](const QList<int> &pages) { makePageFiles(projectUid, pages); });
+    connect(storyboard, &StoryboardPage::folderRequested, this, [this, projectUid] { openPageFiles(projectUid); });
 }
 
 void MainWindow::refreshStoryboard(int projectIndex)
@@ -621,7 +626,7 @@ void MainWindow::refreshStoryboard(int projectIndex)
     storyboard->setEnabled(!reviewed);
     storyboard->setToolTip(reviewed ? tr("Apply or cancel the script's import first.") : QString());
     const auto [usual, canvases] = canvasesOf(projectIndex);
-    storyboard->setScript(script, strip, files, m_scripts.has(uid), usual, canvases);
+    storyboard->setScript(script, strip, files, m_scripts.has(uid), usual, canvases, pageFilesOf(projectIndex, script));
 }
 
 std::pair<Storyboard::Shape, QList<Storyboard::Canvas>> MainWindow::canvasesOf(int projectIndex) const

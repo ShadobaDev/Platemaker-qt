@@ -17,7 +17,7 @@
 #include "names.hpp"
 #include "compositionstore.hpp"
 #include "scriptstore.hpp"
-#include "cutting.hpp"
+#include "pagefiles.hpp"
 #include "stripdiff.hpp"
 
 #include <platemaker/infrastructure/control/cancellation_token.hpp>
@@ -1103,6 +1103,23 @@ private:
     void refreshStoryboard(int projectIndex);
     //! The page the project's chapters are usually drawn on (its first canvas profile's), and every canvas profile there is.
     [[nodiscard]] std::pair<Storyboard::Shape, QList<Storyboard::Canvas>> canvasesOf(int projectIndex) const;
+    //! Where the workspace's templates are: the profiles', and a folder of each storyboarded chapter's pages.
+    [[nodiscard]] QString templatesFolder() const;
+    //! The canvas profile for a page of @p page's width and margins, @p height tall: one there is, the project's own first,
+    //! or (with no id) the one to be made, like the project's first.
+    [[nodiscard]] Platemaker::Models::CanvasProfile canvasFor(int projectIndex, const Storyboard::Shape &page, int height) const;
+    //! The PSD file of each page of @p script's storyboard, and how it stands.
+    [[nodiscard]] QList<Storyboard::PageFile> pageFilesOf(int projectIndex, const Script::Document &script) const;
+    /**
+     * \brief Makes the PSD files of the storyboard's pages @p wanted, and a canvas profile for each size with none.
+     *
+     * A file is written over only while it is as Platemaker made it; else the new one goes beside it, and the author is
+     * told. The files stay when the step is undone, as a template does.
+     */
+    void makePageFiles(const QString &projectUid, const QList<int> &wanted);
+    void openPageFiles(const QString &projectUid);   //!< Their folder, in the system's file manager.
+    //! Warns while the pages drawn are more than the storyboard's, or of sizes it does not have.
+    void refreshStoryboardAdvisory(int projectIndex);
     //! Help → Save the Script Schema and an Example…: the built-in schema and example, into a folder chosen.
     void saveScriptSchema();
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.

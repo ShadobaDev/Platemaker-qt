@@ -1,5 +1,7 @@
 #include "cutting.hpp"
 
+#include <QDir>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -167,14 +169,18 @@ Script::Text& textOf(Script::Document& script, const Placed& panel)
     return script.pages[panel.page].texts[panel.text];
 }
 
-void setCut(Script::Page& page, std::optional<double> cut)
+//! @p page says @p value of @p key, after what it says already and before the author's notes.
+void setKey(Script::Page& page, QLatin1StringView key, const QString& value)
 {
-    // After what names the page: its number, file and id.
-    Script::setValue(page.meta, Script::k_cut, cut ? Script::measured(*cut) : QString(),
-                     page.meta.size() - Script::commentsOf(page.meta).size());
+    Script::setValue(page.meta, key, value, page.meta.size() - Script::commentsOf(page.meta).size());
 }
 
-//! Whether @p page stands for a page of the strip: what is on it is drawn, or being drawn.
+void setCut(Script::Page& page, std::optional<double> cut)
+{
+    setKey(page, Script::k_cut, cut ? Script::measured(*cut) : QString());
+}
+
+//! Whether @p page stands for a page of the strip.
 bool isDrawn(const Script::Page& page)
 {
     return !Script::valueOf(page.meta, Script::k_pageId).isEmpty();
@@ -210,7 +216,9 @@ void deal(Script::Document& script, int from, int to, const QList<int>& ends)
             boxes.last().texts.append(text);
         }
     }
-    // It goes with the new boxes in order; with fewer of them than there were, the last takes the rest.
+    // It goes with the new boxes in order; with fewer of them than there were, the last takes the rest, but for their files.
+    for (qsizetype b = boxes.size(); b < said.size(); ++b)
+        Script::setValue(said[b], Script::k_template, {}, 0);
     for (int b = 0; b < said.size(); ++b)
         boxes[std::min<qsizetype>(b, boxes.size() - 1)].meta += said[b];
     script.pages.remove(from, to - from + 1);
@@ -300,6 +308,24 @@ QList<Page> pagesOf(const Script::Document& script)
     return out;
 }
 
+QString templateOf(const Script::Page& page)
+{
+    // The script may have been written anywhere: its path must not lead out of the folder.
+    const QString path = QDir::cleanPath(Script::valueOf(page.meta, Script::k_template));
+    const bool    out  = QDir::isAbsolutePath(path) || path.contains(u':') || path.startsWith(QLatin1StringView(".."));
+    return out || !path.endsWith(QLatin1StringView(".psd"), Qt::CaseInsensitive) ? QString() : path;
+}
+
+void setTemplate(Script::Page& page, const QString& path)
+{
+    setKey(page, Script::k_template, path);
+}
+
+bool keepsItsCut(const Script::Page& page)
+{
+    return isDrawn(page) || (!templateOf(page).isEmpty() && Script::measureOf(Script::valueOf(page.meta, Script::k_cut)));
+}
+
 Cut cutIntoPages(Script::Document& script, const PageRules& rules)
 {
     const QList<Placed> panels = layOut(script);
@@ -338,13 +364,13 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules)
     const QList<int> had = sizes;
 
     for (int g = 0; g < pages.size(); ++g) {
-        if (isDrawn(script.pages[pages[g].box])) {
+        if (keepsItsCut(script.pages[pages[g].box])) {
             heights.append(std::round((endOf(pages[g]) - begin) * w));
             begin = endOf(pages[g]);
             continue;
         }
         int until = g;   // the pages from g to this one are cut anew
-        while (until + 1 < pages.size() && !isDrawn(script.pages[pages[until + 1].box]))
+        while (until + 1 < pages.size() && !keepsItsCut(script.pages[pages[until + 1].box]))
             ++until;
         const int first = pages[g].first, last = pages[until].last;
 

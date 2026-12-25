@@ -1,0 +1,382 @@
+// The PSD files a storyboarded chapter is drawn on: what the Storyboard page tells of them, making them, and the pages
+// drawn compared with the storyboard (pagefiles.hpp has the rules).
+
+#include "mainwindow.hpp"
+#include "ui_mainwindow.h"
+
+#include "advisories.hpp"
+#include "behindprogress.hpp"
+#include "history.hpp"
+#include "pagefiles.hpp"
+#include "project.hpp"
+#include "scriptstore.hpp"
+
+#include <platemaker/core/template_generator/template_generator.hpp>
+#include <platemaker/infrastructure/file/file_meta_data.hpp>
+#include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
+
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
+#include <QHash>
+#include <QImageReader>
+#include <QMessageBox>
+#include <QRegularExpression>
+#include <QStatusBar>
+#include <QUrl>
+
+#include <algorithm>
+#include <utility>
+
+using Platemaker::Core::TemplateGenerator;
+using Platemaker::Infrastructure::FileMetaData;
+using Platemaker::Models::CanvasProfile;
+using Storyboard::PageFile;
+
+namespace {
+
+const QString k_storyboardKey = QStringLiteral("storyboard/");   //!< The advisory's, with the project's uid.
+const QString k_guideLayer    = QStringLiteral("Guide");
+constexpr double k_guideOpacity = 0.6;   //!< Enough to draw by and to draw over.
+
+//! The folder of the file @p path (under the templates folder), in the folder @p templates.
+QString folderOf(const QString &templates, const QString &path)
+{
+    return QFileInfo(QDir(templates).filePath(path)).absolutePath();
+}
+
+//! @p path, or the first beside it no file has: `name (2).psd`.
+QString freeBeside(const QString &templates, const QString &path)
+{
+    const QString stem = path.chopped(QFileInfo(path).suffix().size() + 1);
+    QString       at   = path;
+    for (int n = 2; QFileInfo::exists(QDir(templates).filePath(at)); ++n)
+        at = QStringLiteral("%1 (%2).%3").arg(stem).arg(n).arg(QFileInfo(path).suffix());
+    return at;
+}
+
+//! The size of the picture @p path as it is shown; read again only when the file changes.
+QSize pictureSize(const QString &path)
+{
+    static QHash<QString, std::pair<QDateTime, QSize>> known;
+    const QDateTime changed = QFileInfo(path).lastModified();
+    if (const auto it = known.constFind(path); it != known.cend() && it->first == changed)
+        return it->second;
+    QImageReader reader(path);
+    QSize        size = reader.size();
+    if (reader.transformation() & QImageIOHandler::TransformationRotate90)
+        size.transpose();
+    known.insert(path, {changed, size});
+    return size;
+}
+
+}  // namespace
+
+QString MainWindow::templatesFolder() const
+{
+    return QDir(QFileInfo(m_workspacePath).absolutePath()).filePath(Storyboard::k_templatesFolder);
+}
+
+CanvasProfile MainWindow::canvasFor(int projectIndex, const Storyboard::Shape &page, int height) const
+{
+    const auto fits = [&](const CanvasProfile &p) {
+        return p.canvasSize.width == page.width + page.across() && p.canvasSize.height == height + page.down()
+               && p.margins.top == page.top && p.margins.right == page.right && p.margins.bottom == page.bottom && p.margins.left == page.left;
+    };
+    const auto &palette = m_workspace.canvasProfiles();
+    const auto &own     = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].canvasProfileIds();
+    const CanvasProfile *found = nullptr, *like = palette.empty() ? nullptr : &palette.front();
+    for (auto id = own.rbegin(); id != own.rend(); ++id)   // the project's first is left standing
+        if (const auto at = std::ranges::find(palette, *id, &CanvasProfile::id); at != palette.end()) {
+            like = &*at;
+            if (fits(*at))
+                found = like;
+        }
+    if (!found)
+        if (const auto at = std::ranges::find_if(palette, fits); at != palette.end())
+            found = &*at;
+    if (found)
+        return *found;
+
+    // None: one like the project's own, of this size, named after it.
+    CanvasProfile made = like ? *like : CanvasProfile{};
+    made.id.clear();
+    made.templates.clear();
+    made.canvasSize     = {page.width + page.across(), height + page.down()};
+    made.margins.top    = page.top;
+    made.margins.right  = page.right;
+    made.margins.bottom = page.bottom;
+    made.margins.left   = page.left;
+    static const QRegularExpression k_size(QStringLiteral("\\s*\\d+\\s*[x×]\\s*\\d+"), QRegularExpression::UseUnicodePropertiesOption);
+    QString name = like ? QString::fromStdString(like->name).remove(k_size).trimmed() : tr("Page");
+    made.name    = QStringLiteral("%1 %2x%3").arg(name).arg(page.width).arg(height).trimmed().toStdString();
+    made.dpi     = page.dpi;
+    return made;
+}
+
+//! What a page's file is made of: its canvas profile (as the file is written) and what it shows.
+static QJsonObject contentsWith(CanvasProfile canvas, const Script::Document &script, const Storyboard::Page &page, const Storyboard::Shape &shape)
+{
+    canvas.dpi = shape.dpi;
+    return Storyboard::contentsOf(script, page, shape.width,
+                                  QString::fromStdString(TemplateGenerator::templateSignature(canvas, Platemaker::Models::TemplateFormat::Psd)));
+}
+
+QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document &script) const
+{
+    const Storyboard::Shape       shape     = Storyboard::shapeOf(script, canvasesOf(projectIndex).first);
+    const QList<Storyboard::Page> pages     = Storyboard::pagesOf(script);
+    const QString                 templates = templatesFolder(), uid = projectUidAt(projectIndex);
+    QHash<QString, Storyboard::Records> records;   // by folder
+    QList<PageFile>                     files;
+    for (const Storyboard::Page &page : pages) {
+        PageFile          &file = files.emplace_back();
+        const Script::Page &box = script.pages[page.box];
+        file.path               = Storyboard::templateOf(box);
+        const auto height       = page.height(shape.width);
+        const CanvasProfile canvas = height ? canvasFor(projectIndex, shape, *height) : CanvasProfile{};
+        if (!canvas.id.empty())
+            file.profile = QString::fromStdString(canvas.name);
+        if (!Script::valueOf(box.meta, Script::k_pageId).isEmpty()) {
+            file.state = PageFile::State::Drawn;
+            continue;
+        }
+        if (file.path.isEmpty() || m_workspacePath.isEmpty())
+            continue;   // not made
+        const QString folder = folderOf(templates, file.path);
+        if (!records.contains(folder))
+            records.insert(folder, Storyboard::readRecords(folder));
+        const auto record = records[folder].constFind(QFileInfo(file.path).fileName());
+        const bool known  = record != records[folder].cend();
+        if (known && record->project != uid) {   // another chapter's: the script came from there
+            file.path.clear();
+        } else if (!QFileInfo::exists(QDir(templates).filePath(file.path))) {
+            file.state = PageFile::State::Missing;
+        } else if (!known) {
+            file.state = PageFile::State::Outdated;
+            file.why   = tr("not known what it was made from");
+        } else {
+            const Storyboard::Changes changes = height ? Storyboard::changesOf(record->contents, contentsWith(canvas, script, page, shape)) : Storyboard::Changes{true};
+            file.state = changes.any() ? PageFile::State::Outdated : PageFile::State::UpToDate;
+            QStringList why;
+            if (changes.canvas)
+                why << tr("canvas");
+            if (changes.count)
+                why << tr("panels added or removed");
+            for (const int panel : changes.panels)
+                why << tr("panel %1").arg(page.first + panel + 1);
+            file.why = why.join(QStringLiteral(", "));
+        }
+    }
+    return files;
+}
+
+void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &wanted)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (idx < 0)
+        return;
+    if (m_workspacePath.isEmpty()) {
+        QMessageBox::information(this, tr("PSD files"), tr("Save the workspace first: the files are kept in a folder beside it."));
+        return;
+    }
+    if (!canWriteWorkspace())
+        return;
+
+    // --- What is to be made --------------------------------------------------------------------------
+    struct Job
+    {
+        int           page;
+        CanvasProfile canvas;   // with no id: made with the file
+        QString       path;     // under the templates folder
+        QJsonObject   contents;
+        QString       sha256;   // once made
+    };
+    const Script::Document  before    = m_scripts.document(projectUid);
+    Script::Document        script    = before;
+    Script::follow(script, scriptStripOf(idx));   // as the Storyboard page shows it
+    const Storyboard::Shape shape     = Storyboard::shapeOf(script, canvasesOf(idx).first);
+    const auto              pages     = Storyboard::pagesOf(script);
+    const QString           templates = templatesFolder();
+    Script::Document        named     = script;   // a file that is another chapter's is not this one's to name after
+    const QList<PageFile>   files     = pageFilesOf(idx, script);
+    for (int p = 0; p < pages.size(); ++p)
+        if (files[p].path.isEmpty())
+            Storyboard::setTemplate(named.pages[pages[p].box], {});
+    QString stem = Script::fileSafe(QString::fromStdString(m_workspace.projectItems[static_cast<std::size_t>(idx)].name));
+    while (stem.endsWith(u'.') || stem.endsWith(u' '))   // Windows drops them from a folder's name
+        stem.chop(1);
+    const QStringList paths = Storyboard::templatesFor(named, stem);
+
+    std::vector<Job>                    jobs;
+    QHash<QString, Storyboard::Records> records;   // by folder
+    for (const int p : wanted) {
+        const auto height = p >= 0 && p < pages.size() ? pages[p].height(shape.width) : std::nullopt;
+        if (!height)
+            continue;
+        const CanvasProfile canvas = canvasFor(idx, shape, *height);
+        jobs.push_back({p, canvas, paths[p], contentsWith(canvas, script, pages[p], shape), {}});
+        const QString folder = folderOf(templates, paths[p]);
+        if (!QDir().mkpath(folder)) {
+            QMessageBox::critical(this, tr("PSD files"), tr("Cannot create the folder:\n%1").arg(QDir::toNativeSeparators(folder)));
+            return;
+        }
+        if (!records.contains(folder))
+            records.insert(folder, Storyboard::readRecords(folder));
+    }
+    if (jobs.empty())
+        return;
+
+    // --- Made on a worker; the window waits, and can cancel -----------------------------------------
+    const Platemaker::Models::OutputProfile unused;   // the generator asks for one and reads nothing of it
+    const QFont                             letters = font();
+    const Outcome out = behindProgress(this, tr("Making %n PSD file(s)…", nullptr, int(jobs.size())),
+        [&](const Progress &progress, const Platemaker::Infrastructure::CancellationToken *cancel) {
+            for (std::size_t j = 0; j < jobs.size(); ++j) {
+                if (cancel->isCancelled())
+                    return false;
+                Job          &job  = jobs[j];
+                const QString file = QDir(templates).filePath(job.path);
+                if (QFileInfo::exists(file)) {   // only one that is as it was made is written over
+                    const auto &had    = std::as_const(records)[folderOf(templates, job.path)];
+                    const auto  record = had.constFind(QFileInfo(job.path).fileName());
+                    if (record == had.cend() || record->project != projectUid
+                        || record->sha256.toStdString() != FileMetaData::computeFileSha256(file.toStdString()))
+                        job.path = freeBeside(templates, job.path);
+                }
+                const QImage guide = Storyboard::guideOf(script, pages[job.page], shape, letters);
+                CanvasProfile canvas = job.canvas;
+                canvas.dpi           = shape.dpi;
+                auto options         = TemplateGenerator::optionsFor(canvas);
+                options.format       = Platemaker::Models::TemplateFormat::Psd;   // a PNG has no layers
+                options.layers       = {{k_guideLayer.toStdString(), 0, 0, guide.width(), guide.height(), guide.constBits(), k_guideOpacity}};
+                job.sha256 = QString::fromStdString(
+                    TemplateGenerator{}.generate(canvas, unused, QDir(templates).filePath(job.path).toStdString(), options));
+                progress(j + 1, jobs.size());
+            }
+            return true;
+        });
+
+    // --- What was made is kept, all of it or not ------------------------------------------------------
+    QStringList problems, beside;
+    if (!out.error.isEmpty())
+        problems << out.error;
+    std::erase_if(jobs, [](const Job &job) { return job.sha256.isEmpty(); });
+    for (const Job &job : jobs) {
+        records[folderOf(templates, job.path)].insert(QFileInfo(job.path).fileName(), {projectUid, job.sha256, job.contents});
+        if (job.path != paths[job.page])
+            beside << QFileInfo(job.path).fileName();
+    }
+    for (auto it = records.cbegin(); it != records.cend(); ++it)
+        if (!Storyboard::writeRecords(it.key(), *it))
+            problems << tr("Cannot write %1: what the files were made from will not be known.").arg(QDir::toNativeSeparators(QDir(it.key()).filePath(Storyboard::k_records)));
+
+    // The profiles, each once, on the workspace's timeline; then the project's part, one step of its own.
+    std::vector<std::string> ids;
+    const auto               idOf = [&](const Job &job) {
+        const auto &palette = m_workspace.canvasProfiles();
+        const auto  at      = std::ranges::find_if(palette, [&](const CanvasProfile &p) {
+            return job.canvas.id.empty() ? p.name == job.canvas.name && Platemaker::Models::sameProfileContent(p, job.canvas) : p.id == job.canvas.id;
+        });
+        return at == palette.end() ? std::string() : at->id;
+    };
+    commitWorkspaceEdit(tr("Add canvas profiles"), [&] {
+        for (const Job &job : jobs) {
+            std::string id = idOf(job);
+            if (id.empty()) {
+                id = Platemaker::Infrastructure::WorkspaceEditor(m_workspace).addCanvasProfile(job.canvas);
+                logAction(LogLevel::Info, tr("Added the canvas profile %1").arg(QString::fromStdString(job.canvas.name)));
+            }
+            if (std::ranges::find(ids, id) == ids.end())
+                ids.push_back(id);
+        }
+    });
+    const bool same = m_scripts.document(projectUid) == before;
+    if (!same)
+        problems << tr("The script was changed meanwhile, so it does not say which file is whose. Make the files again.");
+    historyFor(idx)->edit(tr("Make PSD files"), {{History::k_script}}, [&] {
+        if (same) {
+            Script::Document now = script;
+            for (const Job &job : jobs)
+                Storyboard::setTemplate(now.pages[pages[job.page].box], job.path);
+            m_scripts.setDocument(projectUid, now);
+        }
+        // A project that names its profiles names these too; one that names none takes any.
+        std::vector<std::string> own = m_workspace.projectItems[static_cast<std::size_t>(idx)].canvasProfileIds();
+        const std::size_t        had = own.size();
+        for (const std::string &id : ids)
+            if (std::ranges::find(own, id) == own.end())
+                own.push_back(id);
+        if (Project *project = projectWidget(idx); project && had > 0 && own.size() > had)
+            problems += project->assignProfiles(own, std::nullopt);
+    });
+    setDirty(isWorkspaceModified());
+    refreshScriptEditor(dockForScriptEditor(idx));
+    refreshStoryboard(idx);
+
+    if (!jobs.empty()) {
+        const QString told = tr("Made %n PSD file(s) in %1", nullptr, int(jobs.size()))
+                                 .arg(QDir::toNativeSeparators(QFileInfo(Storyboard::k_templatesFolder + u'/' + jobs.front().path).path()));
+        logAction(LogLevel::Info, told);
+        statusBar()->showMessage(told, k_noticeMs);
+    }
+    if (!beside.isEmpty())
+        problems << tr("Changed outside Platemaker, or not made by it, so the new files are beside the old ones: %1").arg(beside.join(QStringLiteral(", ")));
+    if (!problems.isEmpty())
+        QMessageBox::warning(this, tr("PSD files"), problems.join(QStringLiteral("\n\n")));
+}
+
+void MainWindow::openPageFiles(const QString &projectUid)
+{
+    const int idx = projectIndexForUid(projectUid);
+    if (idx < 0)
+        return;
+    for (const PageFile &file : pageFilesOf(idx, m_scripts.document(projectUid)))
+        if (const QString folder = folderOf(templatesFolder(), file.path); !file.path.isEmpty() && QFileInfo::exists(folder)) {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+            return;
+        }
+}
+
+void MainWindow::refreshStoryboardAdvisory(int projectIndex)
+{
+    if (!m_advisories || projectIndex < 0 || projectIndex >= static_cast<int>(m_workspace.projectItems.size()))
+        return;
+    const auto   &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+    const QString uid     = QString::fromStdString(project.uid);
+    const Script::Document script = m_scripts.document(uid);
+    QList<std::pair<QString, QSize>> strip;
+    QStringList                      names;
+    if (!Storyboard::pagesOf(script).isEmpty())   // else no picture's size is asked for
+        for (const auto &input : project.inputsInOrder()) {
+            const QString file = QString::fromStdString(input.filePath);
+            strip.append({QString::fromStdString(input.uid), pictureSize(file)});
+            names << QFileInfo(file).fileName();
+        }
+    const Storyboard::Misfits misfits = Storyboard::misfitsOf(script, Storyboard::shapeOf(script, canvasesOf(projectIndex).first), strip);
+    if (!misfits.any()) {
+        m_advisories->clear(k_storyboardKey + uid);
+        return;
+    }
+    QStringList lines;
+    if (misfits.tooMany > 0)
+        lines << tr("There are %n page(s) more than the storyboard has.", nullptr, misfits.tooMany);
+    for (const int page : misfits.sizes)
+        lines << tr("%1 is %2 × %3 px: no page of the storyboard is drawn on such a canvas.")
+                     .arg(names[page]).arg(strip[page].second.width()).arg(strip[page].second.height());
+    Advisory a;
+    a.level      = Advisory::Level::Warning;
+    a.text       = tr("Pages unlike the storyboard");
+    a.detail     = tr("%1: the pages drawn do not match the storyboard. Rendering is unaffected.\n\n%2")
+                       .arg(QString::fromStdString(project.name), lines.join(QStringLiteral("\n")));
+    a.actionText = tr("Open the storyboard");
+    a.projectUid = uid;
+    a.action     = [this, uid] {
+        const int at = projectIndexForUid(uid);
+        openProjectDock(at);
+        if (Project *widget = projectWidget(at))
+            widget->showOwnPage(QLatin1StringView(Project::k_storyboardPage));
+    };
+    m_advisories->raise(k_storyboardKey + uid, a);
+}

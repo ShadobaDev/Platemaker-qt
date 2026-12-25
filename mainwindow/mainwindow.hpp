@@ -1093,6 +1093,15 @@ private:
     [[nodiscard]] static QStringList scriptProblems(const QList<Script::Problem> &problems);
     //! Tells the author that @p path is no script (@p error at @p line, in the Action panel) and what follows.
     void warnScriptNotRead(const QString &path, const QString &error, int line, const QString &consequence);
+    //! Makes the project's script, as its author asked: a page-box for each page of the strip, or, with none yet, one with
+    //! a panel to describe.
+    void createScript(const QString &projectUid);
+    //! Gives @p project its Storyboard page: the script of the project @p projectUid, its panels laid out on a strip.
+    void addStoryboardPage(Project *project, const QString &projectUid);
+    //! Shows the project's script on its Storyboard page, while that is in front; it asks again when it comes there.
+    void refreshStoryboard(int projectIndex);
+    //! How many pixels wide the project's strip is drawn: its first canvas profile's width without the margins, or 1600.
+    [[nodiscard]] int drawingWidthOf(int projectIndex) const;
     //! Help → Save the Script Schema and an Example…: the built-in schema and example, into a folder chosen.
     void saveScriptSchema();
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.

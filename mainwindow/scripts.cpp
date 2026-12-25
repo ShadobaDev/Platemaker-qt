@@ -8,6 +8,8 @@
 #include "composition.hpp"
 #include "diffview.hpp"
 #include "editor.hpp"
+#include "storyboard.hpp"
+#include "storyboardpage.hpp"
 #include "project.hpp"
 #include "retext.hpp"
 #include "importdiff.hpp"
@@ -515,14 +517,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     });
     connect(editor, &ScriptEdit::Editor::absentClicked, this,
             [this, projectUid](int absent, bool keepOut) { stripAbsent(projectUid, absent, keepOut); });
-    // A script is made only when the author asks: one page-box per strip page, as one undoable step. Written ahead of
-    // the art, it starts with one panel to describe, on a page-box bound to no page.
-    connect(editor, &ScriptEdit::Editor::createRequested, this, [this, projectUid] {
-        Script::Document script;
-        if (scriptStripOf(projectIndexForUid(projectUid)).pages.isEmpty())
-            script.pages = {Script::Page{{}, {Script::Text{{}, {}, true}}}};
-        replaceScript(projectUid, script, tr("Create script"));
-    });
+    connect(editor, &ScriptEdit::Editor::createRequested, this, [this, projectUid] { createScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::importRequested, this, [this, projectUid] { importScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::exportRequested, this, [this, projectUid] { exportScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::textFocused, this,
@@ -579,6 +574,63 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     m_openScriptDocks.append(dock);
     refreshScriptEditor(dock);
     showView(dock);
+}
+
+void MainWindow::createScript(const QString &projectUid)
+{
+    // Only when the author asks, as one undoable step. Written ahead of the art, it starts on a page-box bound to no page.
+    Script::Document script;
+    if (scriptStripOf(projectIndexForUid(projectUid)).pages.isEmpty())
+        Storyboard::addPanel(script, -1);
+    replaceScript(projectUid, script, tr("Create script"));
+}
+
+void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
+{
+    auto *storyboard = new StoryboardPage;
+    project->setStoryboardPage(storyboard);
+    const auto refresh = [this, projectUid] { refreshStoryboard(projectIndexForUid(projectUid)); };
+    connect(storyboard, &StoryboardPage::shown, this, refresh);
+    connect(storyboard, &StoryboardPage::createRequested, this, [this, projectUid] { createScript(projectUid); });
+    connect(storyboard, &StoryboardPage::edited, this, [this, projectUid](const Script::Document &script, const QString &undoText) {
+        editShownScript(projectUid, undoText, [&](Script::Document &shown) { shown = script; });
+        // The Script page's editor holds a script of its own: given this one before it can say the old one.
+        refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
+        refreshStoryboard(projectIndexForUid(projectUid));
+    });
+    // Every change of a script is a step of the project's history, done or undone, wherever it was made.
+    connect(historyFor(projectIndexForUid(projectUid)), &History::changed, storyboard, refresh,
+            Qt::QueuedConnection);   // after the edit: showing it may say what was typed, an edit of its own
+    connect(this, &MainWindow::workspaceChanged, storyboard, refresh);   // a canvas profile gives the drawing's width
+}
+
+void MainWindow::refreshStoryboard(int projectIndex)
+{
+    const Project *project = projectWidget(projectIndex);
+    auto          *storyboard = project ? project->findChild<StoryboardPage *>() : nullptr;
+    if (!storyboard || !storyboard->isVisible())
+        return;
+    const QString       uid = projectUidAt(projectIndex);
+    QStringList         files;
+    const Script::Strip strip  = scriptStripOf(projectIndex, &files);
+    Script::Document    script = m_scripts.document(uid);
+    Script::follow(script, strip);   // as the Script page shows it
+    // While an import is reviewed the script is not the author's to change here: an edit would be the import's.
+    const bool reviewed = m_scriptImports.contains(uid);
+    storyboard->setEnabled(!reviewed);
+    storyboard->setToolTip(reviewed ? tr("Apply or cancel the script's import first.") : QString());
+    storyboard->setScript(script, strip, files, m_scripts.has(uid), drawingWidthOf(projectIndex));
+}
+
+int MainWindow::drawingWidthOf(int projectIndex) const
+{
+    constexpr int k_usual = 1600;   // twice the width a webtoon is published at
+    const auto   &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+    for (const std::string &id : project.canvasProfileIds())
+        for (const auto &profile : m_workspace.canvasProfiles())
+            if (profile.id == id && profile.canvasSize.width > profile.margins.left + profile.margins.right)
+                return profile.canvasSize.width - profile.margins.left - profile.margins.right;
+    return k_usual;
 }
 
 void MainWindow::replaceScript(const QString &projectUid, Script::Document script, const QString &undoText)
@@ -645,6 +697,7 @@ QStringList MainWindow::scriptProblems(const QList<Script::Problem> &problems)
         case Kind::Unknown: what = tr("something a script file does not have there: left out"); break;
         case Kind::DuplicateId: what = tr("an id another text has already: this text is the script's own"); break;
         case Kind::DuplicatePageId: what = tr("an id another page has already: this page is free"); break;
+        case Kind::NotAMeasure: what = tr("a panel's measure that is not a per cent (30%): left out"); break;
         case Kind::NotAnId: what = tr("an id that is not a number in hex: this text is the script's own"); break;
         }
         told << tr("Line %1: %2").arg(p.line).arg(what);

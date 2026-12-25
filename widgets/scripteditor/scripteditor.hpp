@@ -139,6 +139,9 @@ public:
     //! the next call, as many as the script then has.
     void setSelected(const QList<std::pair<int, int>>& texts);
 
+    //! Brings text-box @p text of page-box @p page into view, and with @p type puts the caret in it.
+    void reveal(int page, int text, bool type);
+
     //! The ← (or → when @p right) of text-box @p text of page-box @p page, if it has that arrow: as a click on it.
     void pressArrow(int page, int text, bool right);
 

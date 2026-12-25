@@ -36,7 +36,7 @@ void MainWindow::registerAssistantPageTools()
     // The Pages page of project @p i forward, the tiles of @p uids lit.
     const auto showPages = [this](int i, const QStringList& uids) {
         Project* p = assistantDoor(i);
-        p->showOwnPage(p->ownPages().value(0)->objectName());   // Pages, Workflow
+        p->showOwnPage(QLatin1StringView(Project::k_pagesPage));
         p->flashPages(uids, m_assistantControl->sessionColour(), McpSettings::load().markMs());
     };
     // Project @p i's pages in their order.

@@ -124,7 +124,7 @@
       "name": "script_write",
       "title": "wrote the script",
       "kind": "write",
-      "description": "Replaces a project's script with the XML given, in script_schema's form: what script_read gives, changed. One step the author can undo. A text you add has no id: an id binds a text to a balloon's words, and only Platemaker writes it. A script written ahead of the art is one page without attributes: a panel element for each panel of the comic, saying what it shows (who, where, seen from where), then the texts said in it, beside it and not inside it. Lines the format does not have are left out and named in the answer; XML that is no script changes nothing.",
+      "description": "Replaces a project's script with the XML given, in script_schema's form: what script_read gives, changed. One step the author can undo. A text you add has no id: an id binds a text to a balloon's words, and only Platemaker writes it. A script written ahead of the art is one page without attributes: a panel element for each panel of the comic, saying what it shows (who, where, seen from where), then the texts said in it, beside it and not inside it. A panel's gap, left, width, height and border place its frame on the storyboard (the schema tells how): keep the ones there unless you mean to change it. Lines the format does not have are left out and named in the answer; XML that is no script changes nothing.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
         "script": {"type": "string", "description": "The whole script, as XML."}
@@ -151,10 +151,10 @@
       "name": "show",
       "title": "showed a view",
       "kind": "write",
-      "description": "Brings something to the front for the author. A chapter's page: pages, workflow, strip or script, with project; objects named by uid are shown on the strip, scrolled to, lit up and framed in your colour; the author's selection is left as it is. Or one of the application's windows, which stays open for the author: profiles, presets or fonts, with item to point at (a profile's id or name, a preset's name, a font's file name); the tools that change those open their window by themselves. The frame stays until the author clicks or types (until_click), so one call is enough to point at something: use it whenever you talk about particular objects. Only while you are in control.",
+      "description": "Brings something to the front for the author. A chapter's page: storyboard (its panels laid out on a strip before it is drawn), pages, workflow, strip or script, with project; objects named by uid are shown on the strip, scrolled to, lit up and framed in your colour; the author's selection is left as it is. Or one of the application's windows, which stays open for the author: profiles, presets or fonts, with item to point at (a profile's id or name, a preset's name, a font's file name); the tools that change those open their window by themselves. The frame stays until the author clicks or types (until_click), so one call is enough to point at something: use it whenever you talk about particular objects. Only while you are in control.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project, for a chapter's page: its name, as the workspace tool lists it, or its uid."},
-        "view": {"type": "string", "enum": ["pages", "workflow", "strip", "script", "profiles", "presets", "fonts"], "description": "What to show; for a project, the strip when objects are given, else pages."},
+        "view": {"type": "string", "enum": ["storyboard", "pages", "workflow", "strip", "script", "profiles", "presets", "fonts"], "description": "What to show; for a project, the strip when objects are given, else pages."},
         "objects": {"type": "array", "items": {"type": "string"}, "description": "Optional: uids of objects to show on the strip, as the project tool lists them."},
         "item": {"type": "string", "description": "Optional, for profiles, presets or fonts: what to point at in that window."},
         "until_click": {"type": "boolean", "description": "Keep their frame until the author clicks or types (default true); false: for the time the author set in Preferences."}

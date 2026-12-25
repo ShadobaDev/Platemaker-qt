@@ -48,6 +48,7 @@ History::History(QObject* parent)
     : QObject(parent), m_stack(new QUndoStack(this))
 {
     m_stack->setUndoLimit(k_depth);
+    connect(m_stack, &QUndoStack::indexChanged, this, &History::changed);
     m_undeclared = [](const QString& message) {
         qCritical("%s", qPrintable(message));
         Q_ASSERT_X(false, "History::edit", qPrintable(message));
@@ -114,22 +115,24 @@ bool History::edit(const QString& label, std::initializer_list<Touch> touched, c
                                         "put that back").arg(label, g.scope));
     }
 
-    std::vector<Part> changed;
+    std::vector<Part> parts;
     for (Part& p : done.parts) {
         HistoryScope* s = scope(p.scope);
         if (!s)
             continue;
         p.after = s->capture();
         if (!s->same(p.before, p.after))
-            changed.push_back(std::move(p));
+            parts.push_back(std::move(p));
     }
-    if (changed.empty())
+    if (parts.empty())
         return false;   // nothing changed: no step in the history
     if (m_group && !m_grouping) {
         m_stack->beginMacro(*m_group);
         m_grouping = true;
     }
-    m_stack->push(new Step(this, done.label, std::move(changed)));
+    m_stack->push(new Step(this, done.label, std::move(parts)));
+    if (m_grouping)
+        emit changed();   // outside a group the stack's indexChanged says it
     return true;
 }
 

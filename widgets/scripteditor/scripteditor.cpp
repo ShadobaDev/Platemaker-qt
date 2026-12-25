@@ -989,6 +989,19 @@ void Editor::flash(const QList<std::pair<int, int>>& texts, const QColor& colour
     });
 }
 
+void Editor::reveal(int page, int text, bool type)
+{
+    // After settle()'s turn, as flash(): a box just added has its height then.
+    QTimer::singleShot(0, this, [this, page, text, type] {
+        if (page < 0 || page >= m_pages.size() || text < 0 || text >= m_pages[page].texts.size())
+            return;
+        const TextView& view = m_pages[page].texts[text];
+        m_scroll->ensureWidgetVisible(view.box);
+        if (type && view.edit)
+            view.edit->setFocus(Qt::OtherFocusReason);
+    });
+}
+
 void Editor::setSelected(const QList<std::pair<int, int>>& texts)
 {
     m_selected = texts;

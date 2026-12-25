@@ -414,12 +414,13 @@ void MainWindow::registerAssistantTools()
             showStripChange(i, uids, colour, frame);
         else if (view == QLatin1String("script"))
             showScriptChange(i, {}, colour, McpSettings::load().markMs());
-        else if (view == QLatin1String("pages") || view == QLatin1String("workflow")) {
+        else if (view == QLatin1String("storyboard") || view == QLatin1String("pages") || view == QLatin1String("workflow")) {
             openProjectDock(i);
-            const QList<QWidget*> own = projectWidget(i)->ownPages();   // Pages, Workflow
-            projectWidget(i)->showOwnPage(own.value(view == QLatin1String("pages") ? 0 : 1)->objectName());
+            projectWidget(i)->showOwnPage(QLatin1StringView(view == QLatin1String("storyboard") ? Project::k_storyboardPage
+                                                            : view == QLatin1String("pages") ? Project::k_pagesPage
+                                                                                             : Project::k_workflowPage));
         } else
-            return McpTools::text(QStringLiteral("No view \"%1\": pages, workflow, strip, script, profiles, presets or "
+            return McpTools::text(QStringLiteral("No view \"%1\": storyboard, pages, workflow, strip, script, profiles, presets or "
                                                  "fonts.").arg(view),
                                   true);
         return McpTools::text(QStringLiteral("Shown: %1, %2.")

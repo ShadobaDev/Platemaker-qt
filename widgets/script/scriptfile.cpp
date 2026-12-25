@@ -1,5 +1,6 @@
 #include "scriptfile.hpp"
 
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
 #include <QXmlStreamReader>
@@ -20,7 +21,7 @@ constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter};
 constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
-constexpr std::initializer_list<QLatin1StringView> k_panelKeys{};
+constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_left, k_width, k_height, k_border};
 
 bool isBlank(const QString& line)
 {
@@ -199,6 +200,11 @@ private:
         Text& panel = page.texts.emplace_back();
         panel.panel = true;
         readKeys(panel.meta, k_panelKeys);
+        for (const QLatin1StringView k : {k_gap, k_left, k_width, k_height})
+            if (const QString value = valueOf(panel.meta, k); !value.isEmpty() && !measureOf(value)) {
+                problem(Problem::Kind::NotAMeasure);
+                setValue(panel.meta, k, {}, 0);
+            }
         panel.text = readWords(&panel.meta);
     }
 
@@ -332,6 +338,23 @@ bool setComment(Entries& entries, qsizetype nth, const QString& value)
         return false;
     entries.append({Entry::Kind::Comment, {}, said});
     return true;
+}
+
+std::optional<double> measureOf(const QString& value)
+{
+    static const QRegularExpression percent(QStringLiteral(R"(^\s*(-?\d{1,5}(?:\.\d+)?)\s*%\s*$)"));
+    const QRegularExpressionMatch   m = percent.match(value);
+    return m.hasMatch() ? std::optional(m.captured(1).toDouble() / 100.0) : std::nullopt;
+}
+
+QString measured(double fraction)
+{
+    QString s = QString::number(fraction * 100.0, 'f', 2);
+    while (s.endsWith(u'0'))
+        s.chop(1);
+    if (s.endsWith(u'.'))
+        s.chop(1);
+    return (s == QLatin1StringView("-0") ? QStringLiteral("0") : s) + u'%';
 }
 
 QStringList commentsOf(const Entries& entries)

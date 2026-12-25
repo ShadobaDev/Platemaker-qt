@@ -7,6 +7,7 @@
 #include <QList>
 #include <QString>
 
+#include <optional>
 #include <utility>
 
 /**
@@ -36,6 +37,13 @@ inline constexpr QLatin1StringView k_speaker{"speaker"};   //!< text: who says i
 inline constexpr QLatin1StringView k_keptOut{"kept-out"};  //!< text: k_yes for words kept out of the script.
 inline constexpr QLatin1StringView k_id{"id"};             //!< text: the words it is bound to, in hex.
 inline constexpr QLatin1StringView k_yes{"yes"};           //!< The value of k_keptOut that keeps words out.
+// A panel's frame on the storyboard (Storyboard::Frame), in per cent of the strip's width: `30%`, `-12.5%`.
+inline constexpr QLatin1StringView k_gap{"gap"};           //!< panel: its top below the lowest edge above it.
+inline constexpr QLatin1StringView k_left{"left"};         //!< panel: its left edge from the strip's.
+inline constexpr QLatin1StringView k_width{"width"};       //!< panel.
+inline constexpr QLatin1StringView k_height{"height"};     //!< panel.
+inline constexpr QLatin1StringView k_border{"border"};     //!< panel: k_no for a frame with no line drawn round it.
+inline constexpr QLatin1StringView k_no{"no"};             //!< The value of k_border that draws none.
 
 //! The script's XML namespace, and where its schema is published for an editor to fetch.
 inline constexpr QLatin1StringView k_namespace{"https://github.com/ShadobaDev/Platemaker-qt/script"};
@@ -69,6 +77,11 @@ void setValue(Entries& entries, QLatin1StringView key, const QString& value, qsi
  *        when @p nth is their count; @p value empty, that one goes. True when @p entries changed.
  */
 bool setComment(Entries& entries, qsizetype nth, const QString& value);
+
+//! @p value, a measure in per cent (`30%`), as a fraction (0.3); none when it is no such number.
+[[nodiscard]] std::optional<double> measureOf(const QString& value);
+//! @p fraction as measureOf() reads it, to a hundredth of a per cent: a sixth of a pixel at 1600 px.
+[[nodiscard]] QString measured(double fraction);
 
 //! The texts of @p entries' comments, in order.
 [[nodiscard]] QStringList commentsOf(const Entries& entries);
@@ -118,6 +131,7 @@ struct Problem
         DuplicateId,       //!< A text's `id` another text has already (the same number).
         DuplicatePageId,   //!< A page's `id` another page has already.
         NotAnId,           //!< A text's `id` that is not a positive 63-bit number in hex.
+        NotAMeasure,       //!< A panel's measure that measureOf() does not read: left out.
     };
 
     int  line = 0;   //!< In the file, from 1.

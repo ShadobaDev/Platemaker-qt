@@ -15,12 +15,12 @@ work happens in.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.7.0 released (2026-12-25)** (`CMakeLists.txt`), lib pin **0.7.2**. What each release brought
+Baseline: **1.7.1 released (2026-12-25)** (`CMakeLists.txt`), lib pin **0.7.2**. What each release brought
 is in the CHANGELOG.
 
 ---
 
-## PATCH — after 1.7.0
+## PATCH — after 1.7.1
 
 Bug fixes, cosmetics and internal cleanups — no new capability, no change to an existing workflow.
 
@@ -323,14 +323,14 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   `.deb`, an AppImage and a `.tar.gz`, published as experimental until the look is tuned (*Fine-tune the look and
   behaviour on Linux*, above). macOS is not planned: there is no Mac to build or run it on.
 
-- [~] **Plan a chapter before drawing it.** The script's panels are laid out on a strip, and the accepted plan
-  is cut into page templates to draw on. An optional step before *Pages*. The script has panels already.
-  - A planner beside the script: a frame for each panel, moved and resized on the strip, its words as labels.
+- [~] **Storyboard a chapter before drawing it.** The script's panels are laid out on a strip, and the accepted storyboard
+  is cut into page templates to draw on. An optional step before *Pages*. The script has panels already, and the
+  *Storyboard* page lays them out as frames.
   - Cutting between panels into pages of a wanted shape, within the drawing program's limits (longest side and
     total pixels, set by the user), reusing the workspace's canvas profiles before making new ones.
   - A PSD for each page, its panels on a guide layer under the margins' template.
   - 3D scenes in the frames, as a guide to draw over: a GLB made by an assistant or found elsewhere, its camera,
-    lens and light set in the panel. Figures posed in Platemaker come later.
+    lens and light set in the panel (*Edit scene*). Figures posed in Platemaker come later.
 
 ## MAJOR — next: 2.0.0
 

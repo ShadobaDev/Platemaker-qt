@@ -83,7 +83,42 @@
     <xs:sequence>
       <xs:element name="note" type="pm:Note" minOccurs="0" maxOccurs="unbounded"/>
     </xs:sequence>
+    <xs:attribute name="gap" type="pm:Measure">
+      <xs:annotation>
+        <xs:documentation>
+          Its frame on Platemaker's Storyboard page: its top below the lowest edge of the
+          panels before it. Below zero it goes up beside or over them. The four measures are in per cent of the strip's
+          width; one left out has its default (gap 30%, left 5%, width 90%, height 130%).
+        </xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="left" type="pm:Measure">
+      <xs:annotation>
+        <xs:documentation>Its frame's left edge, from the strip's left edge.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="width" type="pm:Measure"/>
+    <xs:attribute name="height" type="pm:Measure"/>
+    <xs:attribute name="border">
+      <xs:annotation>
+        <xs:documentation>"no": no line is drawn round its frame.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="no"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
   </xs:complexType>
+
+  <xs:simpleType name="Measure">
+    <xs:annotation>
+      <xs:documentation>A length in per cent of the strip's width: 30%, 12.5%, -40%.</xs:documentation>
+    </xs:annotation>
+    <xs:restriction base="xs:string">
+      <xs:pattern value="\s*-?[0-9]{1,5}(\.[0-9]+)?\s*%\s*"/>
+    </xs:restriction>
+  </xs:simpleType>
 
   <xs:complexType name="Text" mixed="true">
     <xs:annotation>

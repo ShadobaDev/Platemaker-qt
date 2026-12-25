@@ -127,7 +127,7 @@ bool isInternalReorder(const QMimeData* mime)
 constexpr int k_workflowGap = 24;
 
 //! The Workflow tab's columns: where each line of work starts.
-enum WorkflowColumn { PagesColumn, LetteringColumn, ScriptColumn, WorkflowColumns };
+enum WorkflowColumn { StoryboardColumn, PagesColumn, LetteringColumn, ScriptColumn, WorkflowColumns };
 
 /**
  * \brief The Workflow tab's sheet: it draws the lines that take a card's work to the card it goes on in, under
@@ -138,7 +138,8 @@ class WorkflowSheet : public QWidget
 public:
     using QWidget::QWidget;
 
-    //! A line from @p from's bottom down to @p to: to its top when @p to is under it, else across to its side.
+    //! A line from @p from's bottom down to @p to: to its top when @p to is under it, else across to its side; straight
+    //! across when they stand side by side.
     void join(QWidget* from, QWidget* to)
     {
         m_joins.append(std::pair{QPointer(from), QPointer(to)});
@@ -174,7 +175,12 @@ protected:
             QPolygonF     line{QPointF(x, a.bottom())};
             QPointF       tip;
             QPointF       heading;   // a unit step along the line's last stretch
-            if (x >= b.left() && x <= b.right()) {
+            if (a.top() < b.bottom() && b.top() < a.bottom()) {
+                const bool rightward = x < b.left();
+                tip     = {rightward ? b.left() : b.right(), b.center().y()};
+                heading = {rightward ? 1.0 : -1.0, 0};
+                line    = {QPointF(rightward ? a.right() : a.left(), tip.y()), tip};
+            } else if (x >= b.left() && x <= b.right()) {
                 tip     = {x, b.top()};
                 heading = {0, 1};
                 line << tip;
@@ -408,7 +414,7 @@ Project::Project(int projectIndex,
     });
 
     // --- Workflow tab: a read-only pipeline map that doubles as a launchpad. It reads top-to-bottom like
-    // the strip itself, in three columns: the pages, the text & bubbles, the script. The .ui gives only the
+    // the strip itself, in four columns: the storyboard, the pages, the text & bubbles, the script. The .ui gives only the
     // empty tab + its layout; the header hint and the scrollable sheet are built here, and the sheet is
     // (re)filled by refreshWorkflowMap().
     {
@@ -422,7 +428,7 @@ Project::Project(int projectIndex,
         auto* scroll = new QScrollArea(this);
         scroll->setWidgetResizable(true);
         scroll->setFrameShape(QFrame::NoFrame);
-        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);   // three columns may not fit
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);   // the columns may not fit
         scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
         // The bars are added centred (Qt::AlignHCenter), as wide as their column lets them up to their
@@ -431,6 +437,7 @@ Project::Project(int projectIndex,
         m_workflowGrid = new QGridLayout(contents);
         m_workflowGrid->setContentsMargins(8, 8, 8, 8);
         m_workflowGrid->setVerticalSpacing(2);
+        m_workflowGrid->setHorizontalSpacing(k_workflowGap);   // a line may cross it, too
         for (int column = 0; column < WorkflowColumns; ++column)
             m_workflowGrid->setColumnStretch(column, 1);
         scroll->setWidget(contents);
@@ -552,7 +559,7 @@ void Project::showView(QWidget* view)
 void Project::hideView(QWidget* view)
 {
     if (ui->tabWidget->currentWidget() == view)
-        ui->tabWidget->setCurrentIndex(0);
+        ui->tabWidget->setCurrentWidget(ui->tabInput);
     ui->tabWidget->setTabVisible(ui->tabWidget->indexOf(view), false);
     emit pagesChanged();
 }
@@ -564,7 +571,10 @@ QTabWidget* Project::pages() const
 
 QList<QWidget*> Project::ownPages() const
 {
-    return {ui->tabInput, ui->tabWorkflow};
+    QList<QWidget*> own{ui->tabInput, ui->tabWorkflow};
+    if (m_storyboardPage)
+        own.prepend(m_storyboardPage);
+    return own;
 }
 
 void Project::setPageTabsShown(bool shown)
@@ -581,7 +591,18 @@ bool Project::isViewShown(const QWidget* view) const
 bool Project::showsOwnPage() const
 {
     const QWidget* front = ui->tabWidget->currentWidget();
-    return front == ui->tabInput || front == ui->tabWorkflow;
+    return front && ownPages().contains(front);
+}
+
+void Project::setStoryboardPage(QWidget* page)
+{
+    page->setObjectName(QLatin1StringView(k_storyboardPage));
+    QWidget* const front = ui->tabWidget->currentWidget();
+    m_storyboardPage           = page;
+    ui->tabWidget->insertTab(0, page, tr("Storyboard"));
+    ui->tabWidget->setCurrentWidget(front);
+    refreshWorkflowMap();
+    emit pagesChanged();
 }
 
 QWidget* Project::frontPage() const
@@ -823,7 +844,23 @@ void Project::refreshWorkflowMap()
         return c;
     };
 
-    // The pages, down the first column.
+    // The storyboard (optional), before the pages it is drawn to: the script's panels laid out on a strip.
+    StageCard* storyboard = nullptr;
+    if (m_storyboardPage) {
+        storyboard = new StageCard;
+        storyboard->setObjectName(QStringLiteral("card-storyboard"));
+        storyboard->setKind(StageCard::Kind::Optional);
+        storyboard->setTitle(tr("Storyboard"));
+        storyboard->setActive(m_scriptPanels > 0);
+        storyboard->setSubtitle(m_scriptPanels > 0 ? tr("%n panel(s)", nullptr, m_scriptPanels) : tr("optional"));
+        storyboard->setActions(/*add*/false, /*edit*/true, /*remove*/false);
+        const auto openStoryboard = [this] { ui->tabWidget->setCurrentWidget(m_storyboardPage); };
+        connect(storyboard, &StageCard::editRequested, this, openStoryboard);
+        connect(storyboard, &StageCard::clicked,       this, openStoryboard);
+        place(storyboard, 0, StoryboardColumn);
+    }
+
+    // The pages, down their column.
     int row = 0;
     StageCard* const inputs = addFixed(tr("Inputs"), tr("%1 pages").arg(nInputs), goPages, row++, PagesColumn, QStringLiteral("card-inputs"));
     gap(row++);
@@ -909,6 +946,8 @@ void Project::refreshWorkflowMap()
     StageCard* const output = addFixed(tr("Output"), tr("%1 slices").arg(nOutputs), goPages, row++, LetteringColumn, QStringLiteral("card-output"));
     m_workflowGrid->setRowStretch(row, 1);   // the map at the top of a tall panel
 
+    if (storyboard)
+        sheet->join(storyboard, inputs);
     sheet->join(inputs, crop);
     sheet->join(crop, grade);
     sheet->join(grade, resize);
@@ -920,11 +959,12 @@ void Project::refreshWorkflowMap()
     sheet->join(sync, overlay);
 }
 
-void Project::setScriptPages(int pages)
+void Project::setScriptFacts(int pages, int panels)
 {
-    if (pages == m_scriptPages)
+    if (pages == m_scriptPages && panels == m_scriptPanels)
         return;
-    m_scriptPages = pages;
+    m_scriptPages  = pages;
+    m_scriptPanels = panels;
     refreshWorkflowMap();
 }
 

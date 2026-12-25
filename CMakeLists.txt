@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.25)
-project(Platemaker VERSION 1.7.1 LANGUAGES CXX)
+project(Platemaker VERSION 1.8.0 LANGUAGES CXX)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Widgets Concurrent Svg)
 if(LINUX)
@@ -175,6 +175,10 @@ qt_add_executable(Platemaker
     widgets/script/scriptstore.cpp widgets/script/scriptstore.hpp
     # The script editor: a chapter's manuscript as page-boxes and text-boxes, edited in place.
     widgets/scripteditor/scripteditor.cpp widgets/scripteditor/scripteditor.hpp
+    # The storyboard: the script's panels as frames on a strip, before the chapter is drawn.
+    widgets/storyboard/storyboard.cpp widgets/storyboard/storyboard.hpp
+    widgets/storyboard/storyboardstrip.cpp widgets/storyboard/storyboardstrip.hpp
+    widgets/storyboard/storyboardpage.cpp widgets/storyboard/storyboardpage.hpp
     # The diff view: two sides scrolled together page by page, with the bar that ends a diff.
     widgets/diffview/diffview.cpp widgets/diffview/diffview.hpp widgets/diffview/scrollsync.hpp
 
@@ -256,6 +260,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/composition
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/script
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/scripteditor
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/storyboard
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/diffview
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel

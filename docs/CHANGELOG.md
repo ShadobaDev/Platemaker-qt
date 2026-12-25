@@ -4,12 +4,15 @@
 
 ### Added
 
+- **A storyboard, before drawing.** The new **Storyboard** page lays the script's panels out as frames on a strip, the
+  script beside them, with each panel's words drawn about as large as balloons will be. Drag a frame to move it, its
+  edges to resize it: what is below follows (**Alt** leaves it in place). The storyboard is kept in the script.
 - **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with
   the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.
 - **A script before the art.** *Create script* works in a project with no pages yet, and starts with a panel to describe.
 
-## [1.7.1] — Unreleased
+## [1.7.1] — 25.12.2026
 
 Requires libplatemaker **0.7.2**.
 

@@ -50,6 +50,7 @@ add_executable(platemaker-gui-tests
     test_bezier.cpp
     test_script.cpp
     test_script_engine.cpp
+    test_storyboard.cpp
     test_accent.cpp
     test_numberbox.cpp
     test_mcp.cpp
@@ -100,6 +101,7 @@ add_executable(platemaker-gui-tests
     ${CMAKE_SOURCE_DIR}/widgets/script/stripdiff.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/importdiff.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/scriptstore.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard/storyboard.cpp
     # The AI assistant's protocol, local socket and bridge: QtCore and the system's own pipes.
     ${CMAKE_SOURCE_DIR}/mcp/localpipe.hpp   # no localpipe.cpp: listed, so moc sees its signals
     ${CMAKE_SOURCE_DIR}/mcp/mcptools.cpp
@@ -118,6 +120,7 @@ target_include_directories(platemaker-gui-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder
     ${CMAKE_SOURCE_DIR}/widgets/history
     ${CMAKE_SOURCE_DIR}/widgets/script
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard
     ${CMAKE_SOURCE_DIR}/mcp
     # The assistant's tools' window-free helpers (assistant.hpp): header only.
     ${CMAKE_SOURCE_DIR}/mainwindow

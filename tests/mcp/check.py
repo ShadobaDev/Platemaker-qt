@@ -313,6 +313,12 @@ def main():
         text, error, _ = b.call("strip_from_script", {"project": PROJECT})
         check(not any("corner" in said for o in objects(b).values() for said in o.get("text", [])),
               "what a panel shows is never lettered")
+        b.call("show", {"project": PROJECT, "view": "storyboard"})
+        b.call("press", {"place": "storyboardAddPanel"})
+        text, error, _ = b.call("press", {"place": "storyboardGap", "value": 0})
+        laid = b.call("script_read", {"project": PROJECT})[0]
+        check(not error and laid.count("<panel") == 2 and 'gap="0%"' in laid,
+              "the Storyboard page adds a panel to the script and keeps its frame there", text or laid)
         check(sum(o.get("text") == ["Hey!", "Over here."] for o in objects(b).values()) == 1,
               "the script still knows the balloon written", text)
         b.call("balloon_fit", {"project": PROJECT, "object": said})

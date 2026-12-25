@@ -485,10 +485,18 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     const QString a = QStringLiteral("proj-a");
     EXPECT_EQ(store.onDisk(a, byHand), D::Same);
     EXPECT_EQ(store.onDisk(a, "Bye.\n"), D::Reload);
+    EXPECT_FALSE(store.fileOf(projects[1])) << "no script, no file";
+    ASSERT_TRUE(store.fileOf(projects[0]));
+    EXPECT_EQ(store.fileOf(projects[0])->bytes, byHand) << "unchanged, it goes as its author wrote it";
     Document edited = store.document(a);
     edited.pages[0].texts[0].text = QStringLiteral("Hello!");
     store.setDocument(a, edited);
     EXPECT_TRUE(store.modified());
+    const auto unsaved = store.fileOf(projects[0]);
+    ASSERT_TRUE(unsaved);
+    EXPECT_EQ(unsaved->name, QStringLiteral("Chapter 1 [proj-a].pmscript.xml"));
+    EXPECT_EQ(read(unsaved->bytes).document.pages[0].texts[0].text, QStringLiteral("Hello!")) << "as a save would write it";
+    EXPECT_EQ(contentsOf(scripts.filePath(unsaved->name)), byHand) << "and nothing is written";
     EXPECT_EQ(store.onDisk(a, "Bye.\n"), D::Conflict);
     store.acknowledge(a, "Bye.\n");
     EXPECT_EQ(store.onDisk(a, "Bye.\n"), D::Same) << "the author kept theirs: that file is known";
@@ -573,6 +581,8 @@ TEST(Script, AFileThatIsNoScriptIsKeptUntilTheAuthorWritesOverIt)
     EXPECT_EQ(store.document(a), Document{}) << "nothing read up to the error";
     EXPECT_TRUE(store.save(workspace, projects).isEmpty());
     EXPECT_EQ(contentsOf(scripts.filePath(file)), broken) << "the author's to mend: not written over";
+    ASSERT_TRUE(store.fileOf(projects[0]));
+    EXPECT_EQ(store.fileOf(projects[0])->bytes, broken) << "and packed as it is";
 
     const QByteArray good = "<script chapter=\"Chapter 1\"><page><text>Hello.</text></page></script>\n";
     EXPECT_EQ(store.onDisk(a, good), Store::OnDisk::Reload) << "mended outside";

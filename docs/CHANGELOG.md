@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.7.0] — Unreleased
+## [1.7.0] — 25.12.2026
 
 Requires libplatemaker **0.7.2**.
 

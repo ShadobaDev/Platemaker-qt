@@ -15,12 +15,12 @@ work happens in.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.6.0 released (2026-12-21)** (`CMakeLists.txt`), lib pin **0.7.2**. What each release brought
+Baseline: **1.7.0 released (2026-12-25)** (`CMakeLists.txt`), lib pin **0.7.2**. What each release brought
 is in the CHANGELOG.
 
 ---
 
-## PATCH — after 1.6.0
+## PATCH — after 1.7.0
 
 Bug fixes, cosmetics and internal cleanups — no new capability, no change to an existing workflow.
 
@@ -65,7 +65,7 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
 
 ---
 
-## MINOR — next: 1.7.0
+## MINOR — next: 1.8.0
 
 New, backward-compatible features. Several are gated on a lib version, noted in the item body.
 (The `[x]` items below shipped/ready to ship; the open ones re-derive to the next MINOR.)

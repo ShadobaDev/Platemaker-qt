@@ -27,11 +27,14 @@
 
 namespace {
 
-const QString k_openKey(QStringLiteral("storyboard/open/")), k_gridKey(QStringLiteral("storyboard/sceneGrid"));
+const QString k_openKey(QStringLiteral("storyboard/open/"));
 
 //! What each lens usually takes in, in degrees, in the order of glbsketch::Lens; and at most.
 constexpr int k_usual[] = {60, 130, 170}, k_most[] = {120, 360, 360};
 constexpr int k_least   = 5;
+
+// A square of the grid, in metres: at least and at most, where the box's bar ends, and as it is at first.
+constexpr double k_leastSquare = 0.1, k_mostSquare = 100.0, k_barSquare = 2.0, k_usualSquare = 0.5;
 
 constexpr int k_nameLetters = 10;
 
@@ -96,7 +99,6 @@ SceneForm::SceneForm(SceneStage* stage, SceneStore* scenes, QWidget* parent)
         if (!qobject_cast<QAbstractSpinBox*>(w) && !qobject_cast<QLineEdit*>(w))
             w->setFocusPolicy(Qt::NoFocus);
     connect(m_stage, &SceneStage::shotChanged, this, &SceneForm::refresh);
-    m_stage->setGrid(m_grid->isChecked());
 }
 
 QSpinBox* SceneForm::box(const char* name, int low, int high, const QString& tip, const QString& did,
@@ -111,8 +113,13 @@ QSpinBox* SceneForm::box(const char* name, int low, int high, const QString& tip
     connect(b, &QSpinBox::valueChanged, this, [this, set, did](int value) {
         m_stage->change([&](glbsketch::Shot& shot) { set(shot, float(value)); }, did, true);
     });
-    b->findChild<QLineEdit*>()->installEventFilter(this);
+    walkFrom(b);
     return b;
+}
+
+void SceneForm::walkFrom(QAbstractSpinBox* box)
+{
+    box->findChild<QLineEdit*>()->installEventFilter(this);
 }
 
 QWidget* SceneForm::cameraPart()
@@ -140,12 +147,20 @@ QWidget* SceneForm::cameraPart()
     });
     m_grid = new QCheckBox(tr("Perspective grid"));
     m_grid->setObjectName(QStringLiteral("sceneGrid"));
-    m_grid->setToolTip(tr("Half a metre to a square, to see the perspective by while you edit."));
-    m_grid->setChecked(QSettings().value(k_gridKey, false).toBool());
-    connect(m_grid, &QCheckBox::toggled, this, [this](bool on) {
-        QSettings().setValue(k_gridKey, on);
-        m_stage->setGrid(on);
-    });
+    m_grid->setToolTip(tr("Squares on the floor, the walls and all that is flat, drawn in the panel too."));
+    connect(m_grid, &QCheckBox::toggled, this, [this](bool on) { m_stage->setGrid(on ? m_every->value() : 0.0); });
+    m_every = new QDoubleSpinBox;
+    m_every->setObjectName(QStringLiteral("sceneGridEvery"));
+    m_every->setRange(k_leastSquare, k_mostSquare);
+    m_every->setSingleStep(k_leastSquare);
+    m_every->setDecimals(2);
+    m_every->setSuffix(tr(" m"));
+    m_every->setValue(k_usualSquare);
+    m_every->setProperty(NumberBox::k_barMaxProperty, k_barSquare);
+    m_every->setKeyboardTracking(false);
+    m_every->setToolTip(tr("How large a square of the grid is in the scene."));
+    connect(m_every, &QDoubleSpinBox::valueChanged, this, [this](double metres) { m_stage->setGrid(metres, true); });
+    walkFrom(m_every);
     auto* part = new QWidget;
     auto* form = new QFormLayout(part);
     form->setContentsMargins(0, 0, 0, 0);
@@ -154,6 +169,7 @@ QWidget* SceneForm::cameraPart()
     form->addRow(tr("Tilt"), m_roll);
     form->addRow(m_verticals);
     form->addRow(m_grid);
+    form->addRow(tr("Squares"), m_every);
     return part;
 }
 
@@ -222,6 +238,12 @@ void SceneForm::refresh()
     set(m_roll, shot.camera.roll);
     check(m_verticals, shot.camera.keepVerticals);
     m_verticals->setEnabled(shot.camera.lens == glbsketch::Lens::Straight);
+    check(m_grid, m_stage->grid() > 0.0);
+    m_every->setEnabled(m_stage->grid() > 0.0);
+    if (m_stage->grid() > 0.0) {   // without one the box keeps the size to begin with
+        const QSignalBlocker quiet(m_every);
+        m_every->setValue(m_stage->grid());
+    }
     check(m_sun, shot.light.sun);
     check(m_lamp, shot.light.lamp);
     set(m_sunYaw, shot.light.sunYaw);

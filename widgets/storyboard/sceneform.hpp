@@ -17,7 +17,9 @@ struct Shot;
 }
 class CollapsibleSection;
 class QCheckBox;
+class QAbstractSpinBox;
 class QComboBox;
+class QDoubleSpinBox;
 class QFormLayout;
 class QPushButton;
 class QScrollArea;
@@ -51,6 +53,7 @@ private:
     [[nodiscard]] QWidget*  lightPart();
     [[nodiscard]] QSpinBox* box(const char* name, int low, int high, const QString& tip, const QString& did,
                                 const std::function<void(glbsketch::Shot& shot, float value)>& set);
+    void walkFrom(QAbstractSpinBox* box);  //!< Its letters walk, eventFilter().
     void refresh();
     void showThings();   //!< The versions to choose from, and what is hidden.
     void widen();        //!< No narrower than what is in it.
@@ -61,6 +64,7 @@ private:
     QPushButton *m_above, *m_below;
     QComboBox*   m_lens;
     QSpinBox *   m_takesIn, *m_roll, *m_sunYaw, *m_sunHeight;
+    QDoubleSpinBox* m_every;               //!< Metres to a square of the grid.
     QCheckBox *  m_verticals, *m_grid, *m_sun, *m_lamp;
     QList<CollapsibleSection*> m_parts;    //!< Those that need a scene.
     QScrollArea* m_scrolled;

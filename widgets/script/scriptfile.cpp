@@ -24,7 +24,7 @@ constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
 constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_left, k_width, k_height, k_border};
 constexpr std::initializer_list<QLatin1StringView> k_sceneKeys{k_file, k_start, k_at, k_yaw, k_pitch, k_roll, k_lens, k_takesIn,
-                                                               k_verticals, k_sun, k_lamp, k_area};
+                                                               k_verticals, k_sun, k_lamp, k_grid, k_area};
 
 //! Whether @p value is one a scene's @p key can have.
 bool isSceneValue(QLatin1StringView key, const QString& value)
@@ -482,7 +482,7 @@ std::optional<QList<double>> sceneNumbersOf(QLatin1StringView key, const QString
             return std::nullopt;
         numbers.append(*number);
     }
-    if (key == k_area && (numbers[2] <= 0 || numbers[3] <= 0))
+    if ((key == k_area && (numbers[2] <= 0 || numbers[3] <= 0)) || (key == k_grid && numbers[0] <= 0))
         return std::nullopt;
     return numbers;
 }

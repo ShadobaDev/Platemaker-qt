@@ -92,7 +92,7 @@ glbsketch::Shot shotOf(const Script::Scene& scene, const glbsketch::Scene& model
 
 void setShot(Script::Scene& scene, const glbsketch::Shot& shot)
 {
-    const QString     file = scene.file(), area = Script::valueOf(scene.meta, Script::k_area);
+    const QString     file = scene.file(), area = Script::valueOf(scene.meta, Script::k_area), grid = Script::valueOf(scene.meta, Script::k_grid);
     const auto        say  = [&](QLatin1StringView key, const QString& value) { Script::setValue(scene.meta, key, value, scene.meta.size()); };
     const auto        one  = [&](QLatin1StringView key, float value, float usual) {
         const QString told = Script::sceneNumbers(key, {value});
@@ -118,11 +118,24 @@ void setShot(Script::Scene& scene, const glbsketch::Shot& shot)
         say(Script::k_sun, sunOf(shot.light));
     if (!shot.light.lamp)
         say(Script::k_lamp, Script::k_no);
+    say(Script::k_grid, grid);
     say(Script::k_area, area);
     for (const auto& [of, version] : shot.versions)
         scene.versions.append({QString::fromStdString(of), QString::fromStdString(version)});
     for (const std::string& thing : shot.hidden)
         scene.hidden.append(QString::fromStdString(thing));
+}
+
+double gridOf(const Script::Scene& scene)
+{
+    return number(scene, Script::k_grid, 0.0);
+}
+
+void setGrid(Script::Scene& scene, double metres)
+{
+    // Before the area, as it is written.
+    const bool laid = !Script::valueOf(scene.meta, Script::k_area).isEmpty();
+    Script::setValue(scene.meta, Script::k_grid, metres > 0.0 ? Script::sceneNumbers(Script::k_grid, {metres}) : QString(), scene.meta.size() - (laid ? 1 : 0));
 }
 
 Behind behind(const glbsketch::Shot& shot, const QRectF& area, QSizeF frame)
@@ -155,7 +168,9 @@ QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, con
     options.height   = pixels(whole.size.height());
     options.fineness = look.fineness;
     options.shade    = look.shade;
-    options.grid     = look.grid;
+    options.grid     = look.grid > 0.0;
+    if (options.grid)
+        options.gridEvery = float(look.grid);
     options.line     = std::max(k_thinnest, float(k_lineShare * frame.width() * scale));
     const auto drawing = glbsketch::draw(model, whole.shot, options, std::move(stop));
     if (!drawing)
@@ -171,7 +186,7 @@ QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, con
         for (int x = 0; x < image.width(); ++x) {
             const std::size_t at = from + std::size_t(x);
             QRgb              c  = look.shade ? mixed(ground, shade, drawing->shade[at]) : ground;
-            if (look.grid)
+            if (options.grid)
                 c = mixed(c, grid, drawing->grid[at]);
             line[x] = mixed(c, ink, drawing->ink[at]);
         }

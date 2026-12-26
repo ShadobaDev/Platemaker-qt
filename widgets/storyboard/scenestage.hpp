@@ -49,7 +49,8 @@ public:
     void change(const std::function<void(glbsketch::Shot& shot)>& change, const QString& did, bool more = false);
     void commit();   //!< Says what has changed, now.
 
-    void setGrid(bool shown);   //!< The perspective grid, to see by: no part of the panel.
+    [[nodiscard]] double grid() const { return m_grid; }   //!< The perspective grid drawn on it, metres to a square; 0: none.
+    void setGrid(double metres, bool more = false);        //!< A step as change() makes one.
     [[nodiscard]] static bool isWalkingKey(int key);
 
 signals:
@@ -101,7 +102,7 @@ private:
     glbsketch::Shot   m_shot;
     QRectF            m_area;
     QSizeF            m_frame;
-    bool              m_grid = false;
+    double            m_grid = 0.0;
 
     QString           m_did;         //!< The step edited() is still to say; empty: nothing changed.
     QTimer            m_pause;       //!< Says it once a change has stopped going on.

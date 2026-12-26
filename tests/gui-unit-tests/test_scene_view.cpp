@@ -189,7 +189,7 @@ TEST(SceneView, AFrameShowsWhatLiesBehindIt)
 TEST(SceneView, AShotIsWrittenAsItIsRead)
 {
     const glbsketch::Scene model = block();
-    const Script::Document d = script(R"(<panel><scene file="a.glb" at="1 -2 1.5" yaw="20" pitch="-5" roll="3" lens="fisheye" takes-in="140" verticals="yes" sun="30 60" lamp="no" area="1% 2% 30% 40%">
+    const Script::Document d = script(R"(<panel><scene file="a.glb" at="1 -2 1.5" yaw="20" pitch="-5" roll="3" lens="fisheye" takes-in="140" verticals="yes" sun="30 60" lamp="no" grid="0.25" area="1% 2% 30% 40%">
                                            <version of="door">open</version><hidden>block</hidden></scene></panel>
                                          <panel><scene file="a.glb" start="whole" area="1% 2% 30% 40%"/></panel>)");
     Script::Scene scene = panel(d, 0).scene;
@@ -207,4 +207,29 @@ TEST(SceneView, AShotIsWrittenAsItIsRead)
     EXPECT_NEAR(again.camera.pitch, whole.camera.pitch, 0.01);
     EXPECT_NEAR(again.camera.width, whole.camera.width, 0.01);
     EXPECT_EQ(again.hidden, whole.hidden) << "the wall a start leaves out stays out";
+
+    EXPECT_DOUBLE_EQ(gridOf(scene), 0.25);
+    EXPECT_DOUBLE_EQ(gridOf(begun), 0.0);
+    setGrid(begun, 1.5);
+    EXPECT_EQ(Script::valueOf(begun.meta, Script::k_grid), "1.5");
+    EXPECT_EQ(begun.meta.last().key, Script::k_area) << "in the order it is read back in";
+    setGrid(begun, 0.0);
+    EXPECT_TRUE(Script::valueOf(begun.meta, Script::k_grid).isEmpty());
+}
+
+//! The grid is in the picture when the scene says so, in squares of its size, and its colour is not the ink's.
+TEST(SceneView, TheGridIsPartOfThePicture)
+{
+    const glbsketch::Scene model = block();
+    glbsketch::Shot        shot;
+    const auto             blue = [&](double grid) {
+        const QImage image = pictureOf(shot, model, {0, 0, 1, 1}, {1, 1}, 200, {.fineness = 1, .grid = grid});
+        int          count = 0;
+        for (int x = 0; x < image.width(); ++x)
+            count += qBlue(image.pixel(x, 95)) > qRed(image.pixel(x, 95)) + 40;
+        return count;
+    };
+    EXPECT_EQ(blue(0.0), 0);
+    EXPECT_GT(blue(0.5), 0);
+    EXPECT_GT(blue(0.2), blue(0.5));
 }

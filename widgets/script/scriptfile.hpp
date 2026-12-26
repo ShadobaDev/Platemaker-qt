@@ -69,6 +69,7 @@ inline constexpr QLatin1StringView k_takesIn{"takes-in"};     //!< scene: how wi
 inline constexpr QLatin1StringView k_verticals{"verticals"};  //!< scene: k_yes for walls that stay upright.
 inline constexpr QLatin1StringView k_sun{"sun"};              //!< scene: where the sun stands and how high: `-15 38`; k_no: none.
 inline constexpr QLatin1StringView k_lamp{"lamp"};            //!< scene: k_no when it is off.
+inline constexpr QLatin1StringView k_grid{"grid"};            //!< scene: the perspective grid drawn on it, metres to a square: `0.5`; none without it.
 //! scene: what the camera takes in, on the strip: left and top from the frame's corner, width, height, each a measure as the
 //! panel's. None while that is the frame.
 inline constexpr QLatin1StringView k_area{"area"};
@@ -123,7 +124,7 @@ bool setComment(Entries& entries, qsizetype nth, const QString& value);
 //! @p value of @p key, one of a scene's that are numbers (its k_area's as fractions), in order; none when it is not written
 //! as that key's is. A k_sun of k_no has none.
 [[nodiscard]] std::optional<QList<double>> sceneNumbersOf(QLatin1StringView key, const QString& value);
-//! @p numbers as sceneNumbersOf() reads them: to a millimetre, a hundredth of a degree.
+//! @p numbers as sceneNumbersOf() reads them: to a millimetre (a k_grid's to a centimetre), a hundredth of a degree.
 [[nodiscard]] QString sceneNumbers(QLatin1StringView key, const QList<double>& numbers);
 
 //! The texts of @p entries' comments, in order.

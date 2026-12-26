@@ -306,6 +306,16 @@
         </xs:restriction>
       </xs:simpleType>
     </xs:attribute>
+    <xs:attribute name="grid">
+      <xs:annotation>
+        <xs:documentation>The perspective grid drawn on the scene's flat surfaces: metres to a square, 0.5. Left out: no grid.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:pattern value="\s*[0-9]{1,6}(\.[0-9]+)?\s*"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
     <xs:attribute name="area">
       <xs:annotation>
         <xs:documentation>

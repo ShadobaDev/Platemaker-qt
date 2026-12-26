@@ -139,6 +139,7 @@ void SceneStage::take()
     m_frame          = {frame.width, frame.height};
     if (!kept) {
         m_area = Storyboard::areaOf(m_panel);
+        m_grid = Storyboard::gridOf(m_panel.scene);
         m_shot = Storyboard::shotOf(m_panel.scene, *m_model, m_area.width() / m_area.height());
     }
     emit shotChanged();
@@ -171,16 +172,16 @@ void SceneStage::commit()
     Script::Text panel = m_panel;
     Storyboard::setShot(panel.scene, m_shot);
     Storyboard::setArea(panel, m_area);
+    Storyboard::setGrid(panel.scene, m_grid);
     if (panel == m_panel)
         return;
     m_panel = panel;
     emit edited(panel, did);
 }
 
-void SceneStage::setGrid(bool shown)
+void SceneStage::setGrid(double metres, bool more)
 {
-    m_grid = shown;
-    draw();
+    change([&](glbsketch::Shot&) { m_grid = metres; }, tr("Change the perspective grid"), more);
 }
 
 double SceneStage::around() const
@@ -196,9 +197,13 @@ SceneStage::Sight SceneStage::sight() const
     Sight        out;
     if (room.isEmpty() || m_frame.isEmpty())
         return out;
-    out.scale = std::min(room.width() / all.width(), room.height() / all.height());
+    // On whole pixels of the screen, or the picture would be blurred by being fitted between them.
+    const double fine = devicePixelRatioF();
+    const auto   whole = [fine](double v) { return std::floor(v * fine) / fine; };
+    out.scale = whole(all.width() * std::min(room.width() / all.width(), room.height() / all.height())) / all.width();
     out.whole = {QPointF(), all * out.scale};
     out.whole.moveCenter(room.center());
+    out.whole.moveTopLeft({whole(out.whole.left()), whole(out.whole.top())});
     const double grey = around() * out.scale;
     out.frame         = out.whole.adjusted(grey, grey, -grey, -grey);
     return out;
@@ -240,7 +245,7 @@ void SceneStage::draw()
     m_stop     = {};
     const double grey = around();
     m_pool.start([this, look, model = m_model, shot = m_shot, area = m_area.translated(grey, grey), number = m_number,
-                  size = QSizeF(m_frame.width() + 2 * grey, m_frame.height() + 2 * grey), wide = std::max(1, int(width)), stop = m_stop.get_token()] {
+                  size = QSizeF(m_frame.width() + 2 * grey, m_frame.height() + 2 * grey), wide = std::max(1, int(std::lround(width))), stop = m_stop.get_token()] {
         QElapsedTimer clock;
         clock.start();
         const QImage image = Storyboard::pictureOf(shot, *model, area, size, wide, look, stop);
@@ -288,8 +293,14 @@ void SceneStage::paintEvent(QPaintEvent*)
                          !m_problem.isEmpty() ? m_problem : tr("Drawing %1…").arg(m_panel.scene.file()));
         return;
     }
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.drawImage(s.whole, m_image);
+    if (m_image.width() == int(std::lround(s.whole.width() * devicePixelRatioF()))) {
+        QImage image = m_image;
+        image.setDevicePixelRatio(devicePixelRatioF());
+        painter.drawImage(s.whole.topLeft(), image);
+    } else {   // one drawn while something moves, or before the window was resized
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(s.whole, m_image);
+    }
     QPainterPath outside;
     outside.addRect(s.whole);
     outside.addRect(s.frame);   // odd-even: the frame is left out

@@ -213,7 +213,7 @@ SceneStore::Drawn SceneStore::draw(const Job& job, const std::stop_token& stop)
         if (job.width == 0)
             return out;
         const glbsketch::Shot shot = Storyboard::shotOf(job.scene, *out.model, job.area.width() / job.area.height());
-        out.image = Storyboard::pictureOf(shot, *out.model, job.area, job.frame, job.width, {.fineness = job.width > k_wideEnough ? 1 : 2}, stop);
+        out.image = Storyboard::pictureOf(shot, *out.model, job.area, job.frame, job.width, {.fineness = job.width > k_wideEnough ? 1 : 2, .grid = Storyboard::gridOf(job.scene)}, stop);
         for (const std::string& name : glbsketch::missingNames(*out.model, shot))
             out.missing << QString::fromStdString(name);
     } catch (const glbsketch::SceneError& e) {

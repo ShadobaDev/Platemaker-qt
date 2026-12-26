@@ -34,6 +34,8 @@ public:
     void setScenes(SceneStore* scenes);
     //! Shows @p script, the strip as wide as @p drawing at 100 %.
     void setScript(const Script::Document& script, const Storyboard::Drawing& drawing);
+    //! It stands beside a scene being edited: with less room round it.
+    void setAside(bool aside);
     //! A page taller than @p height is shown as past what the drawing program takes.
     void setTallest(int height);
     [[nodiscard]] const QList<Storyboard::Placed>& panels() const { return m_panels; }
@@ -103,6 +105,7 @@ private:
     QList<Storyboard::Page> m_pages;
     Storyboard::Drawing m_drawing;
     int                 m_tallest = 0;
+    int                 m_room;              //!< Beside the strip and above it, in pixels.
     double              m_zoom = 1.0;
     int                 m_picked = -1;
     std::optional<Drag> m_drag;

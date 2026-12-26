@@ -4,9 +4,13 @@
 #include "scriptfile.hpp"
 #include "stripdiff.hpp"
 
+#include <QByteArray>
 #include <QStringList>
 #include <QWidget>
 
+class QSplitter;
+class SceneForm;
+class SceneStage;
 class SceneStore;
 class StoryboardColumn;
 class StoryboardStrip;
@@ -49,6 +53,9 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
+    //! Whether the picked panel's scene is edited: the strip stands aside then, and the column and the script are away.
+    void editScene(bool on);
+    void showScene();   //!< The stage and its form have the picked panel, or it is left when there is none.
     void pick(int panel, bool fromScript);
     void addPanel();
     //! The panel's place in the script (page-box, text-box); {-1, -1} for none.
@@ -56,6 +63,12 @@ private:
 
     Script::Document    m_script;
     bool                m_fitted = false;   //!< The zoom fits the view's width once, at the first look.
+    bool                m_staged = false;   //!< editScene().
+    double              m_zoom   = 1.0;     //!< The strip's before that.
+    QByteArray          m_parts, m_sceneParts;   //!< Where the lines between the parts were, on the storyboard and beside a scene.
+    QSplitter*          m_split;
+    SceneStage*         m_stage;
+    SceneForm*          m_form;
     StoryboardColumn*   m_column;
     StoryboardStrip*    m_strip;
     ScriptEdit::Editor* m_editor;

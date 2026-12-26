@@ -1,0 +1,317 @@
+#include "sceneform.hpp"
+
+#include "collapsiblesection.hpp"
+#include "numberbox.hpp"
+#include "scenechoice.hpp"
+#include "scenestage.hpp"
+#include "scrolledpage.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QSettings>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <memory>
+
+namespace {
+
+const QString k_openKey(QStringLiteral("storyboard/open/")), k_gridKey(QStringLiteral("storyboard/sceneGrid"));
+
+//! What each lens usually takes in, in degrees, in the order of glbsketch::Lens; and at most.
+constexpr int k_usual[] = {60, 130, 170}, k_most[] = {120, 360, 360};
+constexpr int k_least   = 5;
+
+constexpr int k_nameLetters = 10;
+
+}  // namespace
+
+SceneForm::SceneForm(SceneStage* stage, SceneStore* scenes, QWidget* parent)
+    : QWidget(parent), m_stage(stage), m_choice(new SceneChoice(scenes))
+{
+    connect(m_choice, &SceneChoice::aboutToEdit, m_stage, &SceneStage::commit);
+    connect(m_choice, &SceneChoice::edited, this, &SceneForm::edited);
+    connect(m_choice, &SceneChoice::sceneRequested, this, &SceneForm::sceneRequested);
+
+    m_above = new QPushButton;
+    m_above->setObjectName(QStringLiteral("scenePanelAbove"));
+    m_below = new QPushButton;
+    m_below->setObjectName(QStringLiteral("scenePanelBelow"));
+    auto* done = new QPushButton(tr("Done"));
+    done->setObjectName(QStringLiteral("sceneDone"));
+    done->setProperty("primary", true);
+    done->setToolTip(tr("Back to the storyboard and the script (Esc)."));
+    connect(m_above, &QPushButton::clicked, this, [this] { emit pickRequested(m_picked - 1); });
+    connect(m_below, &QPushButton::clicked, this, [this] { emit pickRequested(m_picked + 1); });
+    connect(done, &QPushButton::clicked, this, &SceneForm::done);
+    auto* ways = new QHBoxLayout;
+    for (QPushButton* b : {m_above, m_below, done})
+        ways->addWidget(b, 1);
+
+    auto* forms = new QWidget;
+    forms->setProperty(NumberBox::k_scopeProperty, true);
+    auto* rows = new QVBoxLayout(forms);
+    rows->addLayout(ways);
+    const auto section = [&](const QString& title, QWidget* form, const QString& name) {
+        auto* s = new CollapsibleSection(title);
+        s->setObjectName(name + QStringLiteral("Section"));
+        s->setContent(form);
+        s->setExpanded(QSettings().value(k_openKey + name, true).toBool());
+        connect(s, &CollapsibleSection::expandedChanged, this, [name](bool on) { QSettings().setValue(k_openKey + name, on); });
+        rows->addWidget(s);
+        return s;
+    };
+    m_things = new QWidget;
+    m_rows   = new QFormLayout(m_things);
+    m_rows->setContentsMargins(0, 0, 0, 0);
+    section(tr("Scene"), m_choice, QStringLiteral("editedScene"));
+    m_parts = {section(tr("Camera"), cameraPart(), QStringLiteral("camera")), section(tr("Light"), lightPart(), QStringLiteral("light")),
+               section(tr("In the picture"), m_things, QStringLiteral("things"))};
+    rows->addStretch();
+
+    auto* scrolled = new StripEdit::SteadyScrollArea(nullptr);
+    m_scrolled     = scrolled;
+    scrolled->setFrameShape(QFrame::NoFrame);
+    scrolled->setWidgetResizable(true);
+    scrolled->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrolled->setWidget(forms);
+    widen();
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->addWidget(scrolled);
+
+    // The keys walk whatever was pressed last: only a box that is typed in takes the focus.
+    for (QWidget* w : forms->findChildren<QWidget*>())
+        if (!qobject_cast<QAbstractSpinBox*>(w) && !qobject_cast<QLineEdit*>(w))
+            w->setFocusPolicy(Qt::NoFocus);
+    connect(m_stage, &SceneStage::shotChanged, this, &SceneForm::refresh);
+    m_stage->setGrid(m_grid->isChecked());
+}
+
+QSpinBox* SceneForm::box(const char* name, int low, int high, const QString& tip, const QString& did,
+                         const std::function<void(glbsketch::Shot& shot, float value)>& set)
+{
+    auto* b = new QSpinBox;
+    b->setObjectName(QLatin1StringView(name));
+    b->setRange(low, high);
+    b->setSuffix(QStringLiteral("°"));
+    b->setToolTip(tip);
+    b->setKeyboardTracking(false);   // typed, it applies on Enter
+    connect(b, &QSpinBox::valueChanged, this, [this, set, did](int value) {
+        m_stage->change([&](glbsketch::Shot& shot) { set(shot, float(value)); }, did, true);
+    });
+    b->findChild<QLineEdit*>()->installEventFilter(this);
+    return b;
+}
+
+QWidget* SceneForm::cameraPart()
+{
+    m_lens = new QComboBox;
+    m_lens->setObjectName(QStringLiteral("sceneLens"));
+    m_lens->addItems({tr("Straight"), tr("Panorama"), tr("Fisheye")});
+    m_lens->setToolTip(tr("Straight: lines stay straight, one to three vanishing points. Panorama: bent round the camera, four points. "
+                          "Fisheye: bent both ways, five."));
+    connect(m_lens, &QComboBox::activated, this, [this](int i) {
+        m_stage->change([i](glbsketch::Shot& shot) {
+            if (int(shot.camera.lens) != i)
+                shot.camera.width = float(k_usual[i]);
+            shot.camera.lens = glbsketch::Lens(i);
+        }, tr("Change the lens"));
+    });
+    m_takesIn = box("sceneTakesIn", k_least, k_most[0], tr("How wide the camera sees: a little is a close-up from afar, much is wide."), tr("Change what the camera takes in"),
+                    [](glbsketch::Shot& shot, float v) { shot.camera.width = v; });
+    m_roll    = box("sceneRoll", -45, 45, tr("The picture leaning to a side."), tr("Tilt the camera"), [](glbsketch::Shot& shot, float v) { shot.camera.roll = v; });
+    m_verticals = new QCheckBox(tr("Keep verticals straight"));
+    m_verticals->setObjectName(QStringLiteral("sceneVerticals"));
+    m_verticals->setToolTip(tr("Walls stay upright though the camera looks up or down. The straight lens only."));
+    connect(m_verticals, &QCheckBox::toggled, this, [this](bool on) {
+        m_stage->change([on](glbsketch::Shot& shot) { shot.camera.keepVerticals = on; }, tr("Keep verticals straight"));
+    });
+    m_grid = new QCheckBox(tr("Perspective grid"));
+    m_grid->setObjectName(QStringLiteral("sceneGrid"));
+    m_grid->setToolTip(tr("Half a metre to a square, to see the perspective by while you edit."));
+    m_grid->setChecked(QSettings().value(k_gridKey, false).toBool());
+    connect(m_grid, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue(k_gridKey, on);
+        m_stage->setGrid(on);
+    });
+    auto* part = new QWidget;
+    auto* form = new QFormLayout(part);
+    form->setContentsMargins(0, 0, 0, 0);
+    form->addRow(tr("Lens"), m_lens);
+    form->addRow(tr("Takes in"), m_takesIn);
+    form->addRow(tr("Tilt"), m_roll);
+    form->addRow(m_verticals);
+    form->addRow(m_grid);
+    return part;
+}
+
+QWidget* SceneForm::lightPart()
+{
+    m_sun = new QCheckBox(tr("Sun"));
+    m_sun->setObjectName(QStringLiteral("sceneSun"));
+    m_lamp = new QCheckBox(tr("Lamp"));
+    m_lamp->setObjectName(QStringLiteral("sceneLamp"));
+    m_lamp->setToolTip(tr("Under the object named lamp, or under the middle of the ceiling."));
+    connect(m_sun, &QCheckBox::toggled, this, [this](bool on) {
+        m_stage->change([on](glbsketch::Shot& shot) { shot.light.sun = on; }, on ? tr("Turn the sun on") : tr("Turn the sun off"));
+    });
+    connect(m_lamp, &QCheckBox::toggled, this, [this](bool on) {
+        m_stage->change([on](glbsketch::Shot& shot) { shot.light.lamp = on; }, on ? tr("Turn the lamp on") : tr("Turn the lamp off"));
+    });
+    m_sunYaw    = box("sceneSunFrom", -180, 180, tr("Which way the sun stands."), tr("Move the sun"), [](glbsketch::Shot& shot, float v) { shot.light.sunYaw = v; });
+    m_sunHeight = box("sceneSunHeight", 3, 88, tr("How high the sun stands: low makes long shadows."), tr("Move the sun"), [](glbsketch::Shot& shot, float v) { shot.light.sunHeight = v; });
+    auto* both = new QHBoxLayout;
+    both->addWidget(m_sun);
+    both->addWidget(m_lamp);
+    auto* part = new QWidget;
+    auto* form = new QFormLayout(part);
+    form->setContentsMargins(0, 0, 0, 0);
+    form->addRow(both);
+    form->addRow(tr("Sun from"), m_sunYaw);
+    form->addRow(tr("Height"), m_sunHeight);
+    return part;
+}
+
+void SceneForm::setScript(const Script::Document& script, int picked, int panels)
+{
+    m_picked = picked;
+    m_choice->setScript(script, picked);
+    m_above->setEnabled(picked > 0);
+    m_above->setText(picked > 0 ? tr("▲ Panel %1").arg(picked) : tr("▲"));
+    m_below->setEnabled(picked >= 0 && picked + 1 < panels);
+    m_below->setText(picked + 1 < panels ? tr("Panel %1 ▼").arg(picked + 2) : tr("▼"));
+    refresh();
+}
+
+void SceneForm::refresh()
+{
+    const bool there = m_stage->model() != nullptr;
+    for (CollapsibleSection* part : m_parts)
+        part->setEnabled(there);
+    const glbsketch::Shot& shot = m_stage->shot();
+    const auto             set  = [](QSpinBox* b, float value) {
+        const QSignalBlocker quiet(b);
+        b->setValue(int(std::lround(value)));
+    };
+    const auto check = [](QCheckBox* b, bool on) {
+        const QSignalBlocker quiet(b);
+        b->setChecked(on);
+    };
+    const int lens = int(shot.camera.lens);
+    {
+        const QSignalBlocker quiet(m_lens);
+        m_lens->setCurrentIndex(lens);
+    }
+    {
+        const QSignalBlocker quiet(m_takesIn);
+        m_takesIn->setMaximum(k_most[lens]);
+    }
+    set(m_takesIn, shot.camera.width);
+    set(m_roll, shot.camera.roll);
+    check(m_verticals, shot.camera.keepVerticals);
+    m_verticals->setEnabled(shot.camera.lens == glbsketch::Lens::Straight);
+    check(m_sun, shot.light.sun);
+    check(m_lamp, shot.light.lamp);
+    set(m_sunYaw, shot.light.sunYaw);
+    set(m_sunHeight, shot.light.sunHeight);
+    m_sunYaw->setEnabled(shot.light.sun);
+    m_sunHeight->setEnabled(shot.light.sun);
+    showThings();
+}
+
+void SceneForm::showThings()
+{
+    const glbsketch::Shot& shot = m_stage->shot();
+    std::map<std::string, std::vector<std::string>> versions;   // by the thing they are of
+    if (m_stage->model())
+        for (const glbsketch::Object& o : m_stage->model()->objects())
+            if (!o.version.empty())
+                versions[o.name].push_back(o.version);
+    // Made anew only when they are others: a box pressed right now is not to vanish under the pointer.
+    QStringList now;
+    for (const auto& [of, all] : versions) {
+        const auto said = std::ranges::find(shot.versions, of, &glbsketch::Shot::Version::name);
+        now << QString::fromStdString(of) + u'@' + QString::fromStdString(said == shot.versions.end() ? all.front() : said->version)
+            << QString::number(all.size());
+    }
+    for (const std::string& thing : shot.hidden)
+        now << u'-' + QString::fromStdString(thing);
+    now << (m_stage->model() ? QStringLiteral("there") : QString());
+    if (now == m_shown)
+        return;
+    m_shown = now;
+    while (m_rows->rowCount() > 0)
+        m_rows->removeRow(0);
+
+    for (const auto& [of, all] : versions) {
+        auto* b = new QComboBox;
+        b->setObjectName(QStringLiteral("sceneVersion-") + QString::fromStdString(of));
+        b->setFocusPolicy(Qt::NoFocus);
+        b->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        b->setMinimumContentsLength(k_nameLetters);
+        for (const std::string& version : all)
+            b->addItem(QString::fromStdString(version));
+        const auto said = std::ranges::find(shot.versions, of, &glbsketch::Shot::Version::name);
+        b->setCurrentIndex(said == shot.versions.end() ? 0 : b->findText(QString::fromStdString(said->version)));
+        connect(b, &QComboBox::activated, this, [this, b, of] {
+            m_stage->change([&](glbsketch::Shot& changed) {
+                std::erase_if(changed.versions, [&](const auto& v) { return v.name == of; });
+                changed.versions.push_back({of, b->currentText().toStdString()});
+            }, tr("Change the version of %1").arg(QString::fromStdString(of)));
+        }, Qt::QueuedConnection);   // the box may be made anew by it
+        m_rows->addRow(QString::fromStdString(of), b);
+    }
+    auto* title = new QLabel(shot.hidden.empty() ? tr("Nothing is hidden. Click a thing in the scene and press Del to leave it out of this panel.")
+                                                 : tr("Hidden in this panel"));
+    title->setWordWrap(true);
+    title->setEnabled(false);
+    m_rows->addRow(title);
+    for (const std::string& thing : shot.hidden) {
+        const QString name = QString::fromStdString(thing);
+        auto*         b    = new QPushButton(tr("Show"));
+        b->setObjectName(QStringLiteral("sceneShow-") + name);
+        b->setFocusPolicy(Qt::NoFocus);
+        connect(b, &QPushButton::clicked, this, [this, thing, name] {
+            m_stage->change([&](glbsketch::Shot& changed) { std::erase(changed.hidden, thing); }, tr("Show %1").arg(name));
+        }, Qt::QueuedConnection);
+        auto* row = new QHBoxLayout;
+        row->addWidget(new QLabel(name), 1);
+        row->addWidget(b);
+        m_rows->addRow(row);
+    }
+    QMetaObject::invokeMethod(this, &SceneForm::widen, Qt::QueuedConnection);   // once the new ones are styled
+}
+
+void SceneForm::widen()
+{
+    m_scrolled->setMinimumWidth(m_scrolled->widget()->minimumSizeHint().width() + m_scrolled->verticalScrollBar()->sizeHint().width());
+}
+
+bool SceneForm::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        const bool  letter = key->key() >= Qt::Key_A && key->key() <= Qt::Key_Z;   // an arrow is the box's own
+        if (letter && !(key->modifiers() & Qt::ControlModifier) && SceneStage::isWalkingKey(key->key())) {
+            m_stage->setFocus();
+            const std::unique_ptr<QKeyEvent> again(key->clone());
+            QCoreApplication::sendEvent(m_stage, again.get());
+            return true;
+        }
+        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)
+            QMetaObject::invokeMethod(m_stage, qOverload<>(&QWidget::setFocus), Qt::QueuedConnection);   // once the box has taken it
+    }
+    return QWidget::eventFilter(watched, event);
+}

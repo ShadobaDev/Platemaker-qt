@@ -22,7 +22,7 @@ using Storyboard::k_paper;
 namespace {
 
 //! The room beside the strip and above it, where a frame reaching out of it can still be taken hold of.
-constexpr int k_room = 48;
+constexpr int k_room = 48, k_asideRoom = 14;   //!< k_asideRoom: standing aside, where it is picked in and little else.
 
 constexpr double k_minZoom = 0.05, k_maxZoom = 2.0;
 constexpr double k_zoomStep = 1.15;   //!< One notch of Ctrl+wheel.
@@ -63,7 +63,7 @@ Qt::CursorShape cursorOf(Qt::Edges edges, bool inside)
 
 }  // namespace
 
-StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent)
+StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent), m_room(k_room)
 {
     setFrameShape(QFrame::NoFrame);
     setFocusPolicy(Qt::StrongFocus);
@@ -79,6 +79,14 @@ void StoryboardStrip::setScenes(SceneStore* scenes)
 {
     m_scenes = scenes;
     connect(scenes, &SceneStore::changed, viewport(), qOverload<>(&QWidget::update));
+}
+
+void StoryboardStrip::setAside(bool aside)
+{
+    m_room = aside ? k_asideRoom : k_room;
+    setHorizontalScrollBarPolicy(aside ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
+    fitBars();
+    viewport()->update();
 }
 
 void StoryboardStrip::setTallest(int height)
@@ -115,13 +123,13 @@ void StoryboardStrip::pick(int panel, bool reveal)
         return;
     const QRectF r = shown(m_panels[m_picked].rect);
     if (r.top() < 0 || r.bottom() > viewport()->height())   // its top a little below the view's
-        verticalScrollBar()->setValue(verticalScrollBar()->value() + int(r.top()) - k_room);
+        verticalScrollBar()->setValue(verticalScrollBar()->value() + int(r.top()) - m_room);
 }
 
 QPointF StoryboardStrip::origin() const
 {
-    const double x = std::max(double(k_room), (viewport()->width() - scale()) / 2.0);
-    return {x - horizontalScrollBar()->value(), double(k_room - verticalScrollBar()->value())};
+    const double x = std::max(double(m_room), (viewport()->width() - scale()) / 2.0);
+    return {x - horizontalScrollBar()->value(), double(m_room - verticalScrollBar()->value())};
 }
 
 QRectF StoryboardStrip::shown(const QRectF& r) const
@@ -134,16 +142,16 @@ void StoryboardStrip::revealPage(int page)
     if (page < 0 || page >= m_pages.size())
         return;
     const double top = m_pages[page].top.value_or(m_panels[m_pages[page].first].rect.top());
-    verticalScrollBar()->setValue(verticalScrollBar()->value() + int(shown({0.0, top, 1.0, 0.0}).top()) - k_room / 2);
+    verticalScrollBar()->setValue(verticalScrollBar()->value() + int(shown({0.0, top, 1.0, 0.0}).top()) - m_room / 2);
 }
 
 void StoryboardStrip::fitBars()
 {
     // Below the last frame, room to drag it down.
-    const int down   = int(Storyboard::lengthOf(m_panels) * scale()) + k_room + viewport()->height() / 2;
-    const int across = int(scale()) + 2 * k_room;
+    const int down   = int(Storyboard::lengthOf(m_panels) * scale()) + m_room + viewport()->height() / 2;
+    const int across = int(scale()) + 2 * m_room;
     verticalScrollBar()->setPageStep(viewport()->height());
-    verticalScrollBar()->setSingleStep(k_room);
+    verticalScrollBar()->setSingleStep(m_room);
     verticalScrollBar()->setRange(0, std::max(0, down - viewport()->height()));
     horizontalScrollBar()->setPageStep(viewport()->width());
     horizontalScrollBar()->setRange(0, std::max(0, across - viewport()->width()));
@@ -174,7 +182,7 @@ void StoryboardStrip::setZoom(double zoom)
 
 void StoryboardStrip::fit()
 {
-    zoomAt(double(viewport()->width() - 2 * k_room) / m_drawing.page.width, {viewport()->width() / 2.0, double(k_room)});
+    zoomAt(double(viewport()->width() - 2 * m_room) / m_drawing.page.width, {viewport()->width() / 2.0, double(m_room)});
 }
 
 void StoryboardStrip::fitPanels()
@@ -182,8 +190,8 @@ void StoryboardStrip::fitPanels()
     constexpr double k_panels = 2.0;   // of the default size: one whole, and what stands above and below it
     const Storyboard::Frame usual;
     const double      high = (usual.gap + usual.height) * k_panels * m_drawing.page.width;
-    zoomAt(std::min(double(viewport()->width() - 2 * k_room) / m_drawing.page.width, (viewport()->height() - k_room) / high),
-           {viewport()->width() / 2.0, double(k_room)});
+    zoomAt(std::min(double(viewport()->width() - 2 * m_room) / m_drawing.page.width, (viewport()->height() - m_room) / high),
+           {viewport()->width() / 2.0, double(m_room)});
 }
 
 StoryboardStrip::Hit StoryboardStrip::hitAt(QPointF at) const
@@ -423,7 +431,7 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
     const QRectF view(viewport()->rect());
     const auto sceneOf = [this](const Script::Text& panel, double width) -> Storyboard::ScenePicture {
         const SceneStore::Shown shown = m_scenes->shown(panel, int(std::ceil(width * devicePixelRatioF())));
-        return {shown.image, !shown.problem.isEmpty() ? shown.problem : tr("Drawing %1…").arg(panel.scene.file())};
+        return {shown.image, shown.part, !shown.problem.isEmpty() ? shown.problem : tr("Drawing %1…").arg(panel.scene.file())};
     };
     const Storyboard::PanelPainter panels{painter, m_script, font(), origin(), scale(), {}, sceneOf};
     for (int p = 0; p < m_panels.size(); ++p)

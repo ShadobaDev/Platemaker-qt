@@ -19,7 +19,7 @@ constexpr double k_mostPixels = 32e6;     //!< Drawn at once: a frame far from w
 
 constexpr double k_half = 3.14159265358979 / 180.0 / 2.0;   //!< Half of a degree, in radians.
 
-const QColor k_ink(0x2a, 0x2c, 0x36), k_shade(0xcf, 0xd1, 0xdf), k_ground(0xff, 0xff, 0xff);
+const QColor k_ink(0x2a, 0x2c, 0x36), k_shade(0xcf, 0xd1, 0xdf), k_grid(0x7f, 0xb4, 0xe0), k_ground(0xff, 0xff, 0xff);
 
 double number(const Script::Scene& scene, QLatin1StringView key, double otherwise)
 {
@@ -90,14 +90,45 @@ glbsketch::Shot shotOf(const Script::Scene& scene, const glbsketch::Scene& model
     return shot;
 }
 
-QImage pictureOf(const Script::Scene& scene, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width, int fineness, std::stop_token stop)
+void setShot(Script::Scene& scene, const glbsketch::Shot& shot)
 {
-    if (area.isEmpty() || frame.isEmpty() || width < 1)
-        return {};
-    glbsketch::Shot shot = shotOf(scene, model, area.width() / area.height());
+    const QString     file = scene.file(), area = Script::valueOf(scene.meta, Script::k_area);
+    const auto        say  = [&](QLatin1StringView key, const QString& value) { Script::setValue(scene.meta, key, value, scene.meta.size()); };
+    const auto        one  = [&](QLatin1StringView key, float value, float usual) {
+        const QString told = Script::sceneNumbers(key, {value});
+        say(key, told == Script::sceneNumbers(key, {usual}) ? QString() : told);
+    };
+    const glbsketch::Shot    usual;
+    const glbsketch::Camera& camera = shot.camera;
+    scene                           = {};
+    say(Script::k_file, file);
+    say(Script::k_at, Script::sceneNumbers(Script::k_at, {camera.at.x, camera.at.y, camera.at.z}));
+    one(Script::k_yaw, camera.yaw, 0);
+    one(Script::k_pitch, camera.pitch, 0);
+    one(Script::k_roll, camera.roll, 0);
+    if (camera.lens != usual.camera.lens)
+        say(Script::k_lens, Script::k_lenses[std::size_t(camera.lens)]);
+    one(Script::k_takesIn, camera.width, usual.camera.width);
+    if (camera.keepVerticals)
+        say(Script::k_verticals, Script::k_yes);
+    const auto sunOf = [](const glbsketch::Light& light) {
+        return light.sun ? Script::sceneNumbers(Script::k_sun, {light.sunYaw, light.sunHeight}) : QString(Script::k_no);
+    };
+    if (sunOf(shot.light) != sunOf(usual.light))
+        say(Script::k_sun, sunOf(shot.light));
+    if (!shot.light.lamp)
+        say(Script::k_lamp, Script::k_no);
+    say(Script::k_area, area);
+    for (const auto& [of, version] : shot.versions)
+        scene.versions.append({QString::fromStdString(of), QString::fromStdString(version)});
+    for (const std::string& thing : shot.hidden)
+        scene.hidden.append(QString::fromStdString(thing));
+}
 
-    // A camera looks at its picture's middle, so what is drawn is the smallest about the area's middle that has the frame in
-    // it; a panorama's lies as the area does, for it is bent along its longer side.
+Behind behind(const glbsketch::Shot& shot, const QRectF& area, QSizeF frame)
+{
+    // The smallest picture about the area's middle that has the frame in it; a panorama's lies as the area does, for it is
+    // bent along its longer side.
     const QPointF middle = area.center();
     double across = std::max(std::abs(middle.x()), std::abs(frame.width() - middle.x())),
            down   = std::max(std::abs(middle.y()), std::abs(frame.height() - middle.y()));
@@ -106,29 +137,44 @@ QImage pictureOf(const Script::Scene& scene, const glbsketch::Scene& model, cons
     const bool   fisheye = shot.camera.lens == Lens::Fisheye;
     const double had     = fisheye ? std::hypot(area.width(), area.height()) : std::max(area.width(), area.height());
     const double has     = 2.0 * (fisheye ? std::hypot(across, down) : std::max(across, down));
-    shot.camera.width    = widened(shot.camera.lens, shot.camera.width, has / had);
+    Behind       out{shot, {2.0 * across, 2.0 * down}, {across - middle.x(), down - middle.y()}};
+    out.shot.camera.width = widened(shot.camera.lens, shot.camera.width, has / had);
+    return out;
+}
 
-    double scale = width / frame.width();   // pixels to the strip's width
-    scale        = std::min(scale, std::sqrt(k_mostPixels / (4.0 * across * down)));
-    const auto pixels = [scale](double measure) { return std::max(1, int(std::lround(measure * scale))); };
+QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width, const SceneLook& look,
+                 std::stop_token stop)
+{
+    if (area.isEmpty() || frame.isEmpty() || width < 1)
+        return {};
+    const Behind whole = behind(shot, area, frame);
+    const double scale = std::min(width / frame.width(), std::sqrt(k_mostPixels / (whole.size.width() * whole.size.height())));   // pixels to the strip's width
+    const auto   pixels = [scale](double measure) { return std::max(1, int(std::lround(measure * scale))); };
     glbsketch::DrawOptions options;
-    options.width    = pixels(2.0 * across);
-    options.height   = pixels(2.0 * down);
-    options.fineness = fineness;
+    options.width    = pixels(whole.size.width());
+    options.height   = pixels(whole.size.height());
+    options.fineness = look.fineness;
+    options.shade    = look.shade;
+    options.grid     = look.grid;
     options.line     = std::max(k_thinnest, float(k_lineShare * frame.width() * scale));
-    const auto drawing = glbsketch::draw(model, shot, options, std::move(stop));
+    const auto drawing = glbsketch::draw(model, whole.shot, options, std::move(stop));
     if (!drawing)
         return {};
 
     QImage     image(std::min(pixels(frame.width()), options.width), std::min(pixels(frame.height()), options.height), QImage::Format_RGB32);
-    const int  left = std::clamp(int(std::lround((across - middle.x()) * scale)), 0, options.width - image.width()),
-               top  = std::clamp(int(std::lround((down - middle.y()) * scale)), 0, options.height - image.height());
-    const QRgb ground = k_ground.rgb(), shade = k_shade.rgb(), ink = k_ink.rgb();
+    const int  left = std::clamp(int(std::lround(whole.frame.x() * scale)), 0, options.width - image.width()),
+               top  = std::clamp(int(std::lround(whole.frame.y() * scale)), 0, options.height - image.height());
+    const QRgb ground = k_ground.rgb(), shade = k_shade.rgb(), grid = k_grid.rgb(), ink = k_ink.rgb();
     for (int y = 0; y < image.height(); ++y) {
         auto*             line = reinterpret_cast<QRgb*>(image.scanLine(y));
         const std::size_t from = std::size_t(top + y) * std::size_t(options.width) + std::size_t(left);
-        for (int x = 0; x < image.width(); ++x)
-            line[x] = mixed(mixed(ground, shade, drawing->shade[from + std::size_t(x)]), ink, drawing->ink[from + std::size_t(x)]);
+        for (int x = 0; x < image.width(); ++x) {
+            const std::size_t at = from + std::size_t(x);
+            QRgb              c  = look.shade ? mixed(ground, shade, drawing->shade[at]) : ground;
+            if (look.grid)
+                c = mixed(c, grid, drawing->grid[at]);
+            line[x] = mixed(c, ink, drawing->ink[at]);
+        }
     }
     return image;
 }

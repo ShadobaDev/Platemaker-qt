@@ -7,8 +7,7 @@
 #include <QTimer>
 #include <QWidget>
 
-#include <functional>
-
+class SceneChoice;
 class SceneStore;
 
 class CollapsibleSection;
@@ -17,7 +16,6 @@ class QComboBox;
 class QLabel;
 class QPushButton;
 class QSpinBox;
-class QToolButton;
 class QTreeWidget;
 
 /**
@@ -52,6 +50,7 @@ signals:
     void edited(const Script::Document& script, const QString& undoText);
     void addPanelRequested();
     void sceneRequested(int panel);   //!< A scene is to be added to the workspace, for panel @p panel.
+    void editSceneRequested();        //!< The picked panel's is to be edited.
     void zoomPicked(double zoom);
     void fitRequested();
     void pagePicked(int page);   //!< Of Storyboard::pagesOf().
@@ -62,16 +61,12 @@ signals:
 private:
     [[nodiscard]] QWidget*              zoomControl();
     [[nodiscard]] QWidget*              panelForm();
-    [[nodiscard]] QWidget*              sceneForm();
+    [[nodiscard]] QWidget*              scenePart();
     [[nodiscard]] QWidget*              pageForm();
     [[nodiscard]] QWidget*              cuttingForm();
     [[nodiscard]] QWidget*              pagesPart();
     void                                showFrame();
     void                                setFrame();   //!< The picked panel takes the form's measures.
-    void                                showScene();
-    void                                pickScene(int row);
-    //! The picked panel's scene as @p change makes it, one step named @p did.
-    void                                editScene(const std::function<void(Script::Document& script)>& change, const QString& did);
     void                                showShape();
     void                                setShape();   //!< The chapter is drawn on what the form says.
     void                                setShape(const Storyboard::Shape& shape);
@@ -84,7 +79,7 @@ private:
     void                                cut();
     void                                removeCuts();
 
-    SceneStore*               m_scenes;
+    SceneChoice*              m_choice;
     Script::Document          m_script;
     Script::Document          m_cut;          //!< m_script as preview() cut it.
     bool                      m_exists = false;
@@ -101,10 +96,7 @@ private:
     CollapsibleSection *m_panelSection, *m_sceneSection, *m_pageSection;
     QSpinBox *          m_gap, *m_left, *m_width, *m_height;
     QCheckBox*          m_border;
-    QComboBox*          m_scene;
-    QList<QToolButton*> m_starts;             //!< In the order of Script::k_starts.
-    QPushButton *       m_fitScene, *m_takeScene;
-    QLabel*             m_sceneSays;
+    QPushButton*        m_editScene;
     QComboBox*          m_like;
     QSpinBox *          m_pageWidth, *m_pageHeight, *m_marginTop, *m_marginRight, *m_marginBottom, *m_marginLeft, *m_dpi;
     QLabel*             m_canvas;

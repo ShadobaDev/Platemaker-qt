@@ -164,7 +164,8 @@ TEST(SceneView, AFrameShowsWhatLiesBehindIt)
         const Script::Scene&   scene = panel(d, 0).scene;
         // The block's upper half is crossed 50 pixels above the area's middle.
         const auto sides = [&](QRectF frame) {   // of the block on the strip; the area is 0.6 x 0.4 there, its corner at 0, 0
-            const QImage image = pictureOf(scene, model, QRectF(-frame.topLeft(), QSizeF(.6, .4)), frame.size(), int(std::lround(frame.width() * k_scale)), 1);
+            const QImage image = pictureOf(shotOf(scene, model, 1.5), model, QRectF(-frame.topLeft(), QSizeF(.6, .4)), frame.size(),
+                                           int(std::lround(frame.width() * k_scale)), {.fineness = 1});
             const auto [first, last] = inked(image, int(std::lround((.15 - frame.top()) * k_scale)));
             return std::pair{int(std::lround(frame.left() * k_scale)) + first, int(std::lround(frame.left() * k_scale)) + last};
         };
@@ -178,5 +179,32 @@ TEST(SceneView, AFrameShowsWhatLiesBehindIt)
         const auto [l, r] = sides({.3, 0, .3, .4});   // cut through its middle
         EXPECT_NEAR(r, right, k_off) << lens;
     }
-    EXPECT_TRUE(pictureOf(script("<panel><scene file='a.glb'/></panel>").pages[0].texts[0].scene, model, {}, {1, 1}, 100, 1).isNull());
+    EXPECT_TRUE(pictureOf({}, model, {}, {1, 1}, 100, {}).isNull());
+}
+
+/**
+ * \brief A shot written is the shot read, what is as usual left out; the file and its place behind the frame stay, and where it
+ *        began from goes: the camera is its own now.
+ */
+TEST(SceneView, AShotIsWrittenAsItIsRead)
+{
+    const glbsketch::Scene model = block();
+    const Script::Document d = script(R"(<panel><scene file="a.glb" at="1 -2 1.5" yaw="20" pitch="-5" roll="3" lens="fisheye" takes-in="140" verticals="yes" sun="30 60" lamp="no" area="1% 2% 30% 40%">
+                                           <version of="door">open</version><hidden>block</hidden></scene></panel>
+                                         <panel><scene file="a.glb" start="whole" area="1% 2% 30% 40%"/></panel>)");
+    Script::Scene scene = panel(d, 0).scene;
+    setShot(scene, shotOf(scene, model, 1.5));
+    EXPECT_EQ(scene, panel(d, 0).scene);
+
+    Script::Scene begun = panel(d, 1).scene;
+    const auto    whole = shotOf(begun, model, 1.5);
+    setShot(begun, whole);
+    EXPECT_EQ(begun.file(), "a.glb");
+    EXPECT_TRUE(Script::valueOf(begun.meta, Script::k_start).isEmpty() && Script::valueOf(begun.meta, Script::k_sun).isEmpty());
+    EXPECT_EQ(Script::valueOf(begun.meta, Script::k_area), "1% 2% 30% 40%");
+    const auto again = shotOf(begun, model, 1.5);
+    EXPECT_NEAR(again.camera.at.y, whole.camera.at.y, k_near);
+    EXPECT_NEAR(again.camera.pitch, whole.camera.pitch, 0.01);
+    EXPECT_NEAR(again.camera.width, whole.camera.width, 0.01);
+    EXPECT_EQ(again.hidden, whole.hidden) << "the wall a start leaves out stays out";
 }

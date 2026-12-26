@@ -181,6 +181,9 @@ qt_add_executable(Platemaker
     widgets/storyboard/pagefiles.cpp widgets/storyboard/pagefiles.hpp
     widgets/storyboard/panelpainter.cpp widgets/storyboard/panelpainter.hpp
     widgets/storyboard/sceneview.cpp widgets/storyboard/sceneview.hpp
+    widgets/storyboard/scenechoice.cpp widgets/storyboard/scenechoice.hpp
+    widgets/storyboard/sceneform.cpp widgets/storyboard/sceneform.hpp
+    widgets/storyboard/scenestage.cpp widgets/storyboard/scenestage.hpp
     widgets/storyboard/scenestore.cpp widgets/storyboard/scenestore.hpp
     widgets/storyboard/storyboardcolumn.cpp widgets/storyboard/storyboardcolumn.hpp
     widgets/storyboard/storyboard.cpp widgets/storyboard/storyboard.hpp

@@ -1,5 +1,7 @@
 #include "storyboardpage.hpp"
 
+#include "sceneform.hpp"
+#include "scenestage.hpp"
 #include "scripteditor.hpp"
 #include "splitterhandles.hpp"
 #include "storyboard.hpp"
@@ -11,30 +13,37 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+#include <initializer_list>
+#include <utility>
+
 namespace {
 
-const QString k_columnsKey(QStringLiteral("storyboard/columns"));   //!< Where the lines between the parts are remembered.
+// Where the lines between the parts are remembered, on the storyboard and beside a scene.
+const QString k_columnsKey(QStringLiteral("storyboard/parts")), k_sceneColumnsKey(QStringLiteral("storyboard/sceneParts"));
+constexpr int k_asideStrip = 210, k_leastAside = 120;   //!< The strip's width beside a scene, at first and at least.
 
 }  // namespace
 
 StoryboardPage::StoryboardPage(SceneStore* scenes, QWidget* parent)
-    : QWidget(parent), m_column(new StoryboardColumn(scenes)), m_strip(new StoryboardStrip), m_editor(new ScriptEdit::Editor)
+    : QWidget(parent), m_split(new QSplitter), m_stage(new SceneStage(scenes)), m_form(new SceneForm(m_stage, scenes)),
+      m_column(new StoryboardColumn(scenes)), m_strip(new StoryboardStrip), m_editor(new ScriptEdit::Editor)
 {
     m_strip->setScenes(scenes);
     m_editor->setInDiff(true);   // no Import… or Export… here: they are the Script page's
 
-    auto* split = new QSplitter;
-    split->addWidget(m_column);
-    split->addWidget(m_strip);
-    split->addWidget(m_editor);
-    split->setStretchFactor(0, 0);
-    split->setStretchFactor(1, 1);
-    split->setStretchFactor(2, 1);
+    QSplitter* split = m_split;   // the column, the strip and the script; or the strip, the scene and its form
+    for (QWidget* part : std::initializer_list<QWidget*>{m_column, m_strip, m_stage, m_form, m_editor})
+        split->addWidget(part);
+    for (int i = 0; i < split->count(); ++i)
+        split->setStretchFactor(i, split->widget(i) != m_column && split->widget(i) != m_form ? 1 : 0);
+    m_stage->hide();
+    m_form->hide();
     split->setChildrenCollapsible(false);
     // The column as narrow as it goes (0 would hide it); of the rest the script has more: its boxes are wider than a strip.
-    split->setSizes({1, 3 * (QWIDGETSIZE_MAX / 8), 5 * (QWIDGETSIZE_MAX / 8)});
+    split->setSizes({1, 3 * (QWIDGETSIZE_MAX / 8), 0, 0, 5 * (QWIDGETSIZE_MAX / 8)});
     split->restoreState(QSettings().value(k_columnsKey).toByteArray());
-    connect(split, &QSplitter::splitterMoved, this, [split] { QSettings().setValue(k_columnsKey, split->saveState()); });
+    connect(split, &QSplitter::splitterMoved, this, [this] { QSettings().setValue(m_staged ? k_sceneColumnsKey : k_columnsKey, m_split->saveState()); });
     showHandles(split);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -58,6 +67,25 @@ StoryboardPage::StoryboardPage(SceneStore* scenes, QWidget* parent)
     connect(m_column, &StoryboardColumn::sceneRequested, this, &StoryboardPage::sceneRequested);
     connect(m_column, &StoryboardColumn::limitsChanged, this, [this] { m_strip->setTallest(m_column->tallest()); });
 
+    connect(m_column, &StoryboardColumn::editSceneRequested, this, [this] { editScene(true); });
+    connect(m_stage, &SceneStage::left, this, [this] { editScene(false); });
+    connect(m_stage, &SceneStage::edited, this, [this](const Script::Text& panel, const QString& did) {
+        Script::Document script = m_script;
+        const auto [page, text] = placeOf(m_strip->picked());
+        if (page < 0)
+            return;
+        script.pages[page].texts[text] = panel;
+        emit edited(script, tr("%1, panel %2").arg(did).arg(m_strip->picked() + 1));
+    });
+    connect(m_form, &SceneForm::edited, this, &StoryboardPage::edited);
+    connect(m_form, &SceneForm::sceneRequested, this, &StoryboardPage::sceneRequested);
+    connect(m_form, &SceneForm::done, this, [this] { editScene(false); });
+    connect(m_form, &SceneForm::pickRequested, this, [this](int panel) {
+        m_stage->commit();
+        pick(panel, true);
+        m_stage->setFocus();
+    });
+
     connect(m_editor, &ScriptEdit::Editor::edited, this, &StoryboardPage::edited);
     connect(m_editor, &ScriptEdit::Editor::createRequested, this, &StoryboardPage::createRequested);
     connect(m_editor, &ScriptEdit::Editor::textFocused, this,
@@ -75,6 +103,55 @@ void StoryboardPage::setScript(const Script::Document& script, const Script::Str
     m_column->setScript(script, exists, drawing, usual, canvases, pages);
     m_column->setPicked(m_strip->picked());
     m_strip->setTallest(m_column->tallest());
+    showScene();
+}
+
+void StoryboardPage::editScene(bool on)
+{
+    if (on == m_staged || (on && m_strip->picked() < 0))
+        return;
+    m_stage->commit();
+    (m_staged ? m_sceneParts : m_parts) = m_split->saveState();
+    m_staged                            = on;
+    m_column->setVisible(!on);
+    m_editor->setVisible(!on);
+    m_stage->setVisible(on);
+    m_form->setVisible(on);
+    m_strip->setAside(on);
+    m_strip->setMinimumWidth(on ? k_leastAside : 0);
+    QByteArray& parts = on ? m_sceneParts : m_parts;
+    if (parts.isEmpty())
+        parts = QSettings().value(k_sceneColumnsKey).toByteArray();
+    if (!m_split->restoreState(parts) && on)
+        m_split->setSizes({0, k_asideStrip, std::max(1, m_split->width() - k_asideStrip - m_form->minimumSizeHint().width()), m_form->minimumSizeHint().width(), 0});
+    if (on)
+        m_zoom = m_strip->zoom();
+    showScene();
+    const int panel = m_strip->picked();
+    QTimer::singleShot(0, this, [this, on, panel] {   // once laid out: the strip has its width then
+        if (on != m_staged)
+            return;
+        if (on)
+            m_strip->fit();
+        else
+            m_strip->setZoom(m_zoom);
+        m_strip->pick(panel, true);
+        if (on)
+            m_stage->setFocus();
+    });
+}
+
+void StoryboardPage::showScene()
+{
+    if (!m_staged)
+        return;
+    const auto [page, text] = placeOf(m_strip->picked());
+    if (page < 0) {
+        editScene(false);
+        return;
+    }
+    m_stage->setPanel(m_script.pages[page].texts[text], m_strip->picked() + 1);
+    m_form->setScript(m_script, m_strip->picked(), int(m_strip->panels().size()));
 }
 
 void StoryboardPage::setScene(int panel, const QString& file)
@@ -111,6 +188,8 @@ void StoryboardPage::pick(int panel, bool fromScript)
     if (!fromScript && page >= 0)
         m_editor->reveal(page, text, false);
     m_column->setPicked(m_strip->picked());
+    if (page >= 0)   // a click beside the panels leaves the scene as it is
+        showScene();
 }
 
 void StoryboardPage::addPanel()

@@ -27,17 +27,24 @@ QString stampOf(const QString& path)
     return file.exists() ? QStringLiteral("%1 %2").arg(file.lastModified().toMSecsSinceEpoch()).arg(file.size()) : QString();
 }
 
-//! All that decides a scene's picture but its file's bytes and its width.
-QString describe(const Script::Text& panel, const QRectF& area, QSizeF frame)
+//! All that decides what @p scene shows but its file's bytes.
+QString describe(const Script::Scene& scene)
 {
     QStringList parts;
-    for (const Script::Entry& e : panel.scene.meta)
+    for (const Script::Entry& e : scene.meta)
         if (e.key != Script::k_area)
             parts << e.key + u'=' + e.value;
-    for (const Script::Scene::Version& v : panel.scene.versions)
+    for (const Script::Scene::Version& v : scene.versions)
         parts << v.of + u'@' + v.version;
-    for (const QString& thing : panel.scene.hidden)
+    for (const QString& thing : scene.hidden)
         parts << u'-' + thing;
+    return parts.join(u'\n');
+}
+
+//! And all that decides its picture, but its width.
+QString describe(const Script::Scene& scene, const QRectF& area, QSizeF frame)
+{
+    QStringList parts{describe(scene)};
     // Where it lies and how large, but not on which scale: a strip's width more or less is the same picture.
     for (const double v : {area.left(), area.top(), area.width(), area.height(), frame.height()})
         parts << Script::measured(v / frame.width());
@@ -96,12 +103,13 @@ QString SceneStore::pathOf(const QString& name) const
     return QDir(m_folder).filePath(clean);
 }
 
-SceneStore::Shown SceneStore::shown(const Script::Text& panel, int width)
+SceneStore::File* SceneStore::known(const QString& name, QString& problem)
 {
-    const QString name = panel.scene.file(), path = pathOf(name);
-    if (path.isEmpty())
-        return {{}, m_folder.isEmpty() ? tr("Save the workspace first: scenes are kept in a folder beside it.")
-                                       : tr("%1 is not in the workspace's scenes folder.").arg(name), {}};
+    const QString path = pathOf(name), nowhere = tr("%1 is not in the workspace's scenes folder.").arg(name);
+    if (path.isEmpty()) {
+        problem = m_folder.isEmpty() ? tr("Save the workspace first: scenes are kept in a folder beside it.") : nowhere;
+        return nullptr;
+    }
     File& file = m_files[name];
     file.used  = ++m_clock;
     if (file.version == 0) {
@@ -110,45 +118,79 @@ SceneStore::Shown SceneStore::shown(const Script::Text& panel, int width)
         if (!file.stamp.isEmpty())
             m_watcher.addPath(path);
     }
-    if (file.stamp.isEmpty())
-        return {{}, tr("%1 is not in the workspace's scenes folder.").arg(name), {}};
-    if (!file.problem.isEmpty())
-        return {{}, file.problem, {}};
+    problem = file.stamp.isEmpty() ? nowhere : file.problem;
+    return problem.isEmpty() ? &file : nullptr;
+}
+
+void SceneStore::ask(const Job& job)
+{
+    if (job.key == m_now)
+        return;
+    m_jobs.removeIf([&](const Job& other) { return other.key == job.key; });
+    m_jobs.append(job);
+    if (m_jobs.size() > k_mostJobs)
+        m_jobs.removeFirst();
+    next();
+}
+
+SceneStore::Read SceneStore::model(const QString& name)
+{
+    Read        out;
+    const File* file = known(name, out.problem);
+    if (!file)
+        return out;
+    out.model = file->model;
+    if (!out.model)
+        ask({QStringLiteral("%1\n%2").arg(file->version).arg(name), name, pathOf(name), 0, file->version, {}, {}, {}, {}});
+    return out;
+}
+
+SceneStore::Shown SceneStore::shown(const Script::Text& panel, int width)
+{
+    const QString name = panel.scene.file();
+    Shown         out;
+    const File*   file = known(name, out.problem);
+    if (!file)
+        return out;
 
     const auto    frame  = Storyboard::frameOf(panel);
     const QRectF  area   = Storyboard::areaOf(panel);
     const QSizeF  size(frame.width, frame.height);
-    const QString what   = describe(panel, area, size);
+    const QRectF  whole({0.0, 0.0}, size);
+    const QString what   = describe(panel.scene, area, size);
     const auto    enough = std::ranges::find_if(k_widths, [width](int w) { return w >= width; });
     const int     wanted = enough == k_widths.end() ? k_widths.back() : *enough;
     const QString key    = keyOf(what, wanted);
-    if (const auto it = m_pictures.find(key); it != m_pictures.end() && it->version == file.version) {
+    if (const auto it = m_pictures.find(key); it != m_pictures.end() && it->version == file->version) {
         it->used = m_clock;
-        return {it->image, {}, it->missing};
+        return {it->image, whole, {}, it->missing};
     }
-
-    if (width > 0) {
-        m_jobs.removeIf([&](const Job& job) { return job.key == key; });
-        m_jobs.append({key, name, path, wanted, file.version, file.model, panel.scene, area, size});
-        if (m_jobs.size() > k_mostJobs)
-            m_jobs.removeFirst();
-        next();
-    }
+    if (width > 0)
+        ask({key, name, pathOf(name), wanted, file->version, file->model, panel.scene, area, size});
 
     for (auto w = k_widths.rbegin(); w != k_widths.rend(); ++w)   // meanwhile the largest there is
         if (const auto it = m_pictures.find(keyOf(what, *w)); it != m_pictures.end()) {
             it->used = m_clock;
-            return {it->image, {}, it->missing};
+            return {it->image, whole, {}, it->missing};
         }
-    return {};
+    // The frame is being resized: what it showed last, where that lies behind it now.
+    const QString  shot = describe(panel.scene);
+    const Picture* last = nullptr;
+    for (const Picture& p : std::as_const(m_pictures))
+        if (p.shot == shot && (!last || p.used > last->used))
+            last = &p;
+    if (!last)
+        return {};
+    const double grown = area.width() / last->area.width();
+    return {last->image, {area.topLeft() - last->area.topLeft() * grown, last->frame * grown}, {}, last->missing};
 }
 
 void SceneStore::next()
 {
-    if (m_working || m_jobs.isEmpty())
+    if (!m_now.isEmpty() || m_jobs.isEmpty())
         return;
-    m_working     = true;
     const Job job = m_jobs.takeLast();
+    m_now         = job.key;
     m_pool.start([this, job, stop = m_stop.get_token()] {
         const Drawn drawn = draw(job, stop);
         QMetaObject::invokeMethod(this, [this, job, drawn] { take(job, drawn); }, Qt::QueuedConnection);
@@ -168,8 +210,11 @@ SceneStore::Drawn SceneStore::draw(const Job& job, const std::stop_token& stop)
             const QByteArray bytes = file.readAll();
             out.model = std::make_shared<const glbsketch::Scene>(glbsketch::Scene::read(std::as_bytes(std::span(bytes.constData(), std::size_t(bytes.size())))));
         }
-        out.image = Storyboard::pictureOf(job.scene, *out.model, job.area, job.frame, job.width, job.width > k_wideEnough ? 1 : 2, stop);
-        for (const std::string& name : glbsketch::missingNames(*out.model, Storyboard::shotOf(job.scene, *out.model, job.area.width() / job.area.height())))
+        if (job.width == 0)
+            return out;
+        const glbsketch::Shot shot = Storyboard::shotOf(job.scene, *out.model, job.area.width() / job.area.height());
+        out.image = Storyboard::pictureOf(shot, *out.model, job.area, job.frame, job.width, {.fineness = job.width > k_wideEnough ? 1 : 2}, stop);
+        for (const std::string& name : glbsketch::missingNames(*out.model, shot))
             out.missing << QString::fromStdString(name);
     } catch (const glbsketch::SceneError& e) {
         out.problem = tr("%1 cannot be shown. %2").arg(job.name, QString::fromUtf8(e.what()));
@@ -181,7 +226,7 @@ SceneStore::Drawn SceneStore::draw(const Job& job, const std::stop_token& stop)
 
 void SceneStore::take(const Job& job, const Drawn& drawn)
 {
-    m_working = false;
+    m_now.clear();
     // Not of a folder that is no more, nor of a file changed since: that one is asked for again.
     if (const auto file = m_files.find(job.name); file != m_files.end() && file->version == job.version && pathOf(job.name) == job.path) {
         file->model   = drawn.model;
@@ -190,7 +235,7 @@ void SceneStore::take(const Job& job, const Drawn& drawn)
             if (waiting.name == job.name && waiting.version == job.version)
                 waiting.model = drawn.model;
         if (!drawn.image.isNull())
-            m_pictures.insert(job.key, {drawn.image, drawn.missing, job.version, m_clock});
+            m_pictures.insert(job.key, {drawn.image, drawn.missing, job.version, describe(job.scene), job.area, job.frame, m_clock});
         forget();
         emit changed();
     }

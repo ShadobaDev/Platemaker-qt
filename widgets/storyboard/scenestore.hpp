@@ -41,17 +41,26 @@ public:
     struct Shown
     {
         QImage      image;     //!< The newest there is, of another size or an older file while the right one is drawn; or null.
+        QRectF      part;      //!< Where it lies on the strip, from the frame's corner: the frame, but while that is being resized.
         QString     problem;   //!< Why the file cannot be shown.
         QStringList missing;   //!< What the scene says of things the file does not have, as `door@ajar`.
     };
     //! @p panel's scene in its frame, @p width pixels wide on the screen; 0: what is known of it, nothing is drawn for that.
     [[nodiscard]] Shown shown(const Script::Text& panel, int width);
 
+    using Model = std::shared_ptr<const glbsketch::Scene>;
+    struct Read
+    {
+        Model   model;     //!< Null while it is read, or when it cannot be.
+        QString problem;
+    };
+    //! The scene @p name itself, for one who draws it: changed() tells when it is there.
+    [[nodiscard]] Read model(const QString& name);
+
 signals:
     void changed();   //!< A picture is drawn, or the files are not what they were.
 
 private:
-    using Model = std::shared_ptr<const glbsketch::Scene>;
     struct File
     {
         int       version = 0;   //!< One more each time it is found changed.
@@ -65,12 +74,15 @@ private:
         QImage      image;
         QStringList missing;
         int         version = 0;   //!< The file's it was drawn from.
+        QString     shot;          //!< What it shows, wherever that lies:
+        QRectF      area;          //!< there, and
+        QSizeF      frame;         //!< through this frame.
         quint64     used = 0;
     };
     struct Job
     {
         QString       key, name, path;
-        int           width = 0, version = 0;
+        int           width = 0, version = 0;   //!< No width: the file is read, nothing is drawn.
         Model         model;
         Script::Scene scene;
         QRectF        area;
@@ -86,6 +98,9 @@ private:
 
     [[nodiscard]] static Drawn draw(const Job& job, const std::stop_token& stop);   //!< On the worker.
     [[nodiscard]] QString      pathOf(const QString& name) const;   //!< Empty for one that is not in the folder.
+    //! What is known of @p name, watched from now on; null, and why in @p problem, when it cannot be shown.
+    [[nodiscard]] File*        known(const QString& name, QString& problem);
+    void                       ask(const Job& job);   //!< Before all others, unless it is being done.
     void                       next();
     void                       take(const Job& job, const Drawn& drawn);
     void                       look();    //!< Which files changed.
@@ -95,7 +110,7 @@ private:
     QHash<QString, File>    m_files;      //!< Those asked for, by name.
     QHash<QString, Picture> m_pictures;
     QList<Job>              m_jobs;       //!< The next one last.
-    bool                    m_working = false;
+    QString                 m_now;        //!< The key of the one being done; empty: none is.
     quint64                 m_clock   = 0;
     QFileSystemWatcher      m_watcher;
     QTimer                  m_settle;     //!< A file is written in many steps: it is looked at once they pause.

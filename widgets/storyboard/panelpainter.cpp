@@ -40,8 +40,10 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
     const ScenePicture  scene  = sceneOf && !says.scene.file().isEmpty() ? sceneOf(says, r.width()) : ScenePicture{};
     if (!scene.image.isNull()) {
         painter.save();
+        painter.fillRect(r, look.ground);
+        painter.setClipRect(r);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawImage(r, scene.image);
+        painter.drawImage(QRectF(r.topLeft() + scene.part.topLeft() * scale, scene.part.size() * scale), scene.image);
         painter.restore();
     }
     painter.setBrush(scene.image.isNull() ? look.ground : QBrush(Qt::NoBrush));

@@ -7,6 +7,7 @@
 #include <QFont>
 #include <QImage>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 
 #include <functional>
@@ -29,6 +30,7 @@ struct PanelLook
 struct ScenePicture
 {
     QImage  image;
+    QRectF  part;   //!< Where it lies on the strip, from the frame's corner; what reaches out of the frame is not drawn.
     QString says;
 };
 

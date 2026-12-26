@@ -13,6 +13,7 @@
 
 #include <QImage>
 #include <QLatin1StringView>
+#include <QPointF>
 #include <QRectF>
 #include <QSizeF>
 
@@ -27,9 +28,28 @@ inline constexpr QLatin1StringView k_scenesFolder{"scenes"};
 //! where its k_start has it.
 [[nodiscard]] glbsketch::Shot shotOf(const Script::Scene& scene, const glbsketch::Scene& model, double aspect);
 
-//! What @p scene shows of @p model in a frame of @p frame, @p area behind it: @p width pixels wide, dark lines and pale
-//! shade on the strip's paper, @p fineness rays across a pixel and down it. Null when @p stop asked.
-[[nodiscard]] QImage pictureOf(const Script::Scene& scene, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width,
-                               int fineness, std::stop_token stop = {});
+//! @p scene says @p shot, and no k_start any more; its file and where it lies behind the frame stay.
+void setShot(Script::Scene& scene, const glbsketch::Shot& shot);
+
+//! The picture a frame is a part of: a camera looks at its picture's middle, and a frame need not lie there.
+struct Behind
+{
+    glbsketch::Shot shot;    //!< Its camera takes in all of the picture.
+    QSizeF          size;    //!< The picture's, in the strip's widths,
+    QPointF         frame;   //!< and the frame's corner in it.
+};
+//! What to draw for a frame of @p frame when @p shot takes in @p area, from the frame's corner.
+[[nodiscard]] Behind behind(const glbsketch::Shot& shot, const QRectF& area, QSizeF frame);
+
+struct SceneLook
+{
+    int  fineness = 2;      //!< Rays across a pixel and down it.
+    bool shade    = true;
+    bool grid     = false;  //!< The perspective grid.
+};
+//! What @p shot shows of @p model in a frame of @p frame, @p area behind it: @p width pixels wide, dark lines and pale
+//! shade on the strip's paper. Null when @p stop asked.
+[[nodiscard]] QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width,
+                               const SceneLook& look, std::stop_token stop = {});
 
 }  // namespace Storyboard

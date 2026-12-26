@@ -1,0 +1,182 @@
+// A panel's 3D scene: where it lies behind the frame, whom it is taken from, the shot its script says, its picture.
+
+#include <gtest/gtest.h>
+
+#include "sceneview.hpp"
+
+#include "glb_builder.hpp"
+
+#include <QColor>
+
+#include <cmath>
+#include <span>
+
+using namespace Storyboard;
+
+namespace {
+
+constexpr double k_near = 1e-3;   //!< Of the strip's width, a metre, a degree: what the script is written to.
+
+Script::Document script(const char* panels)
+{
+    return Script::read(QByteArray("<script><page>") + panels + "</page></script>").document;
+}
+
+const Script::Text& panel(const Script::Document& d, int n)
+{
+    const Placed p = layOut(d)[n];
+    return d.pages[p.page].texts[p.text];
+}
+
+QString said(const Script::Document& d, int n, QLatin1StringView key)
+{
+    return Script::valueOf(panel(d, n).scene.meta, key);
+}
+
+void expectNear(const QRectF& a, const QRectF& b)
+{
+    EXPECT_NEAR(a.left(), b.left(), k_near);
+    EXPECT_NEAR(a.top(), b.top(), k_near);
+    EXPECT_NEAR(a.width(), b.width(), k_near);
+    EXPECT_NEAR(a.height(), b.height(), k_near);
+}
+
+//! A block 4 m before a camera at the origin that looks along y, a metre to each side.
+glbsketch::Scene block()
+{
+    GlbBuilder b;
+    b.box("block", {-1, 4, -1}, {1, 5, 1});
+    const Bytes bytes = b.write();
+    return glbsketch::Scene::read(std::span(bytes));
+}
+
+//! Where the ink of @p image's row @p y is, its first and last pixel; {-1, -1} for none.
+std::pair<int, int> inked(const QImage& image, int y)
+{
+    std::pair<int, int> out{-1, -1};
+    for (int x = 0; x < image.width(); ++x)
+        if (qGray(image.pixel(x, y)) < 100) {
+            out.first  = out.first < 0 ? x : out.first;
+            out.second = x;
+        }
+    return out;
+}
+
+}  // namespace
+
+/**
+ * \brief A frame resized by its edges uncovers its scene or covers it, which stays where it is on the strip; moved, it takes
+ *        the scene along; and the scene that fits the frame says nothing of it.
+ */
+TEST(SceneView, TheSceneStaysWhereItIsWhenItsFrameIsResized)
+{
+    Script::Document d = script(R"(<panel gap="10%" height="60%"><scene file="a.glb"/></panel>)");
+    expectNear(areaOf(panel(d, 0)), {0, 0, .9, .6});
+    const auto onStrip = [&] { return areaOf(panel(d, 0)).translated(layOut(d)[0].rect.topLeft()); };
+    const QRectF there = onStrip();
+    resize(d, 0, Qt::BottomEdge, {0, .3}, false);
+    expectNear(onStrip(), there);
+    EXPECT_EQ(said(d, 0, Script::k_area), "0% 0% 90% 60%");
+    resize(d, 0, Qt::LeftEdge | Qt::TopEdge, {.1, .2}, false);
+    expectNear(onStrip(), there);
+
+    const QRectF held = areaOf(panel(d, 0));
+    move(d, 0, {.05, .3}, false);
+    expectNear(areaOf(panel(d, 0)), held);
+    Frame wider = layOut(d)[0].frame;
+    wider.width += .05;
+    setFrame(d, 0, wider);
+    expectNear(areaOf(panel(d, 0)), held);
+
+    Script::Text fitted = panel(d, 0);
+    setArea(fitted, {0, 0, wider.width, wider.height});
+    EXPECT_TRUE(Script::valueOf(fitted.scene.meta, Script::k_area).isEmpty());
+
+    Script::Document none = script("<panel/>");
+    resize(none, 0, Qt::BottomEdge, {0, .3}, false);
+    EXPECT_EQ(panel(none, 0).scene, Script::Scene{}) << "no scene, nothing of one";
+}
+
+/**
+ * \brief A panel given a scene sees it as the nearest panel above with the same one: its shot, light, versions and hidden
+ *        things, but in its own frame; with none above it says the file alone. A start leaves the light and what is hidden.
+ */
+TEST(SceneView, APanelBeginsAsTheOneAboveWithTheSameScene)
+{
+    Script::Document d = script(R"(<panel><scene file="a.glb" at="1 2 3" yaw="10" takes-in="40" sun="no" area="0% 0% 50% 50%"><hidden>wall</hidden></scene></panel>
+                                   <panel><scene file="b.glb"/></panel><panel/><panel/>)");
+    EXPECT_EQ(sceneAbove(d, 2), 1);
+    EXPECT_EQ(sceneAbove(d, 2, "a.glb"), 0);
+    EXPECT_EQ(sceneAbove(d, 0), -1);
+    setScene(d, 2, "a.glb");
+    EXPECT_EQ(said(d, 2, Script::k_at), "1 2 3");
+    EXPECT_EQ(said(d, 2, Script::k_area), "");
+    EXPECT_EQ(panel(d, 2).scene.hidden, QStringList{"wall"});
+    setScene(d, 3, "c.glb");
+    EXPECT_EQ(panel(d, 3).scene.meta.size(), 1);
+    takeScene(d, 3, 1);
+    EXPECT_EQ(panel(d, 3).scene.file(), "b.glb");
+    startScene(d, 2, QLatin1StringView("low"));
+    EXPECT_EQ(panel(d, 2).scene.meta, (Script::Entries{{Script::Entry::Kind::Pair, "file", "a.glb"}, {Script::Entry::Kind::Pair, "start", "low"},
+                                                       {Script::Entry::Kind::Pair, "sun", "no"}}));
+    EXPECT_EQ(panel(d, 2).scene.hidden, QStringList{"wall"});
+    EXPECT_EQ(Script::read(Script::write(d)).document, d) << "as it is read back";
+    setScene(d, 2, {});
+    EXPECT_EQ(panel(d, 2).scene, Script::Scene{});
+}
+
+//! The script's words of a shot are the library's, in its units; a scene that says only its file is seen at eye level.
+TEST(SceneView, TheShotIsWhatTheScriptSays)
+{
+    const glbsketch::Scene model = block();
+    const Script::Document d = script(R"(<panel><scene file="a.glb" at="1 -2 1.5" yaw="20" pitch="-5" roll="3" lens="fisheye" takes-in="140" verticals="yes" sun="30 60" lamp="no">
+                                           <version of="door">open</version><hidden>block</hidden></scene></panel>
+                                         <panel><scene file="a.glb"/></panel><panel><scene file="a.glb" start="whole" takes-in="33"/></panel>)");
+    const glbsketch::Shot shot = shotOf(panel(d, 0).scene, model, 1.5);
+    EXPECT_FLOAT_EQ(shot.camera.at.y, -2);
+    EXPECT_FLOAT_EQ(shot.camera.yaw, 20);
+    EXPECT_FLOAT_EQ(shot.camera.pitch, -5);
+    EXPECT_FLOAT_EQ(shot.camera.roll, 3);
+    EXPECT_EQ(shot.camera.lens, glbsketch::Lens::Fisheye);
+    EXPECT_FLOAT_EQ(shot.camera.width, 140);
+    EXPECT_TRUE(shot.camera.keepVerticals && shot.light.sun && !shot.light.lamp);
+    EXPECT_FLOAT_EQ(shot.light.sunHeight, 60);
+    EXPECT_EQ(shot.versions.at(0).version, "open");
+    EXPECT_EQ(shot.hidden, std::vector<std::string>{"block"});
+
+    const auto eye = glbsketch::startingShot(model, glbsketch::Start::EyeLevel, 1.5f), whole = glbsketch::startingShot(model, glbsketch::Start::Whole, 1.5f);
+    EXPECT_FLOAT_EQ(shotOf(panel(d, 1).scene, model, 1.5).camera.at.y, eye.camera.at.y);
+    EXPECT_FLOAT_EQ(shotOf(panel(d, 2).scene, model, 1.5).camera.at.y, whole.camera.at.y);
+    EXPECT_FLOAT_EQ(shotOf(panel(d, 2).scene, model, 1.5).camera.width, 33);
+}
+
+/**
+ * \brief What lies behind a frame is the same however much of it the frame shows: a thing keeps its place on the strip and
+ *        its size, with each lens, in a frame larger than the camera's area, smaller, or beside its middle.
+ */
+TEST(SceneView, AFrameShowsWhatLiesBehindIt)
+{
+    const glbsketch::Scene model = block();
+    constexpr int          k_scale = 1000;   // pixels to the strip's width
+    constexpr int          k_off   = 3;      // of them, for the lines' width and rounding
+    for (const char* lens : {"straight", "panorama", "fisheye"}) {
+        const Script::Document d = script((QByteArray("<panel><scene file='a.glb' at='0 0 0' takes-in='60' lens='") + lens + "'/></panel>").constData());
+        const Script::Scene&   scene = panel(d, 0).scene;
+        // The block's upper half is crossed 50 pixels above the area's middle.
+        const auto sides = [&](QRectF frame) {   // of the block on the strip; the area is 0.6 x 0.4 there, its corner at 0, 0
+            const QImage image = pictureOf(scene, model, QRectF(-frame.topLeft(), QSizeF(.6, .4)), frame.size(), int(std::lround(frame.width() * k_scale)), 1);
+            const auto [first, last] = inked(image, int(std::lround((.15 - frame.top()) * k_scale)));
+            return std::pair{int(std::lround(frame.left() * k_scale)) + first, int(std::lround(frame.left() * k_scale)) + last};
+        };
+        const auto [left, right] = sides({0, 0, .6, .4});
+        EXPECT_GT(right - left, 150) << lens;
+        for (const QRectF& frame : {QRectF(-.2, -.1, .9, .7), QRectF(.05, .05, .5, .3), QRectF(0, -.3, .6, 1.0)}) {
+            const auto [l, r] = sides(frame);
+            EXPECT_NEAR(l, left, k_off) << lens << frame.left();
+            EXPECT_NEAR(r, right, k_off) << lens << frame.left();
+        }
+        const auto [l, r] = sides({.3, 0, .3, .4});   // cut through its middle
+        EXPECT_NEAR(r, right, k_off) << lens;
+    }
+    EXPECT_TRUE(pictureOf(script("<panel><scene file='a.glb'/></panel>").pages[0].texts[0].scene, model, {}, {1, 1}, 100, 1).isNull());
+}

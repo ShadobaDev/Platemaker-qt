@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QWidget>
 
+class SceneStore;
 class StoryboardColumn;
 class StoryboardStrip;
 namespace ScriptEdit {
@@ -24,7 +25,8 @@ class StoryboardPage : public QWidget
 {
     Q_OBJECT
 public:
-    explicit StoryboardPage(QWidget* parent = nullptr);
+    //! The panels' scenes are @p scenes', which outlives this.
+    explicit StoryboardPage(SceneStore* scenes, QWidget* parent = nullptr);
 
     //! Shows @p script, as ScriptEdit::Editor::setScript() takes it, drawn on the page it keeps, or on
     //! @p usual; @p canvases are the profiles there are, and @p pages its pages' PSD files.
@@ -32,11 +34,15 @@ public:
                    const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases,
                    const QList<Storyboard::PageFile>& pages);
 
+    //! Gives panel @p panel the scene @p file, as Storyboard::setScene() does.
+    void setScene(int panel, const QString& file);
+
 signals:
     void edited(const Script::Document& script, const QString& undoText);
     void createRequested();   //!< The author asked for a script for a project that has none.
     void filesRequested(const QList<int>& pages);   //!< The PSD files of these pages are to be made.
     void folderRequested();                         //!< The folder they are in is to be opened.
+    void sceneRequested(int panel);                 //!< A scene is to be added to the workspace, for panel @p panel.
     void shown();             //!< It came to the front: it is to be given the script as it is now.
 
 protected:

@@ -9,6 +9,8 @@ namespace {
 
 //! Two places this near are one: less than a measure is written to.
 constexpr double k_same = 1e-5;
+//! A scene's area this near to its frame is the frame: measures are written to a hundredth of a per cent.
+constexpr double k_sameArea = 1e-4;
 
 Script::Text& textOf(Script::Document& script, const Placed& panel)
 {
@@ -55,6 +57,24 @@ void setFrame(Script::Text& panel, const Frame& frame)
     Script::setValue(panel.meta, Script::k_width, Script::measured(frame.width), 2);
     Script::setValue(panel.meta, Script::k_height, Script::measured(frame.height), 3);
     Script::setValue(panel.meta, Script::k_border, frame.border ? QString() : QString(Script::k_no), 4);
+}
+
+QRectF areaOf(const Script::Text& panel)
+{
+    if (const auto a = Script::sceneNumbersOf(Script::k_area, Script::valueOf(panel.scene.meta, Script::k_area)))
+        return {(*a)[0], (*a)[1], (*a)[2], (*a)[3]};
+    const Frame frame = frameOf(panel);
+    return {0.0, 0.0, frame.width, frame.height};
+}
+
+void setArea(Script::Text& panel, const QRectF& area)
+{
+    const Frame frame = frameOf(panel);
+    const bool  fits  = std::abs(area.left()) < k_sameArea && std::abs(area.top()) < k_sameArea && std::abs(area.width() - frame.width) < k_sameArea
+                     && std::abs(area.height() - frame.height) < k_sameArea;
+    Script::setValue(panel.scene.meta, Script::k_area,
+                     fits ? QString() : Script::sceneNumbers(Script::k_area, {area.left(), area.top(), area.width(), area.height()}),
+                     panel.scene.meta.size());
 }
 
 QList<Placed> layOut(const Script::Document& script)
@@ -125,7 +145,11 @@ void resize(Script::Document& script, int panel, Qt::Edges edges, QPointF by, bo
     frame.left   = r.left();
     frame.width  = r.width();
     frame.height = r.height();
-    setFrame(textOf(script, before[panel]), frame);
+    Script::Text& text = textOf(script, before[panel]);
+    const QRectF  area = areaOf(text).translated(before[panel].rect.topLeft() - r.topLeft());   // of the frame as it was
+    setFrame(text, frame);
+    if (!text.scene.file().isEmpty())
+        setArea(text, area);
     if (alone)
         keepBelow(script, before, panel);
 }
@@ -133,8 +157,58 @@ void resize(Script::Document& script, int panel, Qt::Edges edges, QPointF by, bo
 void setFrame(Script::Document& script, int panel, const Frame& frame)
 {
     const QList<Placed> panels = layOut(script);
-    if (panel >= 0 && panel < panels.size())
-        setFrame(textOf(script, panels[panel]), frame);
+    if (panel < 0 || panel >= panels.size())
+        return;
+    Script::Text& text = textOf(script, panels[panel]);
+    const QRectF  area = areaOf(text);   // of the frame as it was: the scene keeps to its corner
+    setFrame(text, frame);
+    if (!text.scene.file().isEmpty())
+        setArea(text, area);
+}
+
+int sceneAbove(const Script::Document& script, int panel, const QString& file)
+{
+    const QList<Placed> panels = layOut(script);
+    for (int p = std::min(panel, int(panels.size())) - 1; p >= 0; --p)
+        if (const QString has = script.pages[panels[p].page].texts[panels[p].text].scene.file(); file.isEmpty() ? !has.isEmpty() : has == file)
+            return p;
+    return -1;
+}
+
+void setScene(Script::Document& script, int panel, const QString& file)
+{
+    const QList<Placed> panels = layOut(script);
+    if (panel < 0 || panel >= panels.size())
+        return;
+    if (const int above = file.isEmpty() ? -1 : sceneAbove(script, panel, file); above >= 0) {
+        takeScene(script, panel, above);
+        return;
+    }
+    Script::Scene& scene = textOf(script, panels[panel]).scene;
+    scene                = {};
+    Script::setValue(scene.meta, Script::k_file, file, 0);
+}
+
+void takeScene(Script::Document& script, int panel, int other)
+{
+    const QList<Placed> panels = layOut(script);
+    if (panel < 0 || panel >= panels.size() || other < 0 || other >= panels.size())
+        return;
+    Script::Text& text = textOf(script, panels[panel]);
+    text.scene         = textOf(script, panels[other]).scene;
+    Script::setValue(text.scene.meta, Script::k_area, {}, 0);
+}
+
+void startScene(Script::Document& script, int panel, QLatin1StringView start)
+{
+    const QList<Placed> panels = layOut(script);
+    if (panel < 0 || panel >= panels.size())
+        return;
+    Script::Entries& meta = textOf(script, panels[panel]).scene.meta;
+    for (const QLatin1StringView camera : {Script::k_at, Script::k_yaw, Script::k_pitch, Script::k_roll, Script::k_lens, Script::k_takesIn,
+                                           Script::k_verticals, Script::k_area})
+        Script::setValue(meta, camera, {}, 0);
+    Script::setValue(meta, Script::k_start, start, 1);   // after the file, as it is written
 }
 
 std::pair<int, int> addPanel(Script::Document& script, int panel)

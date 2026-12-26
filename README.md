@@ -194,6 +194,7 @@ Third-party components:
 - **libvips** — LGPL 2.1-or-later ([libvips.org](https://www.libvips.org/)), dynamically
   linked via libplatemaker; its own dependency DLLs ship alongside it on Windows
 - **nlohmann/json** — MIT, header-only (compiled into libplatemaker, not linked separately)
+- **[glbsketch](https://github.com/ShadobaDev/glbsketch)** — MIT, compiled in, and **[cgltf](https://github.com/jkuhlmann/cgltf)** — MIT, compiled into it
 
 Platemaker is distributed under open-source licences only — there is no commercial or
 dual-licensed edition (see [CLA §7](CLA.md#7-current-licensing-status)).

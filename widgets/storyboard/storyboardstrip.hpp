@@ -8,6 +8,8 @@
 
 #include <optional>
 
+class SceneStore;
+
 /**
  * \brief The storyboard, drawn: each panel's frame with its number, what it shows and its words, moved and resized by
  *        hand.
@@ -28,6 +30,8 @@ class StoryboardStrip : public QAbstractScrollArea
 public:
     explicit StoryboardStrip(QWidget* parent = nullptr);
 
+    //! The panels' scenes are @p scenes', which outlives this.
+    void setScenes(SceneStore* scenes);
     //! Shows @p script, the strip as wide as @p drawing at 100 %.
     void setScript(const Script::Document& script, const Storyboard::Drawing& drawing);
     //! A page taller than @p height is shown as past what the drawing program takes.
@@ -93,6 +97,7 @@ private:
     //! How far a cut moved @p by goes to make one of its two pages as tall as a profile near it.
     [[nodiscard]] double  stickCut(const Script::Document& script, int box, double by) const;
 
+    SceneStore*         m_scenes = nullptr;
     Script::Document    m_script;
     QList<Storyboard::Placed> m_panels;
     QList<Storyboard::Page> m_pages;

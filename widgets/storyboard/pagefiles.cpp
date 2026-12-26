@@ -3,6 +3,7 @@
 #include "panelpainter.hpp"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -154,6 +155,15 @@ bool writeRecords(const QString& folder, const Records& records)
         all.insert(it.key(), QJsonObject{{k_projectKey, it->project}, {k_shaKey, it->sha256}, {k_contentsKey, it->contents}});
     QSaveFile file(QDir(folder).filePath(k_records));
     return file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(all).toJson()) >= 0 && file.commit();
+}
+
+QString freeBeside(const QString& folder, const QString& path)
+{
+    const QString kind = QFileInfo(path).suffix(), stem = path.chopped(kind.size() + 1);
+    QString       at   = path;
+    for (int n = 2; QFileInfo::exists(QDir(folder).filePath(at)); ++n)
+        at = QStringLiteral("%1 (%2).%3").arg(stem).arg(n).arg(kind);
+    return at;
 }
 
 QImage guideOf(const Script::Document& script, const Page& page, const Shape& shape, const QFont& font)

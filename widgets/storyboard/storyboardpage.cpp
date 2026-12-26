@@ -17,9 +17,10 @@ const QString k_columnsKey(QStringLiteral("storyboard/columns"));   //!< Where t
 
 }  // namespace
 
-StoryboardPage::StoryboardPage(QWidget* parent)
-    : QWidget(parent), m_column(new StoryboardColumn), m_strip(new StoryboardStrip), m_editor(new ScriptEdit::Editor)
+StoryboardPage::StoryboardPage(SceneStore* scenes, QWidget* parent)
+    : QWidget(parent), m_column(new StoryboardColumn(scenes)), m_strip(new StoryboardStrip), m_editor(new ScriptEdit::Editor)
 {
+    m_strip->setScenes(scenes);
     m_editor->setInDiff(true);   // no Import… or Export… here: they are the Script page's
 
     auto* split = new QSplitter;
@@ -54,6 +55,7 @@ StoryboardPage::StoryboardPage(QWidget* parent)
     connect(m_column, &StoryboardColumn::pagePicked, m_strip, &StoryboardStrip::revealPage);
     connect(m_column, &StoryboardColumn::filesRequested, this, &StoryboardPage::filesRequested);
     connect(m_column, &StoryboardColumn::folderRequested, this, &StoryboardPage::folderRequested);
+    connect(m_column, &StoryboardColumn::sceneRequested, this, &StoryboardPage::sceneRequested);
     connect(m_column, &StoryboardColumn::limitsChanged, this, [this] { m_strip->setTallest(m_column->tallest()); });
 
     connect(m_editor, &ScriptEdit::Editor::edited, this, &StoryboardPage::edited);
@@ -73,6 +75,14 @@ void StoryboardPage::setScript(const Script::Document& script, const Script::Str
     m_column->setScript(script, exists, drawing, usual, canvases, pages);
     m_column->setPicked(m_strip->picked());
     m_strip->setTallest(m_column->tallest());
+}
+
+void StoryboardPage::setScene(int panel, const QString& file)
+{
+    Script::Document script = m_script;
+    Storyboard::setScene(script, panel, file);
+    if (script != m_script)
+        emit edited(script, tr("Show %1 in panel %2").arg(file).arg(panel + 1));
 }
 
 void StoryboardPage::showEvent(QShowEvent* event)

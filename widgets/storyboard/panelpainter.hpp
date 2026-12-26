@@ -5,7 +5,11 @@
 #include <QBrush>
 #include <QColor>
 #include <QFont>
+#include <QImage>
 #include <QPointF>
+#include <QString>
+
+#include <functional>
 
 class QPainter;
 
@@ -19,6 +23,13 @@ struct PanelLook
     QBrush ground = QColor(0xec, 0xee, 0xf1);   //!< Inside a frame; Qt::NoBrush: what is under it.
     QColor line   = QColor(0x20, 0x20, 0x20);   //!< Its border, its number, the balloons.
     QColor muted  = QColor(0x77, 0x7c, 0x85);   //!< What it shows, told.
+};
+
+//! A panel's 3D scene as it can be drawn now: its picture, or without one what is said in its place.
+struct ScenePicture
+{
+    QImage  image;
+    QString says;
 };
 
 /**
@@ -35,6 +46,8 @@ struct PanelPainter
     QPointF                 origin;   //!< The strip's top left.
     double                  scale;    //!< The strip's width.
     PanelLook               look;
+    //! The picture of a panel that has a scene, in a frame so many pixels wide; without it scenes are not drawn.
+    std::function<ScenePicture(const Script::Text& panel, double width)> sceneOf = {};
 
     void drawPanel(const Placed& placed, int number) const;
     void drawWords(const Placed& placed) const;   //!< Over every frame: a balloon may reach out of its own.

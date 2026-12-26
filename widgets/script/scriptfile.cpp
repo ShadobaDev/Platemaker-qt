@@ -6,6 +6,7 @@
 #include <QXmlStreamReader>
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <optional>
 
@@ -14,7 +15,7 @@ namespace Script {
 namespace {
 
 constexpr QLatin1StringView k_script("script"), k_pageElement("page"), k_textElement("text"),
-    k_panelElement("panel"), k_note("note");
+    k_panelElement("panel"), k_note("note"), k_sceneElement("scene"), k_versionElement("version"), k_hiddenElement("hidden");
 constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 
 // Each element's keys, in the order write() puts them.
@@ -22,6 +23,27 @@ constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter, k_pag
 constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId, k_cut, k_template};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
 constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_left, k_width, k_height, k_border};
+constexpr std::initializer_list<QLatin1StringView> k_sceneKeys{k_file, k_start, k_at, k_yaw, k_pitch, k_roll, k_lens, k_takesIn,
+                                                               k_verticals, k_sun, k_lamp, k_area};
+
+//! Whether @p value is one a scene's @p key can have.
+bool isSceneValue(QLatin1StringView key, const QString& value)
+{
+    const auto among = [&](const auto& words) {
+        return std::ranges::any_of(words, [&](QLatin1StringView w) { return value.compare(w, Qt::CaseInsensitive) == 0; });
+    };
+    if (key == k_file)
+        return true;
+    if (key == k_start)
+        return among(k_starts);
+    if (key == k_lens)
+        return among(k_lenses);
+    if (key == k_verticals || key == k_lamp)
+        return among(std::array{k_yes, k_no});
+    if (key == k_sun && among(std::array{k_no}))
+        return true;
+    return sceneNumbersOf(key, value).has_value();
+}
 
 bool isBlank(const QString& line)
 {
@@ -152,8 +174,9 @@ private:
             }
     }
 
-    //! The current element's words to its end, its `<note>`s into @p notes; none are allowed when it is null.
-    QString readWords(Entries* notes)
+    //! The current element's words to its end, its `<note>`s into @p notes and its `<scene>` into @p scene; none are
+    //! allowed when those are null.
+    QString readWords(Entries* notes, Scene* scene = nullptr)
     {
         QString raw;
         while (!m_xml.atEnd()) {
@@ -164,6 +187,8 @@ private:
                 break;
             else if (token == QXmlStreamReader::StartElement && notes && ours(k_note))
                 notes->append({Entry::Kind::Comment, {}, readWords(nullptr)});
+            else if (token == QXmlStreamReader::StartElement && scene && scene->file().isEmpty() && ours(k_sceneElement))
+                readScene(*scene);
             else if (token == QXmlStreamReader::StartElement)
                 unknown();
         }
@@ -217,7 +242,35 @@ private:
         panel.panel = true;
         readKeys(panel.meta, k_panelKeys);
         dropUnmeasured(panel.meta, {k_gap, k_left, k_width, k_height});
-        panel.text = readWords(&panel.meta);
+        panel.text = readWords(&panel.meta, &panel.scene);
+    }
+
+    //! One with no file is none: told, and left out.
+    void readScene(Scene& scene)
+    {
+        Scene read;
+        readKeys(read.meta, k_sceneKeys);
+        for (const QLatin1StringView k : k_sceneKeys)
+            if (const QString value = valueOf(read.meta, k); !value.isEmpty() && !isSceneValue(k, value)) {
+                problem(Problem::Kind::NotAMeasure);
+                setValue(read.meta, k, {}, 0);
+            }
+        if (read.file().isEmpty())
+            problem(Problem::Kind::Unknown);
+        while (nextChild()) {
+            if (ours(k_versionElement)) {
+                const QString of = m_xml.attributes().value(k_of).toString().trimmed(), version = readWords(nullptr).trimmed();
+                if (!of.isEmpty() && !version.isEmpty())
+                    read.versions.append({of, version});
+            } else if (ours(k_hiddenElement)) {
+                if (const QString thing = readWords(nullptr).trimmed(); !thing.isEmpty())
+                    read.hidden.append(thing);
+            } else {
+                unknown();
+            }
+        }
+        if (!read.file().isEmpty())
+            scene = read;
     }
 
     void readText(Page& page)
@@ -274,13 +327,14 @@ class Writer
 public:
     QStringList lines;
 
-    //! Element @p name at @p depth: on one line when it holds no note and no line break, else its notes, then its words
-    //! below it, a level deeper, by the rule unindented() reads them back with.
-    void element(int depth, QLatin1StringView name, const QString& attributes, const Entries& meta, const QString& words)
+    //! Element @p name at @p depth: on one line when it holds no note, no @p scene and no line break, else those, then its
+    //! words below it, a level deeper, by the rule unindented() reads them back with.
+    void element(int depth, QLatin1StringView name, const QString& attributes, const Entries& meta, const QString& words,
+                 const Scene& scene = {})
     {
         const QString indent(depth * k_indent, u' ');
         const QString open = indent + u'<' + name + attributes;
-        const bool    noted = !commentsOf(meta).isEmpty();
+        const bool    noted = !commentsOf(meta).isEmpty() || !scene.file().isEmpty();
         if (!noted && !words.contains(u'\n')) {
             lines << (words.isEmpty() ? open + QStringLiteral("/>")
                                       : open + u'>' + escaped(words, false) + QStringLiteral("</") + name + u'>');
@@ -288,6 +342,7 @@ public:
         }
         lines << open + u'>';
         notes(depth + 1, meta);
+        this->scene(depth + 1, scene);
         if (!words.isEmpty()) {
             const QStringList    split  = words.split(u'\n');
             const bool           alike  = commonIndent(split).has_value();
@@ -302,6 +357,23 @@ public:
     {
         for (const QString& note : commentsOf(meta))
             element(depth, k_note, {}, {}, note);
+    }
+
+    void scene(int depth, const Scene& scene)
+    {
+        if (scene.file().isEmpty())
+            return;
+        const QString indent(depth * k_indent, u' '), open = indent + u'<' + k_sceneElement + attributesOf(scene.meta, k_sceneKeys);
+        if (scene.versions.isEmpty() && scene.hidden.isEmpty()) {
+            lines << open + QStringLiteral("/>");
+            return;
+        }
+        lines << open + u'>';
+        for (const Scene::Version& v : scene.versions)
+            element(depth + 1, k_versionElement, attributesOf({{Entry::Kind::Pair, QString(k_of), v.of}}, {k_of}), {}, v.version);
+        for (const QString& thing : scene.hidden)
+            element(depth + 1, k_hiddenElement, {}, {}, thing);
+        lines << indent + QStringLiteral("</") + k_sceneElement + u'>';
     }
 };
 
@@ -359,14 +431,24 @@ std::optional<double> measureOf(const QString& value)
     return m.hasMatch() ? std::optional(m.captured(1).toDouble() / 100.0) : std::nullopt;
 }
 
-QString measured(double fraction)
+namespace {
+
+//! @p number to @p decimals places at most, no zeros at its end.
+QString shortest(double number, int decimals)
 {
-    QString s = QString::number(fraction * 100.0, 'f', 2);
+    QString s = QString::number(number, 'f', decimals);
     while (s.endsWith(u'0'))
         s.chop(1);
     if (s.endsWith(u'.'))
         s.chop(1);
-    return (s == QLatin1StringView("-0") ? QStringLiteral("0") : s) + u'%';
+    return s == QLatin1StringView("-0") ? QStringLiteral("0") : s;
+}
+
+}  // namespace
+
+QString measured(double fraction)
+{
+    return shortest(fraction * 100.0, 2) + u'%';
 }
 
 std::optional<QList<int>> pageNumbersOf(QLatin1StringView key, const QString& value)
@@ -382,6 +464,35 @@ std::optional<QList<int>> pageNumbersOf(QLatin1StringView key, const QString& va
     for (int n = 1; n <= m.lastCapturedIndex(); ++n)
         numbers.append(m.captured(n).toInt());
     return numbers;
+}
+
+std::optional<QList<double>> sceneNumbersOf(QLatin1StringView key, const QString& value)
+{
+    static const QRegularExpression k_number(QStringLiteral(R"(^-?\d{1,6}(?:\.\d+)?$)"));
+    const QStringList               parts = value.simplified().split(u' ');
+    const int                       count = key == k_at ? 3 : key == k_sun ? 2 : key == k_area ? 4 : 1;
+    if (parts.size() != count)
+        return std::nullopt;
+    QList<double> numbers;
+    for (const QString& part : parts) {
+        const std::optional<double> number = key == k_area                       ? measureOf(part)
+                                             : k_number.match(part).hasMatch() ? std::optional(part.toDouble())
+                                                                               : std::nullopt;
+        if (!number)
+            return std::nullopt;
+        numbers.append(*number);
+    }
+    if (key == k_area && (numbers[2] <= 0 || numbers[3] <= 0))
+        return std::nullopt;
+    return numbers;
+}
+
+QString sceneNumbers(QLatin1StringView key, const QList<double>& numbers)
+{
+    QStringList parts;
+    for (const double n : numbers)
+        parts << (key == k_area ? measured(n) : shortest(n, key == k_at ? 3 : 2));
+    return parts.join(u' ');
 }
 
 QStringList commentsOf(const Entries& entries)
@@ -534,7 +645,7 @@ QByteArray write(const Document& document)
         w.notes(2, page.meta);
         for (const Text* t : std::as_const(texts))
             w.element(2, t->panel ? k_panelElement : k_textElement,
-                      attributesOf(t->meta, t->panel ? k_panelKeys : k_textKeys), t->meta, t->text);
+                      attributesOf(t->meta, t->panel ? k_panelKeys : k_textKeys), t->meta, t->text, t->scene);
         w.lines << QString(k_indent, u' ') + QStringLiteral("</") + k_pageElement + u'>';
     }
     w.lines << QStringLiteral("</script>") << QString();   // the file ends with its last line's newline

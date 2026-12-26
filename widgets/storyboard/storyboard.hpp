@@ -39,6 +39,11 @@ inline constexpr double k_minSide = 0.05;
 //! @p panel says it has @p frame.
 void setFrame(Script::Text& panel, const Frame& frame);
 
+//! What the camera of @p panel's scene takes in, on the strip, from its frame's corner: the frame, unless the scene says
+//! otherwise. The frame shows what of it is behind it; where it reaches farther, so does the scene.
+[[nodiscard]] QRectF areaOf(const Script::Text& panel);
+void                 setArea(Script::Text& panel, const QRectF& area);
+
 //! A panel on the strip.
 struct Placed
 {
@@ -64,7 +69,18 @@ void move(Script::Document& script, int panel, QPointF by, bool alone);
  * \brief Moves the @p edges of panel @p panel's frame by @p by, no nearer the opposite ones than k_minSide. The top edge
  *        leaves the bottom one, and so everything below, in place; the bottom edge moves what is below, unless @p alone.
  */
+//! The scene behind the frame stays where it is on the strip: a larger frame shows more of it.
 void resize(Script::Document& script, int panel, Qt::Edges edges, QPointF by, bool alone);
+//! The nearest panel above panel @p panel with a scene (@p file: with that one), or -1.
+[[nodiscard]] int sceneAbove(const Script::Document& script, int panel, const QString& file = {});
+//! Gives panel @p panel the scene @p file, seen as the nearest panel above that has it sees it, else as at first; empty takes
+//! its scene away.
+void setScene(Script::Document& script, int panel, const QString& file);
+//! Panel @p panel's scene is seen as panel @p other's: the same file, shot, versions and hidden things, in its own frame.
+void takeScene(Script::Document& script, int panel, int other);
+//! Panel @p panel's scene is seen from @p start, a word of Script::k_starts, filling its frame; its light, and what it shows
+//! and hides, stay.
+void startScene(Script::Document& script, int panel, QLatin1StringView start);
 //! Gives panel @p panel's frame the measures of @p frame, what is below following.
 void setFrame(Script::Document& script, int panel, const Frame& frame);
 

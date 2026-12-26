@@ -61,6 +61,9 @@ using Records = QHash<QString, Record>;   //!< By the file's name.
 [[nodiscard]] Records readRecords(const QString& folder);   //!< Empty when there are none, or they cannot be read.
 [[nodiscard]] bool    writeRecords(const QString& folder, const Records& records);
 
+//! @p path in @p folder, or the first beside it no file has: `name (2).psd`.
+[[nodiscard]] QString freeBeside(const QString& folder, const QString& path);
+
 //! A page's file as the Storyboard page tells of it.
 struct PageFile
 {

@@ -37,7 +37,14 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
 {
     const Script::Text& says   = script.pages[placed.page].texts[placed.text];
     const QRectF        r      = shown(placed.rect);
-    painter.setBrush(look.ground);
+    const ScenePicture  scene  = sceneOf && !says.scene.file().isEmpty() ? sceneOf(says, r.width()) : ScenePicture{};
+    if (!scene.image.isNull()) {
+        painter.save();
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(r, scene.image);
+        painter.restore();
+    }
+    painter.setBrush(scene.image.isNull() ? look.ground : QBrush(Qt::NoBrush));
     painter.setPen(placed.frame.border ? QPen(look.line, std::max(1.0, k_line * scale), Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin)
                                        : QPen(look.muted, std::max(1.0, k_dashes * scale), Qt::DashLine));   // there, though nothing is drawn round it
     painter.drawRect(r);
@@ -51,6 +58,13 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
     painter.setPen(k_paper);
     painter.drawText(tag, Qt::AlignCenter, told);
 
+    if (!scene.image.isNull())   // it shows what the words tell
+        return;
+    if (!scene.says.isEmpty()) {   // of the program, so in letters of its own size
+        painter.setFont(font);
+        painter.setPen(look.muted);
+        painter.drawText(r.adjusted(side, side, -side, -side), Qt::AlignCenter | Qt::TextWordWrap, scene.says);
+    }
     if (k_note * scale < k_smallestLetters || says.text.isEmpty())
         return;
     painter.setFont(lettersOf(font, k_note * scale));

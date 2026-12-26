@@ -38,7 +38,7 @@ qt_add_executable(Platemaker
     mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp mainwindow/scripts.cpp
     mainwindow/renderbatch.cpp
     mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/fonts.cpp mainwindow/package.cpp
-    mainwindow/pagetemplates.cpp mainwindow/behindprogress.cpp mainwindow/behindprogress.hpp
+    mainwindow/scenes.cpp mainwindow/pagetemplates.cpp mainwindow/behindprogress.cpp mainwindow/behindprogress.hpp
     mainwindow/advisories.cpp mainwindow/assistant.cpp mainwindow/assistant_script.cpp mainwindow/assistant_objects.cpp
     mainwindow/assistant_styles.cpp mainwindow/assistant_pages.cpp
     mainwindow/assistant_profiles.cpp mainwindow/assistant.hpp
@@ -180,6 +180,8 @@ qt_add_executable(Platemaker
     widgets/storyboard/cutting.cpp widgets/storyboard/cutting.hpp
     widgets/storyboard/pagefiles.cpp widgets/storyboard/pagefiles.hpp
     widgets/storyboard/panelpainter.cpp widgets/storyboard/panelpainter.hpp
+    widgets/storyboard/sceneview.cpp widgets/storyboard/sceneview.hpp
+    widgets/storyboard/scenestore.cpp widgets/storyboard/scenestore.hpp
     widgets/storyboard/storyboardcolumn.cpp widgets/storyboard/storyboardcolumn.hpp
     widgets/storyboard/storyboard.cpp widgets/storyboard/storyboard.hpp
     widgets/storyboard/storyboardstrip.cpp widgets/storyboard/storyboardstrip.hpp
@@ -366,6 +368,29 @@ endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE Platemaker::platemaker)
 
+# ─── glbsketch ──────────────────────────────────────────────────────────────────
+# Draws the storyboard's 3D scenes. Built from its sources with the application; it brings cgltf the same way.
+set(GLBSKETCH_VERSION "0.1.0")
+FetchContent_Declare(glbsketch
+    URL      "https://github.com/ShadobaDev/glbsketch/archive/refs/tags/${GLBSKETCH_VERSION}.zip"
+    URL_HASH SHA256=3f54f0c701970ded0db5b14dc7a2240e970c48ebd08168426a5016bc3d01ffb1
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+block()
+    set(CMAKE_AUTOMOC OFF)
+    set(CMAKE_AUTOUIC OFF)
+    set(CMAKE_AUTORCC OFF)
+    # Optimised in a debug build too: a ray for every pixel, unoptimised, is too slow to look at.
+    if(MSVC)
+        string(REGEX REPLACE "/(Od|Ob0|RTC1)" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+        string(APPEND CMAKE_CXX_FLAGS_DEBUG " /O2")
+    else()
+        string(APPEND CMAKE_CXX_FLAGS_DEBUG " -O2")
+    endif()
+    FetchContent_MakeAvailable(glbsketch)
+endblock()
+FetchContent_GetProperties(glbsketch SOURCE_DIR glbsketch_SOURCE_DIR)
+target_link_libraries(${PROJECT_NAME} PRIVATE glbsketch::glbsketch)
+
 # GUI unit tests (see the note above): here, after the library, because they borrow its include path.
 option(PLATEMAKER_GUI_BUILD_TESTS "Build the GUI unit tests (GoogleTest)" OFF)
 if(PLATEMAKER_GUI_BUILD_TESTS)
@@ -379,6 +404,7 @@ endif()
 #   PLATEMAKER_GUI_LICENCE  — the GUI's own licence
 #   PLATEMAKER_QT_LICENCE   — Qt's licence (Qt is linked directly, so the GUI legitimately knows it)
 #   PLATEMAKER_FONT_VERSION — the version of the bundled group-title font (fonts/), also in the SBOM
+#   GLBSKETCH_VERSION, CGLTF_VERSION — the libraries compiled into the application, also in the SBOM
 # Keeping them here means a licence change is a one-line build-file edit, not a code hunt.
 #
 # libplatemaker, libvips and nlohmann/json are deliberately NOT here: the About dialog reads
@@ -388,12 +414,15 @@ endif()
 set(PLATEMAKER_GUI_LICENCE  "GPL-3.0-only")
 set(PLATEMAKER_QT_LICENCE   "LGPL-3.0-only")
 set(PLATEMAKER_FONT_VERSION "2.003")
+set(CGLTF_VERSION           "1.15")   # what glbsketch ${GLBSKETCH_VERSION} is built with
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PLATEMAKER_GUI_VERSION="${PROJECT_VERSION}"
     PLATEMAKER_GUI_LICENCE="${PLATEMAKER_GUI_LICENCE}"
     PLATEMAKER_QT_LICENCE="${PLATEMAKER_QT_LICENCE}"
-    PLATEMAKER_FONT_VERSION="${PLATEMAKER_FONT_VERSION}")
+    PLATEMAKER_FONT_VERSION="${PLATEMAKER_FONT_VERSION}"
+    GLBSKETCH_VERSION="${GLBSKETCH_VERSION}"
+    CGLTF_VERSION="${CGLTF_VERSION}")
 
 # -----------------------------------------------------------------------------
 # Product SBOM + licence texts (credits/)
@@ -430,6 +459,10 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
 # The bundled group-title font: the OFL asks for its copyright notice and licence beside every copy.
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/fonts/OFL.txt"
                "${_pm_app_credits}/licenses/OFL-1.1.txt" COPYONLY)
+# The two compiled in, each with its own copyright notice.
+FetchContent_GetProperties(cgltf SOURCE_DIR _pm_cgltf)
+configure_file("${glbsketch_SOURCE_DIR}/LICENSE.MIT" "${_pm_app_credits}/licenses/glbsketch.MIT.txt" COPYONLY)
+configure_file("${_pm_cgltf}/LICENSE" "${_pm_app_credits}/licenses/cgltf.MIT.txt" COPYONLY)
 
 # The lib's Windows package also ships a human THIRD-PARTY-NOTICES.txt (the full bundled DLL graph:
 # glib, libpng, libimagequant, …). Carry it into the product credits so it reaches the installed app
@@ -500,6 +533,38 @@ string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel1}"
 math(EXPR _pm_nrel2 "${_pm_nrel}+2")
 string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel2}"
        "{ \"spdxElementId\": \"SPDXRef-Package-Platemaker\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-AlegreyaSansSC\" }")
+
+# The libraries compiled in: glbsketch, and cgltf inside it.
+function(_pm_sbom_add list item)
+    string(JSON n LENGTH "${_pm_sbom}" ${list})
+    string(JSON sbom SET "${_pm_sbom}" ${list} ${n} "${item}")
+    set(_pm_sbom "${sbom}" PARENT_SCOPE)
+endfunction()
+foreach(_pm_one IN ITEMS
+        "glbsketch|${GLBSKETCH_VERSION}|ShadobaDev/glbsketch|Person: Bartlomiej Mucha (shadobadev@gmail.com)|Copyright (c) 2026 Bartlomiej Mucha <shadobadev@gmail.com>|Platemaker"
+        "cgltf|${CGLTF_VERSION}|jkuhlmann/cgltf|Person: Johannes Kuhlmann|Copyright (c) 2018-2021 Johannes Kuhlmann|glbsketch")
+    string(REPLACE "|" ";" _pm_one "${_pm_one}")
+    list(GET _pm_one 0 _pm_name)
+    list(GET _pm_one 1 _pm_version)
+    list(GET _pm_one 2 _pm_repo)
+    list(GET _pm_one 3 _pm_supplier)
+    list(GET _pm_one 4 _pm_copyright)
+    list(GET _pm_one 5 _pm_in)
+    _pm_sbom_add(packages "{
+  \"SPDXID\": \"SPDXRef-Package-${_pm_name}\",
+  \"name\": \"${_pm_name}\",
+  \"versionInfo\": \"${_pm_version}\",
+  \"supplier\": \"${_pm_supplier}\",
+  \"downloadLocation\": \"https://github.com/${_pm_repo}\",
+  \"filesAnalyzed\": false,
+  \"licenseConcluded\": \"MIT\",
+  \"licenseDeclared\": \"MIT\",
+  \"copyrightText\": \"${_pm_copyright}\",
+  \"externalRefs\": [ { \"referenceCategory\": \"PACKAGE-MANAGER\", \"referenceType\": \"purl\", \"referenceLocator\": \"pkg:github/${_pm_repo}@${_pm_version}\" } ]
+}")
+    _pm_sbom_add(relationships
+        "{ \"spdxElementId\": \"SPDXRef-Package-${_pm_in}\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-${_pm_name}\" }")
+endforeach()
 
 string(TIMESTAMP _pm_sbom_stamp "%Y%m%d%H%M%S" UTC)
 string(JSON _pm_sbom SET "${_pm_sbom}" name "\"Platemaker-${PROJECT_VERSION}\"")

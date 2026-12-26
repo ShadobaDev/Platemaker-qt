@@ -46,16 +46,6 @@ QString folderOf(const QString &templates, const QString &path)
     return QFileInfo(QDir(templates).filePath(path)).absolutePath();
 }
 
-//! @p path, or the first beside it no file has: `name (2).psd`.
-QString freeBeside(const QString &templates, const QString &path)
-{
-    const QString stem = path.chopped(QFileInfo(path).suffix().size() + 1);
-    QString       at   = path;
-    for (int n = 2; QFileInfo::exists(QDir(templates).filePath(at)); ++n)
-        at = QStringLiteral("%1 (%2).%3").arg(stem).arg(n).arg(QFileInfo(path).suffix());
-    return at;
-}
-
 //! The size of the picture @p path as it is shown; read again only when the file changes.
 QSize pictureSize(const QString &path)
 {
@@ -243,7 +233,7 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
                     const auto  record = had.constFind(QFileInfo(job.path).fileName());
                     if (record == had.cend() || record->project != projectUid
                         || record->sha256.toStdString() != FileMetaData::computeFileSha256(file.toStdString()))
-                        job.path = freeBeside(templates, job.path);
+                        job.path = Storyboard::freeBeside(templates, job.path);
                 }
                 const QImage guide = Storyboard::guideOf(script, pages[job.page], shape, letters);
                 CanvasProfile canvas = job.canvas;

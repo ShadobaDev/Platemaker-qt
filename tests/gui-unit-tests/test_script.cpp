@@ -148,8 +148,9 @@ TEST(Script, TheAuthorsExampleIsReadAsWritten)
     for (const Text& t : shown)
         EXPECT_TRUE(idOf(t).isNull()) << "no id written by hand";
     const QList<Text>& staged = format.document.pages[1].texts;
-    ASSERT_EQ(staged.size(), 3);
-    EXPECT_TRUE(staged[0].panel && !staged[1].panel && staged[2].panel);
+    ASSERT_EQ(staged.size(), 4);
+    EXPECT_TRUE(staged[0].panel && !staged[1].panel && staged[2].panel && staged[3].panel);
+    EXPECT_EQ(staged[2].scene.file(), "bridge.glb");
     EXPECT_EQ(staged[0].text, QStringLiteral("Mara in the doorway, seen from the bridge below. Rain."));
 }
 
@@ -367,6 +368,44 @@ TEST(Script, ADraggedBoxStandsWhereItWasDropped)
     EXPECT_EQ(stepText(d, 0, 0, false), At(-1, -1)) << "the script's first text";
     const int last = int(d.pages[2].texts.size()) - 1;
     EXPECT_EQ(stepText(d, 2, last, true), At(-1, -1)) << "the script's last text";
+}
+
+/**
+ * \brief A panel's scene: read and written as it is, with what it shows and hides; what it cannot have is told and left
+ *        out, and one with no file is none. A panel is the same without a scene as before there were any.
+ */
+TEST(Script, APanelsSceneIsReadAndWritten)
+{
+    const QByteArray scene = "      <scene file=\"kitchen.glb\" at=\"2.79 0.84 1.55\" yaw=\"-24\" pitch=\"-9\" lens=\"panorama\" sun=\"no\" area=\"-10% 0% 120% 90.5%\">\n"
+                             "        <version of=\"Mara\">sits &amp; waits</version>\n"
+                             "        <hidden>front wall</hidden>\n"
+                             "      </scene>\n";
+    const Reading    read1 = read("<script><page><panel gap=\"20%\"><note>n</note>" + scene + "Mara.</panel><panel><scene file='a.glb'/></panel></page></script>");
+    ASSERT_TRUE(read1.error.isEmpty() && read1.problems.isEmpty());
+    const Text& panel = read1.document.pages[0].texts[0];
+    EXPECT_EQ(panel.text, "Mara.");
+    EXPECT_EQ(panel.scene.file(), "kitchen.glb");
+    EXPECT_EQ(panel.scene.versions, (QList<Scene::Version>{{"Mara", "sits & waits"}}));
+    EXPECT_EQ(panel.scene.hidden, QStringList{"front wall"});
+    const QByteArray bytes = write(read1.document);
+    EXPECT_TRUE(bytes.contains("<note>n</note>\n" + scene + "      Mara.\n")) << bytes.constData();
+    EXPECT_TRUE(bytes.contains("    <panel>\n      <scene file=\"a.glb\"/>\n    </panel>\n")) << bytes.constData();
+    EXPECT_EQ(read(bytes).document, read1.document);
+
+    const Reading wrong = read("<script><page><panel><scene file='a.glb' at='1 2' start='nowhere' takes-in='wide' area='0% 0% 0% 5%' lens='fisheye' x='1'>"
+                               "<version>of nothing</version><chair/></scene><scene file='b.glb'/>Words.</panel>"
+                               "<panel><scene start='low'/></panel></page></script>");
+    EXPECT_EQ(wrong.problems.size(), 8) << "four values, an attribute, an element, a second scene, one with no file";
+    const QList<Text>& texts = wrong.document.pages[0].texts;
+    EXPECT_EQ(texts[0].scene.file(), "a.glb");
+    EXPECT_EQ(texts[0].scene.meta.size(), 2);
+    EXPECT_TRUE(texts[0].scene.versions.isEmpty());
+    EXPECT_EQ(texts[0].text, "Words.");
+    EXPECT_EQ(texts[1].scene, Scene{});
+
+    EXPECT_EQ(sceneNumbers(k_at, {1.23456, -0.0001, 3}), "1.235 0 3");
+    EXPECT_EQ(sceneNumbersOf(k_sun, " -15   38 "), (QList<double>{-15, 38}));
+    EXPECT_FALSE(sceneNumbersOf(k_yaw, "1e9"));
 }
 
 /**

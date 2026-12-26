@@ -1,6 +1,7 @@
 #include "storyboardstrip.hpp"
 
 #include "panelpainter.hpp"
+#include "scenestore.hpp"
 #include "scrollsync.hpp"
 
 #include <QApplication>
@@ -72,6 +73,12 @@ StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent)
         verticalScrollBar()->setValue(verticalScrollBar()->value() + m_dragStep);
         drag(viewport()->mapFromGlobal(QCursor::pos()), QApplication::keyboardModifiers() & Qt::AltModifier);
     });
+}
+
+void StoryboardStrip::setScenes(SceneStore* scenes)
+{
+    m_scenes = scenes;
+    connect(scenes, &SceneStore::changed, viewport(), qOverload<>(&QWidget::update));
 }
 
 void StoryboardStrip::setTallest(int height)
@@ -414,7 +421,11 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
     }
 
     const QRectF view(viewport()->rect());
-    const Storyboard::PanelPainter panels{painter, m_script, font(), origin(), scale(), {}};
+    const auto sceneOf = [this](const Script::Text& panel, double width) -> Storyboard::ScenePicture {
+        const SceneStore::Shown shown = m_scenes->shown(panel, int(std::ceil(width * devicePixelRatioF())));
+        return {shown.image, !shown.problem.isEmpty() ? shown.problem : tr("Drawing %1…").arg(panel.scene.file())};
+    };
+    const Storyboard::PanelPainter panels{painter, m_script, font(), origin(), scale(), {}, sceneOf};
     for (int p = 0; p < m_panels.size(); ++p)
         if (shown(m_panels[p].rect).intersects(view))
             panels.drawPanel(m_panels[p], p + 1);

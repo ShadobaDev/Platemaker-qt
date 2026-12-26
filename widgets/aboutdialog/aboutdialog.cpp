@@ -156,7 +156,12 @@ AboutDialog::AboutDialog(Tab initial, QWidget* parent)
               QStringLiteral(PLATEMAKER_QT_LICENCE))
         // The group titles' font, bundled as a resource.
         + row(QStringLiteral("Alegreya Sans SC"), QString::fromLatin1(kFontRepoUrl), QStringLiteral(PLATEMAKER_FONT_VERSION),
-              QStringLiteral("OFL-1.1"));
+              QStringLiteral("OFL-1.1"))
+        // Compiled into the application: what draws the storyboard's scenes.
+        + row(QStringLiteral("glbsketch"), QStringLiteral("https://github.com/ShadobaDev/glbsketch"), QStringLiteral(GLBSKETCH_VERSION),
+              QStringLiteral("MIT"), QStringLiteral("glbsketch.MIT.txt"))
+        + row(QStringLiteral("cgltf"), QStringLiteral("https://github.com/jkuhlmann/cgltf"), QStringLiteral(CGLTF_VERSION),
+              QStringLiteral("MIT"), QStringLiteral("cgltf.MIT.txt"));
 
     // The lib's own linked dependencies (libvips, libarchive, nlohmann/json, minipsd), reported by the lib with the
     // runtime version and a GitHub url the lib guarantees.

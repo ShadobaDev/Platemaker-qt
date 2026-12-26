@@ -130,6 +130,7 @@
     </xs:annotation>
     <xs:sequence>
       <xs:element name="note" type="pm:Note" minOccurs="0" maxOccurs="unbounded"/>
+      <xs:element name="scene" type="pm:Scene" minOccurs="0"/>
     </xs:sequence>
     <xs:attribute name="gap" type="pm:Measure">
       <xs:annotation>
@@ -154,6 +155,167 @@
       <xs:simpleType>
         <xs:restriction base="xs:string">
           <xs:enumeration value="no"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="Scene">
+    <xs:annotation>
+      <xs:documentation>
+        The 3D scene a panel shows, and from where: a guide to draw over. The file alone is enough: the camera then stands
+        where "start" says. Lengths are in metres, angles in degrees, and a point is x y z with z up, as Platemaker shows
+        the file's objects. A thing is said by its name in the file; one named door@open is the version "open" of "door".
+      </xs:documentation>
+    </xs:annotation>
+    <xs:sequence>
+      <xs:element name="version" minOccurs="0" maxOccurs="unbounded">
+        <xs:annotation>
+          <xs:documentation>Which version of a thing is shown: &lt;version of="door"&gt;open&lt;/version&gt;. Of one not said, the file's first.</xs:documentation>
+        </xs:annotation>
+        <xs:complexType>
+          <xs:simpleContent>
+            <xs:extension base="xs:string">
+              <xs:attribute name="of" type="xs:string" use="required"/>
+            </xs:extension>
+          </xs:simpleContent>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="hidden" type="xs:string" minOccurs="0" maxOccurs="unbounded">
+        <xs:annotation>
+          <xs:documentation>A thing left out of this panel, whichever its version: a wall or a chair in the way.</xs:documentation>
+        </xs:annotation>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="file" type="xs:string" use="required">
+      <xs:annotation>
+        <xs:documentation>A GLB file in the scenes folder beside the workspace: kitchen.glb.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="start">
+      <xs:annotation>
+        <xs:documentation>
+          Where the camera begins, while "at" does not say it: "whole" the scene from outside, the wall in front hidden;
+          "eye" somebody in it at eye level (the default); "low"; "above"; "close" their face.
+        </xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="whole"/>
+          <xs:enumeration value="eye"/>
+          <xs:enumeration value="low"/>
+          <xs:enumeration value="above"/>
+          <xs:enumeration value="close"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="at">
+      <xs:annotation>
+        <xs:documentation>Where the camera stands: 2.79 0.84 1.55.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:pattern value="\s*-?[0-9]{1,6}(\.[0-9]+)?(\s+-?[0-9]{1,6}(\.[0-9]+)?){2}\s*"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="yaw">
+      <xs:annotation>
+        <xs:documentation>Which way it looks, with "at": 0 along y, 90 along x.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:pattern value="\s*-?[0-9]{1,6}(\.[0-9]+)?\s*"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="pitch">
+      <xs:annotation>
+        <xs:documentation>How far above level it looks; below zero, down.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:pattern value="\s*-?[0-9]{1,6}(\.[0-9]+)?\s*"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="roll">
+      <xs:annotation>
+        <xs:documentation>The picture leans to the left as it grows.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:pattern value="\s*-?[0-9]{1,6}(\.[0-9]+)?\s*"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="lens">
+      <xs:annotation>
+        <xs:documentation>
+          "straight" (the default): one to three vanishing points; "panorama": bent round the camera along the longer side,
+          four points; "fisheye": bent both ways, five.
+        </xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="straight"/>
+          <xs:enumeration value="panorama"/>
+          <xs:enumeration value="fisheye"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="takes-in">
+      <xs:annotation>
+        <xs:documentation>How wide it sees along the longer side (a fisheye: from corner to corner).</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:pattern value="\s*-?[0-9]{1,6}(\.[0-9]+)?\s*"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="verticals">
+      <xs:annotation>
+        <xs:documentation>"yes": walls stay upright though it looks up or down (the straight lens).</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="yes"/>
+          <xs:enumeration value="no"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="sun">
+      <xs:annotation>
+        <xs:documentation>Where the sun stands, as yaw, and how high: -15 38 (the default). "no": no sun.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:pattern value="\s*(-?[0-9]{1,6}(\.[0-9]+)?\s+-?[0-9]{1,6}(\.[0-9]+)?|no)\s*"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="lamp">
+      <xs:annotation>
+        <xs:documentation>"no": the lamp is off. It hangs under the object named lamp, or under the middle of the ceiling.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="yes"/>
+          <xs:enumeration value="no"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="area">
+      <xs:annotation>
+        <xs:documentation>
+          What the camera takes in, on the strip: left and top from the frame's corner, width and height, in per cent of the
+          strip's width. The frame shows what of it is behind it. Left out while it is as large as the frame.
+        </xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:pattern value="\s*-?[0-9]{1,5}(\.[0-9]+)?%(\s+-?[0-9]{1,5}(\.[0-9]+)?%){3}\s*"/>
         </xs:restriction>
       </xs:simpleType>
     </xs:attribute>

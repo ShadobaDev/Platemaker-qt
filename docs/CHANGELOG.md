@@ -15,6 +15,8 @@ Requires libplatemaker **0.7.3**.
 - **A PSD to draw on for each page of the storyboard.** **Make PSD files** writes them beside the workspace: the canvas with its margins,
   and the panels with their words on a layer of their own, *Guide*. A page of a new size gets its canvas profile. The list of
   pages says which files are outdated and why, and a file changed in another program is never written over.
+- **3D scenes in the storyboard's frames, to draw over.** **Add scene…** takes a GLB file, and the panel shows it as lines and shadow,
+  seen from outside, at eye level, from below, from above or close. A larger frame uncovers more of it, and a scene exported again is drawn again.
 - **A notice when the pages drawn are unlike the storyboard:** more of them, or of a size none of its pages has.
 - **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with

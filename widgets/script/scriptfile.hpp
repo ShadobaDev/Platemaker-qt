@@ -6,7 +6,9 @@
 #include <QLatin1StringView>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
+#include <array>
 #include <optional>
 #include <utility>
 
@@ -19,6 +21,8 @@
  *   those holds `<note>`s, then its words. A note is the author's comment.
  * - A `<panel>` stands before the texts said in it, not around them: a Platemaker that does not know it passes over it
  *   and still reads them.
+ * - A `<panel>` may hold one `<scene>` after its notes: the 3D scene it shows, and from where. It holds `<version>`s and
+ *   `<hidden>`s, each a name.
  * - The keys below are the attributes of their element. Anything else (another attribute or element, words outside a
  *   `<text>` or a `<panel>`) is a Problem::Kind::Unknown: told, and left out.
  * - A `<text>`'s words, a `<panel>`'s and a `<note>`'s text keep their line breaks. Blank lines at either end are
@@ -53,6 +57,26 @@ inline constexpr QLatin1StringView k_width{"width"};       //!< panel.
 inline constexpr QLatin1StringView k_height{"height"};     //!< panel.
 inline constexpr QLatin1StringView k_border{"border"};     //!< panel: k_no for a frame with no line drawn round it.
 inline constexpr QLatin1StringView k_no{"no"};             //!< The value of k_border that draws none.
+// A panel's 3D scene (Storyboard::shotOf()): its k_file, under the workspace's `scenes` folder, and the shot of it. Metres
+// and degrees; the scene's z is up. All but the file may be left out.
+inline constexpr QLatin1StringView k_start{"start"};          //!< scene: a shot to begin from, a word of k_starts, while there is no k_at.
+inline constexpr QLatin1StringView k_at{"at"};                //!< scene: where the camera stands: `2.79 0.84 1.55`.
+inline constexpr QLatin1StringView k_yaw{"yaw"};              //!< scene: which way it looks: 0 along y, 90 along x.
+inline constexpr QLatin1StringView k_pitch{"pitch"};          //!< scene: above level is more.
+inline constexpr QLatin1StringView k_roll{"roll"};            //!< scene.
+inline constexpr QLatin1StringView k_lens{"lens"};            //!< scene: a word of k_lenses.
+inline constexpr QLatin1StringView k_takesIn{"takes-in"};     //!< scene: how wide it sees, along its longer side.
+inline constexpr QLatin1StringView k_verticals{"verticals"};  //!< scene: k_yes for walls that stay upright.
+inline constexpr QLatin1StringView k_sun{"sun"};              //!< scene: where the sun stands and how high: `-15 38`; k_no: none.
+inline constexpr QLatin1StringView k_lamp{"lamp"};            //!< scene: k_no when it is off.
+//! scene: what the camera takes in, on the strip: left and top from the frame's corner, width, height, each a measure as the
+//! panel's. None while that is the frame.
+inline constexpr QLatin1StringView k_area{"area"};
+inline constexpr QLatin1StringView k_of{"of"};                //!< version: the thing it is of.
+inline constexpr std::array<QLatin1StringView, 5> k_starts{QLatin1StringView("whole"), QLatin1StringView("eye"), QLatin1StringView("low"),
+                                                           QLatin1StringView("above"), QLatin1StringView("close")};
+inline constexpr std::array<QLatin1StringView, 3> k_lenses{QLatin1StringView("straight"), QLatin1StringView("panorama"),
+                                                           QLatin1StringView("fisheye")};
 
 //! The script's XML namespace, and where its schema is published for an editor to fetch.
 inline constexpr QLatin1StringView k_namespace{"https://github.com/ShadobaDev/Platemaker-qt/script"};
@@ -96,8 +120,32 @@ bool setComment(Entries& entries, qsizetype nth, const QString& value);
 //! written as that key's is.
 [[nodiscard]] std::optional<QList<int>> pageNumbersOf(QLatin1StringView key, const QString& value);
 
+//! @p value of @p key, one of a scene's that are numbers (its k_area's as fractions), in order; none when it is not written
+//! as that key's is. A k_sun of k_no has none.
+[[nodiscard]] std::optional<QList<double>> sceneNumbersOf(QLatin1StringView key, const QString& value);
+//! @p numbers as sceneNumbersOf() reads them: to a millimetre, a hundredth of a degree.
+[[nodiscard]] QString sceneNumbers(QLatin1StringView key, const QList<double>& numbers);
+
 //! The texts of @p entries' comments, in order.
 [[nodiscard]] QStringList commentsOf(const Entries& entries);
+
+//! The 3D scene a panel shows. What it says of a thing it says by name.
+struct Scene
+{
+    struct Version
+    {
+        QString of, version;   //!< The thing, and which of its versions is shown.
+
+        [[nodiscard]] bool operator==(const Version& o) const { return of == o.of && version == o.version; }
+    };
+
+    Entries        meta;       //!< Its k_file and its shot, as Pairs; with no k_file there is no scene.
+    QList<Version> versions;
+    QStringList    hidden;     //!< The things left out.
+
+    [[nodiscard]] QString file() const { return valueOf(meta, k_file); }
+    [[nodiscard]] bool    operator==(const Scene& o) const { return meta == o.meta && versions == o.versions && hidden == o.hidden; }
+};
 
 /**
  * \brief A text-box: one words' text and its metadata. Or a panel: what the comic's panel shows, for the author and
@@ -111,8 +159,12 @@ struct Text
     Entries meta;
     QString text;            //!< Its lines joined by '\n', with no blank line at either end.
     bool    panel = false;   //!< A panel, its text what it shows.
+    Scene   scene = {};      //!< A panel's; none in a text.
 
-    [[nodiscard]] bool operator==(const Text& o) const { return meta == o.meta && text == o.text && panel == o.panel; }
+    [[nodiscard]] bool operator==(const Text& o) const
+    {
+        return meta == o.meta && text == o.text && panel == o.panel && scene == o.scene;
+    }
 };
 
 //! The words @p text is bound to: its `id`, a positive number in hex; none when it has no such `id`.
@@ -144,7 +196,8 @@ struct Problem
         DuplicateId,       //!< A text's `id` another text has already (the same number).
         DuplicatePageId,   //!< A page's `id` another page has already.
         NotAnId,           //!< A text's `id` that is not a positive 63-bit number in hex.
-        NotAMeasure,       //!< A measure that measureOf(), or the script's that pageNumbersOf(), does not read: left out.
+        NotAMeasure,       //!< A measure that measureOf(), pageNumbersOf() or sceneNumbersOf() does not read, or a scene's
+                           //!< word it does not have: left out.
     };
 
     int  line = 0;   //!< In the file, from 1.

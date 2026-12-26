@@ -51,6 +51,8 @@ class ManageCanvasProfilesDialog;
 class ManageOutputProfilesDialog;
 class AdvisoryBar;
 class McpControl;
+class SceneStore;
+class StoryboardPage;
 class McpServer;
 class Project;
 class RenderWorker;
@@ -970,6 +972,7 @@ private:
      *        not its dock is open. Saved with the workspace, beside it in `scripts/`.
      */
     Script::Store m_scripts;
+    SceneStore   *m_scenes = nullptr;   //!< The workspace's 3D scenes, for its projects' storyboards.
     class ScriptScope;
     //! A project's script on its own history (History::k_script), so an edit of strip and script is one step.
     QHash<QString, std::shared_ptr<ScriptScope>> m_scriptScopes;
@@ -1099,6 +1102,10 @@ private:
     void createScript(const QString &projectUid);
     //! Gives @p project its Storyboard page: the script of the project @p projectUid, its panels laid out on a strip.
     void addStoryboardPage(Project *project, const QString &projectUid);
+    //! Where the workspace's 3D scenes are; empty while it is not saved.
+    [[nodiscard]] QString scenesFolder() const;
+    //! Asks for a 3D scene, copies it into the workspace's folder unless it is there, and gives it to panel @p panel.
+    void addScene(StoryboardPage *storyboard, int panel);
     //! Shows the project's script on its Storyboard page, while that is in front; it asks again when it comes there.
     void refreshStoryboard(int projectIndex);
     //! The page the project's chapters are usually drawn on (its first canvas profile's), and every canvas profile there is.

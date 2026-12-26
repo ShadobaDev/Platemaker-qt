@@ -8,6 +8,7 @@
 #include "composition.hpp"
 #include "diffview.hpp"
 #include "editor.hpp"
+#include "scenestore.hpp"
 #include "storyboard.hpp"
 #include "storyboardpage.hpp"
 #include "project.hpp"
@@ -588,7 +589,9 @@ void MainWindow::createScript(const QString &projectUid)
 
 void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
 {
-    auto *storyboard = new StoryboardPage;
+    if (!m_scenes)
+        m_scenes = new SceneStore(this);
+    auto *storyboard = new StoryboardPage(m_scenes);
     project->setStoryboardPage(storyboard);
     const auto refresh = [this, projectUid] {
         refreshStoryboard(projectIndexForUid(projectUid));
@@ -607,6 +610,7 @@ void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
             Qt::QueuedConnection);   // after the edit: showing it may say what was typed, an edit of its own
     connect(this, &MainWindow::workspaceChanged, storyboard, refresh);   // a canvas profile gives the drawing's width
     connect(storyboard, &StoryboardPage::filesRequested, this, [this, projectUid](const QList<int> &pages) { makePageFiles(projectUid, pages); });
+    connect(storyboard, &StoryboardPage::sceneRequested, this, [this, storyboard](int panel) { addScene(storyboard, panel); });
     connect(storyboard, &StoryboardPage::folderRequested, this, [this, projectUid] { openPageFiles(projectUid); });
 }
 
@@ -626,6 +630,7 @@ void MainWindow::refreshStoryboard(int projectIndex)
     storyboard->setEnabled(!reviewed);
     storyboard->setToolTip(reviewed ? tr("Apply or cancel the script's import first.") : QString());
     const auto [usual, canvases] = canvasesOf(projectIndex);
+    m_scenes->setFolder(scenesFolder());
     storyboard->setScript(script, strip, files, m_scripts.has(uid), usual, canvases, pageFilesOf(projectIndex, script));
 }
 

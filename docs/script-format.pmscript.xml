@@ -59,6 +59,18 @@
       Mara in the doorway, seen from the bridge below. Rain.
     </panel>
     <text>Then go.</text>
+    <panel>
+      <note>
+        A panel may show a 3D scene to draw over: a GLB file in the scenes folder beside the workspace. The file alone is
+        enough; "start" picks a view of it (whole, eye, low, above, close), or "at", "yaw" and "pitch" say where the camera
+        stands. The schema tells the rest.
+      </note>
+      <scene file="bridge.glb" start="low" sun="40 25">
+        <version of="Mara">leans on the rail</version>
+        <hidden>lamp post</hidden>
+      </scene>
+      Mara from below, the bridge over her.
+    </panel>
     <panel>Her hand on the rail, close.</panel>
   </page>
 </script>

@@ -331,7 +331,7 @@ endif()
 
 # Pinned: without a minimum, an older install would configure cleanly and only fail later as confusing
 # compile errors. The same variable drives the download URL below, so the required and fetched versions
-# cannot drift apart. The floor is 0.7.3: a PSD template can hold further layers, as the guide on a storyboard's pages. The package's config-version
+# cannot drift apart. The floor is 0.7.3: a PSD template can hold further layers with masks, as the guide on a storyboard's pages. The package's config-version
 # file is SameMinorVersion, so a later 0.MINOR is rejected as well.
 find_package(platemaker ${LIBPLATEMAKER_VERSION} CONFIG QUIET)
 

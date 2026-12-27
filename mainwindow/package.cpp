@@ -3,13 +3,14 @@
  * \brief *File → Export package… / Open package…*: the library's package of the workspace, plus what only
  *        the GUI knows.
  *
- * The library plans every file the model names (WorkspacePackager::plan()). Three kinds of file the model
+ * The library plans every file the model names (WorkspacePackager::plan()). Four kinds of file the model
  * does not name are added here, so the package is editable on the other machine and not only renderable:
  *  - **the picture behind a lettered picture** — named by its composition, beside the wrapper, never by a path
  *    in the model (the same rule collectOverlayFiles() follows);
  *  - **fonts** — the workspace's own `fonts/`, whole, and the installed files of every family a bubble
  *    names. The platform default (a composition with no family) is not packed: it was not chosen, and on a
  *    machine without it the missing-fonts advisory says so;
+ *  - **the 3D scenes** the storyboards' panels show, from the workspace's `scenes/`;
  *  - **each project's script**, as a save would write it now (Script::Store::fileOf()): the model packed is the
  *    one open, its unsaved changes in it, and so are the scripts.
  */
@@ -19,6 +20,7 @@
 
 #include "behindprogress.hpp"
 #include "fontfiles.hpp"
+#include "sceneview.hpp"
 #include "scriptstore.hpp"
 #include "workspacefolder.hpp"
 
@@ -71,6 +73,7 @@ struct GuiPart {
     QStringList fontsNotPacked;   //!< Families a bubble names that no file could be found for.
     QStringList picturesMissing;  //!< Pictures behind lettered pictures that are not on disk.
     QStringList scriptsNotPacked; //!< Projects whose script could not be made ready for the package.
+    QStringList scenesMissing;    //!< Scenes panels show that are not in the scenes folder.
 };
 
 //! Adds one file to \p plan unless its place is taken. The same file at the same place is not an error.
@@ -212,6 +215,17 @@ void MainWindow::onExportPackage()
             gui.scriptsNotPacked << project.name;
     }
 
+    // The scenes their panels show; others in the folder are not the package's.
+    const QDir scenes(scenesFolder());
+    for (const auto &project : m_workspace.projectItems)
+        for (const QString &scene : Storyboard::scenesOf(m_scripts.document(QString::fromStdString(project.uid)))) {
+            const QString file = Storyboard::scenePath(scenes.path(), scene);
+            if (file.isEmpty() || !QFileInfo::exists(file)
+                || !files.add(file, Storyboard::k_scenesFolder + u'/' + scenes.relativeFilePath(file)))
+                if (!gui.scenesMissing.contains(scene))
+                    gui.scenesMissing << scene;
+        }
+
     QJsonObject details;
     details[QStringLiteral("editable")]        = gui.fontsNotPacked.isEmpty() && gui.picturesMissing.isEmpty()
                                              && gui.scriptsNotPacked.isEmpty();
@@ -230,6 +244,8 @@ void MainWindow::onExportPackage()
         gaps << tr("Missing picture behind lettering: %1").arg(p);
     for (const QString &f : std::as_const(gui.fontsNotPacked))
         gaps << tr("Font not packed (no file found): %1").arg(f);
+    for (const QString &s : std::as_const(gui.scenesMissing))
+        gaps << tr("Missing 3D scene: %1").arg(s);
     for (const QString &s : std::as_const(gui.scriptsNotPacked))
         gaps << tr("Script not packed (it could not be written to a temporary file): %1").arg(s);
     if (!gaps.isEmpty()) {

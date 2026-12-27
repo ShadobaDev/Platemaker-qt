@@ -39,7 +39,7 @@ constexpr int    k_previewDelay  = 150;     //!< In ms: a held arrow or typing i
 constexpr int k_minZoom = 5, k_maxZoom = 200, k_zoomBarMax = 100, k_zoomStep = 5;
 
 // Where the author's choices are remembered.
-const QString k_gapsKey(QStringLiteral("storyboard/gapChange")), k_sideKey(QStringLiteral("storyboard/longestSide")),
+const QString k_gapsKey(QStringLiteral("storyboard/gapChange")), k_endGapKey(QStringLiteral("storyboard/endGap")), k_sideKey(QStringLiteral("storyboard/longestSide")),
     k_megapixelsKey(QStringLiteral("storyboard/megapixels")), k_openKey(QStringLiteral("storyboard/open/"));
 
 QString pixels(int n)
@@ -281,16 +281,20 @@ QWidget* StoryboardColumn::cuttingForm()
                               "pixels on the newest iPads, 67, 52 or 33 on older ones. A smaller canvas leaves it more layers.");
     m_gaps       = box("cutGaps", tr(" %"), tr("A little freedom lets most pages be of the same few sizes, each with one canvas profile. With none, "
                                                "nearly every page is of a size of its own."), 0, k_mostGapChange, 1);
+    m_endGap     = box("cutEndGap", tr(" px"), tr("Room below the chapter's last panel, on its last page. There may be more of it, for the page to be of a size you have."),
+                       0, k_farthest, k_measureStep);
     m_side       = box("cutSide", tr(" px"), limits, k_shortestSide, k_farthest, k_heightStep);
     m_megapixels = box("cutMegapixels", tr(" million px"), limits, 1, k_farthest, 1);
     m_gaps->setValue(int(std::lround(settings.value(k_gapsKey, usual.gapChange).toDouble() * k_percent)));
+    m_endGap->setValue(settings.value(k_endGapKey, usual.endGap).toInt());
     m_side->setValue(settings.value(k_sideKey, usual.longestSide).toInt());
     m_megapixels->setValue(int(std::lround(settings.value(k_megapixelsKey, usual.megapixels).toDouble())));
-    for (const QSpinBox* b : {m_gaps, m_side, m_megapixels})
+    for (const QSpinBox* b : {m_gaps, m_endGap, m_side, m_megapixels})
         connect(b, &QSpinBox::valueChanged, this, &StoryboardColumn::saveRules);
 
     Form form;
     form.one(tr("Gaps may change by"), m_gaps);
+    form.one(tr("After the last panel"), m_endGap);
     form.one(tr("Longest side"), m_side);
     form.one(tr("Largest canvas"), m_megapixels);
     return form.widget;
@@ -321,8 +325,8 @@ QWidget* StoryboardColumn::pagesPart()
     m_make = new QPushButton;
     m_make->setObjectName(QStringLiteral("storyboardMakeFiles"));
     m_make->setProperty("primary", true);
-    m_make->setToolTip(tr("A PSD for each ticked page, to draw on: the canvas with its margins, and the panels on a layer of their "
-                          "own, Guide. A size with no canvas profile gets one."));
+    m_make->setToolTip(tr("A PSD for each ticked page, to draw on: the canvas with its margins, the panels on a layer of their "
+                          "own, Guide, and each 3D scene on one. A size with no canvas profile gets one."));
     connect(m_make, &QPushButton::clicked, this, [this] { emit filesRequested(ticked()); });
     m_folder = new QPushButton(tr("Open folder"));
     m_folder->setObjectName(QStringLiteral("storyboardOpenFolder"));
@@ -513,6 +517,7 @@ Storyboard::PageRules StoryboardColumn::rules() const
     rules.marginsDown   = m_drawing.page.down();
     rules.target        = m_drawing.page.height;
     rules.gapChange     = m_gaps->value() / k_percent;
+    rules.endGap        = m_endGap->value();
     rules.longestSide   = m_side->value();
     rules.megapixels    = m_megapixels->value();
     for (const Storyboard::Drawing::Size& size : m_drawing.sizes)
@@ -524,6 +529,7 @@ void StoryboardColumn::saveRules()
 {
     QSettings settings;
     settings.setValue(k_gapsKey, m_gaps->value() / k_percent);
+    settings.setValue(k_endGapKey, m_endGap->value());
     settings.setValue(k_sideKey, m_side->value());
     settings.setValue(k_megapixelsKey, m_megapixels->value());
     showPages();

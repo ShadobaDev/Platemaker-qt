@@ -2,12 +2,14 @@
 
 #include <gtest/gtest.h>
 
+#include "pagefiles.hpp"
 #include "sceneview.hpp"
 
 #include "glb_builder.hpp"
 
 #include <QColor>
 
+#include <algorithm>
 #include <cmath>
 #include <span>
 
@@ -232,4 +234,82 @@ TEST(SceneView, TheGridIsPartOfThePicture)
     EXPECT_EQ(blue(0.0), 0);
     EXPECT_GT(blue(0.5), 0);
     EXPECT_GT(blue(0.2), blue(0.5));
+}
+
+//! A script names files of the scenes' folder, each told once, and none outside of it.
+TEST(SceneView, AScriptNamesScenesOfTheFolderOnly)
+{
+    const Script::Document d = script(R"(<panel><scene file="a.glb"/></panel><panel/><panel><scene file="b.glb"/></panel><panel><scene file="a.glb"/></panel>)");
+    EXPECT_EQ(scenesOf(d), (QStringList{"a.glb", "b.glb"}));
+    EXPECT_EQ(scenePath("C:/w/scenes", "a.glb"), "C:/w/scenes/a.glb");
+    EXPECT_EQ(scenePath("C:/w/scenes", "rooms/a.glb"), "C:/w/scenes/rooms/a.glb");
+    for (const char* out : {"", "..", "../a.glb", "rooms/../../a.glb", "/a.glb"})
+        EXPECT_TRUE(scenePath("C:/w/scenes", QString::fromLatin1(out)).isEmpty()) << out;
+    EXPECT_TRUE(scenePath({}, "a.glb").isEmpty()) << "a workspace not saved has none";
+}
+
+/**
+ * \brief On a page's file a panel's scene goes on round the frame, on the canvas, in the guide's colour alone: in the frame it
+ *        is what the panel shows, and the mask leaves that of it. A lens that cannot take in more gives less round it. The
+ *        guide over it is clear in the frame, unless the scene could not be read.
+ */
+TEST(PageFiles, ASceneGoesOnRoundItsFrame)
+{
+    const glbsketch::Scene model = block();
+    const Shape            shape;   // 1600 wide, 300 round it
+    constexpr int          k_off = 4;   // pixels, for the lines' width and rounding
+    // The frame ends in the block's right half: its right side is on the page, beside the frame.
+    const auto chapter = [](const char* lens, const char* takesIn) {
+        Script::Document d = script((QByteArray("<panel gap='20%' left='10%' width='50%' height='50%'>Told<scene file='a.glb' at='0 0 0' yaw='-12' takes-in='")
+                                     + takesIn + "' lens='" + lens + "'/></panel>").constData());
+        Script::setValue(d.pages[0].meta, Script::k_cut, QStringLiteral("30%"), 0);
+        return d;
+    };
+    const Script::Document d     = chapter("straight", "40");
+    const Page             page  = pagesOf(d)[0];
+    const SceneLayer       layer = sceneLayerOf(d, layOut(d)[0], page, shape, model);
+    const QRect            frame(300 + 160, 300 + 320, 800, 800);   // 10 % and 20 % of 1600, inside the margins
+    EXPECT_EQ(layer.place, frame.adjusted(-400, -400, 400, 400)) << "half of the frame's side, all round";
+    ASSERT_EQ(layer.image.size(), layer.place.size());
+    ASSERT_EQ(layer.image.format(), QImage::Format_RGBA8888);
+
+    const auto seen = [&](int x, int y) { return layer.mask[std::size_t(y - layer.place.top()) * std::size_t(layer.place.width()) + std::size_t(x - layer.place.left())]; };
+    EXPECT_EQ(layer.mask.size(), std::size_t(layer.place.width()) * std::size_t(layer.place.height()));
+    EXPECT_EQ(std::ranges::count(layer.mask, 255), qsizetype(frame.width()) * frame.height());
+    EXPECT_TRUE(seen(frame.left(), frame.top()) == 255 && seen(frame.right(), frame.bottom()) == 255);
+    EXPECT_TRUE(seen(frame.left() - 1, frame.top()) == 0 && seen(frame.right(), frame.bottom() + 1) == 0);
+
+    // A row through the block: its lines in the frame are where the panel's own picture has them.
+    const int  row   = frame.center().y() + 40;
+    const auto lines = [&](int from, int to) {
+        std::pair<int, int> out{-1, -1};
+        for (int x = from; x <= to; ++x)
+            if (qAlpha(layer.image.pixel(x - layer.place.left(), row - layer.place.top())) > 200) {
+                out.first  = out.first < 0 ? x : out.first;
+                out.second = x;
+            }
+        return out;
+    };
+    const Script::Text& text = panel(d, 0);
+    const QImage        own  = pictureOf(shotOf(text.scene, model, 1.0), model, areaOf(text), {.5, .5}, frame.width(), {.line = 3.0});
+    const auto          in   = inked(own, row - frame.top());
+    ASSERT_GE(in.first, 0);
+    EXPECT_NEAR(lines(frame.left(), frame.right()).first, frame.left() + in.first, k_off);
+    EXPECT_GT(lines(layer.place.left(), layer.place.right()).second, frame.right()) << "the block's other side, beside the frame";
+    EXPECT_EQ(qRgb(0x1f, 0x6f, 0xc4), layer.image.pixel(lines(frame.left(), frame.right()).first - layer.place.left() + 1, row - layer.place.top()) | 0xff000000u);
+
+    const Script::Document round = chapter("fisheye", "330");
+    const QRect            less  = sceneLayerOf(round, layOut(round)[0], page, shape, model).place;
+    EXPECT_TRUE(less.contains(frame) && less.width() < layer.place.width());
+
+    const auto told = [&](const QStringList& unread) {   // what is drawn low in the frame, where its description is
+        const QImage guide = guideOf(d, page, shape, QFont(), unread);
+        int          count = 0;
+        for (int y = frame.bottom() - 150; y < frame.bottom() - 20; ++y)
+            for (int x = frame.left() + 50; x < frame.right() - 50; ++x)
+                count += qAlpha(guide.pixel(x, y)) > 0;
+        return count;
+    };
+    EXPECT_EQ(told({}), 0);
+    EXPECT_GT(told({"a.glb"}), 0);
 }

@@ -161,7 +161,8 @@ bool cutsBetweenPanels(const Script::Document& d)
 TEST(Cutting, PagesAreCutBetweenPanelsAtSizesThereAre)
 {
     PageRules rules;
-    rules.sizes = {7680};
+    rules.sizes  = {7680};
+    rules.endGap = 0;
     Script::Document d = column(9, 130, 30);   // three to a page
     Cut              c = cutIntoPages(d, rules);
     ASSERT_TRUE(c.done());
@@ -204,6 +205,37 @@ TEST(Cutting, PagesAreCutBetweenPanelsAtSizesThereAre)
     EXPECT_EQ(cutIntoPages(one, PageRules{}).heights.size(), 1);
     Script::Document none;
     EXPECT_TRUE(cutIntoPages(none, PageRules{}).heights.isEmpty());
+}
+
+/**
+ * \brief The chapter ends so far below its last panel as was asked, whatever the gaps do; cut again, it stays; there may be
+ *        more of it for a size there is, and none where the page would be past the limits.
+ */
+TEST(Cutting, TheChapterEndsBelowItsLastPanel)
+{
+    const auto below = [](const Script::Document& d) { return (*pagesOf(d).last().bottom - pagesOf(d).last().lowest) * PageRules{}.width; };
+    constexpr double k_px = 1.0;   // what rounding a page to whole pixels leaves
+    PageRules rules;
+    rules.endGap       = 600;
+    Script::Document d = column(4, 100, 30);
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    EXPECT_GE(below(d), 600 - k_px);
+    const Script::Document once = d;
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    EXPECT_EQ(d, once) << "cut again as it was";
+
+    rules.gapChange   = 0.0;
+    rules.sizes       = {4000};   // 480 + 1600 + 600 and room
+    rules.target      = 4000;
+    Script::Document sized = column(1, 100, 30);
+    EXPECT_EQ(cutIntoPages(sized, rules).heights, QList<int>{4000});
+    EXPECT_NEAR(below(sized), 4000 - 480 - 1600, k_px);
+
+    rules             = PageRules{};
+    rules.longestSide = 8000;
+    Script::Document full = script(R"(<panel gap="0%" height="500%"/>)");
+    EXPECT_EQ(cutIntoPages(full, rules).heights, QList<int>{8000});
+    EXPECT_NEAR(below(full), 0.0, k_px);
 }
 
 /**
@@ -250,6 +282,7 @@ TEST(Cutting, APageIsNeverPastTheLimits)
 TEST(Cutting, ADrawnPageStaysAsItIs)
 {
     PageRules        rules;
+    rules.endGap = 0;
     Script::Document d = column(12, 130, 30);
     ASSERT_TRUE(cutIntoPages(d, rules).done());
     ASSERT_EQ(heights(d), (QList<int>{7680, 7680, 7680, 7680}));
@@ -438,6 +471,25 @@ TEST(PageFiles, AFileSaysWhatChangedSinceItWasMade)
     now = d;
     addPanel(now, 1);
     EXPECT_TRUE(changesOf(made, second(now)).count);
+
+    // Its scene: another view of it is the panel's, the file changed is the file's.
+    QString    bytes  = QStringLiteral("ab");
+    const auto shows  = [&](const Script::Document& doc) { return contentsOf(doc, pagesOf(doc).last(), width, canvas, [&](const QString&) { return bytes; }); };
+    Script::Document staged = d;
+    setScene(staged, 1, QStringLiteral("a.glb"));
+    EXPECT_EQ(changesOf(made, shows(staged)).views, QList<int>{0}) << "it has one now";
+    const QJsonObject seen = shows(staged);
+    EXPECT_FALSE(changesOf(seen, shows(staged)).any());
+    now = staged;
+    Script::setValue(now.pages[1].texts[0].scene.meta, Script::k_yaw, QStringLiteral("10"), 1);
+    EXPECT_EQ(changesOf(seen, shows(now)).views, QList<int>{0});
+    EXPECT_TRUE(changesOf(seen, shows(now)).panels.isEmpty());
+    now = staged;
+    setArea(now.pages[1].texts[0], {0.1, 0.0, 0.9, 1.0});
+    EXPECT_EQ(changesOf(seen, shows(now)).views, QList<int>{0}) << "where it lies behind the frame";
+    bytes = QStringLiteral("cd");
+    EXPECT_EQ(changesOf(seen, shows(staged)).scenes, QStringList{QStringLiteral("a.glb")});
+    EXPECT_TRUE(changesOf(seen, shows(staged)).views.isEmpty());
     EXPECT_TRUE(changesOf(made, contentsOf(d, pagesOf(d).last(), width, QStringLiteral("cw=2000"))).canvas);
 }
 

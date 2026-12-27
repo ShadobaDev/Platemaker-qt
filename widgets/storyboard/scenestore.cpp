@@ -27,24 +27,10 @@ QString stampOf(const QString& path)
     return file.exists() ? QStringLiteral("%1 %2").arg(file.lastModified().toMSecsSinceEpoch()).arg(file.size()) : QString();
 }
 
-//! All that decides what @p scene shows but its file's bytes.
-QString describe(const Script::Scene& scene)
-{
-    QStringList parts;
-    for (const Script::Entry& e : scene.meta)
-        if (e.key != Script::k_area)
-            parts << e.key + u'=' + e.value;
-    for (const Script::Scene::Version& v : scene.versions)
-        parts << v.of + u'@' + v.version;
-    for (const QString& thing : scene.hidden)
-        parts << u'-' + thing;
-    return parts.join(u'\n');
-}
-
-//! And all that decides its picture, but its width.
+//! All that decides the picture of @p scene, but its file's bytes and its width.
 QString describe(const Script::Scene& scene, const QRectF& area, QSizeF frame)
 {
-    QStringList parts{describe(scene)};
+    QStringList parts{Storyboard::describe(scene)};
     // Where it lies and how large, but not on which scale: a strip's width more or less is the same picture.
     for (const double v : {area.left(), area.top(), area.width(), area.height(), frame.height()})
         parts << Script::measured(v / frame.width());
@@ -94,18 +80,14 @@ QStringList SceneStore::files() const
                               : QDir(m_folder).entryList({QStringLiteral("*.glb")}, QDir::Files | QDir::Readable, QDir::Name | QDir::IgnoreCase);
 }
 
-QString SceneStore::pathOf(const QString& name) const
+QString SceneStore::notThere(const QString& name)
 {
-    // A script may come from anybody: it names a file of this folder, or none.
-    const QString clean = QDir::cleanPath(name);
-    if (m_folder.isEmpty() || QDir::isAbsolutePath(clean) || clean == QLatin1StringView("..") || clean.startsWith(QLatin1StringView("../")))
-        return {};
-    return QDir(m_folder).filePath(clean);
+    return tr("%1 is not in the workspace's scenes folder.").arg(name);
 }
 
 SceneStore::File* SceneStore::known(const QString& name, QString& problem)
 {
-    const QString path = pathOf(name), nowhere = tr("%1 is not in the workspace's scenes folder.").arg(name);
+    const QString path = Storyboard::scenePath(m_folder, name), nowhere = notThere(name);
     if (path.isEmpty()) {
         problem = m_folder.isEmpty() ? tr("Save the workspace first: scenes are kept in a folder beside it.") : nowhere;
         return nullptr;
@@ -141,7 +123,7 @@ SceneStore::Read SceneStore::model(const QString& name)
         return out;
     out.model = file->model;
     if (!out.model)
-        ask({QStringLiteral("%1\n%2").arg(file->version).arg(name), name, pathOf(name), 0, file->version, {}, {}, {}, {}});
+        ask({QStringLiteral("%1\n%2").arg(file->version).arg(name), name, Storyboard::scenePath(m_folder, name), 0, file->version, {}, {}, {}, {}});
     return out;
 }
 
@@ -166,7 +148,7 @@ SceneStore::Shown SceneStore::shown(const Script::Text& panel, int width)
         return {it->image, whole, {}, it->missing};
     }
     if (width > 0)
-        ask({key, name, pathOf(name), wanted, file->version, file->model, panel.scene, area, size});
+        ask({key, name, Storyboard::scenePath(m_folder, name), wanted, file->version, file->model, panel.scene, area, size});
 
     for (auto w = k_widths.rbegin(); w != k_widths.rend(); ++w)   // meanwhile the largest there is
         if (const auto it = m_pictures.find(keyOf(what, *w)); it != m_pictures.end()) {
@@ -174,7 +156,7 @@ SceneStore::Shown SceneStore::shown(const Script::Text& panel, int width)
             return {it->image, whole, {}, it->missing};
         }
     // The frame is being resized: what it showed last, where that lies behind it now.
-    const QString  shot = describe(panel.scene);
+    const QString  shot = Storyboard::describe(panel.scene);
     const Picture* last = nullptr;
     for (const Picture& p : std::as_const(m_pictures))
         if (p.shot == shot && (!last || p.used > last->used))
@@ -197,27 +179,37 @@ void SceneStore::next()
     });
 }
 
+SceneStore::Read SceneStore::readFile(const QString& path, const QString& name)
+{
+    QFile file(path);
+    if (path.isEmpty() || !file.exists())
+        return {nullptr, notThere(name)};
+    if (!file.open(QIODevice::ReadOnly))
+        return {nullptr, tr("%1 cannot be read: %2").arg(name, file.errorString())};
+    try {
+        const QByteArray bytes = file.readAll();
+        return {std::make_shared<const glbsketch::Scene>(glbsketch::Scene::read(std::as_bytes(std::span(bytes.constData(), std::size_t(bytes.size()))))), {}};
+    } catch (const glbsketch::SceneError& e) {
+        return {nullptr, tr("%1 cannot be shown. %2").arg(name, QString::fromUtf8(e.what()))};
+    } catch (const std::exception&) {   // no memory left for it
+        return {nullptr, tr("%1 is too large for this computer.").arg(name)};
+    }
+}
+
 SceneStore::Drawn SceneStore::draw(const Job& job, const std::stop_token& stop)
 {
     Drawn out{job.model, {}, {}, {}};
+    if (!out.model) {
+        const Read read = readFile(job.path, job.name);
+        out.model       = read.model;
+        out.problem     = read.problem;
+    }
+    if (!out.model || job.width == 0)
+        return out;
     try {
-        if (!out.model) {
-            QFile file(job.path);
-            if (!file.open(QIODevice::ReadOnly)) {
-                out.problem = tr("%1 cannot be read: %2").arg(job.name, file.errorString());
-                return out;
-            }
-            const QByteArray bytes = file.readAll();
-            out.model = std::make_shared<const glbsketch::Scene>(glbsketch::Scene::read(std::as_bytes(std::span(bytes.constData(), std::size_t(bytes.size())))));
-        }
-        if (job.width == 0)
-            return out;
         const glbsketch::Shot shot = Storyboard::shotOf(job.scene, *out.model, job.area.width() / job.area.height());
         out.image = Storyboard::pictureOf(shot, *out.model, job.area, job.frame, job.width, {.fineness = job.width > k_wideEnough ? 1 : 2, .grid = Storyboard::gridOf(job.scene)}, stop);
-        for (const std::string& name : glbsketch::missingNames(*out.model, shot))
-            out.missing << QString::fromStdString(name);
-    } catch (const glbsketch::SceneError& e) {
-        out.problem = tr("%1 cannot be shown. %2").arg(job.name, QString::fromUtf8(e.what()));
+        out.missing = Storyboard::missingFrom(job.scene, *out.model);
     } catch (const std::exception&) {   // no memory left for it
         out.problem = tr("%1 is too large for this computer.").arg(job.name);
     }
@@ -228,14 +220,14 @@ void SceneStore::take(const Job& job, const Drawn& drawn)
 {
     m_now.clear();
     // Not of a folder that is no more, nor of a file changed since: that one is asked for again.
-    if (const auto file = m_files.find(job.name); file != m_files.end() && file->version == job.version && pathOf(job.name) == job.path) {
+    if (const auto file = m_files.find(job.name); file != m_files.end() && file->version == job.version && Storyboard::scenePath(m_folder, job.name) == job.path) {
         file->model   = drawn.model;
         file->problem = drawn.problem;
         for (Job& waiting : m_jobs)
             if (waiting.name == job.name && waiting.version == job.version)
                 waiting.model = drawn.model;
         if (!drawn.image.isNull())
-            m_pictures.insert(job.key, {drawn.image, drawn.missing, job.version, describe(job.scene), job.area, job.frame, m_clock});
+            m_pictures.insert(job.key, {drawn.image, drawn.missing, job.version, Storyboard::describe(job.scene), job.area, job.frame, m_clock});
         forget();
         emit changed();
     }
@@ -247,7 +239,7 @@ void SceneStore::look()
     if (!m_folder.isEmpty() && m_watcher.directories().isEmpty() && QFileInfo(m_folder).isDir())
         m_watcher.addPath(m_folder);
     for (auto it = m_files.begin(); it != m_files.end(); ++it) {
-        const QString path = pathOf(it.key()), stamp = stampOf(path);
+        const QString path = Storyboard::scenePath(m_folder, it.key()), stamp = stampOf(path);
         if (!stamp.isEmpty() && !m_watcher.files().contains(path))   // a file replaced by another is not watched any more
             m_watcher.addPath(path);
         if (stamp == it->stamp)
@@ -258,6 +250,7 @@ void SceneStore::look()
         it->model.reset();
     }
     emit changed();   // the files there are may be others too
+    emit filesChanged();
 }
 
 void SceneStore::forget()

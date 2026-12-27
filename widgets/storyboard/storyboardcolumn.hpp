@@ -100,7 +100,7 @@ private:
     QComboBox*          m_like;
     QSpinBox *          m_pageWidth, *m_pageHeight, *m_marginTop, *m_marginRight, *m_marginBottom, *m_marginLeft, *m_dpi;
     QLabel*             m_canvas;
-    QSpinBox *          m_gaps, *m_side, *m_megapixels;
+    QSpinBox *          m_gaps, *m_endGap, *m_side, *m_megapixels;
     QPushButton *       m_cutButton, *m_remove;
     QLabel*             m_says;
     QTreeWidget*        m_pages;

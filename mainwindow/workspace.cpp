@@ -26,6 +26,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDirIterator>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
@@ -447,6 +448,14 @@ bool MainWindow::collectWorkspaceFiles(const QString &newWorkspacePath)
     for (const QFileInfo &script : scripts)
         if (!copyUnlessIdentical(script.absoluteFilePath(), newScripts.filePath(script.fileName())))
             return refuse(script.absoluteFilePath());
+
+    // The scenes, whole: one no panel shows yet is the author's too.
+    const QDir oldScenes(QDir(oldDir).filePath(Storyboard::k_scenesFolder)), newScenes(QDir(newDir).filePath(Storyboard::k_scenesFolder));
+    for (QDirIterator scene(oldScenes.path(), {QStringLiteral("*.glb")}, QDir::Files, QDirIterator::Subdirectories); scene.hasNext();) {
+        const QString source = scene.next(), dest = newScenes.filePath(oldScenes.relativeFilePath(source));
+        if (!QDir().mkpath(QFileInfo(dest).absolutePath()) || !copyUnlessIdentical(source, dest))
+            return refuse(source);
+    }
 
     // The workspace's own fonts, whole — a licence beside a font travels with it.
     const QDir oldFonts(QDir(oldDir).filePath(QString::fromLatin1(k_workspaceFontsFolder)));

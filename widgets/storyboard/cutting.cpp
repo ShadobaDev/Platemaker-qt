@@ -44,7 +44,8 @@ struct Stretch
     };
     QList<Run>    runs;
     QList<double> gaps;
-    bool          open = false;   //!< Nothing stands below it: its last page may end in empty room.
+    bool          open = false;   //!< Nothing stands below it: its last page may end in empty room,
+    double        end  = 0.0;     //!< and has so much of it at least, which is not changed as the gaps are.
 };
 
 //! A page being weighed: it ends in the gap after a run, @c share of it down.
@@ -91,6 +92,8 @@ Weighed weigh(const Stretch& s, const PageRules& rules, const QList<int>& sizes)
                 if (solid + gap * (1.0 - flex) > tallest)
                     break;
                 const bool   last = e == runs;
+                if (last && s.open)
+                    solid += s.end;
                 const double low = last ? 1.0 : k_besideCut, high = last ? 1.0 : 1.0 - k_besideCut;
                 const auto   take = [&](double height, double share, double scale, double empty = 0.0) {
                     if (height > tallest || height <= 0.0)
@@ -376,6 +379,7 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules)
 
         Stretch s;
         s.open = until + 1 == pages.size();
+        s.end  = s.open ? rules.endGap : 0.0;
         s.gaps.append(std::max(0.0, highest[first] - begin) * w);
         for (int p = first, from = first; p <= last; ++p) {
             const double gap = p < last ? highest[p + 1] - lowest[p] : endOf(pages[until]) - lowest[last];
@@ -386,7 +390,11 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules)
             from = p + 1;
         }
 
-        const Weighed plan = choose(s, rules, sizes);
+        Weighed plan = choose(s, rules, sizes);
+        if (plan.pages.isEmpty() && s.end > 0.0) {   // rather no room at the end than no pages
+            s.end = 0.0;
+            plan  = choose(s, rules, sizes);
+        }
         if (plan.pages.isEmpty()) {
             const Stretch::Run& run = s.runs[std::min<qsizetype>(plan.reached, s.runs.size() - 1)];
             cut.stuck               = {run.first, run.last};

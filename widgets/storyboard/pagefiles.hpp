@@ -1,16 +1,20 @@
 #pragma once
 
 #include "cutting.hpp"
+#include "sceneview.hpp"
 
 #include <QFont>
 #include <QHash>
 #include <QImage>
 #include <QJsonObject>
+#include <QRect>
 #include <QSize>
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <utility>
+#include <vector>
 
 /**
  * \brief The PSD files a chapter's pages are drawn on: which file is whose, what each was made from, and the guide in it.
@@ -36,17 +40,21 @@ inline constexpr QLatin1StringView k_records{"made-from.json"};
 [[nodiscard]] QStringList templatesFor(const Script::Document& script, const QString& stem);
 
 //! What @p page's file shows, its sizes in pixels of a strip @p width wide: @p canvas, which says everything of the canvas
-//! itself, and the panels with their words. Their numbers are not in it: a panel added on an earlier page changes nothing here.
-[[nodiscard]] QJsonObject contentsOf(const Script::Document& script, const Page& page, int width, const QString& canvas);
+//! itself, and the panels with their words and scenes. Their numbers are not in it: a panel added on an earlier page changes
+//! nothing here. @p bytesOf tells a scene's file from what it was before, by its name: its hash.
+[[nodiscard]] QJsonObject contentsOf(const Script::Document& script, const Page& page, int width, const QString& canvas,
+                                     const std::function<QString(const QString& scene)>& bytesOf = {});
 
 //! How two of contentsOf() differ.
 struct Changes
 {
     bool       canvas = false;
     bool       count  = false;   //!< There are more panels, or fewer.
-    QList<int> panels;           //!< Those that changed, counted on the page from 0.
+    QList<int>  panels;          //!< Those whose frame, words or description changed, counted on the page from 0,
+    QList<int>  views;           //!< and those that only show their scene otherwise.
+    QStringList scenes;          //!< The scenes whose files changed.
 
-    [[nodiscard]] bool any() const { return canvas || count || !panels.isEmpty(); }
+    [[nodiscard]] bool any() const { return canvas || count || !panels.isEmpty() || !views.isEmpty() || !scenes.isEmpty(); }
 };
 [[nodiscard]] Changes changesOf(const QJsonObject& was, const QJsonObject& now);
 
@@ -84,8 +92,23 @@ struct PageFile
 };
 
 //! The guide on @p page: its panels as the Storyboard page draws them, on a canvas of @p shape's margins, transparent but
-//! for them. RGBA, alpha not premultiplied. @p page is cut.
-[[nodiscard]] QImage guideOf(const Script::Document& script, const Page& page, const Shape& shape, const QFont& font);
+//! for them. RGBA, alpha not premultiplied. @p page is cut. Scenes are not on it but on layers of their own (sceneLayerOf());
+//! a panel whose scene is among @p unread says in words what it shows.
+[[nodiscard]] QImage guideOf(const Script::Document& script, const Page& page, const Shape& shape, const QFont& font, const QStringList& unread = {});
+
+/**
+ * \brief A panel's scene on a page's file: more of it than the frame shows, for one who draws the frame otherwise, under a
+ *        mask that leaves the frame of it.
+ */
+struct SceneLayer
+{
+    QRect              place;   //!< On the canvas.
+    QImage             image;   //!< RGBA, alpha not premultiplied; of the place's size.
+    std::vector<uchar> mask;    //!< A byte to a pixel of the image: 255 in the frame, 0 round it.
+};
+//! The scene of the panel @p placed on @p page, seen in @p model. @p page is cut.
+[[nodiscard]] SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape,
+                                      const glbsketch::Scene& model);
 
 //! Pages of the strip that are none of the storyboard's.
 struct Misfits

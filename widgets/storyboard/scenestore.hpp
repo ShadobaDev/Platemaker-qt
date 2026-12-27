@@ -56,9 +56,14 @@ public:
     };
     //! The scene @p name itself, for one who draws it: changed() tells when it is there.
     [[nodiscard]] Read model(const QString& name);
+    //! The scene in the file @p path, called @p name in what is said of it. Reads it now, from any thread.
+    [[nodiscard]] static Read readFile(const QString& path, const QString& name);
+    //! What is said of a scene @p name there is no file of.
+    [[nodiscard]] static QString notThere(const QString& name);
 
 signals:
-    void changed();   //!< A picture is drawn, or the files are not what they were.
+    void changed();        //!< A picture is drawn, or the files are not what they were.
+    void filesChanged();   //!< The files are not what they were.
 
 private:
     struct File
@@ -97,7 +102,6 @@ private:
     };
 
     [[nodiscard]] static Drawn draw(const Job& job, const std::stop_token& stop);   //!< On the worker.
-    [[nodiscard]] QString      pathOf(const QString& name) const;   //!< Empty for one that is not in the folder.
     //! What is known of @p name, watched from now on; null, and why in @p problem, when it cannot be shown.
     [[nodiscard]] File*        known(const QString& name, QString& problem);
     void                       ask(const Job& job);   //!< Before all others, unless it is being done.

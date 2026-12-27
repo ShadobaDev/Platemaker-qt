@@ -145,10 +145,16 @@ void StoryboardStrip::revealPage(int page)
     verticalScrollBar()->setValue(verticalScrollBar()->value() + int(shown({0.0, top, 1.0, 0.0}).top()) - m_room / 2);
 }
 
+double StoryboardStrip::end() const
+{
+    const bool cut = !m_pages.isEmpty() && m_pages.last().bottom;
+    return cut ? *m_pages.last().bottom : Storyboard::lengthOf(m_panels) + Storyboard::Frame{}.gap;
+}
+
 void StoryboardStrip::fitBars()
 {
-    // Below the last frame, room to drag it down.
-    const int down   = int(Storyboard::lengthOf(m_panels) * scale()) + m_room + viewport()->height() / 2;
+    // Below its end, room to drag the last frame or its cut down.
+    const int down   = int(end() * scale()) + m_room + viewport()->height() / 2;
     const int across = int(scale()) + 2 * m_room;
     verticalScrollBar()->setPageStep(viewport()->height());
     verticalScrollBar()->setSingleStep(m_room);
@@ -418,8 +424,7 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
     QPainter painter(viewport());
     painter.setRenderHint(QPainter::Antialiasing);
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Mid));
-    const double length = std::max(Storyboard::lengthOf(m_panels) + Storyboard::Frame{}.gap, viewport()->height() / scale());
-    painter.fillRect(shown({0.0, 0.0, 1.0, length}), k_paper);
+    painter.fillRect(shown({0.0, 0.0, 1.0, m_panels.isEmpty() ? viewport()->height() / scale() : end()}), k_paper);
 
     if (m_panels.isEmpty()) {
         painter.setPen(Storyboard::PanelLook{}.muted);

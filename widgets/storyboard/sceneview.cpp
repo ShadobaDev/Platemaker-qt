@@ -3,6 +3,7 @@
 #include <glbsketch/drawing.hpp>
 
 #include <QColor>
+#include <QDir>
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,12 @@ constexpr float  k_thinnest  = 1.0f;      //!< and never thinner than this, in p
 constexpr double k_mostPixels = 32e6;     //!< Drawn at once: a frame far from what its camera looks at gets a coarser picture.
 
 constexpr double k_half = 3.14159265358979 / 180.0 / 2.0;   //!< Half of a degree, in radians.
+
+constexpr double k_widestStraight = 170.0, k_widestBent = 360.0;   //!< The most glbsketch's lenses take in, in degrees.
+constexpr double k_rounding       = 1e-6;                          //!< Of a proportion.
+
+//! How much of a guide's colour the shade and the grid get; its lines get all.
+constexpr double k_pencilShade = 0.25, k_pencilGrid = 0.5;
 
 const QColor k_ink(0x2a, 0x2c, 0x36), k_shade(0xcf, 0xd1, 0xdf), k_grid(0x7f, 0xb4, 0xe0), k_ground(0xff, 0xff, 0xff);
 
@@ -50,6 +57,17 @@ float widened(Lens lens, float width, double by)
     return width;
 }
 
+//! How many times as large a picture widened() has an answer for.
+double mostTimes(Lens lens, float width)
+{
+    switch (lens) {
+    case Lens::Straight: return std::tan(k_widestStraight * k_half) / std::tan(width * k_half);
+    case Lens::Panorama: return k_widestBent / width;
+    case Lens::Fisheye: return 1.0 / std::sin(width * k_half / 2.0);
+    }
+    return 1.0;
+}
+
 QRgb mixed(QRgb under, QRgb over, int share)
 {
     const auto one = [share](int a, int b) { return a + (b - a) * share / 255; };
@@ -57,6 +75,37 @@ QRgb mixed(QRgb under, QRgb over, int share)
 }
 
 }  // namespace
+
+QString scenePath(const QString& folder, const QString& name)
+{
+    const QString clean = QDir::cleanPath(name);
+    if (folder.isEmpty() || clean.isEmpty() || QDir::isAbsolutePath(clean) || clean == QLatin1StringView("..") || clean.startsWith(QLatin1StringView("../")))
+        return {};
+    return QDir(folder).filePath(clean);
+}
+
+QStringList scenesOf(const Script::Document& script)
+{
+    QStringList files;
+    for (const Script::Page& page : script.pages)
+        for (const Script::Text& text : page.texts)
+            if (const QString file = text.scene.file(); !file.isEmpty() && !files.contains(file))
+                files << file;
+    return files;
+}
+
+QString describe(const Script::Scene& scene)
+{
+    QStringList parts;
+    for (const Script::Entry& e : scene.meta)
+        if (e.key != Script::k_area)
+            parts << e.key + u'=' + e.value;
+    for (const Script::Scene::Version& v : scene.versions)
+        parts << v.of + u'@' + v.version;
+    for (const QString& thing : scene.hidden)
+        parts << u'-' + thing;
+    return parts.join(u'\n');
+}
 
 glbsketch::Shot shotOf(const Script::Scene& scene, const glbsketch::Scene& model, double aspect)
 {
@@ -88,6 +137,14 @@ glbsketch::Shot shotOf(const Script::Scene& scene, const glbsketch::Scene& model
     camera.width         = float(number(scene, Script::k_takesIn, camera.width));
     camera.keepVerticals = says(scene, Script::k_verticals, Script::k_yes);
     return shot;
+}
+
+QStringList missingFrom(const Script::Scene& scene, const glbsketch::Scene& model)
+{
+    QStringList out;
+    for (const std::string& name : glbsketch::missingNames(model, shotOf(scene, model, 1.0)))
+        out << QString::fromStdString(name);
+    return out;
 }
 
 void setShot(Script::Scene& scene, const glbsketch::Shot& shot)
@@ -152,6 +209,7 @@ Behind behind(const glbsketch::Shot& shot, const QRectF& area, QSizeF frame)
     const double has     = 2.0 * (fisheye ? std::hypot(across, down) : std::max(across, down));
     Behind       out{shot, {2.0 * across, 2.0 * down}, {across - middle.x(), down - middle.y()}};
     out.shot.camera.width = widened(shot.camera.lens, shot.camera.width, has / had);
+    out.fits              = has / had <= mostTimes(shot.camera.lens, shot.camera.width) * (1.0 + k_rounding);
     return out;
 }
 
@@ -171,20 +229,29 @@ QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, con
     options.grid     = look.grid > 0.0;
     if (options.grid)
         options.gridEvery = float(look.grid);
-    options.line     = std::max(k_thinnest, float(k_lineShare * frame.width() * scale));
+    options.line     = std::max(k_thinnest, float(look.line > 0.0 ? look.line : k_lineShare * frame.width() * scale));
     const auto drawing = glbsketch::draw(model, whole.shot, options, std::move(stop));
     if (!drawing)
         return {};
 
-    QImage     image(std::min(pixels(frame.width()), options.width), std::min(pixels(frame.height()), options.height), QImage::Format_RGB32);
+    const bool alone = look.pencil.isValid();
+    QImage     image(std::min(pixels(frame.width()), options.width), std::min(pixels(frame.height()), options.height),
+                     alone ? QImage::Format_ARGB32 : QImage::Format_RGB32);
     const int  left = std::clamp(int(std::lround(whole.frame.x() * scale)), 0, options.width - image.width()),
                top  = std::clamp(int(std::lround(whole.frame.y() * scale)), 0, options.height - image.height());
-    const QRgb ground = k_ground.rgb(), shade = k_shade.rgb(), grid = k_grid.rgb(), ink = k_ink.rgb();
+    const QRgb ground = k_ground.rgb(), shade = k_shade.rgb(), grid = k_grid.rgb(), ink = k_ink.rgb(), pencil = look.pencil.rgb();
+    const auto through = [](std::uint8_t part, double strength) { return 1.0 - strength * part / 255.0; };   // of what is under it
     for (int y = 0; y < image.height(); ++y) {
         auto*             line = reinterpret_cast<QRgb*>(image.scanLine(y));
         const std::size_t from = std::size_t(top + y) * std::size_t(options.width) + std::size_t(left);
         for (int x = 0; x < image.width(); ++x) {
             const std::size_t at = from + std::size_t(x);
+            if (alone) {
+                const double clear = (look.shade ? through(drawing->shade[at], k_pencilShade) : 1.0) * (options.grid ? through(drawing->grid[at], k_pencilGrid) : 1.0)
+                                     * through(drawing->ink[at], 1.0);
+                line[x] = qRgba(qRed(pencil), qGreen(pencil), qBlue(pencil), int(std::lround(255.0 * (1.0 - clear))));
+                continue;
+            }
             QRgb              c  = look.shade ? mixed(ground, shade, drawing->shade[at]) : ground;
             if (options.grid)
                 c = mixed(c, grid, drawing->grid[at]);

@@ -326,8 +326,8 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
 - [~] **Storyboard a chapter before drawing it.** The script's panels are laid out on a strip, and the accepted storyboard
   is cut into page templates to draw on. An optional step before *Pages*. The script has panels already, and the
   *Storyboard* page lays them out as frames, cuts them into pages and makes a PSD of each.
-  - A panel shows a 3D scene, its camera, lens, light and what is left out set by hand (*Edit scene*). To come:
-    the scenes on the pages' *Guide* layer, in packages and with *Save As*; tools for the assistant. Figures posed in Platemaker come later.
+  - A panel shows a 3D scene, its camera, lens, light and what is left out set by hand (*Edit scene*). The scenes are
+    on layers of the pages' PSDs, in packages and taken along by *Save As*. To come: tools for the assistant. Figures posed in Platemaker come later.
 
 ## MAJOR — next: 2.0.0
 

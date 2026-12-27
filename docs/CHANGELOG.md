@@ -13,7 +13,8 @@ Requires libplatemaker **0.7.3**.
   pages** ends each page between two panels, never through one, near that height and within your drawing program's
   limits. It uses the sizes of your canvas profiles before new ones. Drag a cut line to move it.
 - **A PSD to draw on for each page of the storyboard.** **Make PSD files** writes them beside the workspace: the canvas with its margins,
-  and the panels with their words on a layer of their own, *Guide*. A page of a new size gets its canvas profile. The list of
+  and the panels with their words on a layer of their own, *Guide*. A panel's 3D scene is a layer too, larger than its frame, under a mask that can
+  be switched off. A page of a new size gets its canvas profile. The list of
   pages says which files are outdated and why, and a file changed in another program is never written over.
 - **3D scenes in the storyboard's frames, to draw over.** **Add scene…** takes a GLB file, and the panel shows it as lines and shadow,
   seen from outside, at eye level, from below, from above or close. A larger frame uncovers more of it, and a scene exported again is drawn again.

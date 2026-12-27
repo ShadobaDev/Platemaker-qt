@@ -72,6 +72,7 @@ struct PageRules
     int        longestSide   = 16384;     //!< The drawing program's limits, margins included: a side,
     double     megapixels    = 134.0;     //!< and the whole canvas, in millions of pixels.
     double     gapChange     = 0.05;      //!< How much a page's gaps may change, for it to be of a size there is.
+    int        endGap        = 480;       //!< Below the chapter's last panel, to its end: at least so much, but where the limits do not let it.
     QList<int> sizes;                     //!< The heights there are canvas profiles for.
 
     //! The tallest page the limits let through; 0 when none is.

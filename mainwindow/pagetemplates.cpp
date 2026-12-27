@@ -9,6 +9,7 @@
 #include "history.hpp"
 #include "pagefiles.hpp"
 #include "project.hpp"
+#include "scenestore.hpp"
 #include "scriptstore.hpp"
 
 #include <platemaker/core/template_generator/template_generator.hpp>
@@ -36,9 +37,9 @@ using Storyboard::PageFile;
 
 namespace {
 
-const QString k_storyboardKey = QStringLiteral("storyboard/");   //!< The advisory's, with the project's uid.
+const QString k_storyboardKey = QStringLiteral("storyboard/");   //!< The advisories', with the project's uid.
+const QString k_scenesKey     = QStringLiteral("scenes/");
 const QString k_guideLayer    = QStringLiteral("Guide");
-constexpr double k_guideOpacity = 0.6;   //!< Enough to draw by and to draw over.
 
 //! The folder of the file @p path (under the templates folder), in the folder @p templates.
 QString folderOf(const QString &templates, const QString &path)
@@ -59,6 +60,26 @@ QSize pictureSize(const QString &path)
         size.transpose();
     known.insert(path, {changed, size});
     return size;
+}
+
+//! The hash of the file @p path, empty for none; read again only when the file changes.
+QString hashOf(const QString &path)
+{
+    struct Known { QDateTime changed; qint64 size; QString sha256; };
+    static QHash<QString, Known> known;
+    const QFileInfo              file(path);
+    if (path.isEmpty() || !file.exists())
+        return {};
+    if (const auto it = known.constFind(path); it != known.cend() && it->changed == file.lastModified() && it->size == file.size())
+        return it->sha256;
+    QString sha256;
+    try {
+        sha256 = QString::fromStdString(FileMetaData::computeFileSha256(path.toStdString()));
+    } catch (const std::exception &) {   // being written: asked again when it is
+        return {};
+    }
+    known.insert(path, {file.lastModified(), file.size(), sha256});
+    return sha256;
 }
 
 }  // namespace
@@ -105,12 +126,14 @@ CanvasProfile MainWindow::canvasFor(int projectIndex, const Storyboard::Shape &p
     return made;
 }
 
-//! What a page's file is made of: its canvas profile (as the file is written) and what it shows.
-static QJsonObject contentsWith(CanvasProfile canvas, const Script::Document &script, const Storyboard::Page &page, const Storyboard::Shape &shape)
+//! What a page's file is made of: its canvas profile (as the file is written) and what it shows, its scenes from the folder @p scenes.
+static QJsonObject contentsWith(CanvasProfile canvas, const Script::Document &script, const Storyboard::Page &page, const Storyboard::Shape &shape,
+                                const QString &scenes)
 {
     canvas.dpi = shape.dpi;
     return Storyboard::contentsOf(script, page, shape.width,
-                                  QString::fromStdString(TemplateGenerator::templateSignature(canvas, Platemaker::Models::TemplateFormat::Psd)));
+                                  QString::fromStdString(TemplateGenerator::templateSignature(canvas, Platemaker::Models::TemplateFormat::Psd)),
+                                  [&](const QString &scene) { return hashOf(Storyboard::scenePath(scenes, scene)); });
 }
 
 QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document &script) const
@@ -147,7 +170,7 @@ QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document
             file.state = PageFile::State::Outdated;
             file.why   = tr("not known what it was made from");
         } else {
-            const Storyboard::Changes changes = height ? Storyboard::changesOf(record->contents, contentsWith(canvas, script, page, shape)) : Storyboard::Changes{true};
+            const Storyboard::Changes changes = height ? Storyboard::changesOf(record->contents, contentsWith(canvas, script, page, shape, scenesFolder())) : Storyboard::Changes{true};
             file.state = changes.any() ? PageFile::State::Outdated : PageFile::State::UpToDate;
             QStringList why;
             if (changes.canvas)
@@ -156,6 +179,9 @@ QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document
                 why << tr("panels added or removed");
             for (const int panel : changes.panels)
                 why << tr("panel %1").arg(page.first + panel + 1);
+            for (const int panel : changes.views)
+                why << tr("panel %1's view").arg(page.first + panel + 1);
+            why += changes.scenes;
             file.why = why.join(QStringLiteral(", "));
         }
     }
@@ -188,7 +214,7 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
     Script::follow(script, scriptStripOf(idx));   // as the Storyboard page shows it
     const Storyboard::Shape shape     = Storyboard::shapeOf(script, canvasesOf(idx).first);
     const auto              pages     = Storyboard::pagesOf(script);
-    const QString           templates = templatesFolder();
+    const QString           templates = templatesFolder(), scenes = scenesFolder();
     Script::Document        named     = script;   // a file that is another chapter's is not this one's to name after
     const QList<PageFile>   files     = pageFilesOf(idx, script);
     for (int p = 0; p < pages.size(); ++p)
@@ -206,7 +232,7 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
         if (!height)
             continue;
         const CanvasProfile canvas = canvasFor(idx, shape, *height);
-        jobs.push_back({p, canvas, paths[p], contentsWith(canvas, script, pages[p], shape), {}});
+        jobs.push_back({p, canvas, paths[p], contentsWith(canvas, script, pages[p], shape, scenes), {}});
         const QString folder = folderOf(templates, paths[p]);
         if (!QDir().mkpath(folder)) {
             QMessageBox::critical(this, tr("PSD files"), tr("Cannot create the folder:\n%1").arg(QDir::toNativeSeparators(folder)));
@@ -221,8 +247,11 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
     // --- Made on a worker; the window waits, and can cancel -----------------------------------------
     const Platemaker::Models::OutputProfile unused;   // the generator asks for one and reads nothing of it
     const QFont                             letters = font();
+    const auto                              placed  = Storyboard::layOut(script);
+    QStringList                             unlike;   // panels without their scene, or not all of it
     const Outcome out = behindProgress(this, tr("Making %n PSD file(s)…", nullptr, int(jobs.size())),
         [&](const Progress &progress, const Platemaker::Infrastructure::CancellationToken *cancel) {
+            QHash<QString, SceneStore::Read> models;   // by the scene's name
             for (std::size_t j = 0; j < jobs.size(); ++j) {
                 if (cancel->isCancelled())
                     return false;
@@ -235,12 +264,38 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
                         || record->sha256.toStdString() != FileMetaData::computeFileSha256(file.toStdString()))
                         job.path = Storyboard::freeBeside(templates, job.path);
                 }
-                const QImage guide = Storyboard::guideOf(script, pages[job.page], shape, letters);
+                // Each panel's scene on a layer of its own, under the guide.
+                std::vector<Storyboard::SceneLayer>            pictures;
+                std::vector<Platemaker::Core::TemplateLayer>   layers;
+                QStringList                                    unread;
+                for (int p = pages[job.page].first; p <= pages[job.page].last; ++p) {
+                    if (cancel->isCancelled())
+                        return false;
+                    const Script::Scene &scene = script.pages[placed[p].page].texts[placed[p].text].scene;
+                    const QString        name  = scene.file();
+                    if (name.isEmpty())
+                        continue;
+                    if (!models.contains(name))
+                        models.insert(name, SceneStore::readFile(Storyboard::scenePath(scenes, name), name));
+                    const SceneStore::Read &read = models[name];
+                    if (!read.model) {
+                        unread << name;
+                        unlike << tr("Panel %1: %2").arg(p + 1).arg(read.problem);
+                        continue;
+                    }
+                    const Storyboard::SceneLayer &made = pictures.emplace_back(Storyboard::sceneLayerOf(script, placed[p], pages[job.page], shape, *read.model));
+                    layers.push_back({tr("Scene %1").arg(p + 1).toStdString(), made.place.left(), made.place.top(), made.place.width(), made.place.height(),
+                                      made.image.constBits(), 1.0, made.mask.data()});
+                    if (const QStringList missing = Storyboard::missingFrom(scene, *read.model); !missing.isEmpty())
+                        unlike << tr("Panel %1: not in %2: %3.").arg(QString::number(p + 1), name, missing.join(QStringLiteral(", ")));
+                }
+                const QImage guide = Storyboard::guideOf(script, pages[job.page], shape, letters, unread);
+                layers.push_back({k_guideLayer.toStdString(), 0, 0, guide.width(), guide.height(), guide.constBits()});
                 CanvasProfile canvas = job.canvas;
                 canvas.dpi           = shape.dpi;
                 auto options         = TemplateGenerator::optionsFor(canvas);
                 options.format       = Platemaker::Models::TemplateFormat::Psd;   // a PNG has no layers
-                options.layers       = {{k_guideLayer.toStdString(), 0, 0, guide.width(), guide.height(), guide.constBits(), k_guideOpacity}};
+                options.layers       = std::move(layers);
                 job.sha256 = QString::fromStdString(
                     TemplateGenerator{}.generate(canvas, unused, QDir(templates).filePath(job.path).toStdString(), options));
                 progress(j + 1, jobs.size());
@@ -311,6 +366,8 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
         logAction(LogLevel::Info, told);
         statusBar()->showMessage(told, k_noticeMs);
     }
+    if (!unlike.isEmpty())
+        problems << tr("Some scenes are not on the pages as the storyboard has them:") + u'\n' + unlike.join(u'\n');
     if (!beside.isEmpty())
         problems << tr("Changed outside Platemaker, or not made by it, so the new files are beside the old ones: %1").arg(beside.join(QStringLiteral(", ")));
     if (!problems.isEmpty())
@@ -336,6 +393,31 @@ void MainWindow::refreshStoryboardAdvisory(int projectIndex)
     const auto   &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
     const QString uid     = QString::fromStdString(project.uid);
     const Script::Document script = m_scripts.document(uid);
+    const auto openStoryboard = [this, uid] {
+        const int at = projectIndexForUid(uid);
+        openProjectDock(at);
+        if (Project *widget = projectWidget(at))
+            widget->showOwnPage(QLatin1StringView(Project::k_storyboardPage));
+    };
+
+    QStringList gone;
+    for (const QString &scene : Storyboard::scenesOf(script))
+        if (const QString file = Storyboard::scenePath(scenesFolder(), scene); file.isEmpty() || !QFileInfo::exists(file))
+            gone << scene;
+    if (gone.isEmpty()) {
+        m_advisories->clear(k_scenesKey + uid);
+    } else {
+        Advisory a;
+        a.level      = Advisory::Level::Warning;
+        a.text       = tr("Scenes missing");
+        a.detail     = tr("%1: panels of the storyboard show scenes that are not in the workspace's scenes folder. Rendering is unaffected.\n\n%2")
+                           .arg(QString::fromStdString(project.name), gone.join(QStringLiteral("\n")));
+        a.actionText = tr("Open the storyboard");
+        a.projectUid = uid;
+        a.action     = openStoryboard;
+        m_advisories->raise(k_scenesKey + uid, a);
+    }
+
     QList<std::pair<QString, QSize>> strip;
     QStringList                      names;
     if (!Storyboard::pagesOf(script).isEmpty())   // else no picture's size is asked for
@@ -362,11 +444,6 @@ void MainWindow::refreshStoryboardAdvisory(int projectIndex)
                        .arg(QString::fromStdString(project.name), lines.join(QStringLiteral("\n")));
     a.actionText = tr("Open the storyboard");
     a.projectUid = uid;
-    a.action     = [this, uid] {
-        const int at = projectIndexForUid(uid);
-        openProjectDock(at);
-        if (Project *widget = projectWidget(at))
-            widget->showOwnPage(QLatin1StringView(Project::k_storyboardPage));
-    };
+    a.action     = openStoryboard;
     m_advisories->raise(k_storyboardKey + uid, a);
 }

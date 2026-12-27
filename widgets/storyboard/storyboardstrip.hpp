@@ -91,6 +91,7 @@ private:
     [[nodiscard]] QPointF onStrip(QPointF shown) const { return (shown - origin()) / scale(); }
     [[nodiscard]] Hit     hitAt(QPointF at) const;
     void                  zoomAt(double zoom, QPointF at);
+    [[nodiscard]] double  end() const;   //!< Where the strip ends: at its last page's cut, or with none a gap below its last panel.
     void                  fitBars();
     void                  drag(QPointF at, bool alone);
     void                  endDrag(bool keep);

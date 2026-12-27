@@ -30,7 +30,7 @@ constexpr double k_roundFrame = 0.5;           //!< So much of a frame's shorter
 constexpr double k_sceneLine  = 3.0 / 1600;    //!< A scene's lines, of the strip's width: 3 px on one 1600 wide.
 
 const QString k_canvasKey(QStringLiteral("canvas")), k_panelsKey(QStringLiteral("panels")), k_frameKey(QStringLiteral("frame")),
-    k_borderKey(QStringLiteral("border")), k_showsKey(QStringLiteral("shows")), k_wordsKey(QStringLiteral("words")),
+    k_borderKey(QStringLiteral("border")), k_showsKey(QStringLiteral("shows")),
     k_sceneKey(QStringLiteral("scene")), k_viewKey(QStringLiteral("view")), k_fileKey(QStringLiteral("file")), k_areaKey(QStringLiteral("area")),
     k_projectKey(QStringLiteral("project")), k_shaKey(QStringLiteral("sha256")), k_contentsKey(QStringLiteral("contents"));
 
@@ -117,17 +117,13 @@ QJsonObject contentsOf(const Script::Document& script, const Page& page, int wid
         const Script::Page& box  = script.pages[placed[p].page];
         const int           text = placed[p].text;
         const QRectF        r    = placed[p].rect;
-        QJsonArray          words;
         const auto          measured = [width](const QRectF& place) {
             QJsonArray out;
             for (const double v : {place.left(), place.top(), place.width(), place.height()})
                 out.append(int(std::lround(v * width)));
             return out;
         };
-        for (int t = text + 1; t < text + Script::panelSize(box, text); ++t)
-            if (Script::valueOf(box.texts[t].meta, Script::k_keptOut) != Script::k_yes && !box.texts[t].text.isEmpty())
-                words.append(Script::valueOf(box.texts[t].meta, Script::k_speaker) + u'\n' + box.texts[t].text);
-        QJsonObject panel{{k_frameKey, measured(r.translated(0.0, -top))}, {k_borderKey, placed[p].frame.border}, {k_showsKey, box.texts[text].text}, {k_wordsKey, words}};
+        QJsonObject panel{{k_frameKey, measured(r.translated(0.0, -top))}, {k_borderKey, placed[p].frame.border}, {k_showsKey, box.texts[text].text}};
         if (const Script::Scene& scene = box.texts[text].scene; !scene.file().isEmpty())
             panel.insert(k_sceneKey, QJsonObject{{k_fileKey, scene.file()}, {k_viewKey, describe(scene)}, {k_areaKey, measured(areaOf(box.texts[text]))},
                                                  {k_shaKey, bytesOf ? bytesOf(scene.file()) : QString()}});
@@ -215,8 +211,6 @@ QImage guideOf(const Script::Document& script, const Page& page, const Shape& sh
         const QList<Placed> placed = layOut(script);
         for (int p = page.first; p <= page.last; ++p)
             panels.drawPanel(placed[p], p + 1);
-        for (int p = page.first; p <= page.last; ++p)
-            panels.drawWords(placed[p]);
     }
     image.convertTo(QImage::Format_RGBA8888);
     return image;

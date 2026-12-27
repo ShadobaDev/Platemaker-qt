@@ -36,7 +36,7 @@ struct ScenePicture
 
 /**
  * \brief Draws the storyboard's panels, on the Storyboard page's strip and on a page's guide layer alike: a frame with
- *        its number and what the panel shows, and its words as balloons.
+ *        its number and what the panel shows; on the strip its words too, as balloons.
  *
  * The words are of about the size the Balloon tool letters in, so a frame with too little room for them is seen.
  */

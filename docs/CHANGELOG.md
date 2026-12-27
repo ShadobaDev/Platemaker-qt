@@ -13,7 +13,7 @@ Requires libplatemaker **0.7.3**.
   pages** ends each page between two panels, never through one, near that height and within your drawing program's
   limits. It uses the sizes of your canvas profiles before new ones. Drag a cut line to move it.
 - **A PSD to draw on for each page of the storyboard.** **Make PSD files** writes them beside the workspace: the canvas with its margins,
-  and the panels with their words on a layer of their own, *Guide*. A panel's 3D scene is a layer too, larger than its frame, under a mask that can
+  and the panels' frames on a layer of their own, *Guide*. A panel's 3D scene is a layer too, larger than its frame, under a mask that can
   be switched off. A page of a new size gets its canvas profile. The list of
   pages says which files are outdated and why, and a file changed in another program is never written over.
 - **3D scenes in the storyboard's frames, to draw over.** **Add scene…** takes a GLB file, and the panel shows it as lines and shadow,
@@ -25,6 +25,11 @@ Requires libplatemaker **0.7.3**.
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with
   the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.
 - **A script before the art.** *Create script* works in a project with no pages yet, and starts with a panel to describe.
+
+### Fixed
+
+- **A PSD template opens in Procreate with its layers.** Since 1.5.0 Procreate showed it as one flat layer. Make the
+  templates you have again in **Profiles → Templates…**.
 
 ## [1.7.1] — 25.12.2026
 

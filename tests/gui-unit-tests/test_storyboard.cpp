@@ -459,7 +459,7 @@ TEST(PageFiles, AFileSaysWhatChangedSinceItWasMade)
 
     Script::Document now = d;
     now.pages[1].texts[1].text = QStringLiteral("Who is there?");
-    EXPECT_EQ(changesOf(made, second(now)).panels, QList<int>{0}) << "its words";
+    EXPECT_FALSE(changesOf(made, second(now)).any()) << "its words are not on the file";
     now                  = d;
     now.pages[1].texts[0].text = QStringLiteral("B");
     EXPECT_EQ(changesOf(made, second(now)).panels, QList<int>{0}) << "what it shows";
@@ -494,13 +494,18 @@ TEST(PageFiles, AFileSaysWhatChangedSinceItWasMade)
 }
 
 /**
- * \brief The guide is as large as the page's canvas and transparent but for the panels, each where it stands on the page.
+ * \brief The guide is as large as the page's canvas and transparent but for the panels, each where it stands on the page. Their
+ *        words are not on it.
  */
 TEST(PageFiles, TheGuideShowsThePagesPanelsWhereTheyStand)
 {
     const Script::Document d = chapter(2);
     const Shape            shape;
     const QImage           guide = guideOf(d, pagesOf(d)[1], shape, QFont());
+    Script::Document       silent = d;
+    ASSERT_FALSE(silent.pages[1].texts[1].text.isEmpty());
+    silent.pages[1].texts[1].text.clear();
+    EXPECT_EQ(guide, guideOf(silent, pagesOf(silent)[1], shape, QFont()));
     ASSERT_EQ(guide.size(), QSize(1600 + 600, 2560 + 600));
     ASSERT_EQ(guide.format(), QImage::Format_RGBA8888);
     const auto alpha = [&](int x, int y) { return qAlpha(guide.pixel(x, y)); };

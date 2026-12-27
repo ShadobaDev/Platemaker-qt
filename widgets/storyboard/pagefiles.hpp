@@ -40,8 +40,8 @@ inline constexpr QLatin1StringView k_records{"made-from.json"};
 [[nodiscard]] QStringList templatesFor(const Script::Document& script, const QString& stem);
 
 //! What @p page's file shows, its sizes in pixels of a strip @p width wide: @p canvas, which says everything of the canvas
-//! itself, and the panels with their words and scenes. Their numbers are not in it: a panel added on an earlier page changes
-//! nothing here. @p bytesOf tells a scene's file from what it was before, by its name: its hash.
+//! itself, and the panels with what they show and their scenes. Neither their words nor their numbers are in it: the words are not
+//! on the file, and a panel added on an earlier page changes nothing here. @p bytesOf tells a scene's file from what it was before, by its name: its hash.
 [[nodiscard]] QJsonObject contentsOf(const Script::Document& script, const Page& page, int width, const QString& canvas,
                                      const std::function<QString(const QString& scene)>& bytesOf = {});
 
@@ -50,7 +50,7 @@ struct Changes
 {
     bool       canvas = false;
     bool       count  = false;   //!< There are more panels, or fewer.
-    QList<int>  panels;          //!< Those whose frame, words or description changed, counted on the page from 0,
+    QList<int>  panels;          //!< Those whose frame or description changed, counted on the page from 0,
     QList<int>  views;           //!< and those that only show their scene otherwise.
     QStringList scenes;          //!< The scenes whose files changed.
 
@@ -91,8 +91,8 @@ struct PageFile
     [[nodiscard]] bool wanted() const { return state != State::UpToDate && state != State::Drawn; }
 };
 
-//! The guide on @p page: its panels as the Storyboard page draws them, on a canvas of @p shape's margins, transparent but
-//! for them. RGBA, alpha not premultiplied. @p page is cut. Scenes are not on it but on layers of their own (sceneLayerOf());
+//! The guide on @p page: its panels as the Storyboard page draws them but for their words, which are lettered on the finished
+//! art, on a canvas of @p shape's margins, transparent but for them. RGBA, alpha not premultiplied. @p page is cut. Scenes are not on it but on layers of their own (sceneLayerOf());
 //! a panel whose scene is among @p unread says in words what it shows.
 [[nodiscard]] QImage guideOf(const Script::Document& script, const Page& page, const Shape& shape, const QFont& font, const QStringList& unread = {});
 

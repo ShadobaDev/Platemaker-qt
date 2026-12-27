@@ -5,8 +5,11 @@
 #include "stripdiff.hpp"
 
 #include <QByteArray>
+#include <QColor>
 #include <QStringList>
 #include <QWidget>
+
+#include <utility>
 
 class QSplitter;
 class SceneForm;
@@ -40,6 +43,10 @@ public:
 
     //! Gives panel @p panel the scene @p file, as Storyboard::setScene() does.
     void setScene(int panel, const QString& file);
+
+    //! Lights up a change the author did not make: the frames of @p panels, and in the script the text-boxes @p texts
+    //! (page-box, text-box); framed for @p frameMs, as Flash::overWidget().
+    void flash(const QList<int>& panels, const QList<std::pair<int, int>>& texts, const QColor& colour, int frameMs);
 
 signals:
     void edited(const Script::Document& script, const QString& undoText);

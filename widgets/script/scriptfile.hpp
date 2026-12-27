@@ -74,8 +74,8 @@ inline constexpr QLatin1StringView k_grid{"grid"};            //!< scene: the pe
 //! panel's. None while that is the frame.
 inline constexpr QLatin1StringView k_area{"area"};
 inline constexpr QLatin1StringView k_of{"of"};                //!< version: the thing it is of.
-inline constexpr std::array<QLatin1StringView, 5> k_starts{QLatin1StringView("whole"), QLatin1StringView("eye"), QLatin1StringView("low"),
-                                                           QLatin1StringView("above"), QLatin1StringView("close")};
+inline constexpr std::array<QLatin1StringView, 4> k_starts{QLatin1StringView("whole"), QLatin1StringView("eye"), QLatin1StringView("low"),
+                                                           QLatin1StringView("above")};
 inline constexpr std::array<QLatin1StringView, 3> k_lenses{QLatin1StringView("straight"), QLatin1StringView("panorama"),
                                                            QLatin1StringView("fisheye")};
 

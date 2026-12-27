@@ -1131,6 +1131,9 @@ private:
     void saveScriptSchema();
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.
     void replaceScript(const QString &projectUid, Script::Document script, const QString &undoText);
+    //! Brings the project's storyboard into view and lights up the frames of its @p panels there, and in the script beside
+    //! them its text-boxes @p texts, as showScriptChange() does.
+    void showStoryboardChange(int projectIndex, const QList<int> &panels, const QList<std::pair<int, int>> &texts, const QColor &colour, int frameMs);
     //! Brings the project's script into view (beside the strip, if the strip shows it there) and lights up its
     //! text-boxes @p texts (page-box, text-box) in @p colour, framed for @p frameMs: a change the author did not
     //! make, shown as it happens.

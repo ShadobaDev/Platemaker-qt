@@ -1,5 +1,6 @@
 #include "storyboardstrip.hpp"
 
+#include "flash.hpp"
 #include "panelpainter.hpp"
 #include "scenestore.hpp"
 #include "scrollsync.hpp"
@@ -119,11 +120,48 @@ void StoryboardStrip::pick(int panel, bool reveal)
 {
     m_picked = panel >= 0 && panel < m_panels.size() ? panel : -1;
     viewport()->update();
-    if (!reveal || m_picked < 0)
-        return;
-    const QRectF r = shown(m_panels[m_picked].rect);
+    if (reveal && m_picked >= 0)
+        this->reveal(m_picked);
+}
+
+void StoryboardStrip::reveal(int panel)
+{
+    const QRectF r = shown(m_panels[panel].rect);
     if (r.top() < 0 || r.bottom() > viewport()->height())   // its top a little below the view's
         verticalScrollBar()->setValue(verticalScrollBar()->value() + int(r.top()) - m_room);
+}
+
+void StoryboardStrip::flash(const QList<int>& panels, const QColor& colour, int frameMs)
+{
+    for (const auto& [panel, mark] : std::as_const(m_marks))
+        delete mark;
+    m_marks.clear();
+    for (const int p : panels) {
+        if (p < 0 || p >= m_panels.size())
+            continue;
+        if (m_marks.isEmpty())
+            reveal(p);
+        auto* mark = new QWidget(viewport());
+        mark->setAttribute(Qt::WA_TransparentForMouseEvents);
+        m_marks.append({p, mark});
+        Flash::overWidget(mark, colour, frameMs);
+    }
+    placeMarks();
+}
+
+void StoryboardStrip::placeMarks()
+{
+    for (const auto& [panel, mark] : std::as_const(m_marks)) {
+        mark->setVisible(panel < m_panels.size());
+        if (panel < m_panels.size())
+            mark->setGeometry(shown(m_panels[panel].rect).toAlignedRect());
+    }
+}
+
+void StoryboardStrip::scrollContentsBy(int dx, int dy)
+{
+    QAbstractScrollArea::scrollContentsBy(dx, dy);
+    placeMarks();
 }
 
 QPointF StoryboardStrip::origin() const
@@ -161,6 +199,7 @@ void StoryboardStrip::fitBars()
     verticalScrollBar()->setRange(0, std::max(0, down - viewport()->height()));
     horizontalScrollBar()->setPageStep(viewport()->width());
     horizontalScrollBar()->setRange(0, std::max(0, across - viewport()->width()));
+    placeMarks();
 }
 
 void StoryboardStrip::resizeEvent(QResizeEvent* event)
@@ -442,9 +481,6 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
     for (int p = 0; p < m_panels.size(); ++p)
         if (shown(m_panels[p].rect).intersects(view))
             panels.drawPanel(m_panels[p], p + 1);
-    // Over every frame: a balloon may reach out of its own.
-    for (const Storyboard::Placed& panel : std::as_const(m_panels))
-        panels.drawWords(panel);
     for (int p = 0; p < m_pages.size(); ++p)
         drawCut(painter, p);
 

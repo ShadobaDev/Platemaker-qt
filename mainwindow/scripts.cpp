@@ -680,6 +680,17 @@ void MainWindow::showScriptChange(int projectIndex, const QList<std::pair<int, i
         editor->flash(texts, colour, frameMs);
 }
 
+void MainWindow::showStoryboardChange(int projectIndex, const QList<int> &panels, const QList<std::pair<int, int>> &texts,
+                                      const QColor &colour, int frameMs)
+{
+    openProjectDock(projectIndex);
+    Project *const project = projectWidget(projectIndex);
+    project->showOwnPage(QLatin1StringView(Project::k_storyboardPage));
+    refreshStoryboard(projectIndex);   // it may have been in front already, with the script as it was
+    if (auto *storyboard = project->findChild<StoryboardPage *>())
+        storyboard->flash(panels, texts, colour, frameMs);
+}
+
 void MainWindow::importScript(const QString &projectUid)
 {
     const QString path = QFileDialog::getOpenFileName(this, tr("Import Script"), defaultDialogDir(),

@@ -4,18 +4,18 @@
 #include "storyboard.hpp"
 
 #include <QAbstractScrollArea>
+#include <QColor>
 #include <QTimer>
 
 #include <optional>
+#include <utility>
 
 class SceneStore;
 
 /**
- * \brief The storyboard, drawn: each panel's frame with its number, what it shows and its words, moved and resized by
- *        hand.
+ * \brief The storyboard, drawn: each panel's frame with its number and what it shows, moved and resized by hand.
  *
- * It shows a script it is given and says the script an edit makes (edited()); keeping it is its owner's. The words are
- * drawn as balloons of about the size the Balloon tool letters in, so a frame with too little room for them is seen.
+ * It shows a script it is given and says the script an edit makes (edited()); keeping it is its owner's.
  *
  * A frame is dragged by its inside and resized by its edges, sticking to the strip's sides and middle; Alt moves or
  * resizes it alone (Storyboard::move()), Esc takes a drag back. The arrows move the picked one. The wheel scrolls, with Ctrl it
@@ -43,6 +43,8 @@ public:
     [[nodiscard]] int picked() const { return m_picked; }
     //! Picks panel @p panel (-1: none), and with @p reveal scrolls to it.
     void pick(int panel, bool reveal);
+    //! Lights up the frames of @p panels, as Flash::overWidget() does, the first of them scrolled to; what is picked stays.
+    void flash(const QList<int>& panels, const QColor& colour, int frameMs);
     void revealPage(int page);   //!< Scrolls to where page @p page (of Storyboard::pagesOf()) begins.
 
     [[nodiscard]] double zoom() const { return m_zoom; }
@@ -60,6 +62,7 @@ protected:
     bool event(QEvent* event) override;   //!< Esc is a drag's before any shortcut's.
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void scrollContentsBy(int dx, int dy) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -92,7 +95,9 @@ private:
     [[nodiscard]] Hit     hitAt(QPointF at) const;
     void                  zoomAt(double zoom, QPointF at);
     [[nodiscard]] double  end() const;   //!< Where the strip ends: at its last page's cut, or with none a gap below its last panel.
+    void                  reveal(int panel);   //!< Scrolls to it, unless all of it is seen.
     void                  fitBars();
+    void                  placeMarks();        //!< Each over its panel's frame.
     void                  drag(QPointF at, bool alone);
     void                  endDrag(bool keep);
     void                  take(const Script::Document& script);
@@ -110,6 +115,7 @@ private:
     double              m_zoom = 1.0;
     int                 m_picked = -1;
     std::optional<Drag> m_drag;
+    QList<std::pair<int, QWidget*>> m_marks;   //!< flash()'s: a panel, and what lies over its frame. The viewport's; kept till the next ones.
     QTimer              m_dragScroll;       //!< Scrolls while a frame is held near the view's edge.
     int                 m_dragStep = 0;
     std::optional<QPoint> m_panFrom;        //!< The middle button's last point.

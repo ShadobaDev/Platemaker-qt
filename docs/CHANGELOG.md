@@ -7,7 +7,7 @@ Requires libplatemaker **0.7.3**.
 ### Added
 
 - **A storyboard, before drawing.** The new **Storyboard** page lays the script's panels out as frames on a strip, the
-  script beside them, with each panel's words drawn about as large as balloons will be. Drag a frame to move it, its
+  script beside them. Drag a frame to move it, its
   edges to resize it: what is below follows (**Alt** leaves it in place). The storyboard is kept in the script.
 - **The storyboard cut into pages.** Set the page you draw on (its size, margins and resolution) beside the strip, and **Cut into
   pages** ends each page between two panels, never through one, near that height and within your drawing program's

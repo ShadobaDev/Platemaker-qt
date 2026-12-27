@@ -126,7 +126,7 @@ glbsketch::Shot shotOf(const Script::Scene& scene, const glbsketch::Scene& model
         shot.camera.yaw   = float(number(scene, Script::k_yaw, 0.0));
         shot.camera.pitch = float(number(scene, Script::k_pitch, 0.0));
     } else {
-        static_assert(int(glbsketch::Start::Whole) == 0 && int(glbsketch::Start::Close) == int(Script::k_starts.size()) - 1);
+        static_assert(int(glbsketch::Start::Whole) == 0 && int(glbsketch::Start::Above) == int(Script::k_starts.size()) - 1);
         const int start = placeAmong(Script::k_starts, Script::valueOf(scene.meta, Script::k_start), int(glbsketch::Start::EyeLevel));
         shot            = glbsketch::startingShot(model, glbsketch::Start(start), float(aspect), shot);
     }

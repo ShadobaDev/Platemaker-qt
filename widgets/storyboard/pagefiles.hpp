@@ -91,8 +91,8 @@ struct PageFile
     [[nodiscard]] bool wanted() const { return state != State::UpToDate && state != State::Drawn; }
 };
 
-//! The guide on @p page: its panels as the Storyboard page draws them but for their words, which are lettered on the finished
-//! art, on a canvas of @p shape's margins, transparent but for them. RGBA, alpha not premultiplied. @p page is cut. Scenes are not on it but on layers of their own (sceneLayerOf());
+//! The guide on @p page: its panels as the Storyboard page draws them, on a canvas of @p shape's margins, transparent but
+//! for them. RGBA, alpha not premultiplied. @p page is cut. Scenes are not on it but on layers of their own (sceneLayerOf());
 //! a panel whose scene is among @p unread says in words what it shows.
 [[nodiscard]] QImage guideOf(const Script::Document& script, const Page& page, const Shape& shape, const QFont& font, const QStringList& unread = {});
 

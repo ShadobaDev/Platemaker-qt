@@ -196,7 +196,7 @@
       <xs:annotation>
         <xs:documentation>
           Where the camera begins, while "at" does not say it: "whole" the scene from outside, the wall in front hidden;
-          "eye" somebody in it at eye level (the default); "low"; "above"; "close" their face.
+          "eye" somebody in it at eye level (the default); "low"; "above".
         </xs:documentation>
       </xs:annotation>
       <xs:simpleType>
@@ -205,7 +205,6 @@
           <xs:enumeration value="eye"/>
           <xs:enumeration value="low"/>
           <xs:enumeration value="above"/>
-          <xs:enumeration value="close"/>
         </xs:restriction>
       </xs:simpleType>
     </xs:attribute>

@@ -33,7 +33,6 @@ SceneChoice::SceneChoice(SceneStore* scenes, QWidget* parent) : QWidget(parent),
         {tr("Eye level"), tr("Somebody in the scene, as one standing by sees them.")},
         {tr("Low"), tr("From near the floor, looking up.")},
         {tr("From above"), tr("From over a head, looking down.")},
-        {tr("Close"), tr("Their face.")},
     }};
     for (std::size_t i = 0; i < starts.size(); ++i) {
         auto* b = new QToolButton;
@@ -79,8 +78,8 @@ SceneChoice::SceneChoice(SceneStore* scenes, QWidget* parent) : QWidget(parent),
     rows->setContentsMargins(0, 0, 0, 0);
     rows->addWidget(m_scene);
     rows->addWidget(from);
-    rows->addWidget(joinButtons(m_starts.first(3), "row"));
-    rows->addWidget(joinButtons(m_starts.sliced(3), "row"));
+    rows->addWidget(joinButtons(m_starts.first(2), "row"));
+    rows->addWidget(joinButtons(m_starts.sliced(2), "row"));
     rows->addLayout(both);
     rows->addWidget(m_sceneSays);
     connect(scenes, &SceneStore::changed, this, &SceneChoice::refresh);

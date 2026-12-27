@@ -162,6 +162,12 @@ void StoryboardPage::setScene(int panel, const QString& file)
         emit edited(script, tr("Show %1 in panel %2").arg(file).arg(panel + 1));
 }
 
+void StoryboardPage::flash(const QList<int>& panels, const QList<std::pair<int, int>>& texts, const QColor& colour, int frameMs)
+{
+    QTimer::singleShot(0, this, [this, panels, colour, frameMs] { m_strip->flash(panels, colour, frameMs); });   // after showEvent()'s zoom
+    m_editor->flash(texts, colour, frameMs);
+}
+
 void StoryboardPage::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);

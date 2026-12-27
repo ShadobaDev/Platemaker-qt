@@ -274,6 +274,23 @@ def main():
         # The script onto the strip: a page written ahead bound, a text made a balloon, another said in it too.
         # Its page as a storyboard's, while it is bound to no page of the strip; then the script as it was.
         b.call("script_write", {"project": PROJECT, "script": SCRIPT})
+        b.call("show", {"project": PROJECT, "view": "script"})
+        framed = SCRIPT.replace("<panel>", '<panel height="80%" gap="10%">')
+        text, _, _ = b.call("script_write", {"project": PROJECT, "script": framed})
+        front = json.loads(b.call("view")[0]).get("view")
+        check("1 text(s) and panel(s) added or changed" in text and "Another frame: panel 1." in text and front == "storyboard",
+              "script_write tells a frame changed and shows it on the storyboard", (text, front))
+        text, _, _ = b.call("script_write", {"project": PROJECT, "script": framed.replace('height="80%" gap="10%"', 'gap="10%" height="80%"')})
+        check("0 text(s) and panel(s) added or changed" in text, "the order of attributes is no change", text)
+        staged = framed.replace("A and B at", '<scene file="none.glb" start="low"/>A and B at')
+        text, _, _ = b.call("script_write", {"project": PROJECT, "script": staged})
+        check("1 text(s) and panel(s) added or changed" in text and "seen otherwise: panel 1." in text and "frame" not in text,
+              "script_write tells a scene changed", text)
+        b.call("script_write", {"project": PROJECT, "script": SCRIPT})
+        text, _, _ = b.call("script_write", {"project": PROJECT, "script": SCRIPT.replace("Who?", "Who is it?")})
+        front = json.loads(b.call("view")[0]).get("view")
+        check("1 text(s)" in text and front == "script", "script_write shows changed words in the script", (text, front))
+        b.call("script_write", {"project": PROJECT, "script": SCRIPT})
         b.call("show", {"project": PROJECT, "view": "storyboard"})
         b.call("press", {"place": "storyboardCut"})
         wait_for(lambda: ' cut="' in b.call("script_read", {"project": PROJECT})[0])

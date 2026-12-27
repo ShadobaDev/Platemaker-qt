@@ -22,7 +22,7 @@ inline const QColor k_paper(0xff, 0xff, 0xff);
 struct PanelLook
 {
     QBrush ground = QColor(0xec, 0xee, 0xf1);   //!< Inside a frame; Qt::NoBrush: what is under it.
-    QColor line   = QColor(0x20, 0x20, 0x20);   //!< Its border, its number, the balloons.
+    QColor line   = QColor(0x20, 0x20, 0x20);   //!< Its border and its number.
     QColor muted  = QColor(0x77, 0x7c, 0x85);   //!< What it shows, told.
 };
 
@@ -36,9 +36,7 @@ struct ScenePicture
 
 /**
  * \brief Draws the storyboard's panels, on the Storyboard page's strip and on a page's guide layer alike: a frame with
- *        its number and what the panel shows; on the strip its words too, as balloons.
- *
- * The words are of about the size the Balloon tool letters in, so a frame with too little room for them is seen.
+ *        its number and what the panel shows. Not its words: they are lettered on the finished art.
  */
 struct PanelPainter
 {
@@ -52,7 +50,6 @@ struct PanelPainter
     std::function<ScenePicture(const Script::Text& panel, double width)> sceneOf = {};
 
     void drawPanel(const Placed& placed, int number) const;
-    void drawWords(const Placed& placed) const;   //!< Over every frame: a balloon may reach out of its own.
 
 private:
     [[nodiscard]] QRectF shown(const QRectF& onStrip) const { return {origin + onStrip.topLeft() * scale, onStrip.size() * scale}; }

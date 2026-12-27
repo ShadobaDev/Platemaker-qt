@@ -36,7 +36,8 @@ public:
     //! The scenes are the GLB files in @p folder (empty: there is none).
     void setFolder(const QString& folder);
     [[nodiscard]] QString     folder() const { return m_folder; }
-    [[nodiscard]] QStringList files() const;   //!< By name.
+    [[nodiscard]] QStringList files() const { return filesIn(m_folder); }   //!< By name.
+    [[nodiscard]] static QStringList filesIn(const QString& folder);
 
     struct Shown
     {

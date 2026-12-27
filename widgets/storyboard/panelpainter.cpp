@@ -77,4 +77,22 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
     painter.restore();
 }
 
+QImage pictureOf(const Script::Document& script, int first, int last, int longest, const QFont& font,
+                 const std::function<ScenePicture(const Script::Text& panel, double width)>& sceneOf)
+{
+    const QList<Placed> panels = layOut(script).sliced(first, last - first + 1);
+    QRectF              seen;
+    for (const Placed& p : panels)
+        seen |= p.rect.adjusted(-k_line, -k_line, k_line, k_line);
+    const double scale = longest / std::max(seen.width(), seen.height());
+    QImage       image((seen.size() * scale).toSize().expandedTo({1, 1}), QImage::Format_RGB32);
+    image.fill(k_paper);
+    QPainter           painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const PanelPainter drawn{painter, script, font, -seen.topLeft() * scale, scale, {}, sceneOf};
+    for (qsizetype p = 0; p < panels.size(); ++p)
+        drawn.drawPanel(panels[p], first + int(p) + 1);
+    return image;
+}
+
 }  // namespace Storyboard

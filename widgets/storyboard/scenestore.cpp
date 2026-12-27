@@ -74,10 +74,10 @@ void SceneStore::setFolder(const QString& folder)
         m_watcher.addPath(m_folder);
 }
 
-QStringList SceneStore::files() const
+QStringList SceneStore::filesIn(const QString& folder)
 {
-    return m_folder.isEmpty() ? QStringList()
-                              : QDir(m_folder).entryList({QStringLiteral("*.glb")}, QDir::Files | QDir::Readable, QDir::Name | QDir::IgnoreCase);
+    return folder.isEmpty() ? QStringList()
+                            : QDir(folder).entryList({QStringLiteral("*.glb")}, QDir::Files | QDir::Readable, QDir::Name | QDir::IgnoreCase);
 }
 
 QString SceneStore::notThere(const QString& name)

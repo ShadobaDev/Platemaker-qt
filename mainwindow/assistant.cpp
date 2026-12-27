@@ -432,4 +432,5 @@ void MainWindow::registerAssistantTools()
     registerAssistantStyleTools();
     registerAssistantPageTools();
     registerAssistantProfileTools();
+    registerAssistantSceneTools();
 }

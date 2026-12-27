@@ -37,11 +37,12 @@ QJsonObject McpTools::text(const QString& text, bool error)
     return {{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}}, {"isError", error}};
 }
 
-QJsonObject McpTools::image(const QByteArray& png)
+QJsonObject McpTools::image(const QByteArray& png, const QString& said)
 {
-    return {{"content", QJsonArray{QJsonObject{{"type", "image"},
-                                               {"data", QString::fromLatin1(png.toBase64())},
-                                               {"mimeType", "image/png"}}}}};
+    QJsonArray content{QJsonObject{{"type", "image"}, {"data", QString::fromLatin1(png.toBase64())}, {"mimeType", "image/png"}}};
+    if (!said.isEmpty())
+        content.append(QJsonObject{{"type", "text"}, {"text", said}});
+    return {{"content", content}};
 }
 
 QString McpTools::declare(const QByteArray& manifest)

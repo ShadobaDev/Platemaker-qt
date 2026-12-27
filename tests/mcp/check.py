@@ -3,10 +3,12 @@ demo, and what it changed read back. Exits 1 if any check fails.
 
 Usage: python -I tests/mcp/check.py --exe <build>/Platemaker.exe [--work DIR]
 """
+import base64
 import json
 import os
 import re
 import shutil
+import struct
 import sys
 import time
 from pathlib import Path
@@ -32,6 +34,29 @@ CENSOR_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"
               '<g class="platemaker-coverage" opacity="0"><rect width="1600" height="900" fill="black"/></g></svg>')
 CENSOR = {"uid": "ov-censor", "sha256": "", "xFrac": 0.1, "yFrac": 0.1, "wFrac": 0.8, "enabled": True,
           "blend": "Normal", "role": "Censor", "censor": "Pixelate", "censorSizeFrac": 0.06}
+
+
+def glb(boxes):
+    """A GLB file of blocks: name -> (lowest corner, highest corner), in metres, z up as Platemaker tells them."""
+    corners, nodes, meshes, views, accessors = b"", [], [], [], []
+    for name, (low, high) in boxes.items():
+        # Six faces of two triangles; a GLB has y up, so its (x, y, z) is Platemaker's (x, -z, y) read back.
+        points = [(low[0] if x == 0 else high[0], low[1] if y == 0 else high[1], low[2] if z == 0 else high[2])
+                  for x, y, z in ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))]
+        faces = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+        data = b"".join(struct.pack("<3f", points[i][0], points[i][2], -points[i][1])
+                        for f in faces for i in (f[0], f[1], f[2], f[0], f[2], f[3]))
+        views.append({"buffer": 0, "byteOffset": len(corners), "byteLength": len(data)})
+        accessors.append({"bufferView": len(views) - 1, "componentType": 5126, "count": len(data) // 12, "type": "VEC3",
+                          "min": [low[0], low[2], -high[1]], "max": [high[0], high[2], -low[1]]})
+        meshes.append({"primitives": [{"attributes": {"POSITION": len(accessors) - 1}}]})
+        nodes.append({"name": name, "mesh": len(meshes) - 1})
+        corners += data
+    head = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes,
+                       "meshes": meshes, "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(corners)}]}).encode()
+    head += b" " * (-len(head) % 4)
+    body = struct.pack("<II", len(head), 0x4E4F534A) + head + struct.pack("<II", len(corners), 0x004E4942) + corners
+    return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body
 
 
 def check(ok, what, detail=""):
@@ -286,6 +311,39 @@ def main():
         text, _, _ = b.call("script_write", {"project": PROJECT, "script": staged})
         check("1 text(s) and panel(s) added or changed" in text and "seen otherwise: panel 1." in text and "frame" not in text,
               "script_write tells a scene changed", text)
+
+        # The scenes there are, what is in one, and a panel's picture: as it is, and with a scene only tried.
+        folder = workspace.parent / "scenes"
+        folder.mkdir(exist_ok=True)
+        (folder / "room.glb").write_bytes(glb({"floor": ((0, 0, -0.1), (4, 3, 0)), "Mara@sits": ((1, 1, 0), (1.5, 1.5, 1.3)),
+                                               "Mara@stands": ((1, 1, 0), (1.5, 1.5, 1.7))}))
+        (folder / "broken.glb").write_bytes(b"glTF")
+        told = json.loads(b.call("scenes")[0])
+        check(Path(told["folder"]) == folder and [s["file"] for s in told["scenes"]] == ["broken.glb", "room.glb"]
+              and told["notThere"][0]["file"] == "none.glb" and told["notThere"][0]["shownBy"][0]["panels"] == [1],
+              "scenes lists the files, and one a panel names that is not there", told)
+        things = json.loads(b.call("scenes", {"file": "room.glb"})[0])["things"]
+        check([t["name"] + "@" + t.get("version", "") for t in things] == ["floor@", "Mara@sits", "Mara@stands"]
+              and all(abs(x - y) < 0.002 for x, y in zip(things[2]["from"] + things[2]["to"], (1, 1, 0, 1.5, 1.5, 1.7))),
+              "scenes tells what is in one, z up", things)
+        check(b.call("scenes", {"file": "broken.glb"})[1] and b.call("scenes", {"file": "../demo.platemaker.json"})[1],
+              "scenes refuses a file that is no scene, or not in the folder")
+
+        def picture(**arguments):
+            _, error, answer = b.call("storyboard_picture", {"project": PROJECT, **arguments})
+            parts = {c["type"]: c for c in answer["content"]}
+            png = base64.b64decode(parts["image"]["data"]) if "image" in parts else b""
+            return error, parts.get("text", {}).get("text", ""), png
+        error, text, png = picture(panel=1)
+        check(not error and png[:4] == b"\x89PNG" and "none.glb is not in" in text, "storyboard_picture tells a scene is not there", text)
+        error, text, tried = picture(panel=1, scene='<scene file="room.glb" start="above"><version of="Mara">stands</version><hidden>piano</hidden></scene>')
+        check(not error and tried != png and ' at="' in text and "start=" not in text and "only tried" in text and "Not in room.glb: piano" in text,
+              "storyboard_picture tries a scene and gives its camera in numbers", text)
+        element = text[text.index("<scene"):text.index("</scene>") + len("</scene>")]
+        check(element in picture(panel=1, scene=element)[1], "the element it gives, tried, is the same camera", element)
+        check(picture(panel=1)[2] == png and "none.glb" in b.call("script_read", {"project": PROJECT})[0], "a scene tried is not written")
+        check(picture(panel=2)[0] and picture(panel=1, scene="room.glb")[0] and picture(panel=1, scene='<scene file="room.glb" start="close"/>')[0],
+              "storyboard_picture refuses a panel there is not, and what is no scene element")
         b.call("script_write", {"project": PROJECT, "script": SCRIPT})
         text, _, _ = b.call("script_write", {"project": PROJECT, "script": SCRIPT.replace("Who?", "Who is it?")})
         front = json.loads(b.call("view")[0]).get("view")

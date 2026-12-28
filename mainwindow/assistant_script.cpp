@@ -2,6 +2,7 @@
 // assistant.cpp.
 
 #include "importdiff.hpp"
+#include "assistant.hpp"
 #include "mainwindow.hpp"
 #include "mcpcontrol.hpp"
 #include "mcpserver.hpp"
@@ -176,7 +177,12 @@ void MainWindow::registerAssistantScriptTools()
             answer += QStringLiteral("\nAnother frame: panel %1.").arg(frames.join(QStringLiteral(", ")));
         if (!scenes.isEmpty())
             answer += QStringLiteral("\nAnother scene, or seen otherwise: panel %1. Nobody has looked at them yet: call storyboard_picture for each, and aim again "
-                                     "those where the one the panel is about is not seen, small in a corner or cut.").arg(scenes.join(QStringLiteral(", ")));
+                                     "those where the one the panel is about is not seen, small in a corner or cut. When you are done, tell the user "
+                                     "three things: what you made the scene with (Blender, Sculta or Platemaker's script) and why that; which panels are "
+                                     "not yet as the script has them; and what would make the next scene better. On this computer: %2 If Blender is "
+                                     "not found, advise them to install it, or Sculta, and say what for: both are free, Blender does the most, Sculta is made "
+                                     "for assistants.")
+                          .arg(scenes.join(QStringLiteral(", ")), Assistant::sceneMakers());
         if (!removed.isEmpty())
             answer += QStringLiteral("\nRemoved:\n") + removed.join(QLatin1Char('\n'));
         if (const QStringList problems = scriptProblems(reading.problems); !problems.isEmpty())

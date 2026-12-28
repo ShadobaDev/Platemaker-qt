@@ -23,6 +23,10 @@ inline QString compact(const QJsonObject& o)
     return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
 }
 
+//! Whether Blender and Sculta are on this computer, and where, to make a 3D scene with. Looked for by the program: an assistant
+//! may not look about in the computer's folders, and has to know what to advise the user to install.
+[[nodiscard]] QString sceneMakers();
+
 //! The strings of the array @p v: the uids a tool is given.
 inline QStringList uidsOf(const QJsonValue& v)
 {

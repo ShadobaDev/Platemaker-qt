@@ -143,7 +143,7 @@
       "name": "scene_guide",
       "title": "read how a 3D scene is made",
       "kind": "read",
-      "description": "How to make a 3D scene Platemaker can use, and how to aim a panel's camera at it: the file, its sizes and axes, how things are named, two versions of one thing (a door open and shut, a person sitting and standing), a simple person, and an example in Python that writes such a file with nothing else installed. Read it before you make or change a GLB file.",
+      "description": "How to make a 3D scene Platemaker can use, and how to aim a panel's camera at it: what to make it with (which of Blender and Sculta is on this computer, and a Python script of Platemaker's that has simple people ready), the file, its sizes and axes, how things are named, two versions of one thing (a door open and shut, a person sitting and standing), a simple person. Read it before you make or change a GLB file.",
       "inputSchema": {"type": "object", "properties": {}}
     },
     {

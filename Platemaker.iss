@@ -53,7 +53,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Main executable - restartreplace in case the file is locked (e.g. held by AV)
 Source: "{#MyInstallDir}\bin\{#MyAppExeName}"; DestDir: "{app}\bin"; Flags: ignoreversion restartreplace uninsrestartdelete
 ; Everything else in bin\
-Source: "{#MyInstallDir}\bin\*"; DestDir: "{app}\bin"; Flags: ignoreversion recursesubdirs
+Source: "{#MyInstallDir}\bin\*"; DestDir: "{app}\bin"; Excludes: "\assistant\*"; Flags: ignoreversion recursesubdirs
+; What the AI assistant makes a 3D scene with: imported, not to be changed
+Source: "{#MyInstallDir}\bin\assistant\*"; DestDir: "{app}\bin\assistant"; Attribs: readonly; Flags: ignoreversion overwritereadonly uninsremovereadonly
 
 ; Qt plugins
 Source: "{#MyInstallDir}\plugins\*"; DestDir: "{app}\plugins"; Flags: ignoreversion recursesubdirs

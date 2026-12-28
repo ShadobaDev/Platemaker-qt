@@ -31,6 +31,7 @@ qt_add_executable(Platemaker
     app/appstyle/appstyle.cpp app/appstyle/appstyle.hpp
     app/apptheme/apptheme.cpp app/apptheme/apptheme.hpp
     app/accent/accent.cpp app/accent/accent.hpp
+    app/programfile/programfile.hpp
 
     # MainWindow — class split across per-concern .cpp (same MainWindow class).
     # Each .ui lives next to its .cpp, so AUTOUIC resolves ui_*.h by default.
@@ -244,6 +245,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app/appstyle
     ${CMAKE_CURRENT_SOURCE_DIR}/app/apptheme
     ${CMAKE_CURRENT_SOURCE_DIR}/app/accent
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/programfile
     ${CMAKE_CURRENT_SOURCE_DIR}/mainwindow
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/project
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/history
@@ -582,6 +584,20 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${_pm_app_credits}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/credits"
     COMMENT "Copying credits/ (SBOM + licences) next to the executable"
+    VERBATIM
+)
+
+# assistant/: what the AI assistant reads from the disk, the script it makes a 3D scene's people with (scene_guide tells
+# where it is). Read-only once installed: it is imported, not changed. A changed script links the program anew, so
+# that the copy beside it is new as well.
+set(_pm_scene_example "${CMAKE_CURRENT_SOURCE_DIR}/mcp/scene_example.py")
+install(FILES "${_pm_scene_example}" DESTINATION "${CMAKE_INSTALL_BINDIR}/assistant"
+    PERMISSIONS OWNER_READ GROUP_READ WORLD_READ)
+set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS "${_pm_scene_example}")
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assistant"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_pm_scene_example}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assistant"
+    COMMENT "Copying the assistant's script next to the executable"
     VERBATIM
 )
 

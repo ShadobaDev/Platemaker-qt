@@ -2,10 +2,10 @@
 #include "ui_aboutdialog.h"
 
 #include "licencedialog.hpp"
+#include "programfile.hpp"
 
 #include <QApplication>
 #include <QDesktopServices>
-#include <QDir>
 #include <QFileInfo>
 #include <QMargins>
 #include <QPixmap>
@@ -49,16 +49,9 @@ QString orUnknown(QString v)
     return v.isEmpty() ? QStringLiteral("unknown") : v;
 }
 
-// A file of credits/, which ships beside the program. On Linux the program may be started through a link
-// (/usr/bin/platemaker, an AppImage's AppRun), and Qt then may name the link's folder: ask for the file itself.
 QString creditsFile(const QString& name)
 {
-#ifdef Q_OS_LINUX
-    const QString folder = QFileInfo(QStringLiteral("/proc/self/exe")).canonicalPath();
-#else
-    const QString folder = QCoreApplication::applicationDirPath();
-#endif
-    return QDir(folder).filePath(QStringLiteral("credits/") + name);
+    return programFile(QStringLiteral("credits/") + name);
 }
 
 // The licence-text file in credits/licenses/ for the rows the GUI itself knows — Platemaker, the lib and

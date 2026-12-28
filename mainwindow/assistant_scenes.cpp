@@ -4,6 +4,7 @@
 #include "mainwindow.hpp"
 #include "mcpserver.hpp"
 #include "panelpainter.hpp"
+#include "programfile.hpp"
 #include "scenestore.hpp"
 #include "scriptfile.hpp"
 #include "storyboard.hpp"
@@ -13,10 +14,12 @@
 #include <QBuffer>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +36,19 @@ constexpr double k_toldMetres  = 1000.0;  //!< Parts of a metre a place is told 
 //! Across a frame and down it: where it is asked what is seen there. ponytail: each look goes through all of the scene's triangles; a function
 //! of glbsketch that answers many at once, when more of them are needed or scenes grow large.
 constexpr int    k_looks       = 20;
+
+//! Blender on this computer, or empty. Its Windows installer leaves the PATH alone, a folder for each version.
+QString blenderHere()
+{
+    QString found = QStandardPaths::findExecutable(QStringLiteral("blender"));
+#ifdef Q_OS_WIN
+    const QDir versions(qEnvironmentVariable("ProgramFiles") + QStringLiteral("/Blender Foundation"));
+    for (const QString& version : versions.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed))
+        if (const QString program = versions.filePath(version + QStringLiteral("/blender.exe")); found.isEmpty() && QFileInfo(program).isFile())
+            found = program;
+#endif
+    return QDir::fromNativeSeparators(found);
+}
 
 QJsonArray placeOf(const glbsketch::Vec3& p)
 {
@@ -123,6 +139,15 @@ Script::Scene sceneIn(const QString& xml, QString& why)
 
 } // namespace
 
+QString Assistant::sceneMakers()
+{
+    const auto told = [](const QString& name, const QString& program) {
+        return program.isEmpty() ? QStringLiteral("%1: not found.").arg(name) : QStringLiteral("%1: `%2`.").arg(name, program);
+    };
+    return told(QStringLiteral("Blender"), blenderHere()) + QLatin1Char(' ')
+         + told(QStringLiteral("Sculta"), QDir::fromNativeSeparators(QStandardPaths::findExecutable(QStringLiteral("sculta"))));
+}
+
 void MainWindow::registerAssistantSceneTools()
 {
     McpTools& tools = m_assistant->tools();
@@ -177,10 +202,12 @@ void MainWindow::registerAssistantSceneTools()
     });
 
     tools.bind(QStringLiteral("scene_guide"), [](const QJsonObject&, const McpTools::Peer&) {
-        QFile guide(QStringLiteral(":/mcp/scene-guide.md")), example(QStringLiteral(":/mcp/scene-example.py"));
-        if (!guide.open(QIODevice::ReadOnly) || !example.open(QIODevice::ReadOnly))
+        QFile guide(QStringLiteral(":/mcp/scene-guide.md"));
+        if (!guide.open(QIODevice::ReadOnly))
             return McpTools::text(QStringLiteral("The guide is missing."), true);
-        return McpTools::text(QString::fromUtf8(guide.readAll() + "\n```python\n" + example.readAll() + "```\n"));
+        return McpTools::text(QString::fromUtf8(guide.readAll())
+                                  .replace(QStringLiteral("{found}"), Assistant::sceneMakers())
+                                  .replace(QStringLiteral("{folder}"), programFile(QStringLiteral("assistant"))));
     });
 
     tools.bind(QStringLiteral("storyboard_picture"), [this](const QJsonObject& a, const McpTools::Peer&) {

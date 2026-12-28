@@ -331,11 +331,14 @@ def main():
               "scenes refuses a file that is no scene, or not in the folder")
 
         guide, error, _ = b.call("scene_guide")
-        example = guide[guide.index("```python\n") + len("```python\n"):guide.rindex("```")] if "```python" in guide else ""
-        made = subprocess.run([sys.executable, "-", str(folder / "example.glb")], input=example, capture_output=True, text=True, encoding="utf-8")
+        example = re.search(r"`([^`]*scene_example\.py)`", guide)   # the script beside the program under test
+        made = subprocess.run([sys.executable, example[1] if example else "", str(folder / "example.glb")], capture_output=True, text=True, encoding="utf-8")
         things = json.loads(b.call("scenes", {"file": "example.glb"})[0] if made.returncode == 0 else "{}").get("things", [])
+        makers = re.search(r"\*\*Blender: (not found|`[^`]+`)\. Sculta: (not found|`[^`]+`)\.\*\*", guide)
+        check(makers and all(m == "not found" or Path(m.strip("`")).is_file() for m in makers.groups()),
+              "scene_guide tells what there is to make a scene with", makers)
         check(not error and {t.get("version") for t in things if t["name"] == "Mara"} == {"sits", "stands"},
-              "scene_guide's example writes a scene Platemaker reads", made.stderr or things)
+              "the script scene_guide tells of writes a scene Platemaker reads", made.stderr or things)
         (folder / "example.glb").unlink(missing_ok=True)
 
         def picture(**arguments):

@@ -1,5 +1,7 @@
-"""An example scene_guide gives: writes a scene for Platemaker with nothing but Python. The functions are to be kept, the scene at the end changed."""
-import json, math, struct, sys
+"""Simple solids and people for a 3D scene of Platemaker, and a GLB file written with nothing but Python.
+For an AI assistant (its tool scene_guide tells how): import it, in Blender's Python too. The scene at the end is an example, made by
+python scene_example.py <folder>/kitchen.glb"""
+import json, math, os, struct, sys
 
 things = {}   # a thing's name: its triangles, each three (corner, normal). Metres, z up, as Platemaker tells them.
 
@@ -76,25 +78,36 @@ def save(path):
     head = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes,
                        "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(data)}]}).encode()
     head += b" " * (-len(head) % 4)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "wb") as f:
         f.write(struct.pack("<5I", 0x46546C67, 2, 28 + len(head) + len(data), len(head), 0x4E4F534A) + head + struct.pack("<2I", len(data), 0x004E4942) + data)
+
+def into_blender():
+    """In Blender: the things made so far become objects of its scene, to be exported with what else is there."""
+    import bpy
+    for name, triangles in things.items():
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata([p for t in triangles for p, _ in t], [], [(i, i + 1, i + 2) for i in range(0, 3 * len(triangles), 3)])
+        mesh.normals_split_custom_set([n for t in triangles for _, n in t])
+        bpy.context.collection.objects.link(bpy.data.objects.new(name, mesh))
 
 def camera(stands, looks_at):
     """The attributes of a scene element that looks from one point at another."""
     x, y, z = sub(looks_at, stands)
     return 'at="%g %g %g" yaw="%.1f" pitch="%.1f"' % (*stands, math.degrees(math.atan2(x, y)), math.degrees(math.atan2(z, math.hypot(x, y))))
 
-# The scene itself: a room 4 by 3, seen from the front, where y is lowest.
-box("floor", (0, 0, -.1), (4, 3, 0))
-box("back wall", (0, 3, 0), (4, 3.1, 2.6))
-box("left wall", (-.1, 0, 0), (0, 3, 2.6))
-box("table", (1, 1.6, .71), (2.4, 2.3, .75))
-for x in (1.05, 2.3):
-    for y in (1.65, 2.2):
-        box("table", (x, y, 0), (x + .05, y + .05, .71))   # one thing of many parts: the same name
-box("stool", (1.5, 1.0, .41), (1.86, 1.36, .45))
-box("stool", (1.64, 1.14, 0), (1.72, 1.22, .41))
-person("Mara@sits", 1.68, 1.2, 0, SITS)        # at the table, her back to the front
-person("Mara@stands", 3.2, 1.2, -90, STANDS)   # beside it, looking to the left
-save(sys.argv[1])   # the file, in the folder the scenes tool tells
-print("Mara's face:", camera((2.6, 1.9, 1.3), (1.68, 1.28, 1.2)))
+if __name__ == "__main__":
+    # The scene itself: a room 4 by 3, seen from the front, where y is lowest.
+    box("floor", (0, 0, -.1), (4, 3, 0))
+    box("back wall", (0, 3, 0), (4, 3.1, 2.6))
+    box("left wall", (-.1, 0, 0), (0, 3, 2.6))
+    box("table", (1, 1.6, .71), (2.4, 2.3, .75))
+    for x in (1.05, 2.3):
+        for y in (1.65, 2.2):
+            box("table", (x, y, 0), (x + .05, y + .05, .71))   # one thing of many parts: the same name
+    box("stool", (1.5, 1.0, .41), (1.86, 1.36, .45))
+    box("stool", (1.64, 1.14, 0), (1.72, 1.22, .41))
+    person("Mara@sits", 1.68, 1.2, 0, SITS)        # at the table, her back to the front
+    person("Mara@stands", 3.2, 1.2, -90, STANDS)   # beside it, looking to the left
+    save(sys.argv[1])   # the file, in the folder the scenes tool tells
+    print("Mara's face:", camera((2.6, 1.9, 1.3), (1.68, 1.28, 1.2)))

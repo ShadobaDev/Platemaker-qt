@@ -395,7 +395,7 @@ TEST(Script, APanelsSceneIsReadAndWritten)
     const Reading wrong = read("<script><page><panel><scene file='a.glb' at='1 2' start='nowhere' takes-in='wide' grid='0' area='0% 0% 0% 5%' lens='fisheye' x='1'>"
                                "<version>of nothing</version><chair/></scene><scene file='b.glb'/>Words.</panel>"
                                "<panel><scene start='low'/></panel></page></script>");
-    EXPECT_EQ(wrong.problems.size(), 9) << "five values, an attribute, an element, a second scene, one with no file";
+    EXPECT_EQ(wrong.problems.size(), 10) << "five values, an attribute, a version of nothing, an element, a second scene, one with no file";
     const QList<Text>& texts = wrong.document.pages[0].texts;
     EXPECT_EQ(texts[0].scene.file(), "a.glb");
     EXPECT_EQ(texts[0].scene.meta.size(), 2);

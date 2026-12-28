@@ -81,6 +81,8 @@
   </qresource>
   <qresource prefix="/mcp">
     <file alias="tools.json">../mcp/tools.json</file>
+    <file alias="scene-guide.md">../mcp/scene-guide.md</file>
+    <file alias="scene-example.py">../mcp/scene-example.py</file>
   </qresource>
   <qresource prefix="/">
     <file alias="style.qss">style.qss</file>

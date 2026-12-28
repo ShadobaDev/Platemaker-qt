@@ -17,11 +17,11 @@ Requires libplatemaker **0.7.3**.
   be switched off. A page of a new size gets its canvas profile. The list of
   pages says which files are outdated and why, and a file changed in another program is never written over.
 - **3D scenes in the storyboard's frames, to draw over.** **Add scene…** takes a GLB file, and the panel shows it as lines and shadow,
-  seen from outside, at eye level, from below, from above or close. A larger frame uncovers more of it, and a scene exported again is drawn again.
+  seen from outside, at eye level, from below or from above. A larger frame uncovers more of it, and a scene exported again is drawn again.
 - **Edit scene.** Walk about in a panel's scene as in a game to set its camera, with a straight, panorama or fisheye lens. Set the sun and the lamp, draw a perspective grid on it,
   choose which version of a thing is shown, and leave out what is in the way. The scene's file is never changed.
-- **The AI assistant works on the storyboard.** It lays panels out, puts 3D scenes in them and tries a camera on a picture of the
-  panel before it writes it. What it changed lights up on the storyboard.
+- **The AI assistant works on the storyboard.** It lays panels out, makes 3D scenes for them if it can write files, and tries a camera on a picture
+  of the panel before it writes it. What it changed lights up on the storyboard.
 - **A notice when the pages drawn are unlike the storyboard:** more of them, or of a size none of its pages has.
 - **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with

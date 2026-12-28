@@ -262,6 +262,8 @@ private:
                 const QString of = m_xml.attributes().value(k_of).toString().trimmed(), version = readWords(nullptr).trimmed();
                 if (!of.isEmpty() && !version.isEmpty())
                     read.versions.append({of, version});
+                else
+                    problem(Problem::Kind::Unknown);
             } else if (ours(k_hiddenElement)) {
                 if (const QString thing = readWords(nullptr).trimmed(); !thing.isEmpty())
                     read.hidden.append(thing);

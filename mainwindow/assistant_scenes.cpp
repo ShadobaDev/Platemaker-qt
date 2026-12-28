@@ -8,15 +8,20 @@
 #include "scriptfile.hpp"
 #include "storyboard.hpp"
 
+#include <glbsketch/drawing.hpp>
+
 #include <QBuffer>
 #include <QDir>
+#include <QFile>
 #include <QHash>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
+#include <vector>
 
 using Assistant::compact;
 
@@ -25,6 +30,9 @@ namespace {
 constexpr int    k_pictureSide = 1500;    //!< storyboard_picture's longer side, in pixels: a model scales a larger one down anyway.
 constexpr int    k_mostThings  = 300;     //!< Told of one scene.
 constexpr double k_toldMetres  = 1000.0;  //!< Parts of a metre a place is told in.
+//! Across a frame and down it: where it is asked what is seen there. ponytail: each look goes through all of the scene's triangles; a function
+//! of glbsketch that answers many at once, when more of them are needed or scenes grow large.
+constexpr int    k_looks       = 20;
 
 QJsonArray placeOf(const glbsketch::Vec3& p)
 {
@@ -47,6 +55,57 @@ QString elementOf(Script::Scene scene, const glbsketch::Scene& model, double asp
     return written.sliced(from, panelTo - from).trimmed();
 }
 
+//! What of @p model is in @p panel's frame, the largest first: how much of it, and from where to where; then what is not, and why.
+QString seenIn(const Script::Text& panel, const glbsketch::Scene& model)
+{
+    struct Place
+    {
+        std::size_t object = 0;
+        int         looks = 0, left = k_looks, top = k_looks, right = 0, bottom = 0;
+    };
+    const auto            frame = Storyboard::frameOf(panel);
+    const QRectF          area  = Storyboard::areaOf(panel);
+    const auto            shot  = Storyboard::shotOf(panel.scene, model, area.width() / area.height());
+    const auto&           all   = model.objects();
+    std::vector<Place>    places(all.size());
+    for (std::size_t o = 0; o < all.size(); ++o)
+        places[o].object = o;
+    for (int down = 0; down < k_looks; ++down) {
+        for (int across = 0; across < k_looks; ++across) {
+            const double x    = ((across + 0.5) / k_looks * frame.width - area.x()) / area.width();
+            const double y    = ((down + 0.5) / k_looks * frame.height - area.y()) / area.height();
+            const auto   seen = glbsketch::seenAt(model, shot, float(area.width() / area.height()), float(x), float(y));
+            if (!seen)
+                continue;
+            Place& p = places[seen->object];
+            ++p.looks;
+            p.left   = std::min(p.left, across);
+            p.right  = std::max(p.right, across + 1);
+            p.top    = std::min(p.top, down);
+            p.bottom = std::max(p.bottom, down + 1);
+        }
+    }
+    std::stable_sort(places.begin(), places.end(), [](const Place& a, const Place& b) { return a.looks > b.looks; });
+    const auto  percent = [](int looks, int of) { return qRound(100.0 * looks / of); };
+    const auto  drawn   = glbsketch::drawnObjects(model, shot);
+    QStringList in, out, left;
+    for (const Place& p : places) {
+        const glbsketch::Object& thing = all[p.object];
+        const QString name = QString::fromStdString(thing.version.empty() ? thing.name : thing.name + '@' + thing.version);
+        if (p.looks == 0)
+            (std::ranges::find(drawn, p.object) != drawn.end() ? out : left).append(name);
+        else if (in.size() < k_mostThings)
+            in.append(name + QStringLiteral(" %1 %, across %2 to %3, down %4 to %5").arg(percent(p.looks, k_looks * k_looks))
+                          .arg(percent(p.left, k_looks)).arg(percent(p.right, k_looks)).arg(percent(p.top, k_looks)).arg(percent(p.bottom, k_looks)));
+    }
+    const auto listed = [](const QString& what, const QStringList& names) {
+        return names.isEmpty() ? QString() : what.arg(names.mid(0, k_mostThings).join(QStringLiteral(", ")));
+    };
+    return QStringLiteral("\nSeen in the frame, how much of it each thing takes and where, in per cent from its left and top: %1.").arg(in.isEmpty() ? QStringLiteral("nothing") : in.join(QStringLiteral("; ")))
+           + listed(QStringLiteral("\nNot seen, outside the frame, behind something or tiny: %1."), out)
+           + listed(QStringLiteral("\nLeft out of this panel, hidden, or another version is shown (a version element picks it), or the camera stands in it: %1."), left);
+}
+
 //! The scene element @p xml says; why it is none in @p why.
 Script::Scene sceneIn(const QString& xml, QString& why)
 {
@@ -57,7 +116,8 @@ Script::Scene sceneIn(const QString& xml, QString& why)
     else if (panels.size() != 1 || reading.document.pages[panels[0].page].texts[panels[0].text].scene.file().isEmpty())
         why = QStringLiteral("No scene element with a file in it: <scene file=\"kitchen.glb\" start=\"low\"/>.");
     else if (!reading.problems.isEmpty())
-        why = QStringLiteral("Something in the scene element is not as script_schema has it: nothing was drawn.");
+        why = QStringLiteral("Something in the scene element is not as script_schema has it: nothing was drawn. "
+                             "In it may be <version of=\"door\">open</version> and <hidden>left wall</hidden>.");
     return why.isEmpty() ? reading.document.pages[panels[0].page].texts[panels[0].text].scene : Script::Scene{};
 }
 
@@ -114,6 +174,13 @@ void MainWindow::registerAssistantSceneTools()
         if (!missing.isEmpty())
             out.insert("notThere", missing);
         return McpTools::text(compact(out));
+    });
+
+    tools.bind(QStringLiteral("scene_guide"), [](const QJsonObject&, const McpTools::Peer&) {
+        QFile guide(QStringLiteral(":/mcp/scene-guide.md")), example(QStringLiteral(":/mcp/scene-example.py"));
+        if (!guide.open(QIODevice::ReadOnly) || !example.open(QIODevice::ReadOnly))
+            return McpTools::text(QStringLiteral("The guide is missing."), true);
+        return McpTools::text(QString::fromUtf8(guide.readAll() + "\n```python\n" + example.readAll() + "```\n"));
     });
 
     tools.bind(QStringLiteral("storyboard_picture"), [this](const QJsonObject& a, const McpTools::Peer&) {
@@ -173,7 +240,7 @@ void MainWindow::registerAssistantSceneTools()
         if (last == first && !panel.scene.file().isEmpty()) {
             if (const SceneStore::Read& scene = modelOf(panel.scene.file()); scene.model) {
                 const QRectF area = Storyboard::areaOf(panel);
-                said += QStringLiteral("\nThe scene as it is drawn, its camera in numbers:\n") + elementOf(panel.scene, *scene.model, area.width() / area.height());
+                said += QStringLiteral("\nThe scene as it is drawn, its camera in numbers:\n") + elementOf(panel.scene, *scene.model, area.width() / area.height()) + seenIn(panel, *scene.model);
                 if (const QStringList missing = Storyboard::missingFrom(panel.scene, *scene.model); !missing.isEmpty())
                     said += QStringLiteral("\nNot in %1: %2.").arg(panel.scene.file(), missing.join(QStringLiteral(", ")));
             } else {

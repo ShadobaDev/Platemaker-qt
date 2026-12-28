@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -329,6 +330,14 @@ def main():
         check(b.call("scenes", {"file": "broken.glb"})[1] and b.call("scenes", {"file": "../demo.platemaker.json"})[1],
               "scenes refuses a file that is no scene, or not in the folder")
 
+        guide, error, _ = b.call("scene_guide")
+        example = guide[guide.index("```python\n") + len("```python\n"):guide.rindex("```")] if "```python" in guide else ""
+        made = subprocess.run([sys.executable, "-", str(folder / "example.glb")], input=example, capture_output=True, text=True, encoding="utf-8")
+        things = json.loads(b.call("scenes", {"file": "example.glb"})[0] if made.returncode == 0 else "{}").get("things", [])
+        check(not error and {t.get("version") for t in things if t["name"] == "Mara"} == {"sits", "stands"},
+              "scene_guide's example writes a scene Platemaker reads", made.stderr or things)
+        (folder / "example.glb").unlink(missing_ok=True)
+
         def picture(**arguments):
             _, error, answer = b.call("storyboard_picture", {"project": PROJECT, **arguments})
             parts = {c["type"]: c for c in answer["content"]}
@@ -337,8 +346,9 @@ def main():
         error, text, png = picture(panel=1)
         check(not error and png[:4] == b"\x89PNG" and "none.glb is not in" in text, "storyboard_picture tells a scene is not there", text)
         error, text, tried = picture(panel=1, scene='<scene file="room.glb" start="above"><version of="Mara">stands</version><hidden>piano</hidden></scene>')
-        check(not error and tried != png and ' at="' in text and "start=" not in text and "only tried" in text and "Not in room.glb: piano" in text,
-              "storyboard_picture tries a scene and gives its camera in numbers", text)
+        check(not error and tried != png and ' at="' in text and "start=" not in text and "only tried" in text and "Not in room.glb: piano" in text
+              and "Mara@stands " in text and "Mara@sits" in text[text.index("Left out"):],
+              "storyboard_picture tries a scene, gives its camera in numbers and tells what is seen", text)
         element = text[text.index("<scene"):text.index("</scene>") + len("</scene>")]
         check(element in picture(panel=1, scene=element)[1], "the element it gives, tried, is the same camera", element)
         check(picture(panel=1)[2] == png and "none.glb" in b.call("script_read", {"project": PROJECT})[0], "a scene tried is not written")

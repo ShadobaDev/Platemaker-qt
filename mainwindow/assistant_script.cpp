@@ -175,7 +175,8 @@ void MainWindow::registerAssistantScriptTools()
         if (!frames.isEmpty())
             answer += QStringLiteral("\nAnother frame: panel %1.").arg(frames.join(QStringLiteral(", ")));
         if (!scenes.isEmpty())
-            answer += QStringLiteral("\nAnother scene, or seen otherwise: panel %1.").arg(scenes.join(QStringLiteral(", ")));
+            answer += QStringLiteral("\nAnother scene, or seen otherwise: panel %1. Nobody has looked at them yet: call storyboard_picture for each, and aim again "
+                                     "those where the one the panel is about is not seen, small in a corner or cut.").arg(scenes.join(QStringLiteral(", ")));
         if (!removed.isEmpty())
             answer += QStringLiteral("\nRemoved:\n") + removed.join(QLatin1Char('\n'));
         if (const QStringList problems = scriptProblems(reading.problems); !problems.isEmpty())

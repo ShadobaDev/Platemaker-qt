@@ -111,7 +111,9 @@ struct Cut
 //! leads out of it.
 [[nodiscard]] QString templateOf(const Script::Page& page);
 void setTemplate(Script::Page& page, const QString& path);   //!< Empty: none.
-//! Whether cutting leaves @p page as it is: it is bound to a page of the strip, or is cut and has a PSD to draw on.
+//! Whether @p page stands for a page of the strip: it is drawn, at the height it had.
+[[nodiscard]] bool isDrawn(const Script::Page& page);
+//! Whether cutting leaves @p page as it is: it is drawn, or is cut and has a PSD to draw on.
 [[nodiscard]] bool keepsItsCut(const Script::Page& page);
 
 /**
@@ -128,7 +130,7 @@ void moveCut(Script::Document& script, int box, double by);
 //! How far moveCut() may move that end, up and down; none for one that is not cut.
 [[nodiscard]] std::optional<std::pair<double, double>> cutReach(const Script::Document& script, int box);
 
-//! Takes every cut away. The page-boxes stay.
+//! Takes the cuts away, but for the drawn pages': their heights are the drawings'. The page-boxes stay.
 void removeCuts(Script::Document& script);
 
 }  // namespace Storyboard

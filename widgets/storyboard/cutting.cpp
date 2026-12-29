@@ -183,12 +183,6 @@ void setCut(Script::Page& page, std::optional<double> cut)
     setKey(page, Script::k_cut, cut ? Script::measured(*cut) : QString());
 }
 
-//! Whether @p page stands for a page of the strip.
-bool isDrawn(const Script::Page& page)
-{
-    return !Script::valueOf(page.meta, Script::k_pageId).isEmpty();
-}
-
 /**
  * \brief Page-boxes @p from to @p to of @p script dealt anew: a box ends after each of @p ends (panels, as the script
  *        numbers them). Those that stand for a page of the strip, having no panels here, come after them as they were.
@@ -322,6 +316,11 @@ QString templateOf(const Script::Page& page)
 void setTemplate(Script::Page& page, const QString& path)
 {
     setKey(page, Script::k_template, path);
+}
+
+bool isDrawn(const Script::Page& page)
+{
+    return !Script::valueOf(page.meta, Script::k_pageId).isEmpty();
 }
 
 bool keepsItsCut(const Script::Page& page)
@@ -473,7 +472,8 @@ void moveCut(Script::Document& script, int box, double by)
 void removeCuts(Script::Document& script)
 {
     for (Script::Page& page : script.pages)
-        setCut(page, std::nullopt);
+        if (!isDrawn(page))
+            setCut(page, std::nullopt);
 }
 
 }  // namespace Storyboard

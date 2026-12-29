@@ -120,6 +120,7 @@ private:
     glbsketch::Vec3   m_pivot;
     double            m_distance = 0.0;   //!< To what was under the pointer when it was pressed.
     int               m_warp     = 0;     //!< So many moves the pointer, put back, may take to arrive.
+    bool              m_warps    = true;  //!< It arrived when put back in this drag; Wayland may not let it be moved.
     QSet<int>         m_keys;
     QTimer            m_walk;
     QElapsedTimer     m_clock;

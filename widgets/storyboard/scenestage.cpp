@@ -358,6 +358,7 @@ void SceneStage::mousePressEvent(QMouseEvent* event)
     m_from = m_last = event->position();
     m_moved         = false;
     m_warp          = 0;
+    m_warps         = true;
     const auto seen = seenAt(m_from);
     m_distance      = seen ? seen->distance : k_nothingThere;
     m_pivot         = seen ? seen->point : aheadOf(m_shot.camera, k_nothingThere);
@@ -377,9 +378,11 @@ void SceneStage::mouseMoveEvent(QMouseEvent* event)
         return;
     }
     if (m_warp > 0) {   // the pointer was put back: what is on its way still is of the place it left
-        if ((at - m_from).manhattanLength() > k_near && --m_warp > 0)
+        const bool arrived = (at - m_from).manhattanLength() <= k_near;
+        if (!arrived && --m_warp > 0)
             return;
-        m_warp = 0;
+        m_warps = arrived;
+        m_warp  = 0;
         m_last = at;
         return;
     }
@@ -390,9 +393,9 @@ void SceneStage::mouseMoveEvent(QMouseEvent* event)
     if (m_mode != Mode::Look)
         return;
     // While the head turns the pointer is out of sight, and is put back before it reaches the screen's edge. A system that does
-    // not let it be moved is not waited for.
+    // not let it be moved is asked once a drag.
     setCursor(Qt::BlankCursor);
-    if ((at - m_from).manhattanLength() > k_far) {
+    if (m_warps && (at - m_from).manhattanLength() > k_far) {
         m_warp = k_arrives;
         QCursor::setPos(mapToGlobal(m_from.toPoint()));
     }

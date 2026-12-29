@@ -76,8 +76,16 @@ SceneForm::SceneForm(SceneStage* stage, SceneStore* scenes, QWidget* parent)
         return s;
     };
     m_things = new QWidget;
-    m_rows   = new QFormLayout(m_things);
-    m_rows->setContentsMargins(0, 0, 0, 0);
+    auto* things = new QVBoxLayout(m_things);
+    things->setContentsMargins(0, 0, 0, 0);
+    m_versions   = new QFormLayout;
+    m_hiddenSays = new QLabel;   // between the forms: as a row of one, wrapped, it is cut
+    m_hiddenSays->setWordWrap(true);
+    m_hiddenSays->setEnabled(false);
+    m_hidden = new QFormLayout;
+    things->addLayout(m_versions);
+    things->addWidget(m_hiddenSays);
+    things->addLayout(m_hidden);
     section(tr("Scene"), m_choice, QStringLiteral("editedScene"));
     m_parts = {section(tr("Camera"), cameraPart(), QStringLiteral("camera")), section(tr("Light"), lightPart(), QStringLiteral("light")),
                section(tr("In the picture"), m_things, QStringLiteral("things"))};
@@ -274,8 +282,9 @@ void SceneForm::showThings()
     if (now == m_shown)
         return;
     m_shown = now;
-    while (m_rows->rowCount() > 0)
-        m_rows->removeRow(0);
+    for (QFormLayout* rows : {m_versions, m_hidden})
+        while (rows->rowCount() > 0)
+            rows->removeRow(0);
 
     for (const auto& [of, all] : versions) {
         auto* b = new QComboBox;
@@ -293,13 +302,10 @@ void SceneForm::showThings()
                 changed.versions.push_back({of, b->currentText().toStdString()});
             }, tr("Change the version of %1").arg(QString::fromStdString(of)));
         }, Qt::QueuedConnection);   // the box may be made anew by it
-        m_rows->addRow(QString::fromStdString(of), b);
+        m_versions->addRow(QString::fromStdString(of), b);
     }
-    auto* title = new QLabel(shot.hidden.empty() ? tr("Nothing is hidden. Click a thing in the scene and press Del to leave it out of this panel.")
-                                                 : tr("Hidden in this panel"));
-    title->setWordWrap(true);
-    title->setEnabled(false);
-    m_rows->addRow(title);
+    m_hiddenSays->setText(shot.hidden.empty() ? tr("Nothing is hidden. Click a thing in the scene and press Del to leave it out of this panel.")
+                                              : tr("Hidden in this panel"));
     for (const std::string& thing : shot.hidden) {
         const QString name = QString::fromStdString(thing);
         auto*         b    = new QPushButton(tr("Show"));
@@ -311,7 +317,7 @@ void SceneForm::showThings()
         auto* row = new QHBoxLayout;
         row->addWidget(new QLabel(name), 1);
         row->addWidget(b);
-        m_rows->addRow(row);
+        m_hidden->addRow(row);
     }
     QMetaObject::invokeMethod(this, &SceneForm::widen, Qt::QueuedConnection);   // once the new ones are styled
 }

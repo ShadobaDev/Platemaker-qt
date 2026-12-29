@@ -21,6 +21,7 @@ class QAbstractSpinBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
+class QLabel;
 class QPushButton;
 class QScrollArea;
 class QSpinBox;
@@ -69,6 +70,8 @@ private:
     QList<CollapsibleSection*> m_parts;    //!< Those that need a scene.
     QScrollArea* m_scrolled;
     QWidget*     m_things;
-    QFormLayout* m_rows;
+    QFormLayout*          m_versions   = nullptr;   //!< In m_things: a row for each thing with versions,
+    QLabel*               m_hiddenSays = nullptr;
+    QFormLayout*          m_hidden     = nullptr;   //!< and one for each hidden thing.
     QStringList  m_shown;                  //!< What m_rows were made from.
 };

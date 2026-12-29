@@ -467,7 +467,7 @@ void StoryboardColumn::showPages()
     const QList<Storyboard::Page> pages = Storyboard::pagesOf(m_script);
     const bool any = std::any_of(pages.cbegin(), pages.cend(), [](const Storyboard::Page& p) { return p.bottom.has_value(); });
     m_cutButton->setText(any ? tr("Cut again") : tr("Cut into pages"));
-    m_remove->setEnabled(any);
+    m_remove->setEnabled(std::any_of(pages.cbegin(), pages.cend(), [this](const Storyboard::Page& p) { return p.bottom && !Storyboard::isDrawn(m_script.pages[p.box]); }));
     const QSignalBlocker quiet(m_pages);
     m_pages->clear();
     const int tallest = this->tallest();
@@ -578,8 +578,10 @@ void StoryboardColumn::preview()
         lines << tr("Gaps change by up to %1 %.").arg(int(std::ceil(cut.gapChange * k_percent - k_sameShare)));
     const QList<Storyboard::Page> pages = Storyboard::pagesOf(m_script);
     const auto kept = std::count_if(pages.cbegin(), pages.cend(), [this](const Storyboard::Page& p) { return Storyboard::keepsItsCut(m_script.pages[p.box]); });
+    const auto drawn = std::count_if(pages.cbegin(), pages.cend(), [this](const Storyboard::Page& p) { return Storyboard::isDrawn(m_script.pages[p.box]); });
     if (kept > 0 && !same)
-        lines << tr("%n page(s) drawn, or with a PSD, stay as they are: Remove cuts first to cut those with a PSD anew.", nullptr, int(kept));
+        lines << (kept == drawn ? tr("%n page(s) drawn stay as they are.", nullptr, int(kept))
+                                : tr("%n page(s) drawn, or with a PSD, stay as they are: Remove cuts first to cut those with a PSD anew.", nullptr, int(kept)));
     m_says->setText(lines.join(u' '));
 }
 

@@ -33,9 +33,10 @@ namespace {
 constexpr int    k_pictureSide = 1500;    //!< storyboard_picture's longer side, in pixels: a model scales a larger one down anyway.
 constexpr int    k_mostThings  = 300;     //!< Told of one scene.
 constexpr double k_toldMetres  = 1000.0;  //!< Parts of a metre a place is told in.
-//! Across a frame and down it: where it is asked what is seen there. ponytail: each look goes through all of the scene's triangles; a function
-//! of glbsketch that answers many at once, when more of them are needed or scenes grow large.
-constexpr int    k_looks       = 20;
+//! Across a frame and down it: where it is asked what is seen there; fewer in a large scene, as each look goes through all of its triangles and
+//! the window waits. ponytail: a function of glbsketch that answers many at once, when a large scene has to be told as finely.
+constexpr int    k_mostLooks   = 20, k_leastLooks = 5;
+constexpr double k_mostLooked  = 4e7;     //!< Triangles gone through for all looks together.
 
 //! Blender on this computer, or empty. Its Windows installer leaves the PATH alone, a folder for each version.
 QString blenderHere()
@@ -74,10 +75,11 @@ QString elementOf(Script::Scene scene, const glbsketch::Scene& model, double asp
 //! What of @p model is in @p panel's frame, the largest first: how much of it, and from where to where; then what is not, and why.
 QString seenIn(const Script::Text& panel, const glbsketch::Scene& model)
 {
+    const int looks = std::clamp(int(std::sqrt(k_mostLooked / double(model.triangleCount()))), k_leastLooks, k_mostLooks);
     struct Place
     {
         std::size_t object = 0;
-        int         looks = 0, left = k_looks, top = k_looks, right = 0, bottom = 0;
+        int         looks = 0, left = k_mostLooks, top = k_mostLooks, right = 0, bottom = 0;
     };
     const auto            frame = Storyboard::frameOf(panel);
     const QRectF          area  = Storyboard::areaOf(panel);
@@ -86,10 +88,10 @@ QString seenIn(const Script::Text& panel, const glbsketch::Scene& model)
     std::vector<Place>    places(all.size());
     for (std::size_t o = 0; o < all.size(); ++o)
         places[o].object = o;
-    for (int down = 0; down < k_looks; ++down) {
-        for (int across = 0; across < k_looks; ++across) {
-            const double x    = ((across + 0.5) / k_looks * frame.width - area.x()) / area.width();
-            const double y    = ((down + 0.5) / k_looks * frame.height - area.y()) / area.height();
+    for (int down = 0; down < looks; ++down) {
+        for (int across = 0; across < looks; ++across) {
+            const double x    = ((across + 0.5) / looks * frame.width - area.x()) / area.width();
+            const double y    = ((down + 0.5) / looks * frame.height - area.y()) / area.height();
             const auto   seen = glbsketch::seenAt(model, shot, float(area.width() / area.height()), float(x), float(y));
             if (!seen)
                 continue;
@@ -102,7 +104,7 @@ QString seenIn(const Script::Text& panel, const glbsketch::Scene& model)
         }
     }
     std::stable_sort(places.begin(), places.end(), [](const Place& a, const Place& b) { return a.looks > b.looks; });
-    const auto  percent = [](int looks, int of) { return qRound(100.0 * looks / of); };
+    const auto  percent = [](int part, int of) { return qRound(100.0 * part / of); };
     const auto  drawn   = glbsketch::drawnObjects(model, shot);
     QStringList in, out, left;
     for (const Place& p : places) {
@@ -111,8 +113,8 @@ QString seenIn(const Script::Text& panel, const glbsketch::Scene& model)
         if (p.looks == 0)
             (std::ranges::find(drawn, p.object) != drawn.end() ? out : left).append(name);
         else if (in.size() < k_mostThings)
-            in.append(name + QStringLiteral(" %1 %, across %2 to %3, down %4 to %5").arg(percent(p.looks, k_looks * k_looks))
-                          .arg(percent(p.left, k_looks)).arg(percent(p.right, k_looks)).arg(percent(p.top, k_looks)).arg(percent(p.bottom, k_looks)));
+            in.append(name + QStringLiteral(" %1 %, across %2 to %3, down %4 to %5").arg(percent(p.looks, looks * looks))
+                          .arg(percent(p.left, looks)).arg(percent(p.right, looks)).arg(percent(p.top, looks)).arg(percent(p.bottom, looks)));
     }
     const auto listed = [](const QString& what, const QStringList& names) {
         return names.isEmpty() ? QString() : what.arg(names.mid(0, k_mostThings).join(QStringLiteral(", ")));

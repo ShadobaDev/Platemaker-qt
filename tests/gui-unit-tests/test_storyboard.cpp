@@ -399,6 +399,15 @@ TEST(PageFiles, APageWithAFileKeepsItsCut)
     EXPECT_EQ(templateOf(d.pages[0]), "C/C_001.psd");
     EXPECT_EQ(Script::write(d).count("template="), 1) << "the other two pages' files are let go";
 
+    // A drawn page is as tall as its drawing: its cut is not taken away.
+    d = chapter(3);
+    Script::setValue(d.pages[0].meta, Script::k_pageId, QStringLiteral("a"), 0);
+    removeCuts(d);
+    EXPECT_EQ(pagesOf(d)[0].height(rules.width), 2560);
+    EXPECT_FALSE(pagesOf(d)[1].bottom);
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    EXPECT_EQ(pagesOf(d)[0].height(rules.width), 2560);
+
     for (const char* out : {"../C_001.psd", "/C_001.psd", "D:/C_001.psd", "a/../../C_001.psd", "C_001.exe"}) {
         setTemplate(d.pages[0], QString::fromLatin1(out));
         EXPECT_TRUE(templateOf(d.pages[0]).isEmpty()) << out;

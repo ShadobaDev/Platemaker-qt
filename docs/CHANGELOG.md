@@ -32,6 +32,8 @@ Requires libplatemaker **0.7.3**.
 
 - **A PSD template opens in Procreate with its layers.** Since 1.5.0 Procreate showed it as one flat layer. Make the
   templates you have again in **Profiles → Templates…**.
+- **Connecting the Claude app.** **Preferences → AI assistant** named a folder where newer versions of the app no longer keep
+  their configuration file. It now says where in the app to find it, and that its Code tab needs only Claude Code's command.
 
 ## [1.7.1] — 25.12.2026
 

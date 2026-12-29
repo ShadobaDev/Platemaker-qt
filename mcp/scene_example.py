@@ -1,4 +1,4 @@
-"""Simple solids and people for a 3D scene of Platemaker, and a GLB file written with nothing but Python.
+"""Simple solids for a 3D scene of Platemaker, and a GLB file written and read with nothing but Python. People: mannequin.py, beside this.
 For an AI assistant (its tool scene_guide tells how): import it, in Blender's Python too. The scene at the end is an example, made by
 python scene_example.py <folder>/kitchen.glb"""
 import json, math, os, struct, sys
@@ -44,32 +44,16 @@ def egg(name, a, b, wide, deep=None, round_=16, along=10):
             p, q, r, s = at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)
             add(name, [p, q, r], [p, r, s])
 
-# Where a person's joints are, 1.7 tall: to the right, ahead, up. "l" is the left one, "r" the right one.
-STANDS = {"hip": (0, 0, .92), "neck": (0, 0, 1.42), "head": (0, .02, 1.70),
-          "elbow l": (-.24, -.03, 1.12), "wrist l": (-.25, .06, .88), "elbow r": (.24, -.03, 1.12), "wrist r": (.25, .06, .88),
-          "knee l": (-.10, .02, .49), "ankle l": (-.11, -.02, .08), "knee r": (.10, .02, .49), "ankle r": (.12, -.02, .08)}
-SITS = {"hip": (0, 0, .55), "neck": (0, .04, 1.05), "head": (0, .08, 1.33),
-        "elbow l": (-.25, .08, .78), "wrist l": (-.18, .32, .80), "elbow r": (.25, .08, .78), "wrist r": (.18, .32, .80),
-        "knee l": (-.11, .42, .52), "ankle l": (-.12, .40, .08), "knee r": (.11, .42, .52), "ankle r": (.12, .44, .08)}
-
-def person(name, x, y, faces, joints):
-    """Somebody whose feet are at x, y, looking the way a camera of that yaw does: 0 along y, 90 along x."""
-    c, s = math.cos(math.radians(faces)), math.sin(math.radians(faces))
-    def put(p, right=0, ahead=0, up=0): r, a = p[0] + right, p[1] + ahead; return (x + r*c + a*s, y - r*s + a*c, p[2] + up)
-    j = joints
-    egg(name, put(j["hip"], up=-.10), put(j["hip"], up=.18), .32, .22)
-    egg(name, put(j["hip"], up=.08), put(j["neck"], up=.02), .36, .23)
-    egg(name, put(j["neck"], up=-.08), put(j["head"], up=-.12), .11)
-    egg(name, put(j["head"], up=-.25), put(j["head"]), .17, .20)
-    egg(name, put(j["head"], ahead=.08, up=-.13), put(j["head"], ahead=.14, up=-.15), .04)   # the nose
-    for k, way in (("l", -1), ("r", 1)):
-        shoulder = put(j["neck"], right=way*.18, up=-.05)
-        egg(name, shoulder, put(j["elbow " + k]), .10)
-        egg(name, put(j["elbow " + k]), put(j["wrist " + k]), .08)
-        egg(name, put(j["wrist " + k]), put(j["wrist " + k], ahead=.12, up=-.08), .08, .05)
-        egg(name, put(j["hip"], right=way*.09), put(j["knee " + k]), .16)
-        egg(name, put(j["knee " + k]), put(j["ankle " + k]), .11)
-        egg(name, put(j["ankle " + k], ahead=-.06, up=-.03), put(j["ankle " + k], ahead=.20, up=-.05), .09, .07)
+def cylinder(name, a, b, radius, round_=32):
+    """A jar, a glass, a rail, a post: from the middle of one end to the middle of the other."""
+    axis = unit(sub(b, a)); side = unit(cross(axis, (0, 1, 0) if abs(axis[1]) < 0.9 else (0, 0, 1))); front = cross(side, axis)
+    ways = [tuple(p*math.cos(u) + q*math.sin(u) for p, q in zip(side, front)) for u in (2 * math.pi * j / round_ for j in range(round_))]
+    def ring(middle): return [tuple(c + radius * n for c, n in zip(middle, way)) for way in ways]
+    low, high = ring(a), ring(b)
+    for j in range(round_):
+        k = (j + 1) % round_; p, q, r, s = (low[j], ways[j]), (low[k], ways[k]), (high[k], ways[k]), (high[j], ways[j])
+        add(name, [p, q, r], [p, r, s])
+    flat(name, *reversed(low)); flat(name, *high)
 
 def save(path):
     data, nodes, meshes, views, accessors = bytearray(), [], [], [], []
@@ -92,6 +76,48 @@ def save(path):
     with open(path, "wb") as f:
         f.write(struct.pack("<5I", 0x46546C67, 2, 28 + len(head) + len(data), len(head), 0x4E4F534A) + head + struct.pack("<2I", len(data), 0x004E4942) + data)
 
+def read_glb(path):
+    """What a GLB file says of itself, and what gives the values of one of its accessors."""
+    with open(path, "rb") as f: raw = f.read()
+    n = struct.unpack_from("<I", raw, 12)[0]; g, data = json.loads(raw[20:20 + n]), raw[28 + n:]
+    def values(i, kinds):
+        a = g["accessors"][i]; kind = kinds.get(a["componentType"])
+        if not kind or "bufferView" not in a: raise ValueError(f"{path} is compressed: export it plain")
+        v = g["bufferViews"][a["bufferView"]]; form = "<" + kind; step = v.get("byteStride") or struct.calcsize(form); start = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        return [struct.unpack_from(form, data, start + k * step) for k in range(a["count"])]
+    return g, values
+
+def load(path):
+    """Adds the things of a GLB file: a room made with Sculta, or a scene made before. things.pop("Mara@sits") then takes one of them out."""
+    g, values = read_glb(path); nodes = g["nodes"]
+    def up(v): return v[0], -v[2], v[1]
+    def move(m, v, place=1): return tuple(m[0][k]*v[0] + m[1][k]*v[1] + m[2][k]*v[2] + place*m[3][k] for k in range(3))      # m: three axes and a place
+    def below(m, node):
+        if "matrix" in node: own = [node["matrix"][k:k + 3] for k in (0, 4, 8, 12)]
+        else:
+            x, y, z, w = node.get("rotation", (0, 0, 0, 1)); turned = (1-2*(y*y+z*z), 2*(x*y+w*z), 2*(x*z-w*y)), (2*(x*y-w*z), 1-2*(x*x+z*z), 2*(y*z+w*x)), (2*(x*z+w*y), 2*(y*z-w*x), 1-2*(x*x+y*y))
+            own = [tuple(c * k for c in axis) for axis, k in zip(turned, node.get("scale", (1, 1, 1)))] + [node.get("translation", (0, 0, 0))]
+        return [move(m, axis, 0) for axis in own[:3]] + [move(m, own[3])]
+    def take(i, above, name):
+        node = nodes[i]; m = below(above, node); across = [cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1]), (0, 0, 0)]      # what keeps a normal square to a stretched face
+        way = -1 if sum(p * q for p, q in zip(m[0], across[0])) < 0 else 1
+        for p in g["meshes"][node["mesh"]]["primitives"] if "mesh" in node else ():
+            if p.get("mode", 4) != 4: continue
+            spots = [up(move(m, v)) for v in values(p["attributes"]["POSITION"], {5126: "3f"})]
+            turned = [up(unit(move(across, v)) if way > 0 else unit(sub((0, 0, 0), move(across, v)))) for v in values(p["attributes"]["NORMAL"], {5126: "3f"})] if "NORMAL" in p["attributes"] else None
+            order = [k for k, in values(p["indices"], {5121: "B", 5123: "H", 5125: "I"})] if "indices" in p else range(len(spots))
+            piece(name)
+            for t in zip(order[0::3], order[1::3], order[2::3]):
+                if turned: add(name, [(spots[k], turned[k]) for k in t])
+                else: flat(name, *(spots[k] for k in t))
+        for c in node.get("children", ()): take(c, m, name)
+    top, m = [(i, [(1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, 0)]) for i in g["scenes"][g.get("scene", 0)]["nodes"]], None
+    while len(top) == 1 and "mesh" not in nodes[top[0][0]] and len(nodes[top[0][0]].get("children", ())) > 1:      # a node round the whole scene is no thing
+        i, m = top[0]; top = [(c, below(m, nodes[i])) for c in nodes[i]["children"]]
+    for i, m in top:
+        name = nodes[i].get("name") or f"thing {i}"; take(i, m, name)
+        if "extras" in nodes[i]: extras[name] = nodes[i]["extras"]
+
 def into_blender():
     """In Blender: the things made so far become objects of its scene, to be exported with what else is there."""
     import bpy
@@ -108,10 +134,19 @@ def into_blender():
 def camera(stands, looks_at):
     """The attributes of a scene element that looks from one point at another."""
     x, y, z = sub(looks_at, stands)
-    return 'at="%g %g %g" yaw="%.1f" pitch="%.1f"' % (*stands, math.degrees(math.atan2(x, y)), math.degrees(math.atan2(z, math.hypot(x, y))))
+    return 'at="%g %g %g" yaw="%g" pitch="%g"' % (*(round(c, 3) + 0 for c in stands), round(math.degrees(math.atan2(x, y)), 1) + 0, round(math.degrees(math.atan2(z, math.hypot(x, y))), 1) + 0)
+
+def shot(point, faces, wide, side=0, above=0, takes_in=40):
+    """The attributes of a scene element that has a point in the middle of its frame, from the front of somebody who faces that way.
+    wide: how many metres of the world the frame is to show across, there. side: degrees round to their left, -90 their right, 180 behind them; above: degrees up, below 0 from below."""
+    yaw, up, far = math.radians(faces - side), math.radians(above), wide / 2 / math.tan(math.radians(takes_in / 2))
+    way = math.sin(yaw) * math.cos(up), math.cos(yaw) * math.cos(up), math.sin(up)
+    return camera(tuple(p + far * w for p, w in zip(point, way)), point) + ' takes-in="%g"' % takes_in
 
 if __name__ == "__main__":
     # The scene itself: a room 4 by 3, seen from the front, where y is lowest.
+    from scene_example import *   # what mannequin adds to is the module's, not this program's own
+    from mannequin import *
     box("floor", (0, 0, -.1), (4, 3, 0))
     box("back wall", (0, 3, 0), (4, 3.1, 2.6))
     box("left wall", (-.1, 0, 0), (0, 3, 2.6))
@@ -119,9 +154,12 @@ if __name__ == "__main__":
     for x in (1.05, 2.3):
         for y in (1.65, 2.2):
             box("table", (x, y, 0), (x + .05, y + .05, .71))   # one thing of many parts: the same name
-    box("stool", (1.5, 1.0, .41), (1.86, 1.36, .45))
-    box("stool", (1.64, 1.14, 0), (1.72, 1.22, .41))
-    person("Mara@sits", 1.68, 1.2, 0, SITS)        # at the table, her back to the front
-    person("Mara@stands", 3.2, 1.2, -90, STANDS)   # beside it, looking to the left
+    box("stool", (1.5, 1.0, .36), (1.86, 1.36, .40))
+    box("stool", (1.64, 1.14, 0), (1.72, 1.22, .36))
+    cylinder("jar", (1.86, 1.72, .75), (1.86, 1.72, .95), .05)
+    leans = POSES["sits"] | {"belly": {"bend": 10}, "chest": {"bend": 10}, "neck": {"bend": -8}}
+    mara = figure("Mara@sits", leans, (1.68, 1.18), 0,           # at the table, her back to the front; one hand on it, the other round the jar
+                  contact={"hand l": against((1.48, 1.68, .75), (0, 0, -1)), "hand r": around((1.86, 1.72, .86), .05)})
+    figure("Mara@stands", POSES["stands"], (3.2, 1.2), -90)      # beside it, looking to the left
     save(sys.argv[1])   # the file, in the folder the scenes tool tells
-    print("Mara's face:", camera((2.6, 1.9, 1.3), (1.68, 1.28, 1.2)))
+    print("Mara, close:", shot(mara["head"], 0, .8, side=-40))   # 0.8 m across: head and shoulders

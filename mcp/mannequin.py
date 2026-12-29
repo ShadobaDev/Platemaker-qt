@@ -3,7 +3,7 @@ For an AI assistant: import it beside scene_example, in Blender's Python too. As
 
     from scene_example import *
     from mannequin import *
-    figure("Mara@sits", POSES["sits"], (1.7, 1.2), 0)                               # where she is on the floor, the way she faces
+    figure("Mara@sits", POSES["sits"], (1.7, 1.2), 0)                               # the floor under her hips, the way she faces
     figure("Mara@waves", POSES["stands"] | {"upper arm r": {"side": 100}, "forearm r": {"bend": 70}} | grip("flat", "r"), (3.2, 1.2), -90)
     figure("Tom@pours", POSES["stands"], (1.6, 1.8), 180, tall=1.8, contact={"hand l": around((1.6, 1.5, 1.09), .076)})
     save("kitchen.glb")
@@ -22,8 +22,8 @@ all at 0 is standing straight, the arms down. A joint without its side, "thigh",
     fingers             by grip(name): relaxed (what they do when nothing is said), flat, fist, points, holds, grips
 
 mannequin.json has the limits. python mannequin.py <folder>/poses.glb writes every pose there is, a version each."""
-import functools, json, math, pathlib, struct, sys
-from scene_example import add, cross, extras, piece, save, sub, unit
+import functools, json, math, pathlib, sys
+from scene_example import add, cross, extras, piece, read_glb, save, sub, unit
 
 __all__ = ["figure", "POSES", "grip", "around", "against", "kept"]
 HERE = pathlib.Path(__file__).resolve().parent
@@ -45,20 +45,13 @@ STILL = (0, 0, 0, 1)
 # Inside, all is in the model's own axes: x to her left, y up, z ahead, the soles at y 0. Only figure() knows of the scene.
 _told = json.loads((HERE / "mannequin.json").read_text(encoding="utf-8")); JOINTS, GRIPS = _told["joints"], _told["grips"]
 
-def read(path):
-    raw = pathlib.Path(path).read_bytes(); n = struct.unpack_from("<I", raw, 12)[0]
-    return json.loads(raw[20:20 + n]), raw[28 + n:]
-
-def load():
+def model():
     """Where each part's joint is from its parent's, and the part's pieces: triangles of three (corner, normal)."""
-    g, data = read(HERE / "mannequin.glb")
-    def values(i):
-        a = g["accessors"][i]; f = struct.unpack_from(f"<{3 * a['count']}f", data, g["bufferViews"][a["bufferView"]]["byteOffset"])
-        return list(zip(f[0::3], f[1::3], f[2::3]))
-    def triangles(p): c = list(zip(values(p["attributes"]["POSITION"]), values(p["attributes"]["NORMAL"]))); return list(zip(c[0::3], c[1::3], c[2::3]))
+    g, values = read_glb(HERE / "mannequin.glb")
+    def triangles(p): c = list(zip(*(values(p["attributes"][k], {5126: "3f"}) for k in ("POSITION", "NORMAL")))); return list(zip(c[0::3], c[1::3], c[2::3]))
     parts = {n["name"]: n for n in g["nodes"] if n["name"] in JOINTS}
     return {k: n["translation"] for k, n in parts.items()}, {k: [triangles(p) for p in g["meshes"][n["mesh"]]["primitives"]] for k, n in parts.items()}
-OFFSET, PIECES = load()
+OFFSET, PIECES = model()
 CORNERS = {part: list({p for t in (t for p in pieces for t in p) for p, _ in t}) for part, pieces in PIECES.items()}
 
 def both(angles):
@@ -255,7 +248,7 @@ def limb_of(part):
 
 def figure(name, pose, at, faces=0, tall=HEIGHT, contact=None, hips=None):
     """Adds the thing name, somebody in a pose, and returns where the middle of each part is: ["head"] is what a camera looks at.
-    at: x, y of the floor under them, or x, y, z where the floor is not at 0. They are set down on what of the body and legs is lowest; hips: the height
+    at: x, y of the floor under their hips, or x, y, z where the floor is not at 0. They are set down on what of the body and legs is lowest; hips: the height
     of the hips above the floor instead, for somebody who hangs, jumps or sits on a ledge.
     contact: {"hand l": around(...), "hand r": against(...), "foot r": "floor"}: the limb is bent until it touches, beginning as the pose has it. Places are the
     scene's; "floor" is where the limb is, straight down."""
@@ -294,8 +287,9 @@ def figure(name, pose, at, faces=0, tall=HEIGHT, contact=None, hips=None):
     return middles
 
 def kept(path):
-    """The figures of a scene written before, to be made again with a change: k = kept("kitchen.glb")["Mara@sits"]; k["pose"]["head"] = {"bend": 20}; figure("Mara@sits", **k)"""
-    return {n["name"]: n["extras"] for n in read(path)[0]["nodes"] if "pose" in n.get("extras", {})}
+    """The figures of a scene written before. To change one of them, and nothing else:
+    load("kitchen.glb"); mara = kept("kitchen.glb")["Mara@sits"]; mara["pose"]["head"] = {"bend": 20}; things.pop("Mara@sits"); figure("Mara@sits", **mara); save("kitchen.glb")"""
+    return {n["name"]: n["extras"] for n in read_glb(path)[0]["nodes"] if "pose" in n.get("extras", {})}
 
 if __name__ == "__main__":
     for k, (name, pose) in enumerate(POSES.items()): figure("Mara@" + name, pose, (1.5 * k, 0), 180)

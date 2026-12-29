@@ -468,6 +468,9 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/fonts/OFL.txt"
 FetchContent_GetProperties(cgltf SOURCE_DIR _pm_cgltf)
 configure_file("${glbsketch_SOURCE_DIR}/LICENSE.MIT" "${_pm_app_credits}/licenses/glbsketch.MIT.txt" COPYONLY)
 configure_file("${_pm_cgltf}/LICENSE" "${_pm_app_credits}/licenses/cgltf.MIT.txt" COPYONLY)
+# Hands and feet of the assistant's mannequin: CC0 asks for nothing, this says where they are from.
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/mcp/mannequin-source/LICENCE-hands-and-feet.txt"
+               "${_pm_app_credits}/licenses/prototyping-mannequin.CC0-1.0.txt" COPYONLY)
 
 # The lib's Windows package also ships a human THIRD-PARTY-NOTICES.txt (the full bundled DLL graph:
 # glib, libpng, libimagequant, …). Carry it into the product credits so it reaches the installed app
@@ -570,6 +573,22 @@ foreach(_pm_one IN ITEMS
     _pm_sbom_add(relationships
         "{ \"spdxElementId\": \"SPDXRef-Package-${_pm_in}\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-${_pm_name}\" }")
 endforeach()
+
+# What the mannequin's hands and feet are made of. The page gives it no version: the sum tells which file it was.
+file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/mcp/mannequin-source/prototyping-mannequin.gltf" _pm_sum)
+_pm_sbom_add(packages "{
+  \"SPDXID\": \"SPDXRef-Package-PrototypingMannequin\",
+  \"name\": \"Prototyping Mannequin\",
+  \"supplier\": \"Person: burning_barb\",
+  \"downloadLocation\": \"https://burning-barb.itch.io/mannequin\",
+  \"filesAnalyzed\": false,
+  \"checksums\": [ { \"algorithm\": \"SHA256\", \"checksumValue\": \"${_pm_sum}\" } ],
+  \"licenseConcluded\": \"CC0-1.0\",
+  \"licenseDeclared\": \"CC0-1.0\",
+  \"copyrightText\": \"NONE\"
+}")
+_pm_sbom_add(relationships
+    "{ \"spdxElementId\": \"SPDXRef-Package-Platemaker\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-PrototypingMannequin\" }")
 
 string(TIMESTAMP _pm_sbom_stamp "%Y%m%d%H%M%S" UTC)
 string(JSON _pm_sbom SET "${_pm_sbom}" name "\"Platemaker-${PROJECT_VERSION}\"")

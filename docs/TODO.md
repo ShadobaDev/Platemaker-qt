@@ -328,9 +328,12 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   *Storyboard* page lays them out as frames, cuts them into pages and makes a PSD of each.
   - A panel shows a 3D scene, its camera, lens, light and what is left out set by hand (*Edit scene*). The scenes are
     on layers of the pages' PSDs, in packages and taken along by *Save As*. An assistant makes the
-    scenes, with Blender, Sculta or Platemaker's script. Figures posed in Platemaker come later.
+    scenes, with Blender, Sculta or Platemaker's scripts, and the people in them with a mannequin it poses.
+  - Later: posing the mannequin in Platemaker itself, a panel keeping the joints it changes (the scene's file has the angles already);
+    more bodies, a man's first, on the same skeleton (`mcp/mannequin-source`).
+  - To try again with a small model: whether `scene_guide`, which now begins panel by panel, gets it a pose for each panel and cameras that hit.
   - Later, to be explored: a panel's lines and its shadow on layers of their own in the PSD, usable in the drawing as they are;
-    richer backgrounds and figures than simple solids, and which of the tools makes them best.
+    richer backgrounds than simple solids, and which of the tools makes them best.
 
 ## MAJOR — next: 2.0.0
 

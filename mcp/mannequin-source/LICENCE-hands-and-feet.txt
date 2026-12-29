@@ -1,0 +1,16 @@
+Hands and feet of Platemaker's mannequin (the parts hand, thumb, index, middle, ring, little, foot and toes, but for the balls of wrist
+and ankle) are taken from:
+
+    Prototyping Mannequin, by burning_barb
+    https://burning-barb.itch.io/mannequin
+    mannequin.gltf, 380 956 bytes, SHA-256 d936e4b7602147f05b4fe5a6d712eebf0a575be154e66834c9a9e0e0ebabef44
+    downloaded 2026-12-29
+
+Licence: CC0 1.0 Universal, public domain dedication: https://creativecommons.org/publicdomain/zero/1.0/
+
+Read on that page on 2026-12-29: "A free CC0 mannequin model for 3D prototyping." The author's answer there to somebody who asked to
+publish it in a package: "It's CC0 so yes, you can do whatever you want with it even commercially".
+
+Changed: taken apart into the segments of the fingers, scaled and turned to the arms.
+
+CC0 asks for no credit. The name is given so that the source can be found again. All other parts of the mannequin are Platemaker's own.

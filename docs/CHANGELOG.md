@@ -22,6 +22,8 @@ Requires libplatemaker **0.7.3**.
   choose which version of a thing is shown, and leave out what is in the way. The scene's file is never changed.
 - **The AI assistant works on the storyboard.** It lays panels out, makes 3D scenes for them if it can write files, and tries a camera on a picture
   of the panel before it writes it. What it changed lights up on the storyboard.
+- **A mannequin for the assistant's scenes.** A jointed woman with an artist's construction lines comes with Platemaker. The assistant poses
+  as many people as you ask for, their hands on what they hold and their feet on the floor, and can change a pose later.
 - **A notice when the pages drawn are unlike the storyboard:** more of them, or of a size none of its pages has.
 - **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with

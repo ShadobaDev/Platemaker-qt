@@ -636,6 +636,12 @@ void MainWindow::refreshStoryboard(int projectIndex)
     storyboard->setScript(script, strip, files, m_scripts.has(uid), usual, canvases, pageFilesOf(projectIndex, script));
 }
 
+Storyboard::Shape MainWindow::shapeOfCanvas(const Platemaker::Models::CanvasProfile &p)
+{
+    const auto &m = p.margins;
+    return {p.canvasSize.width - m.left - m.right, p.canvasSize.height - m.top - m.bottom, m.top, m.right, m.bottom, m.left, int(std::lround(p.dpi))};
+}
+
 std::pair<Storyboard::Shape, QList<Storyboard::Canvas>> MainWindow::canvasesOf(int projectIndex) const
 {
     using Platemaker::Models::CanvasProfile;
@@ -644,9 +650,7 @@ std::pair<Storyboard::Shape, QList<Storyboard::Canvas>> MainWindow::canvasesOf(i
     const auto &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].canvasProfileIds();
     std::size_t first   = project.size();
     for (const CanvasProfile &p : m_workspace.canvasProfiles()) {
-        const auto &m = p.margins;
-        const Storyboard::Shape shape{p.canvasSize.width - m.left - m.right, p.canvasSize.height - m.top - m.bottom,
-                                      m.top, m.right, m.bottom, m.left, int(std::lround(p.dpi))};
+        const Storyboard::Shape shape = shapeOfCanvas(p);
         if (shape.width <= 0 || shape.height <= 0)
             continue;
         canvases.append({QString::fromStdString(p.name), shape});

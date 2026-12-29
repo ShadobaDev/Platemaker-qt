@@ -117,6 +117,16 @@ struct SceneLayer
 [[nodiscard]] SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape,
                                       const glbsketch::Scene& model);
 
+//! What a chapter's storyboard is drawn on: its page, and how tall each of the pages it is cut into is, without the margins.
+struct Chapter
+{
+    Shape      page;
+    QList<int> heights;
+};
+//! Whether the canvas @p canvas is one of a storyboard, as a cut makes them, that is not needed any more: @p chapters have its
+//! width and margins, but neither they nor the pages of the strips (@p strip, margins included) have its size.
+[[nodiscard]] bool isLeftOver(const Shape& canvas, const QList<Chapter>& chapters, const QList<QSize>& strip);
+
 //! Pages of the strip that are none of the storyboard's.
 struct Misfits
 {

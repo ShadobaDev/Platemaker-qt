@@ -305,6 +305,22 @@ SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, co
     return out;
 }
 
+bool isLeftOver(const Shape& canvas, const QList<Chapter>& chapters, const QList<QSize>& strip)
+{
+    bool drawnOn = false;
+    for (const Chapter& chapter : chapters) {
+        Shape like  = chapter.page;   // whatever its height and resolution
+        like.height = canvas.height;
+        like.dpi    = canvas.dpi;
+        if (!(like == canvas))
+            continue;
+        if (canvas.height == chapter.page.height || chapter.heights.contains(canvas.height))
+            return false;
+        drawnOn = true;
+    }
+    return drawnOn && !strip.contains(QSize(canvas.width + canvas.across(), canvas.height + canvas.down()));
+}
+
 Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QList<std::pair<QString, QSize>>& strip)
 {
     const QList<Page> pages = pagesOf(script);

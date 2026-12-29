@@ -766,6 +766,28 @@ TEST(PageFiles, ALineThroughAPanelIsFound)
 }
 
 /**
+ * \brief A canvas of a storyboard's width and margins is left over once no page has its height, drawn or to be drawn, nor is it
+ *        the height aimed at. One no storyboard is drawn on is not the storyboard's to judge.
+ */
+TEST(PageFiles, ACanvasNoPageHasAnyMoreIsLeftOver)
+{
+    Shape canvas;
+    canvas.height = 5000;
+    canvas.dpi    = 72;   // of no matter to a page
+    const QList<Chapter> chapters{{Shape{}, {4000, 6000}}};
+    EXPECT_TRUE(isLeftOver(canvas, chapters, {}));
+    EXPECT_FALSE(isLeftOver(canvas, {}, {}));
+    EXPECT_FALSE(isLeftOver(canvas, chapters + QList<Chapter>{{Shape{}, {5000}}}, {})) << "another chapter's page";
+    EXPECT_FALSE(isLeftOver(canvas, chapters, {QSize(2200, 5600)})) << "a page drawn on it";
+    EXPECT_TRUE(isLeftOver(canvas, chapters, {QSize(1600, 5000)}));
+    canvas.height = Shape{}.height;
+    EXPECT_FALSE(isLeftOver(canvas, chapters, {})) << "aimed at";
+    canvas.height = 5000;
+    canvas.left   = 0;
+    EXPECT_FALSE(isLeftOver(canvas, chapters, {})) << "other margins";
+}
+
+/**
  * \brief Pages drawn are compared with the storyboard's by number and size: more of them, or one of a size no page has, is
  *        told; fewer, or a page the storyboard never had, is not.
  */

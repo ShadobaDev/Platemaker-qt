@@ -1109,6 +1109,7 @@ private:
     void addScene(StoryboardPage *storyboard, int panel);
     //! Shows the project's script on its Storyboard page, while that is in front; it asks again when it comes there.
     void refreshStoryboard(int projectIndex);
+    [[nodiscard]] static Storyboard::Shape shapeOfCanvas(const Platemaker::Models::CanvasProfile &profile);
     //! The page the project's chapters are usually drawn on (its first canvas profile's), and every canvas profile there is.
     [[nodiscard]] std::pair<Storyboard::Shape, QList<Storyboard::Canvas>> canvasesOf(int projectIndex) const;
     //! Where the workspace's templates are: the profiles', and a folder of each storyboarded chapter's pages.
@@ -1125,6 +1126,14 @@ private:
      * told. The files stay when the step is undone, as a template does.
      */
     void makePageFiles(const QString &projectUid, const QList<int> &wanted);
+    //! The ids of the canvas profiles left from storyboards cut otherwise since (Storyboard::isLeftOver()), a project's first
+    //! never among them. None while a script cannot be read: what it needs is not known.
+    [[nodiscard]] QStringList unusedCanvasProfiles() const;
+    //! The PSD files, under the templates folder, that are no page's any more and are as Platemaker made them.
+    [[nodiscard]] QStringList orphanedPageFiles() const;
+    //! Lists both over @p parent and removes what the author leaves ticked: the profiles as one step, the files to the
+    //! Recycle Bin.
+    void removeUnused(QWidget *parent);
     void openPageFiles(const QString &projectUid);   //!< Their folder, in the system's file manager.
     //! Warns while the pages drawn are more than the storyboard's, or of sizes it does not have.
     void refreshStoryboardAdvisory(int projectIndex);

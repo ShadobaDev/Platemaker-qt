@@ -8,6 +8,7 @@
 #include "behindprogress.hpp"
 #include "history.hpp"
 #include "pagefiles.hpp"
+#include "profileimpact.hpp"
 #include "project.hpp"
 #include "scenestore.hpp"
 #include "scriptstore.hpp"
@@ -18,14 +19,21 @@
 
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QImageReader>
+#include <QLabel>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QStatusBar>
+#include <QTreeWidget>
 #include <QUrl>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <utility>
@@ -373,6 +381,156 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
         problems << tr("Changed outside Platemaker, or not made by it, so the new files are beside the old ones: %1").arg(beside.join(QStringLiteral(", ")));
     if (!problems.isEmpty())
         QMessageBox::warning(this, tr("PSD files"), problems.join(QStringLiteral("\n\n")));
+}
+
+QStringList MainWindow::unusedCanvasProfiles() const
+{
+    const auto                &palette = m_workspace.canvasProfiles();
+    QList<Storyboard::Chapter> chapters;
+    QList<QSize>               strip;
+    QStringList                first;   // each project's: a new page is made like it
+    for (int i = 0; i < static_cast<int>(m_workspace.projectItems.size()); ++i) {
+        const auto   &project = m_workspace.projectItems[static_cast<std::size_t>(i)];
+        const QString uid     = projectUidAt(i);
+        if (!m_scripts.error(uid).first.isEmpty())
+            return {};
+        const Script::Document        script = m_scripts.document(uid);
+        const QList<Storyboard::Page> pages  = Storyboard::pagesOf(script);
+        if (!pages.isEmpty()) {
+            Storyboard::Chapter &chapter = chapters.emplace_back(Storyboard::shapeOf(script, canvasesOf(i).first));
+            for (const Storyboard::Page &page : pages)
+                if (const auto height = page.height(chapter.page.width))
+                    chapter.heights.append(*height);
+        }
+        for (const auto &input : project.getInputImages())   // as it is now, and as it was rendered
+            strip << pictureSize(QString::fromStdString(input.filePath)) << QSize(input.width, input.height);
+        const auto &own = project.canvasProfileIds();
+        const auto  at  = std::ranges::find_if(own, [&](const std::string &id) { return std::ranges::find(palette, id, &CanvasProfile::id) != palette.end(); });
+        if (at != own.end())
+            first << QString::fromStdString(*at);
+        else if (!palette.empty())
+            first << QString::fromStdString(palette.front().id);
+    }
+    QStringList out;
+    for (const CanvasProfile &p : palette)
+        if (const QString id = QString::fromStdString(p.id); !first.contains(id) && Storyboard::isLeftOver(shapeOfCanvas(p), chapters, strip))
+            out << id;
+    return out;
+}
+
+QStringList MainWindow::orphanedPageFiles() const
+{
+    QSet<QString> used;
+    for (int i = 0; i < static_cast<int>(m_workspace.projectItems.size()); ++i) {
+        const QString uid = projectUidAt(i);
+        if (!m_scripts.error(uid).first.isEmpty())
+            return {};
+        for (const Script::Page &box : m_scripts.document(uid).pages)
+            used.insert(Storyboard::templateOf(box).toLower());
+    }
+    const QDir  templates(templatesFolder());
+    QStringList out;
+    for (const QString &folder : templates.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        const Storyboard::Records records = Storyboard::readRecords(templates.filePath(folder));
+        for (auto it = records.cbegin(); it != records.cend(); ++it)
+            if (const QString path = folder + u'/' + it.key();
+                !used.contains(path.toLower()) && !it->sha256.isEmpty() && hashOf(templates.filePath(path)) == it->sha256)
+                out << path;
+    }
+    out.sort();
+    return out;
+}
+
+void MainWindow::removeUnused(QWidget *parent)
+{
+    if (!canWriteWorkspace())
+        return;
+    const QStringList unused = unusedCanvasProfiles(), orphaned = orphanedPageFiles();
+    if (unused.isEmpty() && orphaned.isEmpty()) {
+        QMessageBox::information(parent, tr("Remove unused"), tr("No canvas profile and no PSD file is left from a storyboard cut otherwise."));
+        return;
+    }
+
+    QDialog dlg(parent);
+    dlg.setObjectName(QStringLiteral("RemoveUnused"));
+    dlg.setWindowTitle(tr("Remove unused"));
+    auto *intro = new QLabel(tr("Left behind by storyboards that were cut otherwise since. Untick what you still draw on: a page drawn on a canvas "
+                                "with no profile is added without its margins cropped."));
+    intro->setWordWrap(true);
+    auto *tree = new QTreeWidget;
+    tree->setObjectName(QStringLiteral("unused"));
+    tree->setHeaderHidden(true);
+    tree->setColumnCount(2);
+    const auto group = [tree](const QString &title) {
+        auto *row = new QTreeWidgetItem(tree, {title});
+        row->setFlags(row->flags() | Qt::ItemIsAutoTristate | Qt::ItemIsUserCheckable);
+        return row;
+    };
+    const auto entry = [](QTreeWidgetItem *in, const QString &text, const QString &more, const QString &key) {
+        auto *row = new QTreeWidgetItem(in, {text, more});
+        row->setCheckState(0, Qt::Checked);
+        row->setData(0, Qt::UserRole, key);
+    };
+    QTreeWidgetItem *profiles = unused.isEmpty() ? nullptr : group(tr("Canvas profiles"));
+    QTreeWidgetItem *files    = orphaned.isEmpty() ? nullptr : group(tr("PSD files with no page, to the Recycle Bin"));
+    for (const CanvasProfile &p : m_workspace.canvasProfiles())
+        if (const QString id = QString::fromStdString(p.id); unused.contains(id))
+            entry(profiles, QString::fromStdString(p.name), tr("%1 × %2 px").arg(p.canvasSize.width).arg(p.canvasSize.height), id);
+    for (const QString &path : orphaned)
+        entry(files, path, locale().formattedDataSize(QFileInfo(QDir(templatesFolder()).filePath(path)).size()), path);
+    tree->expandAll();
+    tree->resizeColumnToContents(0);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+    auto *remove  = buttons->addButton(tr("Remove"), QDialogButtonBox::AcceptRole);
+    remove->setObjectName(QStringLiteral("remove"));
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    const auto ticked = [](const QTreeWidgetItem *in) {
+        QStringList out;
+        for (int i = 0; in && i < in->childCount(); ++i)
+            if (in->child(i)->checkState(0) == Qt::Checked)
+                out << in->child(i)->data(0, Qt::UserRole).toString();
+        return out;
+    };
+    connect(tree, &QTreeWidget::itemChanged, &dlg, [=] { remove->setEnabled(!ticked(profiles).isEmpty() || !ticked(files).isEmpty()); });
+    auto *layout = new QVBoxLayout(&dlg);
+    layout->addWidget(intro);
+    layout->addWidget(tree);
+    layout->addWidget(buttons);
+    constexpr QSize k_roomy(560, 420);
+    dlg.resize(k_roomy);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+
+    if (const QStringList ids = ticked(profiles); !ids.isEmpty()) {
+        std::vector<CanvasProfile> palette = m_workspace.canvasProfiles();
+        std::erase_if(palette, [&](const CanvasProfile &p) { return ids.contains(QString::fromStdString(p.id)); });
+        if (!confirmCanvasPalette(parent, m_workspace, palette, PaletteChange::Delete))
+            return;
+        commitWorkspaceEdit(tr("Remove unused canvas profiles"), [&] {
+            Platemaker::Infrastructure::WorkspaceEditor(m_workspace).replaceCanvasProfiles(std::move(palette));
+            setDirty(true);
+        });
+        logAction(LogLevel::Info, tr("Removed %n unused canvas profile(s)", nullptr, int(ids.size())));
+    }
+
+    const QDir        templates(templatesFolder());
+    const QStringList still = orphanedPageFiles();   // one saved in a drawing program while the list was open is not
+    QStringList       left;
+    for (const QString &path : ticked(files)) {
+        if (!still.contains(path) || !QFile::moveToTrash(templates.filePath(path))) {
+            left << path;
+            continue;
+        }
+        const QString       folder  = folderOf(templates.path(), path);
+        Storyboard::Records records = Storyboard::readRecords(folder);
+        records.remove(QFileInfo(path).fileName());
+        (void)Storyboard::writeRecords(folder, records);   // one kept of a file that is gone costs nothing
+        logAction(LogLevel::Info, tr("Moved unused file to the Recycle Bin: %1").arg(path));
+    }
+    if (!left.isEmpty())
+        QMessageBox::warning(parent, tr("Remove unused"),
+                             tr("Not moved to the Recycle Bin, so left where they are: %1").arg(left.join(QStringLiteral(", "))));
 }
 
 void MainWindow::openPageFiles(const QString &projectUid)

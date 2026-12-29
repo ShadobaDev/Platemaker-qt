@@ -16,6 +16,7 @@ ManageCanvasProfilesDialog::ManageCanvasProfilesDialog(QWidget *parent)
     ui->setupUi(this);
     goesSomewhere(ui->buttonNew);   // the profile's editor, which writes only on its Save
     goesSomewhere(ui->buttonEdit);
+    goesSomewhere(ui->buttonRemoveUnused);   // a list, which removes only on its Remove
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
     // Profiles that share a name carry chips: what sets each apart, or that it is a duplicate.
     ui->listWidgetProfiles->setItemDelegate(new BadgeItemDelegate(ui->listWidgetProfiles));
@@ -29,6 +30,7 @@ ManageCanvasProfilesDialog::ManageCanvasProfilesDialog(QWidget *parent)
     connect(ui->buttonEdit,              &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onEditClicked);
     connect(ui->buttonDuplicate,         &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onDuplicateClicked);
     connect(ui->buttonDelete,            &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onDeleteClicked);
+    connect(ui->buttonRemoveUnused,      &QPushButton::clicked, this, &ManageCanvasProfilesDialog::removeUnusedRequested);
     connect(ui->buttonGenerateTemplates, &QPushButton::clicked, this, &ManageCanvasProfilesDialog::onGenerateTemplatesClicked);
 
     ui->buttonGenerateTemplates->setText(tr("Generate template from selected…"));
@@ -45,9 +47,10 @@ ManageCanvasProfilesDialog::~ManageCanvasProfilesDialog()
 // Public API
 // ---------------------------------------------------------------------------
 
-void ManageCanvasProfilesDialog::setProfiles(const QList<Platemaker::Models::CanvasProfile> &profiles)
+void ManageCanvasProfilesDialog::setProfiles(const QList<Platemaker::Models::CanvasProfile> &profiles, const QStringList &unused)
 {
     m_profiles = profiles;
+    m_unused   = unused;
     rebuildList();
 }
 
@@ -210,8 +213,13 @@ void ManageCanvasProfilesDialog::rebuildList()
     for (const auto &p : std::as_const(m_profiles)) {
         auto *item = new QListWidgetItem(QString::fromStdString(p.name));
         // A name may repeat: what sets this profile apart from its namesakes, or that it is a duplicate.
-        item->setData(BadgeItemDelegate::k_badgesRole,
-                      QVariant::fromValue(profileDistinctionBadges(profilePalette(), p, ui->listWidgetProfiles->palette())));
+        const QPalette &colours = ui->listWidgetProfiles->palette();
+        QList<Badge>    badges  = profileDistinctionBadges(profilePalette(), p, colours);
+        if (m_unused.contains(QString::fromStdString(p.id)))
+            badges << toneBadge(BadgeTone::Neutral, tr("unused"),
+                                tr("No page of a storyboard or of a strip is of this size any more: the storyboard was cut otherwise since. "
+                                   "Remove unused… removes it."), colours);
+        item->setData(BadgeItemDelegate::k_badgesRole, QVariant::fromValue(badges));
         ui->listWidgetProfiles->addItem(item);
     }
 

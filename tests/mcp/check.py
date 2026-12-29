@@ -339,6 +339,13 @@ def main():
               "scene_guide tells what there is to make a scene with", makers)
         check(not error and {t.get("version") for t in things if t["name"] == "Mara"} == {"sits", "stands"},
               "the script scene_guide tells of writes a scene Platemaker reads", made.stderr or things)
+        # A line is drawn where two pieces of a thing meet, so they have to come out apart.
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from scene_example import *; egg('jar', (0, 0, 0), (0, 0, 1), 1); piece('jar'); egg('jar', (0, 0, 1), (0, 0, 2), 1); save(sys.argv[2])"
+        made = subprocess.run([sys.executable, "-c", code, str(Path(example[1]).parent) if example else "", str(folder / "example.glb")],
+                              capture_output=True, text=True, encoding="utf-8")
+        raw = (folder / "example.glb").read_bytes() if made.returncode == 0 else b""
+        meshes = json.loads(raw[20:20 + struct.unpack_from("<I", raw, 12)[0]])["meshes"] if raw else []
+        check([len(m["primitives"]) for m in meshes] == [2], "the script keeps a thing's pieces apart", made.stderr or meshes)
         (folder / "example.glb").unlink(missing_ok=True)
 
         def picture(**arguments):

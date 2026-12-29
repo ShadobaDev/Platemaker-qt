@@ -3,17 +3,24 @@ For an AI assistant (its tool scene_guide tells how): import it, in Blender's Py
 python scene_example.py <folder>/kitchen.glb"""
 import json, math, os, struct, sys
 
-things = {}   # a thing's name: its triangles, each three (corner, normal). Metres, z up, as Platemaker tells them.
+things = {}   # a thing's name: its pieces, each a list of triangles, each three (corner, normal). Metres, z up, as Platemaker tells them.
 
 def sub(a, b): return tuple(p - q for p, q in zip(a, b))
 def cross(a, b): return (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0])
 def unit(a): n = math.hypot(*a) or 1; return tuple(p / n for p in a)
 
+def piece(name):
+    """What is added to the thing from here on is a piece of its own: where two pieces of a round surface meet, a line is drawn."""
+    things.setdefault(name, []).append([])
+
+def add(name, *triangles):
+    things.setdefault(name, [[]])[-1].extend(triangles)
+
 def flat(name, *corners):
     """A flat face, its corners in order round it."""
     n = unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])))
     for b, c in zip(corners[1:], corners[2:]):
-        things.setdefault(name, []).append([(corners[0], n), (b, n), (c, n)])
+        add(name, [(corners[0], n), (b, n), (c, n)])
 
 def box(name, low, high):
     (a, b, c), (x, y, z) = low, high
@@ -34,7 +41,7 @@ def egg(name, a, b, wide, deep=None, round_=16, along=10):
     for i in range(along):
         for j in range(round_):
             p, q, r, s = at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)
-            things.setdefault(name, []).extend([[p, q, r], [p, r, s]])
+            add(name, [p, q, r], [p, r, s])
 
 # Where a person's joints are, 1.7 tall: to the right, ahead, up. "l" is the left one, "r" the right one.
 STANDS = {"hip": (0, 0, .92), "neck": (0, 0, 1.42), "head": (0, .02, 1.70),
@@ -48,7 +55,7 @@ def person(name, x, y, faces, joints):
     """Somebody whose feet are at x, y, looking the way a camera of that yaw does: 0 along y, 90 along x."""
     c, s = math.cos(math.radians(faces)), math.sin(math.radians(faces))
     def put(p, right=0, ahead=0, up=0): r, a = p[0] + right, p[1] + ahead; return (x + r*c + a*s, y - r*s + a*c, p[2] + up)
-    j, start = joints, len(things.get(name, []))
+    j = joints
     egg(name, put(j["hip"], up=-.10), put(j["hip"], up=.18), .32, .22)
     egg(name, put(j["hip"], up=.08), put(j["neck"], up=.02), .36, .23)
     egg(name, put(j["neck"], up=-.08), put(j["head"], up=-.12), .11)
@@ -65,16 +72,18 @@ def person(name, x, y, faces, joints):
 
 def save(path):
     data, nodes, meshes, views, accessors = b"", [], [], [], []
-    for name, triangles in things.items():
-        use = {}
-        for what, which in (("POSITION", 0), ("NORMAL", 1)):
-            points = [(p[which][0], p[which][2], -p[which][1]) for t in triangles for p in t]   # a GLB has y up
-            views.append({"buffer": 0, "byteOffset": len(data), "byteLength": 12 * len(points)})
-            accessors.append({"bufferView": len(views) - 1, "componentType": 5126, "count": len(points), "type": "VEC3",
-                              "min": [min(c) for c in zip(*points)], "max": [max(c) for c in zip(*points)]})
-            data += b"".join(struct.pack("<3f", *p) for p in points)
-            use[what] = len(accessors) - 1
-        nodes.append({"name": name, "mesh": len(meshes)}); meshes.append({"primitives": [{"attributes": use}]})
+    for name, pieces in things.items():
+        nodes.append({"name": name, "mesh": len(meshes)}); meshes.append({"primitives": []})
+        for triangles in filter(None, pieces):
+            use = {}
+            for what, which in (("POSITION", 0), ("NORMAL", 1)):
+                points = [(p[which][0], p[which][2], -p[which][1]) for t in triangles for p in t]   # a GLB has y up
+                views.append({"buffer": 0, "byteOffset": len(data), "byteLength": 12 * len(points)})
+                accessors.append({"bufferView": len(views) - 1, "componentType": 5126, "count": len(points), "type": "VEC3",
+                                  "min": [min(c) for c in zip(*points)], "max": [max(c) for c in zip(*points)]})
+                data += b"".join(struct.pack("<3f", *p) for p in points)
+                use[what] = len(accessors) - 1
+            meshes[-1]["primitives"].append({"attributes": use})
     head = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes,
                        "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(data)}]}).encode()
     head += b" " * (-len(head) % 4)
@@ -85,10 +94,13 @@ def save(path):
 def into_blender():
     """In Blender: the things made so far become objects of its scene, to be exported with what else is there."""
     import bpy
-    for name, triangles in things.items():
-        mesh = bpy.data.meshes.new(name)
+    for name, pieces in things.items():
+        mesh, triangles = bpy.data.meshes.new(name), [t for p in pieces for t in p]
         mesh.from_pydata([p for t in triangles for p, _ in t], [], [(i, i + 1, i + 2) for i in range(0, 3 * len(triangles), 3)])
         mesh.normals_split_custom_set([n for t in triangles for _, n in t])
+        if len(pieces) > 1:   # a GLB keeps apart what is of different materials, and nothing else
+            for k in range(len(pieces)): mesh.materials.append(bpy.data.materials.get(f"piece {k}") or bpy.data.materials.new(f"piece {k}"))
+            mesh.polygons.foreach_set("material_index", [k for k, p in enumerate(pieces) for _ in p])
         bpy.context.collection.objects.link(bpy.data.objects.new(name, mesh))
 
 def camera(stands, looks_at):

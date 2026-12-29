@@ -254,7 +254,7 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     setWindowTitle(tr("Preferences"));
     const CanvasMenuSettings now = CanvasMenuSettings::load();
 
-    auto* menu = new QGroupBox(tr("Strip canvas: right-click menu"), this);
+    auto* menu = new QGroupBox(tr("Strip and storyboard: right-click menu"), this);
     menu->setObjectName(QStringLiteral("canvasMenu"));
     auto* form = new QFormLayout(menu);
 

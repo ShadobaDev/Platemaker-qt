@@ -54,6 +54,52 @@ TEST(Storyboard, EachPanelHasItsFrameUnderTheOnesBeforeIt)
 }
 
 /**
+ * \brief Of two frames that overlap the later is over the earlier, until one is brought over or sent under the other: its
+ *        number stays, and so does how the others lie. Frames that only touch have no order to change.
+ */
+TEST(Storyboard, AFrameIsPutOverOrUnderThoseItOverlaps)
+{
+    // A, B and C overlap each other; D only touches C.
+    Script::Document d = script(R"(<panel gap="0%" height="100%">A</panel><panel gap="-50%" height="100%">B</panel>
+        <panel gap="-80%" height="100%">C</panel><panel gap="0%" height="50%">D</panel>)");
+    const Script::Document made = d;
+    const auto stack = [&] { return stackOf(layOut(d)); };
+    ASSERT_EQ(stack(), (QList<int>{0, 1, 2, 3}));
+    EXPECT_EQ(over(layOut(d), 0), (QList<int>{1, 2}));
+    EXPECT_TRUE(over(layOut(d), 2).isEmpty()) << "D begins where C ends";
+
+    restack(d, 2, true, true);
+    restack(d, 3, false, true);
+    restack(d, 0, false, false);
+    EXPECT_EQ(d, made) << "nowhere to go";
+
+    restack(d, 2, false, false);
+    EXPECT_EQ(over(layOut(d), 2), QList<int>{1}) << "under B, over A still";
+    EXPECT_EQ(over(layOut(d), 0), (QList<int>{2, 1}));
+    EXPECT_EQ(tops(d), tops(made));
+    restack(d, 2, true, false);
+    EXPECT_EQ(over(layOut(d), 0), (QList<int>{1, 2})) << "and back";
+
+    d = made;
+    restack(d, 1, false, true);
+    EXPECT_TRUE(Script::write(d).contains(R"(stack="-1">B)")) << "the least that says it";
+    EXPECT_EQ(Script::read(Script::write(d)).document, d);
+    restack(d, 1, true, false);
+    EXPECT_EQ(over(layOut(d), 0), (QList<int>{1, 2}));
+    EXPECT_EQ(d, made) << "nothing is written of the usual order";
+
+    restack(d, 0, true, true);
+    EXPECT_TRUE(over(layOut(d), 0).isEmpty());
+    EXPECT_EQ(over(layOut(d), 1), (QList<int>{2, 0})) << "C over B still";
+    move(d, 0, {0.1, 0.0}, true);
+    EXPECT_TRUE(over(layOut(d), 0).isEmpty()) << "a frame moved keeps its place in the stack";
+
+    const Script::Reading wrong = Script::read(R"(<script><page><panel stack="top">A</panel></page></script>)");
+    EXPECT_EQ(wrong.document.pages[0].texts[0].meta.size(), 0);
+    EXPECT_FALSE(wrong.problems.isEmpty());
+}
+
+/**
  * \brief A frame moved or made taller moves what is below it, or alone leaves it where it was; its top edge moves nothing
  *        else. It stays on the strip and keeps a side to take hold of. A panel nobody touched says nothing of its frame.
  */
@@ -628,6 +674,32 @@ TEST(PageFiles, TheGuideShowsThePagesPanelsWhereTheyStand)
     EXPECT_GT(alpha(left, top + 1500), 0) << "its left edge";
     EXPECT_EQ(alpha(left + 700, top + 1200), 0) << "nothing inside";
     EXPECT_EQ(alpha(left + 700, top - 100), 0);
+}
+
+/**
+ * \brief What is under another frame is not on the guide, and a file made before the frames were put the other way is
+ *        outdated by it; that alone is no reason to cut anew.
+ */
+TEST(PageFiles, TheGuideLeavesOutWhatIsUnderAnotherFrame)
+{
+    Script::Document d = script(R"(<panel gap="10%" left="10%" width="60%" height="100%"/><panel gap="-50%" left="40%" width="50%" height="100%"/>)");
+    Script::setValue(d.pages[0].meta, Script::k_cut, QStringLiteral("10%"), 0);
+    const Shape shape;
+    const auto  inked = [&](int across, int down) {   // near there, in per cent of the strip
+        const QImage guide = guideOf(d, pagesOf(d)[0], shape, QFont());
+        return qAlpha(guide.pixel(300 + across * 16, 300 + down * 16)) > 0;
+    };
+    EXPECT_FALSE(inked(70, 80)) << "the first one's right side, under the second";
+    EXPECT_TRUE(inked(70, 40)) << "and above it";
+    EXPECT_TRUE(inked(40, 80)) << "the second one's left side, over the first";
+    const auto holds = [&] { return contentsOf(d, pagesOf(d)[0], shape.width, {}); };
+    const QJsonObject was = holds();
+    restack(d, 1, false, true);
+    EXPECT_TRUE(inked(70, 80));
+    EXPECT_FALSE(inked(40, 80));
+    EXPECT_TRUE(inked(40, 130)) << "below the first";
+    EXPECT_TRUE(changesOf(was, holds()).any());
+    EXPECT_FALSE(changesOf(was, holds()).frames);
 }
 
 /**

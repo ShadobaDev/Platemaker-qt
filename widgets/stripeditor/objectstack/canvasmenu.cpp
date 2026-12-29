@@ -117,9 +117,12 @@ protected:
         const QPalette::ColorGroup group = isEnabled() ? QPalette::Active : QPalette::Disabled;
         const QColor ink = lit ? palette().color(QPalette::HighlightedText) : palette().color(group, QPalette::Text);
         const QRect  iconBox(k_rowSide, (height() - m_look.icon) / 2, m_look.icon, m_look.icon);
-        m_action->icon().paint(&p, iconBox, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
         QRect text = rect().adjusted(iconBox.right() + 1 + k_rowGap, 0, -k_rowSide, 0);
         p.setPen(ink);
+        if (m_action->isChecked())
+            p.drawText(iconBox, Qt::AlignCenter, QStringLiteral("✓"));
+        else
+            m_action->icon().paint(&p, iconBox, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
         p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft, this->text());
         p.setPen(lit ? ink : palette().color(group, QPalette::PlaceholderText));
         p.drawText(text, Qt::AlignVCenter | Qt::AlignRight, shortcut());

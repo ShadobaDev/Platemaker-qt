@@ -22,7 +22,7 @@ constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter, k_pageSize, k_pageMargins, k_pageDpi};
 constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId, k_cut, k_template};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
-constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_ownGap, k_left, k_width, k_height, k_border};
+constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_ownGap, k_left, k_width, k_height, k_border, k_stack};
 constexpr std::initializer_list<QLatin1StringView> k_sceneKeys{k_file, k_start, k_at, k_yaw, k_pitch, k_roll, k_lens, k_takesIn,
                                                                k_verticals, k_sun, k_lamp, k_grid, k_area};
 
@@ -242,6 +242,13 @@ private:
         panel.panel = true;
         readKeys(panel.meta, k_panelKeys);
         dropUnmeasured(panel.meta, {k_gap, k_ownGap, k_left, k_width, k_height});
+        bool number = true;
+        if (const QString stack = valueOf(panel.meta, k_stack); !stack.isEmpty())
+            stack.toShort(&number);
+        if (!number) {
+            problem(Problem::Kind::NotAMeasure);
+            setValue(panel.meta, k_stack, {}, 0);
+        }
         panel.text = readWords(&panel.meta, &panel.scene);
     }
 

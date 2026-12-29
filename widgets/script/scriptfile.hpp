@@ -59,6 +59,9 @@ inline constexpr QLatin1StringView k_width{"width"};       //!< panel.
 inline constexpr QLatin1StringView k_height{"height"};     //!< panel.
 inline constexpr QLatin1StringView k_border{"border"};     //!< panel: k_no for a frame with no line drawn round it.
 inline constexpr QLatin1StringView k_no{"no"};             //!< The value of k_border that draws none.
+//! panel: where its frame lies among those it overlaps, a whole number: more is over, and of two the same the later one.
+//! None for 0.
+inline constexpr QLatin1StringView k_stack{"stack"};
 // A panel's 3D scene (Storyboard::shotOf()): its k_file, under the workspace's `scenes` folder, and the shot of it. Metres
 // and degrees; the scene's z is up. All but the file may be left out.
 inline constexpr QLatin1StringView k_start{"start"};          //!< scene: a shot to begin from, a word of k_starts, while there is no k_at.

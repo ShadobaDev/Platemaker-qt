@@ -38,7 +38,8 @@ bool sameScene(Script::Scene a, Script::Scene b)
 
 bool sameFrame(const Script::Text& a, const Script::Text& b)
 {
-    const std::initializer_list<QLatin1StringView> keys{Script::k_gap, Script::k_left, Script::k_width, Script::k_height, Script::k_border};
+    const std::initializer_list<QLatin1StringView> keys{Script::k_gap, Script::k_left, Script::k_width, Script::k_height, Script::k_border,
+                                                   Script::k_stack};
     return std::all_of(keys.begin(), keys.end(), [&](QLatin1StringView key) { return Script::valueOf(a.meta, key) == Script::valueOf(b.meta, key); });
 }
 

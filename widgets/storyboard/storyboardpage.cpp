@@ -30,6 +30,7 @@ StoryboardPage::StoryboardPage(SceneStore* scenes, QWidget* parent)
       m_column(new StoryboardColumn(scenes)), m_strip(new StoryboardStrip), m_editor(new ScriptEdit::Editor)
 {
     m_strip->setScenes(scenes);
+    m_strip->setMenuArea(this);
     m_editor->setInDiff(true);   // no Import… or Export… here: they are the Script page's
 
     QSplitter* split = m_split;   // the column, the strip and the script; or the strip, the scene and its form
@@ -55,6 +56,9 @@ StoryboardPage::StoryboardPage(SceneStore* scenes, QWidget* parent)
         if (const auto [page, text] = placeOf(panel); page >= 0)
             m_editor->reveal(page, text, true);
     });
+    connect(m_strip, &StoryboardStrip::addRequested, this, &StoryboardPage::addPanel);
+    connect(m_strip, &StoryboardStrip::editSceneRequested, this, [this] { editScene(true); });
+    connect(m_strip, &StoryboardStrip::deleteRequested, this, &StoryboardPage::deletePanel);
     connect(m_strip, &StoryboardStrip::zoomChanged, this, [this] { m_column->setZoom(m_strip->zoom()); });
 
     connect(m_column, &StoryboardColumn::edited, this, &StoryboardPage::edited);
@@ -196,6 +200,17 @@ void StoryboardPage::pick(int panel, bool fromScript)
     m_column->setPicked(m_strip->picked());
     if (page >= 0)   // a click beside the panels leaves the scene as it is
         showScene();
+}
+
+void StoryboardPage::deletePanel()
+{
+    Script::Document script = m_script;
+    const auto [page, text] = placeOf(m_strip->picked());
+    if (page < 0)
+        return;
+    script.pages[page].texts.removeAt(text);
+    emit edited(script, tr("Delete panel"));
+    pick(m_strip->picked(), false);   // the one that has its number now
 }
 
 void StoryboardPage::addPanel()

@@ -5,12 +5,17 @@
 
 #include <QAbstractScrollArea>
 #include <QColor>
+#include <QPointer>
 #include <QTimer>
 
 #include <optional>
 #include <utility>
 
+class QAction;
 class SceneStore;
+namespace StripEdit {
+class CanvasMenu;
+}
 
 /**
  * \brief The storyboard, drawn: each panel's frame with its number and what it shows, moved and resized by hand.
@@ -19,7 +24,8 @@ class SceneStore;
  *
  * A frame is dragged by its inside and resized by its edges, sticking to the strip's sides and middle; Alt moves or
  * resizes it alone (Storyboard::move()), Esc takes a drag back. The arrows move the picked one. The wheel scrolls, with Ctrl it
- * zooms, and the middle button drags the view, as on the strip.
+ * zooms, and the middle button drags the view, as on the strip. A right-click opens the strip editor's menu
+ * (StripEdit::CanvasMenu) with what is done to a panel.
  *
  * Cut into pages, it shows where each ends, how tall it is and which canvas profile that is. A cut is dragged within its
  * gap, sticking where one of the two pages it parts is as tall as a profile there is.
@@ -34,6 +40,8 @@ public:
     void setScenes(SceneStore* scenes);
     //! Shows @p script, the strip as wide as @p drawing at 100 %.
     void setScript(const Script::Document& script, const Storyboard::Drawing& drawing);
+    //! The buttons of a panel's menu lie over @p area, which holds this and outlives it: they need more room than a strip has.
+    void setMenuArea(QWidget* area) { m_menuArea = area; }
     //! It stands beside a scene being edited: with less room round it.
     void setAside(bool aside);
     //! A page taller than @p height is shown as past what the drawing program takes.
@@ -57,6 +65,9 @@ signals:
     void pickedByHand(int panel);
     void describeRequested(int panel);   //!< Double-clicked: its description is to be typed.
     void zoomChanged();
+    void addRequested();         //!< A panel after the picked one.
+    void editSceneRequested();   //!< The picked one's.
+    void deleteRequested();      //!< The picked one.
 
 protected:
     bool event(QEvent* event) override;   //!< Esc is a drag's before any shortcut's.
@@ -70,6 +81,7 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
 
 private:
     //! What is under a point: a panel, and the edges near enough to pull (none: its inside); or the end of a page.
@@ -101,6 +113,8 @@ private:
     void                  drag(QPointF at, bool alone);
     void                  endDrag(bool keep);
     void                  take(const Script::Document& script);
+    void                  makeMenu();
+    void                  openMenu(QPoint at, bool flicking);   //!< The picked panel's; @p flicking: the right button is held.
     void                  drawCut(QPainter& painter, int page) const;
     //! How far a cut moved @p by goes to make one of its two pages as tall as a profile near it.
     [[nodiscard]] double  stickCut(const Script::Document& script, int box, double by) const;
@@ -108,9 +122,11 @@ private:
     SceneStore*         m_scenes = nullptr;
     Script::Document    m_script;
     QList<Storyboard::Placed> m_panels;
+    QList<int>          m_stack;   //!< Storyboard::stackOf() them.
     QList<Storyboard::Page> m_pages;
     Storyboard::Drawing m_drawing;
     int                 m_tallest = 0;
+    bool                m_aside = false;
     int                 m_room;              //!< Beside the strip and above it, in pixels.
     double              m_zoom = 1.0;
     int                 m_picked = -1;
@@ -119,4 +135,16 @@ private:
     QTimer              m_dragScroll;       //!< Scrolls while a frame is held near the view's edge.
     int                 m_dragStep = 0;
     std::optional<QPoint> m_panFrom;        //!< The middle button's last point.
+
+    //! An entry that moves the picked panel in the stack, as Storyboard::restack() with these.
+    struct Restack
+    {
+        QAction* action;
+        bool     up, all;
+    };
+    QList<Restack>      m_restacks;
+    QAction *           m_add, *m_editScene, *m_border, *m_delete;
+    QWidget*            m_menuArea = this;
+    QPointer<StripEdit::CanvasMenu> m_menu;   //!< While it is open.
+    bool                m_flickOpened = false;   //!< The press opened it: the click's own request is not another.
 };

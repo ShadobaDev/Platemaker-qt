@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace Storyboard {
 
@@ -11,10 +12,23 @@ namespace {
 constexpr double k_same = 1e-5;
 //! A scene's area this near to its frame is the frame: measures are written to a hundredth of a per cent.
 constexpr double k_sameArea = 1e-4;
+//! Frames that overlap by less than this only touch.
+constexpr double k_touching = 1e-3;
+
+bool overlap(const Placed& a, const Placed& b)
+{
+    const QRectF both = a.rect & b.rect;
+    return both.width() > k_touching && both.height() > k_touching;
+}
 
 Script::Text& textOf(Script::Document& script, const Placed& panel)
 {
     return script.pages[panel.page].texts[panel.text];
+}
+
+void setStack(Script::Text& panel, int stack)
+{
+    Script::setValue(panel.meta, Script::k_stack, stack != 0 ? QString::number(stack) : QString(), 5);
 }
 
 //! Gives the frames after panel @p panel the tops they have in @p before again.
@@ -47,6 +61,7 @@ Frame frameOf(const Script::Text& panel)
     read(Script::k_width, frame.width, k_minSide);
     read(Script::k_height, frame.height, k_minSide);
     frame.border = Script::valueOf(panel.meta, Script::k_border).compare(Script::k_no, Qt::CaseInsensitive) != 0;
+    frame.stack  = Script::valueOf(panel.meta, Script::k_stack).toShort();
     return frame;
 }
 
@@ -59,6 +74,7 @@ void setFrame(Script::Text& panel, const Frame& frame)
     Script::setValue(panel.meta, Script::k_width, Script::measured(frame.width), 2);
     Script::setValue(panel.meta, Script::k_height, Script::measured(frame.height), 3);
     Script::setValue(panel.meta, Script::k_border, frame.border ? QString() : QString(Script::k_no), 4);
+    setStack(panel, frame.stack);
 }
 
 QRectF areaOf(const Script::Text& panel)
@@ -102,6 +118,51 @@ double lengthOf(const QList<Placed>& panels)
     for (const Placed& p : panels)
         lowest = std::max(lowest, p.rect.bottom());
     return lowest;
+}
+
+QList<int> stackOf(const QList<Placed>& panels)
+{
+    QList<int> out(panels.size());
+    std::iota(out.begin(), out.end(), 0);
+    std::ranges::stable_sort(out, {}, [&](int p) { return panels[p].frame.stack; });
+    return out;
+}
+
+QList<int> over(const QList<Placed>& panels, int panel)
+{
+    QList<int> out = stackOf(panels);
+    out.remove(0, out.indexOf(panel) + 1);
+    out.removeIf([&](int p) { return !overlap(panels[p], panels[panel]); });
+    return out;
+}
+
+void restack(Script::Document& script, int panel, bool up, bool all)
+{
+    const QList<Placed> panels = layOut(script);
+    if (panel < 0 || panel >= panels.size())
+        return;
+    QList<int> order = stackOf(panels);   // the way it goes: from the lowest, or from the highest
+    if (!up)
+        std::ranges::reverse(order);
+    const qsizetype from = order.indexOf(panel);
+    qsizetype       to   = from;
+    for (qsizetype i = from + 1; i < order.size() && (all || to == from); ++i)
+        if (overlap(panels[order[i]], panels[panel]))
+            to = i;
+    if (to == from)
+        return;
+    order.move(from, to);
+    // Each goes as far as those it is past now ask, and no farther.
+    for (qsizetype i = 0; i < order.size(); ++i) {
+        const int p     = order[i];
+        int       stack = panels[p].frame.stack;
+        for (const int q : order.first(i))
+            if (overlap(panels[p], panels[q])) {
+                const int other = frameOf(textOf(script, panels[q])).stack;
+                stack           = up ? std::max(stack, q < p ? other : other + 1) : std::min(stack, p < q ? other : other - 1);
+            }
+        setStack(textOf(script, panels[p]), stack);
+    }
 }
 
 int panelAt(const QList<Placed>& panels, int page, int text)

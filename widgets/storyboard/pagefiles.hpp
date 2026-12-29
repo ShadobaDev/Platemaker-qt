@@ -100,7 +100,7 @@ struct PageFile
 
 //! The guide on @p page: its panels as the Storyboard page draws them, on a canvas of @p shape's margins, transparent but
 //! for them. RGBA, alpha not premultiplied. @p page is cut. Scenes are not on it but on layers of their own (sceneLayerOf());
-//! a panel whose scene is among @p unread says in words what it shows.
+//! a panel whose scene is among @p unread says in words what it shows. What is under another frame is not on it.
 [[nodiscard]] QImage guideOf(const Script::Document& script, const Page& page, const Shape& shape, const QFont& font, const QStringList& unread = {});
 
 /**
@@ -111,7 +111,7 @@ struct SceneLayer
 {
     QRect              place;   //!< On the canvas.
     QImage             image;   //!< RGBA, alpha not premultiplied; of the place's size.
-    std::vector<uchar> mask;    //!< A byte to a pixel of the image: 255 in the frame, 0 round it.
+    std::vector<uchar> mask;    //!< A byte to a pixel of the image: 255 in the frame, 0 round it and where another frame is over it.
 };
 //! The scene of the panel @p placed on @p page, seen in @p model. @p page is cut.
 [[nodiscard]] SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape,

@@ -1,14 +1,18 @@
 #include "storyboardstrip.hpp"
 
 #include "flash.hpp"
+#include "objectstack/canvasmenu.hpp"
 #include "panelpainter.hpp"
 #include "scenestore.hpp"
 #include "scrollsync.hpp"
 
+#include <QAction>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QCursor>
 #include <QKeyEvent>
 #include <QLocale>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -69,6 +73,7 @@ StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent),
     setFrameShape(QFrame::NoFrame);
     setFocusPolicy(Qt::StrongFocus);
     viewport()->setMouseTracking(true);
+    makeMenu();
     m_dragScroll.setInterval(k_dragScrollTickMs);
     connect(&m_dragScroll, &QTimer::timeout, this, [this] {
         verticalScrollBar()->setValue(verticalScrollBar()->value() + m_dragStep);
@@ -84,6 +89,7 @@ void StoryboardStrip::setScenes(SceneStore* scenes)
 
 void StoryboardStrip::setAside(bool aside)
 {
+    m_aside = aside;
     m_room = aside ? k_asideRoom : k_room;
     setHorizontalScrollBarPolicy(aside ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
     fitBars();
@@ -111,6 +117,7 @@ void StoryboardStrip::take(const Script::Document& script)
 {
     m_script = script;
     m_panels = Storyboard::layOut(script);
+    m_stack  = Storyboard::stackOf(m_panels);
     m_pages  = Storyboard::pagesOf(script);
     fitBars();
     viewport()->update();
@@ -256,16 +263,16 @@ StoryboardStrip::Hit StoryboardStrip::hitAt(QPointF at) const
         }
         return edges;
     };
-    // The picked one's edges first: they are drawn over the rest. Then what is drawn last.
+    // The picked one's edges first: they are drawn over the rest. Then what lies on top.
     if (m_picked >= 0)
         if (const Qt::Edges edges = edgesOf(m_picked))
             return {m_picked, edges};
     for (const Storyboard::Page& page : m_pages)
         if (page.bottom && std::abs(at.y() - shown({0.0, *page.bottom, 1.0, 0.0}).top()) <= k_edgeReach)
             return {-1, {}, page.box};
-    for (int p = int(m_panels.size()) - 1; p >= 0; --p)
-        if (const Qt::Edges edges = edgesOf(p); edges || shown(m_panels[p].rect).contains(at))
-            return {p, edges};
+    for (auto p = m_stack.crbegin(); p != m_stack.crend(); ++p)
+        if (const Qt::Edges edges = edgesOf(*p); edges || shown(m_panels[*p].rect).contains(at))
+            return {*p, edges};
     return {};
 }
 
@@ -276,12 +283,20 @@ void StoryboardStrip::mousePressEvent(QMouseEvent* event)
         viewport()->setCursor(Qt::ClosedHandCursor);
         return;
     }
-    if (event->button() != Qt::LeftButton)
+    const bool right = event->button() == Qt::RightButton && !m_drag;
+    if (event->button() != Qt::LeftButton && !right)
         return;
     const Hit hit = hitAt(event->position());
     if (hit.cut < 0) {
         pick(hit.panel, false);
         emit pickedByHand(hit.panel);
+    }
+    if (right) {
+        const auto settings = StripEdit::CanvasMenuSettings::load();
+        m_flickOpened       = hit.panel >= 0 && settings.flick && settings.form == StripEdit::CanvasMenuSettings::Form::Buttons;
+        if (m_flickOpened)
+            openMenu(event->position().toPoint(), true);
+        return;
     }
     // The owner may have given the script back meanwhile: the drag starts from what is shown now.
     if ((hit.panel >= 0 && hit.panel < m_panels.size()) || hit.cut >= 0)
@@ -296,6 +311,11 @@ void StoryboardStrip::mouseMoveEvent(QMouseEvent* event)
         m_panFrom         = at.toPoint();
         horizontalScrollBar()->setValue(horizontalScrollBar()->value() - step.x());
         verticalScrollBar()->setValue(verticalScrollBar()->value() - step.y());
+        return;
+    }
+    if (event->buttons() & Qt::RightButton) {
+        if (m_menu)
+            m_menu->flickTo(viewport()->mapTo(m_menuArea, at.toPoint()));
         return;
     }
     if (!m_drag) {
@@ -396,6 +416,8 @@ void StoryboardStrip::mouseReleaseEvent(QMouseEvent* event)
         m_panFrom.reset();
     if (event->button() == Qt::LeftButton)
         endDrag(true);
+    if (event->button() == Qt::RightButton && m_menu)
+        m_menu->flickRelease(viewport()->mapTo(m_menuArea, event->position().toPoint()));
     const Hit hit = hitAt(event->position());
     viewport()->setCursor(hit.cut >= 0 ? Qt::SplitVCursor : cursorOf(hit.edges, hit.panel >= 0));
 }
@@ -458,6 +480,95 @@ void StoryboardStrip::focusOutEvent(QFocusEvent* event)
     QAbstractScrollArea::focusOutEvent(event);
 }
 
+void StoryboardStrip::makeMenu()
+{
+    const auto entry = [this](const QString& text, const char* name, const char* icon) {
+        auto* a = new QAction(QIcon(QStringLiteral(":/icons/") + QLatin1StringView(icon)), text, this);
+        a->setObjectName(QLatin1StringView(name));
+        return a;
+    };
+    const auto group = [this](const QString& title) {
+        auto* a = new QAction(title, this);
+        a->setSeparator(true);
+        addAction(a);
+    };
+    group(tr("Arrange"));
+    for (const auto& [text, name, icon, did, up, all] :
+         {std::tuple{tr("Bring to front"), "panelToFront", "objectmenu/to-front.svg", tr("Bring panel %1 to front"), true, true},
+          {tr("Bring forward"), "panelForward", "objectmenu/forward.svg", tr("Bring panel %1 forward"), true, false},
+          {tr("Send back"), "panelBackward", "objectmenu/backward.svg", tr("Send panel %1 back"), false, false},
+          {tr("Send to back"), "panelToBack", "objectmenu/to-back.svg", tr("Send panel %1 to back"), false, true}}) {
+        QAction* a = entry(text, name, icon);
+        m_restacks.append({a, up, all});
+        addAction(a);
+        connect(a, &QAction::triggered, this, [this, did, up, all] {
+            Script::Document script = m_script;
+            Storyboard::restack(script, m_picked, up, all);
+            emit edited(script, did.arg(m_picked + 1));
+        });
+    }
+    group(tr("Panel"));
+    m_editScene = entry(tr("Edit scene"), "panelEditScene", "objectmenu/edit-shape.svg");
+    connect(m_editScene, &QAction::triggered, this, &StoryboardStrip::editSceneRequested);
+    m_border = entry(tr("Border"), "panelBorder", "objectmenu/outline.svg");
+    m_border->setCheckable(true);
+    connect(m_border, &QAction::triggered, this, [this](bool on) {
+        Script::Document  script = m_script;
+        Storyboard::Frame frame  = m_panels[m_picked].frame;
+        frame.border             = on;
+        Storyboard::setFrame(script, m_picked, frame);
+        emit edited(script, (on ? tr("Draw the border of panel %1") : tr("Leave out the border of panel %1")).arg(m_picked + 1));
+    });
+    m_add = entry(tr("Add panel after"), "panelAdd", "script/add-panel.svg");
+    connect(m_add, &QAction::triggered, this, &StoryboardStrip::addRequested);
+    m_delete = entry(tr("Delete panel"), "panelDelete", "script/delete.svg");
+    m_delete->setToolTip(tr("Its texts stay, said in the panel above."));
+    connect(m_delete, &QAction::triggered, this, &StoryboardStrip::deleteRequested);
+    addActions({m_editScene, m_border, m_add, m_delete});
+}
+
+void StoryboardStrip::openMenu(QPoint at, bool flicking)
+{
+    if (m_menu)
+        m_menu->close();
+    if (m_picked < 0)
+        return;
+    for (const Restack& r : std::as_const(m_restacks)) {
+        Script::Document script = m_script;
+        Storyboard::restack(script, m_picked, r.up, r.all);
+        r.action->setEnabled(!(script == m_script));
+    }
+    m_editScene->setEnabled(!m_aside);   // it is being edited
+    m_add->setEnabled(!m_aside);         // it would be typed in the script, which is away
+    m_border->setChecked(m_panels[m_picked].frame.border);
+
+    const auto settings = StripEdit::CanvasMenuSettings::load();
+    if (settings.form == StripEdit::CanvasMenuSettings::Form::List) {
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->addActions(actions());
+        menu->popup(viewport()->mapToGlobal(at));
+        return;
+    }
+    // Where the strip editor's menu has the like of them, they are in its places.
+    QAction *front = m_restacks[0].action, *forward = m_restacks[1].action, *backward = m_restacks[2].action, *back = m_restacks[3].action;
+    m_menu = StripEdit::CanvasMenu::open(m_menuArea, viewport()->mapTo(m_menuArea, at), {m_add, forward, m_delete, front, backward, back, m_editScene},
+                                         actions(), settings, flicking);
+}
+
+void StoryboardStrip::contextMenuEvent(QContextMenuEvent* event)
+{
+    if (std::exchange(m_flickOpened, false) || m_drag)
+        return;
+    const bool byKey = event->reason() == QContextMenuEvent::Keyboard;
+    if (byKey && m_picked >= 0) {
+        reveal(m_picked);
+        openMenu((shown(m_panels[m_picked].rect) & QRectF(viewport()->rect())).center().toPoint(), false);
+    } else if (!byKey && hitAt(event->pos()).panel >= 0) {
+        openMenu(event->pos(), false);
+    }
+}
+
 void StoryboardStrip::paintEvent(QPaintEvent*)
 {
     QPainter painter(viewport());
@@ -478,7 +589,7 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
         return {shown.image, shown.part, !shown.problem.isEmpty() ? shown.problem : tr("Drawing %1…").arg(panel.scene.file())};
     };
     const Storyboard::PanelPainter panels{painter, m_script, font(), origin(), scale(), {}, sceneOf};
-    for (int p = 0; p < m_panels.size(); ++p)
+    for (const int p : std::as_const(m_stack))
         if (shown(m_panels[p].rect).intersects(view))
             panels.drawPanel(m_panels[p], p + 1);
     for (int p = 0; p < m_pages.size(); ++p)

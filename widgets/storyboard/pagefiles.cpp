@@ -32,7 +32,8 @@ constexpr double k_sceneLine  = 3.0 / 1600;    //!< A scene's lines, of the stri
 const QString k_canvasKey(QStringLiteral("canvas")), k_panelsKey(QStringLiteral("panels")), k_frameKey(QStringLiteral("frame")),
     k_borderKey(QStringLiteral("border")), k_showsKey(QStringLiteral("shows")),
     k_sceneKey(QStringLiteral("scene")), k_viewKey(QStringLiteral("view")), k_fileKey(QStringLiteral("file")), k_areaKey(QStringLiteral("area")),
-    k_projectKey(QStringLiteral("project")), k_shaKey(QStringLiteral("sha256")), k_contentsKey(QStringLiteral("contents"));
+    k_projectKey(QStringLiteral("project")), k_shaKey(QStringLiteral("sha256")), k_contentsKey(QStringLiteral("contents")),
+    k_underKey(QStringLiteral("under"));
 
 //! A file's number, and the letter of one put in between.
 struct Number
@@ -127,6 +128,12 @@ QJsonObject contentsOf(const Script::Document& script, const Page& page, int wid
         if (const Script::Scene& scene = box.texts[text].scene; !scene.file().isEmpty())
             panel.insert(k_sceneKey, QJsonObject{{k_fileKey, scene.file()}, {k_viewKey, describe(scene)}, {k_areaKey, measured(areaOf(box.texts[text]))},
                                                  {k_shaKey, bytesOf ? bytesOf(scene.file()) : QString()}});
+        QJsonArray under;   // those over it, by their places on the page
+        for (const int other : over(placed, p))
+            if (other >= page.first && other <= page.last)
+                under.append(other - page.first);
+        if (!under.isEmpty())
+            panel.insert(k_underKey, under);
         panels.append(panel);
     }
     return {{k_canvasKey, canvas}, {k_panelsKey, panels}};
@@ -230,6 +237,12 @@ static QPointF originOf(const Page& page, const Shape& shape)
     return {double(shape.left), shape.top - page.top.value_or(0.0) * shape.width};
 }
 
+//! The frame of @p placed on the canvas of @p page, in pixels.
+static QRectF frameOn(const Page& page, const Shape& shape, const Placed& placed)
+{
+    return {originOf(page, shape) + placed.rect.topLeft() * shape.width, placed.rect.size() * shape.width};
+}
+
 QImage guideOf(const Script::Document& script, const Page& page, const Shape& shape, const QFont& font, const QStringList& unread)
 {
     QImage image(canvasOf(page, shape), QImage::Format_ARGB32_Premultiplied);
@@ -242,8 +255,14 @@ QImage guideOf(const Script::Document& script, const Page& page, const Shape& sh
         const auto          sceneOf = [&](const Script::Text& panel, double) { return unread.contains(panel.scene.file()) ? ScenePicture{} : ScenePicture{nothing, {}, {}}; };
         const PanelPainter  panels{painter, script, font, originOf(page, shape), double(shape.width), {Qt::NoBrush, k_guide, k_guide}, sceneOf};
         const QList<Placed> placed = layOut(script);
-        for (int p = page.first; p <= page.last; ++p)
+        for (const int p : stackOf(placed)) {
+            if (p < page.first || p > page.last)
+                continue;
+            painter.setCompositionMode(QPainter::CompositionMode_Clear);   // what it covers
+            painter.fillRect(frameOn(page, shape, placed[p]), Qt::black);
+            painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
             panels.drawPanel(placed[p], p + 1);
+        }
     }
     image.convertTo(QImage::Format_RGBA8888);
     return image;
@@ -254,7 +273,7 @@ SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, co
     const Script::Text& panel  = script.pages[placed.page].texts[placed.text];
     const QRectF        area   = areaOf(panel);
     const QRect         canvas(QPoint(), canvasOf(page, shape));
-    const QRect         frame  = QRectF(originOf(page, shape) + placed.rect.topLeft() * shape.width, placed.rect.size() * shape.width).toRect() & canvas;
+    const QRect         frame  = frameOn(page, shape, placed).toRect() & canvas;
     const auto          shot   = shotOf(panel.scene, model, area.width() / area.height());
 
     // As much round the frame as there is room for on the canvas, and as its lens can take in.
@@ -273,10 +292,16 @@ SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, co
         out.image = out.image.scaled(out.place.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     out.image.convertTo(QImage::Format_RGBA8888);
 
-    const QRect seen = frame.translated(-out.place.topLeft());
     out.mask.assign(std::size_t(out.place.width()) * std::size_t(out.place.height()), 0);
-    for (int y = seen.top(); y <= seen.bottom(); ++y)
-        std::fill_n(out.mask.begin() + qsizetype(y) * out.place.width() + seen.left(), seen.width(), uchar(255));
+    const auto fill = [&out](const QRect& onCanvas, uchar value) {
+        const QRect r = (onCanvas & out.place).translated(-out.place.topLeft());
+        for (int y = r.top(); y <= r.bottom(); ++y)
+            std::fill_n(out.mask.begin() + qsizetype(y) * out.place.width() + r.left(), r.width(), value);
+    };
+    fill(frame, 255);
+    const QList<Placed> panels = layOut(script);
+    for (const int p : over(panels, panelAt(panels, placed.page, placed.text)))
+        fill(frameOn(page, shape, panels[p]).toRect(), 0);
     return out;
 }
 

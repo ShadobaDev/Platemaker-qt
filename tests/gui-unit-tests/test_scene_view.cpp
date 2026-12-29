@@ -298,6 +298,14 @@ TEST(PageFiles, ASceneGoesOnRoundItsFrame)
     EXPECT_GT(lines(layer.place.left(), layer.place.right()).second, frame.right()) << "the block's other side, beside the frame";
     EXPECT_EQ(qRgb(0x1f, 0x6f, 0xc4), layer.image.pixel(lines(frame.left(), frame.right()).first - layer.place.left() + 1, row - layer.place.top()) | 0xff000000u);
 
+    Script::Document covered = d;   // a frame over its lower half
+    Script::Text&    other   = covered.pages[0].texts.emplace_back(Script::Text{{}, {}, true});
+    setFrame(other, {.gap = -0.25, .left = 0.0, .width = 1.0, .height = 0.5});
+    const auto shownRows = [&] { return std::ranges::count(sceneLayerOf(covered, layOut(covered)[0], pagesOf(covered)[0], shape, model).mask, 255) / frame.width(); };
+    EXPECT_EQ(shownRows(), frame.height() / 2);
+    restack(covered, 0, true, true);
+    EXPECT_EQ(shownRows(), frame.height());
+
     const Script::Document round = chapter("fisheye", "330");
     const QRect            less  = sceneLayerOf(round, layOut(round)[0], page, shape, model).place;
     EXPECT_TRUE(less.contains(frame) && less.width() < layer.place.width());

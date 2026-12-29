@@ -166,6 +166,14 @@
         </xs:restriction>
       </xs:simpleType>
     </xs:attribute>
+    <xs:attribute name="stack" type="xs:short" default="0">
+      <xs:annotation>
+        <xs:documentation>
+          Which of two frames that overlap is over the other: the one with more, and of two the same the later panel. -1 puts
+          a panel under the one before it, 1 over the one after it.
+        </xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
   </xs:complexType>
 
   <xs:complexType name="Scene">

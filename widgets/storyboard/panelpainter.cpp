@@ -90,8 +90,8 @@ QImage pictureOf(const Script::Document& script, int first, int last, int longes
     QPainter           painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
     const PanelPainter drawn{painter, script, font, -seen.topLeft() * scale, scale, {}, sceneOf};
-    for (qsizetype p = 0; p < panels.size(); ++p)
-        drawn.drawPanel(panels[p], first + int(p) + 1);
+    for (const int p : stackOf(panels))
+        drawn.drawPanel(panels[p], first + p + 1);
     return image;
 }
 

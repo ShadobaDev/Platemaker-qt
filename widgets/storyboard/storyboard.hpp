@@ -29,6 +29,7 @@ struct Frame
     double width  = 0.90;
     double height = 1.30;    //!< With the gap, three to a page 4.8 widths tall (1600 x 7680).
     bool   border = true;    //!< A line is drawn round it.
+    int    stack  = 0;       //!< Of two frames that overlap, the one with more is over; of two the same, the later one.
 };
 
 //! The shortest a frame's side may be made by hand.
@@ -57,6 +58,10 @@ struct Placed
 [[nodiscard]] QList<Placed> layOut(const Script::Document& script);
 //! How long the strip is: to the lowest edge of @p panels.
 [[nodiscard]] double lengthOf(const QList<Placed>& panels);
+//! The numbers of @p panels as they are drawn, the lowest first.
+[[nodiscard]] QList<int> stackOf(const QList<Placed>& panels);
+//! The panels that cover some of panel @p panel, the lowest first.
+[[nodiscard]] QList<int> over(const QList<Placed>& panels, int panel);
 //! The panel text-box @p text of page-box @p page belongs to (itself, when it is one), or -1.
 [[nodiscard]] int panelAt(const QList<Placed>& panels, int page, int text);
 
@@ -83,6 +88,10 @@ void takeScene(Script::Document& script, int panel, int other);
 void startScene(Script::Document& script, int panel, QLatin1StringView start);
 //! Gives panel @p panel's frame the measures of @p frame, what is below following.
 void setFrame(Script::Document& script, int panel, const Frame& frame);
+
+//! Brings panel @p panel over the next one that covers some of it, or (@p up false) sends it under the next one it covers;
+//! with @p all, over or under every one it overlaps. Its number stays, and so does how the others lie on each other.
+void restack(Script::Document& script, int panel, bool up, bool all);
 
 //! A new panel after panel @p panel and its texts, or at the script's end (-1), on a page-box of its own in a script with
 //! none. @return Its place in the script (page-box, text-box).

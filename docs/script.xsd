@@ -141,6 +141,14 @@
         </xs:documentation>
       </xs:annotation>
     </xs:attribute>
+    <xs:attribute name="own-gap" type="pm:Measure">
+      <xs:annotation>
+        <xs:documentation>
+          The gap its author gave it, where cutting the storyboard into pages changed the gap a little; the next cut begins
+          from it. Written by Platemaker. Change the gap yourself, and take this away.
+        </xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
     <xs:attribute name="left" type="pm:Measure">
       <xs:annotation>
         <xs:documentation>Its frame's left edge, from the strip's left edge.</xs:documentation>

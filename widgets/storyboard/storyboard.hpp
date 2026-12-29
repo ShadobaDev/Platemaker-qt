@@ -36,7 +36,7 @@ inline constexpr double k_minSide = 0.05;
 
 //! @p panel's frame: what it says of it, the default for what it does not.
 [[nodiscard]] Frame frameOf(const Script::Text& panel);
-//! @p panel says it has @p frame.
+//! @p panel says it has @p frame. Another gap is the author's own (Script::k_ownGap goes).
 void setFrame(Script::Text& panel, const Frame& frame);
 
 //! What the camera of @p panel's scene takes in, on the strip, from its frame's corner: the frame, unless the scene says

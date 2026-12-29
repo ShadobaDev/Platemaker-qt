@@ -6,6 +6,7 @@
 #include "ui_mainwindow.h"
 
 #include "composition.hpp"
+#include "cutting.hpp"
 #include "diffview.hpp"
 #include "editor.hpp"
 #include "scenestore.hpp"
@@ -1287,7 +1288,8 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
                     // ponytail: the balloon is fitted to its text at each paint; cache it if a long script drags.
                     const auto onPage  = Script::balloonPage(b.script, b.strip, p, t);
                     const auto balloon = onPage ? strip->balloonSaying(b.script.pages[p].texts[t].text, *onPage,
-                                                                       levelOf(*editor, p, t))
+                                                                       levelOf(*editor, p, t), std::nullopt, {},
+                                                                       Storyboard::frameOnPage(b.script, p, t))
                                                 : std::nullopt;
                     const int  at      = balloon ? strip->sceneSpan(balloon->drawn).first : stripAt;
                     if (at >= 0)
@@ -1651,7 +1653,8 @@ void MainWindow::giveToStrip(int projectIndex, const Script::Strip &strip, const
         if (!onPage || !scriptEditor || !stripEditor)
             continue;
         const auto balloon = stripEditor->balloonSaying(script.pages[page].texts[text].text, *onPage,
-                                                        levelOf(*scriptEditor, page, text), centre, placed);
+                                                        levelOf(*scriptEditor, page, text), centre, placed,
+                                                        Storyboard::frameOnPage(script, page, text));
         if (!balloon || balloon->composition.words.isEmpty())
             continue;
         Platemaker::Models::StripOverlay added;   // no uid: a new one, made from the composition given with it

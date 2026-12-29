@@ -52,6 +52,8 @@ inline constexpr QLatin1StringView k_cut{"cut"};
 inline constexpr QLatin1StringView k_template{"template"};
 // A panel's frame on the storyboard (Storyboard::Frame), in per cent of the strip's width: `30%`, `-12.5%`.
 inline constexpr QLatin1StringView k_gap{"gap"};           //!< panel: its top below the lowest edge above it.
+//! panel: the gap the author gave it, where a cut changed k_gap: the next cut begins from it. None where it is k_gap.
+inline constexpr QLatin1StringView k_ownGap{"own-gap"};
 inline constexpr QLatin1StringView k_left{"left"};         //!< panel: its left edge from the strip's.
 inline constexpr QLatin1StringView k_width{"width"};       //!< panel.
 inline constexpr QLatin1StringView k_height{"height"};     //!< panel.

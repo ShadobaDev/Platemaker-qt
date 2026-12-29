@@ -308,7 +308,7 @@ TEST(Cutting, ADrawnPageStaysAsItIs)
 
 /**
  * \brief A cut is moved within the gap it is in, giving to one page what it takes from the other; taken away, the pages
- *        have no height and the panels stay where they stand.
+ *        have no height and the panels stand as their author laid them.
  */
 TEST(Cutting, TheChapterKeepsThePageItIsDrawnOn)
 {
@@ -353,11 +353,97 @@ TEST(Cutting, ACutIsMovedWithinItsGap)
     moveCut(d, 0, 9.0);
     EXPECT_TRUE(cutsBetweenPanels(d));
     EXPECT_NEAR(*pagesOf(d)[0].bottom, layOut(d)[3].rect.top(), 2 * k_near) << "no further than the next panel";
-    const QList<int> stood = tops(d);
     removeCuts(d);
     EXPECT_EQ(heights(d), (QList<int>{-1, -1}));
-    EXPECT_EQ(tops(d), stood);
+    EXPECT_EQ(tops(d), tops(column(6, 130, 30)));
     EXPECT_FALSE(cutReach(d, 0));
+}
+
+/**
+ * \brief A cut begins from the gaps the author gave, however often it is made: cut again, nothing changes, and with the cuts
+ *        taken away the gaps are the author's. A gap the author changes meanwhile is the author's from then on.
+ */
+TEST(Cutting, CutAgainNothingChanges)
+{
+    const auto gaps = [](const Script::Document& d) {
+        QStringList out;
+        for (const Placed& p : layOut(d))
+            out << Script::measured(p.frame.gap);
+        return out;
+    };
+    const Script::Document laid = script(R"(<panel height="70%"/><panel gap="25%" height="155%"/><panel gap="40%" height="60%"/>
+        <panel gap="20%" height="210%"/><panel gap="35%" height="95%"/><panel gap="30%" height="90%"/><panel gap="45%" height="120%"/>
+        <panel gap="25%" height="180%"/><panel gap="30%" height="75%"/><panel gap="35%" height="140%"/>)");
+    PageRules rules;
+    rules.sizes = {7680, 5120};
+    Script::Document d = laid;
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    ASSERT_NE(gaps(d), gaps(laid)) << "a cut that changes gaps, or this shows nothing";
+    const Script::Document once = d;
+    EXPECT_EQ(Script::read(Script::write(d)).document, d);
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    EXPECT_EQ(d, once);
+    removeCuts(d);
+    EXPECT_EQ(gaps(d), gaps(laid));
+    EXPECT_FALSE(Script::write(d).contains("own-gap"));
+
+    // Moved by the author, a panel keeps its new gap; the others are given theirs back.
+    d = once;
+    move(d, 4, {0.0, 0.1}, false);
+    const QString moved = gaps(d)[4];
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    removeCuts(d);
+    QStringList want = gaps(laid);
+    want[4]          = moved;
+    EXPECT_EQ(gaps(d), want);
+
+    // Around a page that is drawn: it stays as tall as its drawing, its panels where they are on it.
+    d = once;
+    ASSERT_GE(d.pages.size(), 3);
+    Script::setValue(d.pages[1].meta, Script::k_pageId, QStringLiteral("a"), 0);
+    const auto onPage = [](const Script::Document& s, int box) {
+        const Page page = pagesOf(s)[box];
+        QList<int> out{*page.height(1600)};
+        for (int p = page.first; p <= page.last; ++p)
+            out << int(std::lround((layOut(s)[p].rect.top() - *page.top) * 1600));
+        return out;
+    };
+    const QList<int> drawn = onPage(d, 1);
+    rules.sizes            = {4000};   // the pages around it come out otherwise
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    int box = 0;
+    while (!isDrawn(d.pages[box]))
+        ++box;
+    const QList<int> after = onPage(d, box);
+    ASSERT_EQ(after.size(), drawn.size());
+    for (int i = 0; i < after.size(); ++i)
+        EXPECT_NEAR(after[i], drawn[i], 1) << i;
+    const Script::Document around = d;
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    EXPECT_EQ(d, around);
+}
+
+/**
+ * \brief A text is said in the frame of the panel above it, told in fractions of the page that is cut; one said in no panel,
+ *        or on a page with no cut, has none.
+ */
+TEST(Cutting, ATextHasItsPanelsPlaceOnThePage)
+{
+    Script::Document d = script(R"(<text>before</text><panel gap="50%" left="10%" width="60%" height="100%"/><text>a</text>
+        <panel gap="50%" left="60%" width="60%" height="100%"/><text>b</text><text>c</text>)");
+    EXPECT_TRUE(frameOnPage(d, 0, 2).isNull()) << "not cut";
+    Script::setValue(d.pages[0].meta, Script::k_cut, QStringLiteral("100%"), 0);   // four widths tall
+    const auto expectFrame = [&](int text, const QRectF& want) {
+        const QRectF is = frameOnPage(d, 0, text);
+        EXPECT_NEAR(is.left(), want.left(), k_near) << text;
+        EXPECT_NEAR(is.top(), want.top(), k_near) << text;
+        EXPECT_NEAR(is.width(), want.width(), k_near) << text;
+        EXPECT_NEAR(is.height(), want.height(), k_near) << text;
+    };
+    expectFrame(2, {0.1, 0.125, 0.6, 0.25});
+    expectFrame(4, {0.6, 0.5, 0.4, 0.25});   // what of it is on the strip
+    expectFrame(5, {0.6, 0.5, 0.4, 0.25});
+    EXPECT_TRUE(frameOnPage(d, 0, 0).isNull());
 }
 
 namespace {

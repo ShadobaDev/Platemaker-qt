@@ -126,8 +126,8 @@ namespace {
 constexpr qreal k_touchTolerance = 1e-6;
 }  // namespace
 
-QPointF StripLayout::freePlace(const QRectF& page, const QList<QRectF>& taken, const QSizeF& size,
-                               const QPointF& wanted, qreal gap)
+std::optional<QPointF> StripLayout::freePlace(const QRectF& page, const QList<QRectF>& taken, const QSizeF& size,
+                                              const QPointF& wanted, qreal gap)
 {
     const QRectF inside = page.adjusted(-k_touchTolerance, -k_touchTolerance, k_touchTolerance, k_touchTolerance);
     const qreal  room   = gap - k_touchTolerance;
@@ -149,12 +149,12 @@ QPointF StripLayout::freePlace(const QRectF& page, const QList<QRectF>& taken, c
     const QList<qreal> rows = below + above;
     for (const qreal y : rows)
         if (fits({wanted.x(), y}))
-            return {wanted.x(), y};
+            return QPointF(wanted.x(), y);
     for (const qreal x : lefts)
         for (const qreal y : rows)
             if (fits({x, y}))
-                return {x, y};
-    return wanted;
+                return QPointF(x, y);
+    return std::nullopt;
 }
 
 }  // namespace StripEdit

@@ -140,10 +140,10 @@ public:
      * \brief Where a drawing of @p size goes on @p page, wanted at @p wanted (its top-left), clear of @p taken by
      *        @p gap: in its own column, there or under one another (the rows below what is taken), then the rows
      *        above; with no room in its column, in the columns from the left (beside what is taken), each row as
-     *        before. With no room anywhere, @p wanted: an overlap rather than off the page. All in scene points.
+     *        before. None with no room anywhere. All in scene points.
      */
-    [[nodiscard]] static QPointF freePlace(const QRectF& page, const QList<QRectF>& taken, const QSizeF& size,
-                                           const QPointF& wanted, qreal gap);
+    [[nodiscard]] static std::optional<QPointF> freePlace(const QRectF& page, const QList<QRectF>& taken, const QSizeF& size,
+                                                          const QPointF& wanted, qreal gap);
 
 private:
     QList<Page> m_pages;

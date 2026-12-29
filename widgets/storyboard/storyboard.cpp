@@ -52,6 +52,8 @@ Frame frameOf(const Script::Text& panel)
 
 void setFrame(Script::Text& panel, const Frame& frame)
 {
+    if (Script::measured(frame.gap) != Script::measured(frameOf(panel).gap))
+        Script::setValue(panel.meta, Script::k_ownGap, {}, 0);
     Script::setValue(panel.meta, Script::k_gap, Script::measured(frame.gap), 0);
     Script::setValue(panel.meta, Script::k_left, Script::measured(frame.left), 1);
     Script::setValue(panel.meta, Script::k_width, Script::measured(frame.width), 2);

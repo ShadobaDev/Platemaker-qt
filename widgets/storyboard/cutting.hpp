@@ -122,6 +122,7 @@ void setTemplate(Script::Page& page, const QString& path);   //!< Empty: none.
  *
  * The panels of the page-boxes are dealt to the new pages in their order. One that is drawn, or being drawn
  * (keepsItsCut()), stays as it is, its panels and its height with it, and what stands between two such is cut anew. The script is left as it was when it cannot be (Cut::stuck). The last page may end in empty room.
+ * Every cut begins from the gaps the author gave (Script::k_ownGap), so cutting what is cut changes nothing.
  */
 Cut cutIntoPages(Script::Document& script, const PageRules& rules);
 
@@ -130,7 +131,12 @@ void moveCut(Script::Document& script, int box, double by);
 //! How far moveCut() may move that end, up and down; none for one that is not cut.
 [[nodiscard]] std::optional<std::pair<double, double>> cutReach(const Script::Document& script, int box);
 
-//! Takes the cuts away, but for the drawn pages': their heights are the drawings'. The page-boxes stay.
+//! Where the panel that text-box @p text of page-box @p box is said in stands on its page, in fractions of the page; null
+//! when it is said in none, or the page is not cut.
+[[nodiscard]] QRectF frameOnPage(const Script::Document& script, int box, int text);
+
+//! Takes the cuts away, but for the drawn pages': their heights are the drawings'. The page-boxes stay, and the gaps are
+//! the author's again.
 void removeCuts(Script::Document& script);
 
 }  // namespace Storyboard

@@ -1223,7 +1223,7 @@ void Editor::lightPage(int page)
 
 std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, const QString& pageUid, double level,
                                                         std::optional<QPointF> centre,
-                                                        const QList<QRectF>& placed) const
+                                                        const QList<QRectF>& placed, const QRectF& frame) const
 {
     const int page = m_layout.pageForAnchor(pageUid);
     if (page < 0)
@@ -1235,15 +1235,20 @@ std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, con
         for (BalloonTail& t : a.balloon->tails)
             t.tail.tip = firstTailTip(sizeOf(a));
 
-    // The box centred across the page, its top at the level asked, or centred on the point given; the drawing (tails
-    // too) kept on the page.
+    // The box centred across the page or its panel's frame, its top at the level asked or the frame's, or centred on the
+    // point given; the drawing (tails too) kept on the page.
     const QRectF  pageRect = m_layout.pageRect(page);
+    const qreal   room     = k_balloonRoom * pageRect.width();
+    const QRectF  panel    = frame.isEmpty() ? QRectF()
+                                             : QRectF(pageRect.left() + frame.left() * pageRect.width(), pageRect.top() + frame.top() * pageRect.height(),
+                                                      frame.width() * pageRect.width(), frame.height() * pageRect.height()).adjusted(room, room, -room, -room);
+    const QRectF  across   = panel.isEmpty() ? pageRect : panel;
     const QRectF  bounds   = Geometry::bounds(a);
     const QSizeF  box      = sizeOf(a);
     const qreal   lowest   = std::max(pageRect.top(), pageRect.bottom() - bounds.bottom());
     const qreal   leftmost = pageRect.left() - bounds.left();
-    const qreal   left     = centre ? centre->x() - box.width() / 2 : pageRect.center().x() - box.width() / 2;
-    const qreal   top      = centre ? centre->y() - box.height() / 2 : pageRect.top() + level * pageRect.height();
+    const qreal   left     = centre ? centre->x() - box.width() / 2 : across.center().x() - box.width() / 2;
+    const qreal   top      = centre ? centre->y() - box.height() / 2 : panel.isEmpty() ? pageRect.top() + level * pageRect.height() : panel.top() - bounds.top();
     const QPointF boxAt(std::clamp(left, leftmost, std::max(leftmost, pageRect.right() - bounds.right())),
                         std::clamp(top, pageRect.top(), lowest));
     if (centre)   // dropped: where the author let it go
@@ -1256,8 +1261,11 @@ std::optional<Editor::NewBalloon> Editor::balloonSaying(const QString& text, con
     for (QGraphicsItem* item : m_scene->items(pageRect))
         if (const auto* o = dynamic_cast<const Object*>(item); o && o->isVisible() && !o->composition().picture)
             taken.append(o->mapRectToScene(o->contentBounds()));
-    const QPointF drawn = StripLayout::freePlace(pageRect, taken, bounds.size(), boxAt + bounds.topLeft(),
-                                                 k_balloonRoom * pageRect.width());
+    const QPointF wanted = boxAt + bounds.topLeft();
+    auto          free   = panel.isEmpty() ? std::nullopt : StripLayout::freePlace(panel, taken, bounds.size(), wanted, room);
+    if (!free)
+        free = StripLayout::freePlace(pageRect, taken, bounds.size(), wanted, room);
+    const QPointF drawn = free.value_or(wanted);   // an overlap rather than off the page
     return NewBalloon{a, m_layout.anchoredOn(pageUid, drawn, bounds.width()), QRectF(drawn, bounds.size())};
 }
 

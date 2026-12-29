@@ -248,11 +248,13 @@ public:
      * \brief A balloon as the Balloon tool makes it (whichever tool is armed), saying @p text, fitted to it, centred
      *        on page @p pageUid, its top @p level of the page's height below the page's top and clear of the
      *        page's lettered objects and of @p placed (StripLayout::freePlace()), or centred on @p centre (in the
-     *        scene) when given; kept on the page. None when the page is not on the strip.
+     *        scene) when given; kept on the page. With @p frame, a part of the page in fractions of it (its panel's), it
+     *        goes to the top of that instead, or level with it when there is no room in it. None when the page is not on
+     *        the strip.
      */
     [[nodiscard]] std::optional<NewBalloon> balloonSaying(const QString& text, const QString& pageUid, double level,
                                                           std::optional<QPointF> centre = std::nullopt,
-                                                          const QList<QRectF>& placed = {}) const;
+                                                          const QList<QRectF>& placed = {}, const QRectF& frame = {}) const;
 
     //! What a drag of another kind may do on the strip: nothing, land on a page, or on a bubble armed under it too.
     enum class DropTakes { Nothing, Page, Bubble };

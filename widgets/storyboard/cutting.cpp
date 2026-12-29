@@ -184,6 +184,33 @@ void setCut(Script::Page& page, std::optional<double> cut)
 }
 
 /**
+ * \brief Gives the panels of @p script the gaps their author gave them, where a cut changed them (Script::k_ownGap), but
+ *        within the pages that @p stay. The first panel of such a page is as far below its page's top as it was.
+ */
+template <typename Stays>
+void giveGapsBack(Script::Document& script, Stays stay)
+{
+    const QList<Placed> panels = layOut(script);
+    const QList<Page>   pages  = pagesOf(script);
+    for (int g = 0; g < pages.size(); ++g) {
+        const bool stays = stay(script.pages[pages[g].box]), below = g > 0 && !stay(script.pages[pages[g - 1].box]);
+        for (int p = pages[g].first; p <= (stays ? pages[g].first : pages[g].last); ++p) {
+            Script::Text& text = textOf(script, panels[p]);
+            const auto    own  = Script::measureOf(Script::valueOf(text.meta, Script::k_ownGap));
+            if (!own || (stays && !below))
+                continue;
+            Frame        frame = panels[p].frame;
+            const double more  = *own - frame.gap;
+            frame.gap          = *own;
+            setFrame(text, frame);
+            Script::Page& above = script.pages[pages[std::max(0, g - 1)].box];
+            if (const auto cut = Script::measureOf(Script::valueOf(above.meta, Script::k_cut)); cut && stays)
+                setCut(above, std::max(0.0, *cut + more));   // the gap's part above the cut was changed, not the page's own
+        }
+    }
+}
+
+/**
  * \brief Page-boxes @p from to @p to of @p script dealt anew: a box ends after each of @p ends (panels, as the script
  *        numbers them). Those that stand for a page of the strip, having no panels here, come after them as they were.
  */
@@ -330,8 +357,10 @@ bool keepsItsCut(const Script::Page& page)
 
 Cut cutIntoPages(Script::Document& script, const PageRules& rules)
 {
-    const QList<Placed> panels = layOut(script);
-    const QList<Page>   pages  = pagesOf(script);
+    Script::Document own = script;   // as its author laid it out: cut again, the same comes out
+    giveGapsBack(own, keepsItsCut);
+    const QList<Placed> panels = layOut(own);
+    const QList<Page>   pages  = pagesOf(own);
     const int           n      = int(panels.size());
     const double        w      = rules.width;
     Cut                 cut;
@@ -423,12 +452,16 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules)
         begin = endOf(pages[until]);
     }
 
-    Script::Document now = script;
+    Script::Document now = own;
     for (int p = 0; p < n; ++p)
         if (wider[p] != 0.0) {
-            Frame frame = panels[p].frame;
-            frame.gap   = panels[p].rect.top() - (p > 0 ? lowest[p - 1] : 0.0) + wider[p];
-            setFrame(textOf(now, panels[p]), frame);
+            Frame         frame = panels[p].frame;
+            const QString was   = Script::measured(frame.gap);
+            frame.gap           = panels[p].rect.top() - (p > 0 ? lowest[p - 1] : 0.0) + wider[p];
+            Script::Text& text  = textOf(now, panels[p]);
+            setFrame(text, frame);
+            if (Script::measured(frame.gap) != was)
+                Script::setValue(text.meta, Script::k_ownGap, was, 1);
         }
     for (int d = int(deals.size()) - 1; d >= 0; --d)   // from the end: the boxes above keep their places
         deal(now, deals[d].from, deals[d].to, deals[d].ends);
@@ -469,8 +502,22 @@ void moveCut(Script::Document& script, int box, double by)
         setCut(script.pages[box], *cut + std::clamp(by, reach->first, reach->second));
 }
 
+QRectF frameOnPage(const Script::Document& script, int box, int text)
+{
+    const QList<Placed> panels = layOut(script);
+    const int           panel  = panelAt(panels, box, text);
+    for (const Page& page : pagesOf(script))
+        if (page.box == box && panel >= 0 && page.top && page.bottom && *page.bottom > *page.top) {
+            const double tall = *page.bottom - *page.top;
+            const QRectF r    = panels[panel].rect;
+            return QRectF(r.left(), (r.top() - *page.top) / tall, r.width(), r.height() / tall) & QRectF(0.0, 0.0, 1.0, 1.0);
+        }
+    return {};
+}
+
 void removeCuts(Script::Document& script)
 {
+    giveGapsBack(script, isDrawn);
     for (Script::Page& page : script.pages)
         if (!isDrawn(page))
             setCut(page, std::nullopt);

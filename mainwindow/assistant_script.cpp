@@ -42,6 +42,20 @@ bool sameFrame(const Script::Text& a, const Script::Text& b)
     return std::all_of(keys.begin(), keys.end(), [&](QLatin1StringView key) { return Script::valueOf(a.meta, key) == Script::valueOf(b.meta, key); });
 }
 
+//! Where a gap of @p script was edited beside the own-gap that @p before had there, it is the author's now, not a cut's.
+void ownEditedGaps(Script::Document& script, const Script::Document& before)
+{
+    QHash<QString, QSet<QString>> cut;   // the gaps there were for each own-gap
+    for (const Script::Page& page : before.pages)
+        for (const Script::Text& text : page.texts)
+            cut[Script::valueOf(text.meta, Script::k_ownGap)].insert(Script::valueOf(text.meta, Script::k_gap));
+    for (Script::Page& page : script.pages)
+        for (Script::Text& text : page.texts)
+            if (const auto had = cut.constFind(Script::valueOf(text.meta, Script::k_ownGap));
+                had != cut.cend() && !had->contains(Script::valueOf(text.meta, Script::k_gap)))
+                Script::setValue(text.meta, Script::k_ownGap, {}, 0);
+}
+
 /**
  * Page @p page of @p doc (and its text @p text, or none for -1) as the script editor counts it beside @p strip: the
  * script as it follows the strip (Script::follow() reorders it), which is what giveToStrip(), wordsFromScript() and
@@ -122,7 +136,7 @@ void MainWindow::registerAssistantScriptTools()
             return McpTools::text(QStringLiteral("The author is reviewing an import into this script: it "
                                                  "is written once that review is closed."),
                                   true);
-        const Script::Reading reading = Script::read(a.value("script").toString().toUtf8());
+        Script::Reading reading = Script::read(a.value("script").toString().toUtf8());
         if (!reading.error.isEmpty()) {
             QString why = reading.error;   // the XML reader's own words, most with their full stop
             if (!why.endsWith(QLatin1Char('.')))
@@ -134,6 +148,7 @@ void MainWindow::registerAssistantScriptTools()
         }
         // Before and after as the editor shows them (following the strip), to tell what changed.
         Script::Document before = m_scripts.document(uid);
+        ownEditedGaps(reading.document, before);
         Script::follow(before, scriptStripOf(i));
         replaceScript(uid, reading.document, tr("Script written by the AI assistant"));
         const Script::Document       after = m_scripts.document(uid);

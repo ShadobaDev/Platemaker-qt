@@ -587,17 +587,18 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     VERBATIM
 )
 
-# assistant/: what the AI assistant reads from the disk, the script it makes a 3D scene's people with (scene_guide tells
-# where it is). Read-only once installed: it is imported, not changed. A changed script links the program anew, so
-# that the copy beside it is new as well.
-set(_pm_scene_example "${CMAKE_CURRENT_SOURCE_DIR}/mcp/scene_example.py")
-install(FILES "${_pm_scene_example}" DESTINATION "${CMAKE_INSTALL_BINDIR}/assistant"
+# assistant/: what the AI assistant reads from the disk, the scripts it makes a 3D scene and its people with (scene_guide
+# tells where they are) and the mannequin they pose. Read-only once installed: they are imported, not changed. A changed
+# file links the program anew, so that the copy beside it is new as well.
+set(_pm_assistant scene_example.py mannequin.py mannequin.glb mannequin.json)
+list(TRANSFORM _pm_assistant PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/mcp/")
+install(FILES ${_pm_assistant} DESTINATION "${CMAKE_INSTALL_BINDIR}/assistant"
     PERMISSIONS OWNER_READ GROUP_READ WORLD_READ)
-set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS "${_pm_scene_example}")
+set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${_pm_assistant})
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assistant"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_pm_scene_example}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assistant"
-    COMMENT "Copying the assistant's script next to the executable"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_pm_assistant} "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assistant"
+    COMMENT "Copying the assistant's scripts next to the executable"
     VERBATIM
 )
 

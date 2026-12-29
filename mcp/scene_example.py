@@ -4,6 +4,7 @@ python scene_example.py <folder>/kitchen.glb"""
 import json, math, os, struct, sys
 
 things = {}   # a thing's name: its pieces, each a list of triangles, each three (corner, normal). Metres, z up, as Platemaker tells them.
+extras = {}   # a thing's name: what its node in the file keeps beside, for a script to read again
 
 def sub(a, b): return tuple(p - q for p, q in zip(a, b))
 def cross(a, b): return (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0])
@@ -71,9 +72,9 @@ def person(name, x, y, faces, joints):
         egg(name, put(j["ankle " + k], ahead=-.06, up=-.03), put(j["ankle " + k], ahead=.20, up=-.05), .09, .07)
 
 def save(path):
-    data, nodes, meshes, views, accessors = b"", [], [], [], []
+    data, nodes, meshes, views, accessors = bytearray(), [], [], [], []
     for name, pieces in things.items():
-        nodes.append({"name": name, "mesh": len(meshes)}); meshes.append({"primitives": []})
+        nodes.append({"name": name, "mesh": len(meshes)} | ({"extras": extras[name]} if name in extras else {})); meshes.append({"primitives": []})
         for triangles in filter(None, pieces):
             use = {}
             for what, which in (("POSITION", 0), ("NORMAL", 1)):
@@ -101,7 +102,8 @@ def into_blender():
         if len(pieces) > 1:   # a GLB keeps apart what is of different materials, and nothing else
             for k in range(len(pieces)): mesh.materials.append(bpy.data.materials.get(f"piece {k}") or bpy.data.materials.new(f"piece {k}"))
             mesh.polygons.foreach_set("material_index", [k for k, p in enumerate(pieces) for _ in p])
-        bpy.context.collection.objects.link(bpy.data.objects.new(name, mesh))
+        thing = bpy.data.objects.new(name, mesh); bpy.context.collection.objects.link(thing)
+        for key, value in extras.get(name, {}).items(): thing[key] = value   # written with export_extras=True
 
 def camera(stands, looks_at):
     """The attributes of a scene element that looks from one point at another."""

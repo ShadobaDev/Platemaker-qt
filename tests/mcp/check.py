@@ -5,6 +5,7 @@ Usage: python -I tests/mcp/check.py --exe <build>/Platemaker.exe [--work DIR]
 """
 import base64
 import json
+import math
 import os
 import re
 import shutil
@@ -25,6 +26,27 @@ CENTRE_TOLERANCE = 0.02
 #! What the library gives a new output profile (JpegOptions, PngOptions, WebpOptions), as its editor shows it.
 NEW_PROFILE = {"spinBoxJpegQuality": "90", "spinBoxPngCompression": "6", "spinBoxWebpQuality": "80",
                "spinBoxWebpEffort": "4", "spinBoxTargetWidth": "800", "spinBoxSliceHeight": "1280"}
+#! A hand of the mannequin that holds something is nearer to it than this and no deeper in it, in metres; a sole so near its floor.
+TOUCHES = 0.0015
+#! What people do in the scene the mannequin's check makes. The jar and the step are only numbers: what is measured is where the hands and soles are.
+PEOPLE = """
+import sys; sys.path.insert(0, sys.argv[1])
+from scene_example import *
+from mannequin import *
+elbows = {"upper arm": {"bend": 25, "side": 25}, "forearm": {"bend": 80}}
+figure("Mara@holds", POSES["stands"] | elbows, (1.6, 2.05), 180, contact={"hand l": around((1.6, 1.75, 1.1), .075)})
+figure("Łucja", POSES["stands"] | {"thigh r": {"bend": 60}, "shin r": {"bend": 60}}, (3.3, 0, .5), 90, tall=1.85, contact={"foot r": against((3.68, -.12, .7), (0, 0, -1)), "foot l": "floor"})
+for k, name in enumerate(POSES): figure(name, POSES[name], (k, 5))
+save(sys.argv[2])
+for wrong in (lambda: figure("a", {"forearm l": {"bend": 160}}, (0, 0)), lambda: figure("a", {"elbow": {"bend": 1}}, (0, 0)), lambda: figure("a", {"shin": {"twist": 1}}, (0, 0)),
+              lambda: figure("a", {}, (0, 0), contact={"hand l": around((3, 0, 1), .04)}), lambda: figure("a", {}, (0, 0), contact={"foot l": around((0, 0, 0), .04)}), lambda: figure("a", {"pelvis": {"bend": -90}, "upper arm": {"bend": -50}}, (0, 0)),
+              lambda: grip("claw")):
+    try: wrong(); print("taken")
+    except ValueError as e: print("refused:", e)
+things.clear(); extras.clear()
+for name, how in kept(sys.argv[2]).items(): figure(name, **how)      # as they were, from what the file keeps
+save(sys.argv[3])
+"""
 failures = []
 #! A script written ahead of the art: one page, its texts bound to nothing yet, said in a panel.
 SCRIPT = ('<?xml version="1.0" encoding="UTF-8"?>\n<script xmlns="https://github.com/ShadobaDev/Platemaker-qt/script">'
@@ -228,6 +250,45 @@ def wait_for(done, seconds=30):
         time.sleep(0.1)
 
 
+def corners(path):
+    """Every corner of a scene's things, z up; the script writes them where they are, no node moved."""
+    raw = path.read_bytes()
+    size = struct.unpack_from("<I", raw, 12)[0]
+    g, data = json.loads(raw[20:20 + size]), raw[28 + size:]
+    out = {}
+    for node in g["nodes"]:
+        for primitive in g["meshes"][node["mesh"]]["primitives"]:
+            a = g["accessors"][primitive["attributes"]["POSITION"]]
+            f = struct.unpack_from(f"<{3 * a['count']}f", data, g["bufferViews"][a["bufferView"]]["byteOffset"])
+            out.setdefault(node["name"], []).extend(zip(f[0::3], (-z for z in f[2::3]), f[1::3]))
+    return out
+
+
+def check_mannequin(b, folder, scripts):
+    """The mannequin's script: hands and soles are where they were said to be, and what cannot be is refused."""
+    first, again = folder / "example.glb", folder / "example again.glb"
+    made = subprocess.run([sys.executable, "-X", "utf8", "-c", PEOPLE, str(scripts), str(first), str(again)], capture_output=True, text=True, encoding="utf-8")
+    check(made.returncode == 0, "the mannequin's script runs", made.stderr)
+    if made.returncode != 0:
+        return
+    at = corners(first)
+    told = {t["name"] for t in json.loads(b.call("scenes", {"file": first.name})[0]).get("things", [])}
+    check(told == {name.split("@")[0] for name in at} and "Łucja" in told, "Platemaker reads as many people as there are", told)
+    gap = min(math.hypot(x - 1.6, y - 1.75) for x, y, z in at["Mara@holds"] if 1.0 < z < 1.2) - .075
+    check(abs(gap) < TOUCHES, "a hand lies against what it holds, and not in it", gap)
+    left, right = (min(z for x, y, z in at["Łucja"] if inside(x, y)) for inside in (lambda x, y: y > 0.02, lambda x, y: x > 3.55 and y < 0))
+    check(abs(left - .5) < TOUCHES and abs(right - .7) < TOUCHES, "a sole stands on the floor, the other on a step", (left, right))
+    low = {name: min(z for _, _, z in c) for name, c in at.items() if name not in ("Mara@holds", "Łucja")}
+    check(low and all(abs(z) < TOUCHES for z in low.values()), "every ready pose comes down to the floor", low)
+    said = made.stdout.splitlines()
+    check(len(said) == 7 and all(s.startswith("refused:") for s in said), "a pose no body has, and a place out of reach, are refused", said)
+    second = corners(again)
+    apart = max(math.dist(p, q) for name, c in at.items() for p, q in zip(c, second[name]))
+    check(at.keys() == second.keys() and apart < TOUCHES, "a figure is made again from what the scene keeps", apart)
+    first.unlink()
+    again.unlink()
+
+
 def main():
     args = mcptest.arguments(__doc__.splitlines()[0])
     workspace = mcptest.fresh_workspace(args.work)
@@ -346,7 +407,7 @@ def main():
         raw = (folder / "example.glb").read_bytes() if made.returncode == 0 else b""
         meshes = json.loads(raw[20:20 + struct.unpack_from("<I", raw, 12)[0]])["meshes"] if raw else []
         check([len(m["primitives"]) for m in meshes] == [2], "the script keeps a thing's pieces apart", made.stderr or meshes)
-        (folder / "example.glb").unlink(missing_ok=True)
+        check_mannequin(b, folder, Path(example[1]).parent if example else Path())
 
         def picture(**arguments):
             _, error, answer = b.call("storyboard_picture", {"project": PROJECT, **arguments})

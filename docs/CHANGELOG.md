@@ -39,6 +39,8 @@ Requires libplatemaker **0.7.3**.
   templates you have again in **Profiles → Templates…**.
 - **Connecting the Claude app.** **Preferences → AI assistant** named a folder where newer versions of the app no longer keep
   their configuration file. It now says where in the app to find it, and that its Code tab needs only Claude Code's command.
+- **An AI assistant's bar is as wide as its window.** On a small dialog it reached past the edge. Only the main window's now says who
+  is in control.
 
 ## [1.7.1] — 25.12.2026
 

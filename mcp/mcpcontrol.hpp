@@ -128,8 +128,8 @@ private:
     //! The main window's bar's text, which says what the assistant did last.
     QLabel*                           m_bannerText = nullptr;
     QList<QPointer<QWidget>>          m_frames;
-    //! A bar over every window's title bar: who is in control, and a ✕ that is HALT, so it is in reach from whichever
-    //! window is in front.
+    //! A bar over every window's title bar with a ✕ that is HALT, so it is in reach from whichever window is in front.
+    //! The main window's also says who is in control.
     QList<QPointer<QWidget>>          m_bars;
     QTimer*                           m_tick = nullptr;
     const QEvent*                     m_own  = nullptr;   //!< The event send() is sending, while it is.

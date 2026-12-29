@@ -50,6 +50,7 @@ struct Changes
 {
     bool       canvas = false;
     bool       count  = false;   //!< There are more panels, or fewer.
+    bool       frames = false;   //!< A frame stands elsewhere on the page, or is of another size.
     QList<int>  panels;          //!< Those whose frame or description changed, counted on the page from 0,
     QList<int>  views;           //!< and those that only show their scene otherwise.
     QStringList scenes;          //!< The scenes whose files changed.
@@ -84,12 +85,18 @@ struct PageFile
     };
     State   state = State::NotMade;
     QString why;       //!< Outdated: what changed.
+    bool    reframed = false;   //!< Outdated, and by its frames: they may be better cut otherwise.
     QString path;      //!< Under the templates folder.
     QString profile;   //!< The canvas profile it is made with; empty when that is made with it.
 
     //! Whether it is made unless the author says otherwise.
     [[nodiscard]] bool wanted() const { return state != State::UpToDate && state != State::Drawn; }
 };
+
+//! The pages of @p before, by their numbers there, that are no page of @p after: other panels, or another height.
+[[nodiscard]] QList<int> pagesUnlike(const Script::Document& before, const Script::Document& after, int width);
+//! The pages of @p before, by their numbers there, whose file is not what @p after has on its page, or has no page there.
+[[nodiscard]] QList<int> filesUnlike(const Script::Document& before, const Script::Document& after, int width);
 
 //! The guide on @p page: its panels as the Storyboard page draws them, on a canvas of @p shape's margins, transparent but
 //! for them. RGBA, alpha not premultiplied. @p page is cut. Scenes are not on it but on layers of their own (sceneLayerOf());

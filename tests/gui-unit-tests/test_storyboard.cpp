@@ -494,6 +494,25 @@ TEST(PageFiles, APageWithAFileKeepsItsCut)
     ASSERT_TRUE(cutIntoPages(d, rules).done());
     EXPECT_EQ(pagesOf(d)[0].height(rules.width), 2560);
 
+    // Nor is the cut right above it, its top. With no top of its own a page is free, its file or not.
+    d = chapter(4);
+    Script::setValue(d.pages[2].meta, Script::k_pageId, QStringLiteral("a"), 0);
+    setTemplate(d.pages[1], QStringLiteral("C/C_002.psd"));
+    removeCuts(d);
+    EXPECT_FALSE(pagesOf(d)[0].bottom);
+    EXPECT_TRUE(pagesOf(d)[1].bottom);
+    EXPECT_EQ(pagesOf(d)[2].height(rules.width), 2560);
+    EXPECT_FALSE(pagesOf(d)[3].bottom);
+    EXPECT_EQ(staysOf(d), (QList<bool>{false, false, true, false}));
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    ASSERT_EQ(d.pages.size(), 3) << "the two above on one page";
+    EXPECT_TRUE(isDrawn(d.pages[1]));
+    EXPECT_EQ(pagesOf(d)[1].height(rules.width), 2560);
+    // Neither line of it can be dragged.
+    EXPECT_FALSE(cutReach(d, 0));
+    EXPECT_FALSE(cutReach(d, 1));
+    EXPECT_TRUE(cutReach(d, 2));
+
     for (const char* out : {"../C_001.psd", "/C_001.psd", "D:/C_001.psd", "a/../../C_001.psd", "C_001.exe"}) {
         setTemplate(d.pages[0], QString::fromLatin1(out));
         EXPECT_TRUE(templateOf(d.pages[0]).isEmpty()) << out;
@@ -609,6 +628,69 @@ TEST(PageFiles, TheGuideShowsThePagesPanelsWhereTheyStand)
     EXPECT_GT(alpha(left, top + 1500), 0) << "its left edge";
     EXPECT_EQ(alpha(left + 700, top + 1200), 0) << "nothing inside";
     EXPECT_EQ(alpha(left + 700, top - 100), 0);
+}
+
+/**
+ * \brief Cut again from a page on, that page and those after it are cut anew though they have files, those before with a file
+ *        stay, and so does a drawn one. The files the cut leaves behind are told, one with no page left for it among them.
+ */
+TEST(PageFiles, ACutFromAPageOnLeavesThePSDsBefore)
+{
+    PageRules        rules;   // one page would hold three
+    Script::Document made = chapter(5);
+    for (int p = 0; p < 5; ++p)
+        setTemplate(made.pages[p], QStringLiteral("C/C_00%1.psd").arg(p + 1));
+    Script::Document d = made;
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    EXPECT_EQ(d, made) << "all have files";
+    EXPECT_TRUE(filesUnlike(made, d, rules.width).isEmpty());
+
+    ASSERT_TRUE(cutIntoPages(d, rules, 2).done());
+    ASSERT_EQ(d.pages.size(), 3);
+    EXPECT_EQ(d.pages[0], made.pages[0]);
+    EXPECT_EQ(d.pages[1], made.pages[1]);
+    EXPECT_EQ(templateOf(d.pages[2]), "C/C_003.psd");
+    EXPECT_EQ(filesUnlike(made, d, rules.width), (QList<int>{2, 3, 4}));
+    EXPECT_EQ(pagesUnlike(made, d, rules.width), (QList<int>{2, 3, 4}));
+    const Script::Document once = d;
+    ASSERT_TRUE(cutIntoPages(d, rules, 2).done());
+    EXPECT_EQ(d, once);
+
+    d = made;
+    Script::setValue(d.pages[3].meta, Script::k_pageId, QStringLiteral("a"), 0);
+    const Script::Document drawn = d;
+    ASSERT_TRUE(cutIntoPages(d, rules, 1).done());
+    ASSERT_EQ(d.pages.size(), 4);
+    EXPECT_TRUE(isDrawn(d.pages[2]));
+    EXPECT_EQ(pagesOf(d)[2].height(rules.width), 2560);
+    EXPECT_FALSE(filesUnlike(drawn, d, rules.width).contains(3)) << "a drawn page needs its file no more";
+}
+
+/**
+ * \brief A panel moved up over the line above it is found, whatever its page has, and cut again the line goes between panels.
+ *        What a page's file shows says whether frames changed, or only words.
+ */
+TEST(PageFiles, ALineThroughAPanelIsFound)
+{
+    Script::Document d = chapter(3);
+    for (int p = 0; p < 3; ++p)
+        EXPECT_EQ(panelAcross(d, p), -1);
+    EXPECT_EQ(panelAcross(d, -1), -1);
+    setTemplate(d.pages[0], QStringLiteral("C/C_001.psd"));
+    setTemplate(d.pages[1], QStringLiteral("C/C_002.psd"));
+    const auto shown = [&d] { return contentsOf(d, pagesOf(d)[1], 1600, {}); };
+    const auto was   = shown();
+    d.pages[1].texts[0].text = QStringLiteral("B");
+    EXPECT_FALSE(changesOf(was, shown()).frames);
+    EXPECT_TRUE(changesOf(was, shown()).any());
+
+    move(d, 1, {0.0, -0.5}, false);
+    EXPECT_EQ(panelAcross(d, 0), 1);
+    EXPECT_EQ(panelAcross(d, 1), -1);
+    EXPECT_TRUE(changesOf(was, shown()).frames);
+    ASSERT_TRUE(cutIntoPages(d, PageRules{}, 0).done());
+    for (int p = 0; p < pagesOf(d).size(); ++p)
+        EXPECT_EQ(panelAcross(d, p), -1) << p;
 }
 
 /**

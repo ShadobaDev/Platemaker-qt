@@ -1,5 +1,6 @@
 #include "storyboardcolumn.hpp"
 
+#include "badgeitemdelegate.hpp"
 #include "barbutton.hpp"
 #include "collapsiblesection.hpp"
 #include "numberbox.hpp"
@@ -12,6 +13,7 @@
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMessageBox>
 #include <QLocale>
 #include <QPushButton>
 #include <QSettings>
@@ -318,6 +320,7 @@ QWidget* StoryboardColumn::pagesPart()
     m_pages->setHeaderHidden(true);
     m_pages->setRootIsDecorated(false);
     m_pages->setUniformRowHeights(true);
+    m_pages->setItemDelegateForColumn(0, new BadgeItemDelegate(m_pages));
     m_pages->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_pages->header()->setStretchLastSection(true);
     connect(m_pages, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) { emit pagePicked(m_pages->indexOfTopLevelItem(item)); });
@@ -467,7 +470,9 @@ void StoryboardColumn::showPages()
     const QList<Storyboard::Page> pages = Storyboard::pagesOf(m_script);
     const bool any = std::any_of(pages.cbegin(), pages.cend(), [](const Storyboard::Page& p) { return p.bottom.has_value(); });
     m_cutButton->setText(any ? tr("Cut again") : tr("Cut into pages"));
-    m_remove->setEnabled(std::any_of(pages.cbegin(), pages.cend(), [this](const Storyboard::Page& p) { return p.bottom && !Storyboard::isDrawn(m_script.pages[p.box]); }));
+    Script::Document uncut = m_script;
+    Storyboard::removeCuts(uncut);
+    m_remove->setEnabled(!(uncut == m_script));
     const QSignalBlocker quiet(m_pages);
     m_pages->clear();
     const int tallest = this->tallest();
@@ -486,11 +491,43 @@ void StoryboardColumn::showPages()
             more << file.path;
         for (int column = 0; column < m_pages->columnCount(); ++column)
             row->setToolTip(column, more.join(u'\n'));
-        if (height && file.state != Storyboard::PageFile::State::Drawn)
+        const bool through = Storyboard::panelAcross(m_script, p) >= 0 || Storyboard::panelAcross(m_script, p - 1) >= 0;
+        if (height && !through && file.state != Storyboard::PageFile::State::Drawn)
             row->setCheckState(0, file.wanted() && !past ? Qt::Checked : Qt::Unchecked);
     }
     m_folder->setEnabled(std::any_of(m_files.cbegin(), m_files.cend(), [](const Storyboard::PageFile& f) { return !f.path.isEmpty(); }));
     countTicked();
+}
+
+std::optional<int> StoryboardColumn::firstToCut() const
+{
+    const QList<Storyboard::Page> pages = Storyboard::pagesOf(m_script);
+    const auto                    drawn = [&](int p) { return p < pages.size() && Storyboard::isDrawn(m_script.pages[pages[p].box]); };
+    for (int p = 0; p < pages.size() && p < m_files.size(); ++p) {
+        if (drawn(p))
+            continue;
+        const bool past   = pages[p].height(m_drawing.page.width).value_or(0) > tallest();
+        const bool across = !drawn(p + 1) && Storyboard::panelAcross(m_script, p) >= 0;   // a drawn page's top stays
+        if (past || across || m_files[p].reframed)
+            return p;
+    }
+    return std::nullopt;
+}
+
+void StoryboardColumn::showBadges()
+{
+    const QSignalBlocker quiet(m_pages);
+    const QList<int>     anew = Storyboard::pagesUnlike(m_script, m_cut, m_drawing.page.width);
+    for (int p = 0; p < m_pages->topLevelItemCount(); ++p) {
+        QList<Badge> badges;
+        for (const int line : {p, p - 1})   // the page's end, and its top
+            if (const int panel = Storyboard::panelAcross(m_script, line); panel >= 0 && badges.isEmpty())
+                badges << Badge{tr("through panel %1").arg(panel + 1), k_bad,
+                                tr("The line between two pages goes through this panel. Cut again, or move the panel: no PSD is made of the page until then.")};
+        if (badges.isEmpty() && anew.contains(p))
+            badges << Badge{tr("to cut anew"), k_old, tr("Cut again would change this page.")};
+        m_pages->topLevelItem(p)->setData(0, BadgeItemDelegate::k_badgesRole, QVariant::fromValue(badges));
+    }
 }
 
 QList<int> StoryboardColumn::ticked() const
@@ -547,9 +584,10 @@ void StoryboardColumn::preview()
         return;
     }
     const Storyboard::PageRules rules = this->rules();
-    const Storyboard::Cut       cut   = Storyboard::cutIntoPages(m_cut, rules);
+    const Storyboard::Cut       cut   = Storyboard::cutIntoPages(m_cut, rules, firstToCut());
     const bool                  same  = m_cut == m_script;
     m_cutButton->setEnabled(cut.done() && !same);
+    showBadges();
     if (!cut.done()) {
         const auto [first, last] = cut.stuck;
         m_says->setText(rules.tallest() == 0
@@ -576,21 +614,37 @@ void StoryboardColumn::preview()
                           .arg(told.join(QStringLiteral(", ")))};
     if (cut.gapChange > k_sameShare)
         lines << tr("Gaps change by up to %1 %.").arg(int(std::ceil(cut.gapChange * k_percent - k_sameShare)));
-    const QList<Storyboard::Page> pages = Storyboard::pagesOf(m_script);
-    const auto kept = std::count_if(pages.cbegin(), pages.cend(), [this](const Storyboard::Page& p) { return Storyboard::keepsItsCut(m_script.pages[p.box]); });
-    const auto drawn = std::count_if(pages.cbegin(), pages.cend(), [this](const Storyboard::Page& p) { return Storyboard::isDrawn(m_script.pages[p.box]); });
-    if (kept > 0 && !same)
-        lines << (kept == drawn ? tr("%n page(s) drawn stay as they are.", nullptr, int(kept))
-                                : tr("%n page(s) drawn, or with a PSD, stay as they are: Remove cuts first to cut those with a PSD anew.", nullptr, int(kept)));
     m_says->setText(lines.join(u' '));
+    m_says->setMinimumHeight(m_says->heightForWidth(m_says->width()));   // else the list under it takes its last lines
 }
 
 void StoryboardColumn::cut()
 {
     if (m_later.isActive())
         preview();   // of the script as it is now
-    if (!(m_cut == m_script))
-        emit edited(Script::Document(m_cut), tr("Cut into pages"));   // a copy: showing it changes m_cut
+    if (m_cut == m_script)
+        return;
+    const Script::Document script = m_cut;   // a copy: showing it changes m_cut
+    const auto             listed = [](const QList<int>& pages) {
+        QStringList out;
+        for (const int page : pages)
+            out << QString::number(page + 1);
+        return out.join(QStringLiteral(", "));
+    };
+    QList<int> outdated = Storyboard::filesUnlike(m_script, script, m_drawing.page.width);
+    outdated.removeIf([this](int page) { return page >= m_files.size() || m_files[page].state != Storyboard::PageFile::State::UpToDate; });
+    if (!outdated.isEmpty()) {
+        QMessageBox box(QMessageBox::Question, tr("Cut again"),
+                        tr("These pages will be cut anew: %1.").arg(listed(Storyboard::pagesUnlike(m_script, script, m_drawing.page.width))), QMessageBox::Cancel, this);
+        box.setInformativeText(tr("The PSDs of these are up to date now, and will be outdated: %1. If you already draw on one of them, "
+                                  "cancel: nothing changes then.").arg(listed(outdated)));
+        QPushButton* go = box.addButton(tr("Cut again"), QMessageBox::AcceptRole);
+        box.setDefaultButton(go);
+        box.exec();
+        if (box.clickedButton() != go)
+            return;
+    }
+    emit edited(script, tr("Cut into pages"));
 }
 
 void StoryboardColumn::removeCuts()

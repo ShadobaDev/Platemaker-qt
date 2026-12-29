@@ -11,7 +11,8 @@ Requires libplatemaker **0.7.3**.
   edges to resize it: what is below follows (**Alt** leaves it in place). The storyboard is kept in the script.
 - **The storyboard cut into pages.** Set the page you draw on (its size, margins and resolution) beside the strip, and **Cut into
   pages** ends each page between two panels, never through one, near that height and within your drawing program's
-  limits. It uses the sizes of your canvas profiles before new ones. Drag a cut line to move it. On the pages drawn after it, a
+  limits. It uses the sizes of your canvas profiles before new ones. Drag a cut line to move it. After a change, **Cut again**
+  cuts only from the page that needs it on, asks before it outdates a PSD, and never touches a drawn page. On the pages drawn after it, a
   balloon made from the script goes into the frame of its panel.
 - **A PSD to draw on for each page of the storyboard.** **Make PSD files** writes them beside the workspace: the canvas with its margins,
   and the panels' frames on a layer of their own, *Guide*. A panel's 3D scene is a layer too, larger than its frame, under a mask that can

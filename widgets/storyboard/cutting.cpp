@@ -1,6 +1,7 @@
 #include "cutting.hpp"
 
 #include <QDir>
+#include <QSet>
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,8 @@ namespace {
 constexpr double k_narrowestGap = 0.03;
 //! A cut keeps this share of its gap on either side.
 constexpr double k_besideCut = 0.1;
+//! In widths: a panel no further past a line is only rounded there.
+constexpr double k_touching = 0.001;
 
 //! Sizes tried when those there are do not serve: the target and every so much of it more or less, a round number.
 constexpr int k_sizeStepOf = 24, k_roundTo = 40;
@@ -185,15 +188,14 @@ void setCut(Script::Page& page, std::optional<double> cut)
 
 /**
  * \brief Gives the panels of @p script the gaps their author gave them, where a cut changed them (Script::k_ownGap), but
- *        within the pages that @p stay. The first panel of such a page is as far below its page's top as it was.
+ *        within the pages that @p stay (one for each of pagesOf()). The first panel of such a page is as far below its page's top as it was.
  */
-template <typename Stays>
-void giveGapsBack(Script::Document& script, Stays stay)
+void giveGapsBack(Script::Document& script, const QList<bool>& stay)
 {
     const QList<Placed> panels = layOut(script);
     const QList<Page>   pages  = pagesOf(script);
     for (int g = 0; g < pages.size(); ++g) {
-        const bool stays = stay(script.pages[pages[g].box]), below = g > 0 && !stay(script.pages[pages[g - 1].box]);
+        const bool stays = stay[g], below = g > 0 && !stay[g - 1];
         for (int p = pages[g].first; p <= (stays ? pages[g].first : pages[g].last); ++p) {
             Script::Text& text = textOf(script, panels[p]);
             const auto    own  = Script::measureOf(Script::valueOf(text.meta, Script::k_ownGap));
@@ -350,15 +352,34 @@ bool isDrawn(const Script::Page& page)
     return !Script::valueOf(page.meta, Script::k_pageId).isEmpty();
 }
 
-bool keepsItsCut(const Script::Page& page)
+QList<bool> staysOf(const Script::Document& script, std::optional<int> from)
 {
-    return isDrawn(page) || (!templateOf(page).isEmpty() && Script::measureOf(Script::valueOf(page.meta, Script::k_cut)));
+    QList<bool> stay;
+    for (const Page& page : pagesOf(script)) {
+        const Script::Page& box = script.pages[page.box];
+        const bool          cut = page.top && page.bottom;
+        stay.append(isDrawn(box) || (cut && !templateOf(box).isEmpty() && (!from || stay.size() < *from)));
+    }
+    return stay;
 }
 
-Cut cutIntoPages(Script::Document& script, const PageRules& rules)
+int panelAcross(const Script::Document& script, int page)
 {
+    const QList<Page>   pages  = pagesOf(script);
+    const QList<Placed> panels = layOut(script);
+    if (page < 0 || page >= pages.size() || !pages[page].bottom)
+        return -1;
+    for (int p = pages[page].last + 1; p < panels.size(); ++p)
+        if (panels[p].rect.top() < *pages[page].bottom - k_touching)
+            return p;
+    return -1;
+}
+
+Cut cutIntoPages(Script::Document& script, const PageRules& rules, std::optional<int> from)
+{
+    const QList<bool> stay = staysOf(script, from);
     Script::Document own = script;   // as its author laid it out: cut again, the same comes out
-    giveGapsBack(own, keepsItsCut);
+    giveGapsBack(own, stay);
     const QList<Placed> panels = layOut(own);
     const QList<Page>   pages  = pagesOf(own);
     const int           n      = int(panels.size());
@@ -395,13 +416,13 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules)
     const QList<int> had = sizes;
 
     for (int g = 0; g < pages.size(); ++g) {
-        if (keepsItsCut(script.pages[pages[g].box])) {
+        if (stay[g]) {
             heights.append(std::round((endOf(pages[g]) - begin) * w));
             begin = endOf(pages[g]);
             continue;
         }
         int until = g;   // the pages from g to this one are cut anew
-        while (until + 1 < pages.size() && !keepsItsCut(script.pages[pages[until + 1].box]))
+        while (until + 1 < pages.size() && !stay[until + 1])
             ++until;
         const int first = pages[g].first, last = pages[until].last;
 
@@ -483,9 +504,13 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules)
 std::optional<std::pair<double, double>> cutReach(const Script::Document& script, int box)
 {
     const QList<Placed> panels = layOut(script);
-    for (const Page& page : pagesOf(script)) {
+    const QList<Page>   pages  = pagesOf(script);
+    for (int g = 0; g < pages.size(); ++g) {
+        const Page& page = pages[g];
         if (page.box != box || !page.bottom)
             continue;
+        if (isDrawn(script.pages[box]) || (g + 1 < pages.size() && isDrawn(script.pages[pages[g + 1].box])))
+            break;
         double below = k_never;
         for (int p = page.last + 1; p < panels.size(); ++p)
             below = std::min(below, panels[p].rect.top());
@@ -517,10 +542,18 @@ QRectF frameOnPage(const Script::Document& script, int box, int text)
 
 void removeCuts(Script::Document& script)
 {
-    giveGapsBack(script, isDrawn);
-    for (Script::Page& page : script.pages)
-        if (!isDrawn(page))
-            setCut(page, std::nullopt);
+    const QList<Page> pages = pagesOf(script);
+    QList<bool>       drawn;
+    for (const Page& page : pages)
+        drawn.append(isDrawn(script.pages[page.box]));
+    giveGapsBack(script, drawn);
+    QSet<int> kept;   // page-boxes
+    for (int g = 0; g < pages.size(); ++g)
+        if (drawn[g] || drawn.value(g + 1))
+            kept.insert(pages[g].box);
+    for (int b = 0; b < script.pages.size(); ++b)
+        if (!kept.contains(b) && !isDrawn(script.pages[b]))
+            setCut(script.pages[b], std::nullopt);
 }
 
 }  // namespace Storyboard

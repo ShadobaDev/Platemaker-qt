@@ -132,17 +132,50 @@ QJsonObject contentsOf(const Script::Document& script, const Page& page, int wid
     return {{k_canvasKey, canvas}, {k_panelsKey, panels}};
 }
 
+//! Whether @p a of @p before and @p b of @p after are as tall and show the same.
+static bool samePage(const Script::Document& before, const Page& a, const Script::Document& after, const Page& b, int width)
+{
+    return a.height(width) == b.height(width) && !changesOf(contentsOf(before, a, width, {}), contentsOf(after, b, width, {})).any();
+}
+
+QList<int> pagesUnlike(const Script::Document& before, const Script::Document& after, int width)
+{
+    const QList<Page> had = pagesOf(before), has = pagesOf(after);
+    QList<int>        out;
+    for (int p = 0; p < had.size(); ++p)
+        if (std::ranges::none_of(has, [&](const Page& page) { return page.first == had[p].first && samePage(before, had[p], after, page, width); }))
+            out.append(p);
+    return out;
+}
+
+QList<int> filesUnlike(const Script::Document& before, const Script::Document& after, int width)
+{
+    const QList<Page> had = pagesOf(before), has = pagesOf(after);
+    QList<int>        out;
+    for (int p = 0; p < had.size(); ++p) {
+        const QString file = templateOf(before.pages[had[p].box]);
+        if (file.isEmpty() || isDrawn(before.pages[had[p].box]))
+            continue;
+        const auto now = std::ranges::find_if(has, [&](const Page& page) { return templateOf(after.pages[page.box]) == file; });
+        if (now == has.cend() || !samePage(before, had[p], after, *now, width))
+            out.append(p);
+    }
+    return out;
+}
+
 Changes changesOf(const QJsonObject& was, const QJsonObject& now)
 {
     const QJsonArray before = was.value(k_panelsKey).toArray(), after = now.value(k_panelsKey).toArray();
     Changes          out;
     out.canvas = was.value(k_canvasKey) != now.value(k_canvasKey);
     out.count  = before.size() != after.size();
+    out.frames = out.count;
     for (int p = 0; !out.count && p < after.size(); ++p) {
         QJsonObject   a = before[p].toObject(), b = after[p].toObject();
         QJsonObject   had = a.take(k_sceneKey).toObject(), has = b.take(k_sceneKey).toObject();
         const QString file  = has.value(k_fileKey).toString();
         const bool    bytes = had.take(k_shaKey) == has.take(k_shaKey);
+        out.frames |= !sameFrame(a.value(k_frameKey).toArray(), b.value(k_frameKey).toArray());
         if (!sameBut(a, b, k_frameKey))
             out.panels.append(p);
         else if (!sameBut(had, has, k_areaKey))

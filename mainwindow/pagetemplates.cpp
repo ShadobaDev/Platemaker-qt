@@ -172,6 +172,7 @@ QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document
         } else {
             const Storyboard::Changes changes = height ? Storyboard::changesOf(record->contents, contentsWith(canvas, script, page, shape, scenesFolder())) : Storyboard::Changes{true};
             file.state = changes.any() ? PageFile::State::Outdated : PageFile::State::UpToDate;
+            file.reframed = changes.frames;
             QStringList why;
             if (changes.canvas)
                 why << tr("canvas");

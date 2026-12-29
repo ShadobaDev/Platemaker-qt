@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <optional>
+
 class SceneChoice;
 class SceneStore;
 
@@ -71,6 +73,8 @@ private:
     void                                setShape();   //!< The chapter is drawn on what the form says.
     void                                setShape(const Storyboard::Shape& shape);
     void                                showPages();
+    void                                showBadges();   //!< Which pages a cut would change, and which have a line through a panel.
+    [[nodiscard]] std::optional<int>    firstToCut() const;   //!< The first page that is to be cut anew whether it has a PSD or not.
     void                                countTicked();   //!< The button says how many files it makes.
     [[nodiscard]] QList<int>            ticked() const;
     [[nodiscard]] Storyboard::PageRules rules() const;

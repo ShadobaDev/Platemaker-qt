@@ -508,7 +508,8 @@ void StoryboardStrip::drawCut(QPainter& painter, int page) const
     const QRectF     r      = shown({0.0, *p.bottom, 1.0, 0.0});
     const auto       height = p.height(m_drawing.page.width);
     const bool       past   = height && m_tallest > 0 && *height > m_tallest;
-    const QColor     colour = past ? k_wrong : k_cut;
+    const int        across = Storyboard::panelAcross(m_script, page);
+    const QColor     colour = past || across >= 0 ? k_wrong : k_cut;
     painter.setPen(QPen(colour, 2, Qt::DashLine));
     painter.drawLine(QPointF(r.left() - k_past, r.top()), QPointF(r.right() + k_past, r.top()));
 
@@ -517,7 +518,7 @@ void StoryboardStrip::drawCut(QPainter& painter, int page) const
         says += tr("  %1 px").arg(QLocale().toString(*height));
         const auto size = std::find_if(m_drawing.sizes.cbegin(), m_drawing.sizes.cend(),
                                        [&](const Storyboard::Drawing::Size& s) { return s.height == *height; });
-        says += past ? tr("  too tall") : size != m_drawing.sizes.cend() ? u"  " + size->name : tr("  new size");
+        says += across >= 0 ? tr("  through panel %1").arg(across + 1) : past ? tr("  too tall") : size != m_drawing.sizes.cend() ? u"  " + size->name : tr("  new size");
     }
     painter.setFont(font());
     const QFontMetricsF metrics(font());

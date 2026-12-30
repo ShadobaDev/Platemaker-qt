@@ -8,19 +8,20 @@ work happens in.
 - A section is the **minimum bump the change forces**. The GUI is post-1.0, so plain semver: a
   new backward-compatible **feature** bumps the **MINOR**; a **fix, cosmetic change or internal
   refactor** that does not change behaviour bumps the **PATCH**; only something that **strands the
-  user** — e.g. a workspace format an older build cannot open — bumps the **MAJOR**.
+  user** — e.g. a workspace format an older build cannot open — or opens a **new stage of the
+  program** bumps the **MAJOR**.
 - **Lib gate.** The GUI's contract is to its user, but the *timing* of some items depends on a
   libplatemaker version. The bucket states the user-facing impact; the item body says which lib
   version unblocks it.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.7.1 released (2026-12-25)** (`CMakeLists.txt`), lib pin **0.7.2**. What each release brought
+Baseline: **1.7.1 released (2026-12-25)**, lib pin **0.7.2**; **2.0.0** in preparation (`CMakeLists.txt`). What each release brought
 is in the CHANGELOG.
 
 ---
 
-## PATCH — after 1.7.1
+## PATCH — after 2.0.0
 
 Bug fixes, cosmetics and internal cleanups — no new capability, no change to an existing workflow.
 
@@ -65,7 +66,7 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
 
 ---
 
-## MINOR — next: 1.8.0
+## MINOR — next: 2.1.0
 
 New, backward-compatible features. Several are gated on a lib version, noted in the item body.
 (The `[x]` items below shipped/ready to ship; the open ones re-derive to the next MINOR.)
@@ -334,11 +335,11 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   - To try again with a small model: whether `scene_guide`, which now begins panel by panel, gets it a pose for each panel and cameras that hit.
   - Later, to be explored: richer backgrounds than simple solids, and which of the tools makes them best.
 
-## MAJOR — next: 2.0.0
+## MAJOR — next: 3.0.0
 
-Nothing pending. Reserved for a change that strands the user — e.g. a workspace format an older
-version cannot open. The format has stayed additive and reads both ways, so no such change is on
-the horizon.
+Nothing pending. Reserved for a new stage of the program, or a change that strands the user — e.g. a
+workspace format an older version cannot open. The format has stayed additive and reads both ways, so
+no such change is on the horizon.
 
 ---
 

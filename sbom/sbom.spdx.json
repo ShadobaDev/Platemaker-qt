@@ -10,8 +10,8 @@
     ]
   },
   "dataLicense" : "CC0-1.0",
-  "documentNamespace" : "https://github.com/ShadobaDev/Platemaker-qt/spdx/Platemaker-1.8.0-20261230110011",
-  "name" : "Platemaker-1.8.0",
+  "documentNamespace" : "https://github.com/ShadobaDev/Platemaker-qt/spdx/Platemaker-2.0.0-20261230110011",
+  "name" : "Platemaker-2.0.0",
   "packages" : 
   [
     {
@@ -415,7 +415,7 @@
       [
         {
           "referenceCategory" : "PACKAGE-MANAGER",
-          "referenceLocator" : "pkg:github/ShadobaDev/Platemaker-qt@1.8.0",
+          "referenceLocator" : "pkg:github/ShadobaDev/Platemaker-qt@2.0.0",
           "referenceType" : "purl"
         }
       ],
@@ -424,7 +424,7 @@
       "licenseDeclared" : "GPL-3.0-only",
       "name" : "Platemaker",
       "supplier" : "Person: Bartlomiej Mucha (shadobadev@gmail.com)",
-      "versionInfo" : "1.8.0"
+      "versionInfo" : "2.0.0"
     },
     {
       "SPDXID" : "SPDXRef-Package-AlegreyaSansSC",

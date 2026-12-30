@@ -1,6 +1,8 @@
 # Changelog
 
-## [1.8.0] — 30.12.2026
+## [2.0.0]
+
+Platemaker now goes with a chapter from its script and storyboard to the files you upload.
 
 Requires libplatemaker **0.7.3**.
 

@@ -105,6 +105,7 @@ add_executable(platemaker-gui-tests
     ${CMAKE_SOURCE_DIR}/widgets/storyboard/cutting.cpp
     ${CMAKE_SOURCE_DIR}/widgets/storyboard/pagefiles.cpp
     ${CMAKE_SOURCE_DIR}/widgets/storyboard/panelpainter.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard/scenecolours.cpp
     ${CMAKE_SOURCE_DIR}/widgets/storyboard/sceneview.cpp
     ${CMAKE_SOURCE_DIR}/widgets/storyboard/storyboard.cpp
     # The AI assistant's protocol, local socket and bridge: QtCore and the system's own pipes.

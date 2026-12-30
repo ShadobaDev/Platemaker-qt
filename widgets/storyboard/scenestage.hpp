@@ -39,11 +39,13 @@ public:
     ~SceneStage() override;   //!< Waits for the worker.
 
     //! Shows @p panel, the storyboard's panel number @p number (from 1). What was not said yet is dropped when it is another's.
-    void setPanel(const Script::Text& panel, int number);
+    //! It is drawn in @p colours.
+    void setPanel(const Script::Text& panel, int number, const Storyboard::Colours& colours);
 
     //! The scene and the shot as they are now; no scene while it is read, or when there is none.
     [[nodiscard]] const SceneStore::Model& model() const { return m_model; }
     [[nodiscard]] const glbsketch::Shot&   shot() const { return m_shot; }
+    [[nodiscard]] const QStringList&       characters() const { return m_characters; }   //!< Storyboard::charactersOf() it.
 
     //! Changes the shot, one step named @p did; @p more: the same change goes on (a value dragged), so the step waits for its end.
     void change(const std::function<void(glbsketch::Shot& shot)>& change, const QString& did, bool more = false);
@@ -57,6 +59,8 @@ signals:
     void edited(const Script::Text& panel, const QString& did);
     void shotChanged();   //!< shot() or model() is another.
     void left();          //!< Esc: the author is done.
+    //! The author says that the scene's thing @p thing is a character, or none any more: its file is to say so.
+    void characterRequested(const QString& thing, bool is);
 
 protected:
     bool event(QEvent* event) override;   //!< The keys it walks by are its own before any shortcut's.
@@ -98,6 +102,8 @@ private:
     Script::Text      m_panel;       //!< As it was last said or given.
     int               m_number = 0;
     SceneStore::Model m_model;
+    QStringList       m_characters;
+    Storyboard::Colours m_colours;
     QString           m_problem;     //!< Why there is no scene to see.
     glbsketch::Shot   m_shot;
     QRectF            m_area;

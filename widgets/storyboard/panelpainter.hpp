@@ -22,7 +22,7 @@ inline const QColor k_paper(0xff, 0xff, 0xff);
 struct PanelLook
 {
     QBrush ground = QColor(0xec, 0xee, 0xf1);   //!< Inside a frame; Qt::NoBrush: what is under it.
-    QColor line   = QColor(0x20, 0x20, 0x20);   //!< Its border and its number.
+    QColor line   = QColor(Qt::black);          //!< Its border and its number: Colours::guide.
     QColor muted  = QColor(0x77, 0x7c, 0x85);   //!< What it shows, told.
 };
 

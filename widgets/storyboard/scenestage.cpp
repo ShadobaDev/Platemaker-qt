@@ -98,10 +98,14 @@ SceneStage::~SceneStage()
     m_pool.waitForDone();
 }
 
-void SceneStage::setPanel(const Script::Text& panel, int number)
+void SceneStage::setPanel(const Script::Text& panel, int number, const Storyboard::Colours& colours)
 {
-    if (number == m_number && panel == m_panel)
-        return;   // what this said itself, come back
+    const bool recoloured = std::exchange(m_colours, colours) != colours;
+    if (number == m_number && panel == m_panel) {   // what this said itself, come back
+        if (recoloured)
+            draw();
+        return;
+    }
     const bool other = number != m_number || panel.scene.file() != m_panel.scene.file();
     m_panel  = panel;
     m_number = number;
@@ -135,6 +139,7 @@ void SceneStage::take()
     }
     const bool kept = m_model && !m_did.isEmpty();   // the file was written over in the middle of a gesture: the camera is where it is
     m_model         = read.model;
+    m_characters    = Storyboard::charactersOf(*m_model);
     const auto frame = Storyboard::frameOf(m_panel);
     m_frame          = {frame.width, frame.height};
     if (!kept) {
@@ -230,7 +235,7 @@ void SceneStage::draw()
     const double pixels = full.width() * full.height();
     if (pixels < 1.0)
         return;
-    Storyboard::SceneLook look{.fineness = m_live ? 1 : 2, .shade = true, .grid = m_grid};
+    Storyboard::SceneLook look{.fineness = m_live ? 1 : 2, .shade = true, .grid = m_grid, .colours = m_colours};
     double                width = full.width();
     if (m_live) {
         double most = k_frameMs / m_cost[1];
@@ -309,7 +314,8 @@ void SceneStage::paintEvent(QPaintEvent*)
     painter.drawRect(s.frame);
 
     if (const QString& named = m_picked.isEmpty() ? m_hovered : m_picked; !named.isEmpty()) {
-        const QString says = m_picked.isEmpty() ? named : tr("%1   Del hides it").arg(named);
+        const QString what = m_characters.contains(named) ? tr("%1, character").arg(named) : named;
+        const QString says = m_picked.isEmpty() ? what : tr("%1   Del hides it").arg(what);
         QRectF        tag  = fontMetrics().boundingRect(says).adjusted(-8, -4, 8, 4);
         tag.moveTopLeft(s.frame.topLeft() + QPointF(k_edge, k_edge));
         painter.setRenderHint(QPainter::Antialiasing);
@@ -322,7 +328,7 @@ void SceneStage::paintEvent(QPaintEvent*)
     painter.setPen(muted);
     painter.drawText(rect().adjusted(k_edge, 0, -k_edge, -k_edge), Qt::AlignHCenter | Qt::AlignBottom | Qt::TextWordWrap,
                      tr("Drag: look round  ·  W A S D: walk  ·  Shift + W / S: up, down  ·  Wheel: nearer, farther  ·  "
-                        "Middle drag: round what is under the pointer  ·  Click: pick  ·  Right click: hide, versions  ·  Ctrl + drag: move the scene behind the frame"));
+                        "Middle drag: round what is under the pointer  ·  Click: pick  ·  Right click: hide, versions, character  ·  Ctrl + drag: move the scene behind the frame"));
 }
 
 void SceneStage::resizeEvent(QResizeEvent*)
@@ -452,6 +458,11 @@ void SceneStage::menuAt(const QString& thing, QPoint global)
 {
     QMenu menu;
     menu.addAction(tr("Hide %1 in this panel").arg(thing), this, [this, thing] { leaveOut(thing); });
+    QAction* character = menu.addAction(tr("Character"), this, [this, thing](bool is) { emit characterRequested(thing, is); });
+    character->setCheckable(true);
+    character->setChecked(m_characters.contains(thing));
+    character->setToolTip(tr("%1 is a person or another figure: drawn in colours of its own. Kept in the scene's file.").arg(thing));
+    menu.setToolTipsVisible(true);
     const auto        drawn = glbsketch::drawnObjects(*m_model, m_shot);
     const std::string name  = thing.toStdString();
     const auto&       all   = m_model->objects();

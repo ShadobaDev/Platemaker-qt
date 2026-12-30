@@ -82,6 +82,12 @@ StoryboardPage::StoryboardPage(SceneStore* scenes, QWidget* parent)
         emit edited(script, tr("%1, panel %2").arg(did).arg(m_strip->picked() + 1));
     });
     connect(m_form, &SceneForm::edited, this, &StoryboardPage::edited);
+    const auto character = [this](const QString& thing, bool is) {
+        if (const auto [page, text] = placeOf(m_strip->picked()); page >= 0)
+            emit characterRequested(m_script.pages[page].texts[text].scene.file(), thing, is);
+    };
+    connect(m_stage, &SceneStage::characterRequested, this, character);
+    connect(m_form, &SceneForm::characterRequested, this, character);
     connect(m_form, &SceneForm::sceneRequested, this, &StoryboardPage::sceneRequested);
     connect(m_form, &SceneForm::done, this, [this] { editScene(false); });
     connect(m_form, &SceneForm::pickRequested, this, [this](int panel) {
@@ -154,7 +160,8 @@ void StoryboardPage::showScene()
         editScene(false);
         return;
     }
-    m_stage->setPanel(m_script.pages[page].texts[text], m_strip->picked() + 1);
+    const Script::Text& panel = m_script.pages[page].texts[text];
+    m_stage->setPanel(panel, m_strip->picked() + 1, Storyboard::coloursOf(m_script, &panel));
     m_form->setScript(m_script, m_strip->picked(), int(m_strip->panels().size()));
 }
 

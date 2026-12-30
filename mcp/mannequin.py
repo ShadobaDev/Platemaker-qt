@@ -271,7 +271,7 @@ def figure(name, pose, at, faces=0, tall=HEIGHT, contact=None, hips=None):
         mine = {"around": inside(touch["around"]), "radius": touch["radius"] / size, "axis": way(touch["axis"])} if round_ else {"against": inside(touch["against"]), "into": way(touch["into"])}
         angles |= reach(angles, limb, mine)
         if limb[:4] == "hand": fingers |= {part[:-1] + limb[-1]: a for part, a in wrapped(round(mine["radius"], 4)).items()} if round_ else grip("flat", limb[-1])
-    kept_ = {"pose": angles, "at": [x, y, floor], "faces": faces, "tall": tall, "contact": contact}
+    kept_ = {"kind": "character", "pose": angles, "at": [x, y, floor], "faces": faces, "tall": tall, "contact": contact}
     if hips is not None or any(k[:4] == "foot" for k in contact): kept_["hips"] = (where["pelvis"][1][1] + lift) * size
     angles = fingers | angles; where, middles = frames(angles), {}
     for part, pieces in PIECES.items():
@@ -289,7 +289,7 @@ def figure(name, pose, at, faces=0, tall=HEIGHT, contact=None, hips=None):
 def kept(path):
     """The figures of a scene written before. To change one of them, and nothing else:
     load("kitchen.glb"); mara = kept("kitchen.glb")["Mara@sits"]; mara["pose"]["head"] = {"bend": 20}; things.pop("Mara@sits"); figure("Mara@sits", **mara); save("kitchen.glb")"""
-    return {n["name"]: n["extras"] for n in read_glb(path)[0]["nodes"] if "pose" in n.get("extras", {})}
+    return {n["name"]: {k: v for k, v in n["extras"].items() if k != "kind"} for n in read_glb(path)[0]["nodes"] if "pose" in n.get("extras", {})}
 
 if __name__ == "__main__":
     for k, (name, pose) in enumerate(POSES.items()): figure("Mara@" + name, pose, (1.5 * k, 0), 180)

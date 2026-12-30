@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 
 #include <algorithm>
 #include <array>
@@ -28,9 +29,9 @@ QString stampOf(const QString& path)
 }
 
 //! All that decides the picture of @p scene, but its file's bytes and its width.
-QString describe(const Script::Scene& scene, const QRectF& area, QSizeF frame)
+QString describe(const Script::Scene& scene, const QRectF& area, QSizeF frame, const Storyboard::Colours& colours)
 {
-    QStringList parts{Storyboard::describe(scene)};
+    QStringList parts{Storyboard::describe(scene), Storyboard::describe(colours)};
     // Where it lies and how large, but not on which scale: a strip's width more or less is the same picture.
     for (const double v : {area.left(), area.top(), area.width(), area.height(), frame.height()})
         parts << Script::measured(v / frame.width());
@@ -123,11 +124,11 @@ SceneStore::Read SceneStore::model(const QString& name)
         return out;
     out.model = file->model;
     if (!out.model)
-        ask({QStringLiteral("%1\n%2").arg(file->version).arg(name), name, Storyboard::scenePath(m_folder, name), 0, file->version, {}, {}, {}, {}});
+        ask({QStringLiteral("%1\n%2").arg(file->version).arg(name), name, Storyboard::scenePath(m_folder, name), 0, file->version, {}, {}, {}, {}, {}});
     return out;
 }
 
-SceneStore::Shown SceneStore::shown(const Script::Text& panel, int width)
+SceneStore::Shown SceneStore::shown(const Script::Text& panel, const Storyboard::Colours& colours, int width)
 {
     const QString name = panel.scene.file();
     Shown         out;
@@ -139,7 +140,7 @@ SceneStore::Shown SceneStore::shown(const Script::Text& panel, int width)
     const QRectF  area   = Storyboard::areaOf(panel);
     const QSizeF  size(frame.width, frame.height);
     const QRectF  whole({0.0, 0.0}, size);
-    const QString what   = describe(panel.scene, area, size);
+    const QString what   = describe(panel.scene, area, size, colours);
     const auto    enough = std::ranges::find_if(k_widths, [width](int w) { return w >= width; });
     const int     wanted = enough == k_widths.end() ? k_widths.back() : *enough;
     const QString key    = keyOf(what, wanted);
@@ -148,14 +149,14 @@ SceneStore::Shown SceneStore::shown(const Script::Text& panel, int width)
         return {it->image, whole, {}, it->missing};
     }
     if (width > 0)
-        ask({key, name, Storyboard::scenePath(m_folder, name), wanted, file->version, file->model, panel.scene, area, size});
+        ask({key, name, Storyboard::scenePath(m_folder, name), wanted, file->version, file->model, panel.scene, area, size, colours});
 
     for (auto w = k_widths.rbegin(); w != k_widths.rend(); ++w)   // meanwhile the largest there is
         if (const auto it = m_pictures.find(keyOf(what, *w)); it != m_pictures.end()) {
             it->used = m_clock;
             return {it->image, whole, {}, it->missing};
         }
-    // The frame is being resized: what it showed last, where that lies behind it now.
+    // The frame is being resized, or a colour changed: what it showed last, where that lies behind it now.
     const QString  shot = Storyboard::describe(panel.scene);
     const Picture* last = nullptr;
     for (const Picture& p : std::as_const(m_pictures))
@@ -196,6 +197,29 @@ SceneStore::Read SceneStore::readFile(const QString& path, const QString& name)
     }
 }
 
+QString SceneStore::setCharacter(const QString& name, const QString& thing, bool is)
+{
+    m_pool.waitForDone();   // Windows does not replace a file that is being read
+    const QString path = Storyboard::scenePath(m_folder, name);
+    QFile         file(path);
+    if (path.isEmpty() || !file.exists())
+        return notThere(name);
+    const auto failed = [&](const QString& why) { return tr("%1 cannot be changed: %2").arg(name, why); };
+    if (!file.open(QIODevice::ReadOnly))
+        return failed(file.errorString());
+    try {
+        const QByteArray bytes = Storyboard::withCharacter(file.readAll(), thing, is);
+        file.close();
+        QSaveFile out(path);
+        if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())
+            return failed(out.errorString());
+    } catch (const std::exception& e) {
+        return failed(QString::fromUtf8(e.what()));
+    }
+    look();
+    return {};
+}
+
 SceneStore::Drawn SceneStore::draw(const Job& job, const std::stop_token& stop)
 {
     Drawn out{job.model, {}, {}, {}};
@@ -208,7 +232,7 @@ SceneStore::Drawn SceneStore::draw(const Job& job, const std::stop_token& stop)
         return out;
     try {
         const glbsketch::Shot shot = Storyboard::shotOf(job.scene, *out.model, job.area.width() / job.area.height());
-        out.image = Storyboard::pictureOf(shot, *out.model, job.area, job.frame, job.width, {.fineness = job.width > k_wideEnough ? 1 : 2, .grid = Storyboard::gridOf(job.scene)}, stop);
+        out.image = Storyboard::pictureOf(shot, *out.model, job.area, job.frame, job.width, {.fineness = job.width > k_wideEnough ? 1 : 2, .grid = Storyboard::gridOf(job.scene), .colours = job.colours}, stop);
         out.missing = Storyboard::missingFrom(job.scene, *out.model);
     } catch (const std::exception&) {   // no memory left for it
         out.problem = tr("%1 is too large for this computer.").arg(job.name);

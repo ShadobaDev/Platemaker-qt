@@ -23,9 +23,6 @@ namespace {
 //! A frame this many pixels from where it was is where it was: what rounding leaves.
 constexpr int k_sameFramePx = 1;
 
-//! The guide's blue: told from ink at a glance, as a draughtsman's blue pencil is.
-const QColor k_guide(0x1f, 0x6f, 0xc4);
-
 constexpr double k_roundFrame = 0.5;           //!< So much of a frame's shorter side of its scene is drawn round it, on each side.
 constexpr double k_sceneLine  = 3.0 / 1600;    //!< A scene's lines, of the strip's width: 3 px on one 1600 wide.
 
@@ -33,7 +30,8 @@ const QString k_canvasKey(QStringLiteral("canvas")), k_panelsKey(QStringLiteral(
     k_borderKey(QStringLiteral("border")), k_showsKey(QStringLiteral("shows")),
     k_sceneKey(QStringLiteral("scene")), k_viewKey(QStringLiteral("view")), k_fileKey(QStringLiteral("file")), k_areaKey(QStringLiteral("area")),
     k_projectKey(QStringLiteral("project")), k_shaKey(QStringLiteral("sha256")), k_contentsKey(QStringLiteral("contents")),
-    k_underKey(QStringLiteral("under"));
+    k_underKey(QStringLiteral("under")), k_coloursKey(QStringLiteral("colours")), k_guideKey(QStringLiteral("guide")), k_placeKey(QStringLiteral("place")),
+    k_charactersKey(QStringLiteral("characters")), k_backgroundKey(QStringLiteral("background"));
 
 //! A file's number, and the letter of one put in between.
 struct Number
@@ -114,6 +112,7 @@ QJsonObject contentsOf(const Script::Document& script, const Page& page, int wid
     const QList<Placed> placed = layOut(script);
     const double        top    = page.top.value_or(0.0);
     QJsonArray          panels;
+    bool                staged = false;
     for (int p = page.first; p <= page.last; ++p) {
         const Script::Page& box  = script.pages[placed[p].page];
         const int           text = placed[p].text;
@@ -125,7 +124,11 @@ QJsonObject contentsOf(const Script::Document& script, const Page& page, int wid
             return out;
         };
         QJsonObject panel{{k_frameKey, measured(r.translated(0.0, -top))}, {k_borderKey, placed[p].frame.border}, {k_showsKey, box.texts[text].text}};
-        if (const Script::Scene& scene = box.texts[text].scene; !scene.file().isEmpty())
+        if (const QColor background = coloursOf(script, &box.texts[text]).background; background.isValid())
+            panel.insert(k_backgroundKey, background.name());
+        const Script::Scene& scene = box.texts[text].scene;
+        staged |= !scene.file().isEmpty();
+        if (!scene.file().isEmpty())
             panel.insert(k_sceneKey, QJsonObject{{k_fileKey, scene.file()}, {k_viewKey, describe(scene)}, {k_areaKey, measured(areaOf(box.texts[text]))},
                                                  {k_shaKey, bytesOf ? bytesOf(scene.file()) : QString()}});
         QJsonArray under;   // those over it, by their places on the page
@@ -136,7 +139,18 @@ QJsonObject contentsOf(const Script::Document& script, const Page& page, int wid
             panel.insert(k_underKey, under);
         panels.append(panel);
     }
-    return {{k_canvasKey, canvas}, {k_panelsKey, panels}};
+    const Colours all = coloursOf(script);
+    QJsonObject   colours{{k_guideKey, all.guide.name()}};
+    if (staged) {
+        // ponytail: every character's, whether these scenes have them or not: reading the scenes for it takes too long. Kept by the file's
+        // hash, who is in it, when chapters of many characters are outdated for nothing.
+        QJsonObject characters;
+        for (const Colours::Person& p : all.people)
+            characters.insert(p.name, p.line.name() + u' ' + (p.fill.isValid() ? p.fill.name() : QString(Script::k_no)));
+        colours.insert(k_placeKey, all.place.name());
+        colours.insert(k_charactersKey, characters);
+    }
+    return {{k_canvasKey, canvas}, {k_coloursKey, colours}, {k_panelsKey, panels}};
 }
 
 //! Whether @p a of @p before and @p b of @p after are as tall and show the same.
@@ -175,6 +189,7 @@ Changes changesOf(const QJsonObject& was, const QJsonObject& now)
     const QJsonArray before = was.value(k_panelsKey).toArray(), after = now.value(k_panelsKey).toArray();
     Changes          out;
     out.canvas = was.value(k_canvasKey) != now.value(k_canvasKey);
+    out.colours = was.value(k_coloursKey) != now.value(k_coloursKey);
     out.count  = before.size() != after.size();
     out.frames = out.count;
     for (int p = 0; !out.count && p < after.size(); ++p) {
@@ -253,7 +268,8 @@ QImage guideOf(const Script::Document& script, const Page& page, const Shape& sh
         QPainter painter(&image);
         painter.setRenderHint(QPainter::Antialiasing);
         const auto          sceneOf = [&](const Script::Text& panel, double) { return unread.contains(panel.scene.file()) ? ScenePicture{} : ScenePicture{nothing, {}, {}}; };
-        const PanelPainter  panels{painter, script, font, originOf(page, shape), double(shape.width), {Qt::NoBrush, k_guide, k_guide}, sceneOf};
+        const QColor        guide = coloursOf(script).guide;
+        const PanelPainter  panels{painter, script, font, originOf(page, shape), double(shape.width), {Qt::NoBrush, guide, guide}, sceneOf};
         const QList<Placed> placed = layOut(script);
         for (const int p : stackOf(placed)) {
             if (p < page.first || p > page.last)
@@ -268,29 +284,35 @@ QImage guideOf(const Script::Document& script, const Page& page, const Shape& sh
     return image;
 }
 
-SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape, const glbsketch::Scene& model)
+SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape, const glbsketch::Scene* model)
 {
     const Script::Text& panel  = script.pages[placed.page].texts[placed.text];
     const QRectF        area   = areaOf(panel);
     const QRect         canvas(QPoint(), canvasOf(page, shape));
     const QRect         frame  = frameOn(page, shape, placed).toRect() & canvas;
-    const auto          shot   = shotOf(panel.scene, model, area.width() / area.height());
-
-    // As much round the frame as there is room for on the canvas, and as its lens can take in.
-    SceneLayer out;
-    QRectF     behindIt;
-    QSizeF     size;
-    for (int round = int(std::min(frame.width(), frame.height()) * k_roundFrame);; round /= 2) {
-        out.place = frame.adjusted(-round, -round, round, round) & canvas;
-        behindIt  = area.translated(QPointF(frame.topLeft() - out.place.topLeft()) / shape.width);
-        size      = QSizeF(out.place.size()) / shape.width;
-        if (round == 0 || behind(shot, behindIt, size).fits)
-            break;
+    const Colours       colours = coloursOf(script, &panel);
+    SceneLayer          out;
+    if (model) {   // as much round the frame as there is room for on the canvas, and as its lens can take in
+        const auto shot = shotOf(panel.scene, *model, area.width() / area.height());
+        QRectF     behindIt;
+        QSizeF     size;
+        for (int round = int(std::min(frame.width(), frame.height()) * k_roundFrame);; round /= 2) {
+            out.place = frame.adjusted(-round, -round, round, round) & canvas;
+            behindIt  = area.translated(QPointF(frame.topLeft() - out.place.topLeft()) / shape.width);
+            size      = QSizeF(out.place.size()) / shape.width;
+            if (round == 0 || behind(shot, behindIt, size).fits)
+                break;
+        }
+        out.image = pictureOf(shot, *model, behindIt, size, out.place.width(),
+                              {.grid = gridOf(panel.scene), .line = k_sceneLine * shape.width, .colours = colours, .clear = true});
+        if (out.image.size() != out.place.size())   // too large to be drawn at once
+            out.image = out.image.scaled(out.place.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        out.image.convertTo(QImage::Format_RGBA8888);
+    } else {
+        out.place = frame;
+        out.image = QImage(frame.size(), QImage::Format_RGBA8888);
+        out.image.fill(colours.background.isValid() ? colours.background : QColor(Qt::transparent));
     }
-    out.image = pictureOf(shot, model, behindIt, size, out.place.width(), {.grid = gridOf(panel.scene), .line = k_sceneLine * shape.width, .pencil = k_guide});
-    if (out.image.size() != out.place.size())   // too large to be drawn at once
-        out.image = out.image.scaled(out.place.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    out.image.convertTo(QImage::Format_RGBA8888);
 
     out.mask.assign(std::size_t(out.place.width()) * std::size_t(out.place.height()), 0);
     const auto fill = [&out](const QRect& onCanvas, uchar value) {

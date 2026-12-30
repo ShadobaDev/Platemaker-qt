@@ -49,13 +49,14 @@ inline constexpr QLatin1StringView k_records{"made-from.json"};
 struct Changes
 {
     bool       canvas = false;
+    bool       colours = false;  //!< What the guide or the scenes are drawn in, but for a panel's own background.
     bool       count  = false;   //!< There are more panels, or fewer.
     bool       frames = false;   //!< A frame stands elsewhere on the page, or is of another size.
     QList<int>  panels;          //!< Those whose frame or description changed, counted on the page from 0,
     QList<int>  views;           //!< and those that only show their scene otherwise.
     QStringList scenes;          //!< The scenes whose files changed.
 
-    [[nodiscard]] bool any() const { return canvas || count || !panels.isEmpty() || !views.isEmpty() || !scenes.isEmpty(); }
+    [[nodiscard]] bool any() const { return canvas || colours || count || !panels.isEmpty() || !views.isEmpty() || !scenes.isEmpty(); }
 };
 [[nodiscard]] Changes changesOf(const QJsonObject& was, const QJsonObject& now);
 
@@ -113,9 +114,9 @@ struct SceneLayer
     QImage             image;   //!< RGBA, alpha not premultiplied; of the place's size.
     std::vector<uchar> mask;    //!< A byte to a pixel of the image: 255 in the frame, 0 round it and where another frame is over it.
 };
-//! The scene of the panel @p placed on @p page, seen in @p model. @p page is cut.
+//! The scene of the panel @p placed on @p page, seen in @p model, on the panel's background; without a model that alone. @p page is cut.
 [[nodiscard]] SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape,
-                                      const glbsketch::Scene& model);
+                                      const glbsketch::Scene* model);
 
 //! What a chapter's storyboard is drawn on: its page, and how tall each of the pages it is cut into is, without the margins.
 struct Chapter

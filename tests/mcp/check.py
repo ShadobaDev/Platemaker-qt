@@ -277,7 +277,9 @@ def check_mannequin(b, folder, scripts, guide):
     if made.returncode != 0:
         return
     at = corners(first)
-    told = {t["name"] for t in json.loads(b.call("scenes", {"file": first.name})[0]).get("things", [])}
+    things = json.loads(b.call("scenes", {"file": first.name})[0]).get("things", [])
+    told = {t["name"] for t in things}
+    check(things and all(t.get("character", False) == (t["name"] != "jar") for t in things), "every figure is a character, and no thing is", things)
     jar = [math.hypot(x - 1.6, y - 1.75) for x, y, _ in at.pop("jar")]
     check(told - {"jar"} == {name.split("@")[0] for name in at} and "Łucja" in told, "Platemaker reads as many people as there are", told)
     gap = min(math.hypot(x - 1.6, y - 1.75) for x, y, z in at["Mara@holds"] if 1.0 < z < 1.2) - .075

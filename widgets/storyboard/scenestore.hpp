@@ -46,8 +46,8 @@ public:
         QString     problem;   //!< Why the file cannot be shown.
         QStringList missing;   //!< What the scene says of things the file does not have, as `door@ajar`.
     };
-    //! @p panel's scene in its frame, @p width pixels wide on the screen; 0: what is known of it, nothing is drawn for that.
-    [[nodiscard]] Shown shown(const Script::Text& panel, int width);
+    //! @p panel's scene in its frame and in @p colours, @p width pixels wide on the screen; 0: what is known of it, nothing is drawn for that.
+    [[nodiscard]] Shown shown(const Script::Text& panel, const Storyboard::Colours& colours, int width);
 
     using Model = std::shared_ptr<const glbsketch::Scene>;
     struct Read
@@ -57,6 +57,8 @@ public:
     };
     //! The scene @p name itself, for one who draws it: changed() tells when it is there.
     [[nodiscard]] Read model(const QString& name);
+    //! Makes the thing @p thing of the scene @p name a character, or none any more, in its file. @return Why it could not; empty when it did.
+    [[nodiscard]] QString setCharacter(const QString& name, const QString& thing, bool is);
     //! The scene in the file @p path, called @p name in what is said of it. Reads it now, from any thread.
     [[nodiscard]] static Read readFile(const QString& path, const QString& name);
     //! What is said of a scene @p name there is no file of.
@@ -93,6 +95,7 @@ private:
         Script::Scene scene;
         QRectF        area;
         QSizeF        frame;
+        Storyboard::Colours colours;
     };
     struct Drawn
     {

@@ -1,5 +1,7 @@
 #include "panelpainter.hpp"
 
+#include "scenecolours.hpp"
+
 #include <QFontMetrics>
 #include <QPainter>
 
@@ -20,6 +22,9 @@ constexpr double k_dashes     = k_line / 2;     //!< and what shows it when none
 //! Letters smaller than this on the screen are a grey nobody reads: not drawn.
 constexpr double k_smallestLetters = 4.0;
 
+//! A number on a colour lighter than this is black, not white.
+constexpr double k_light = 0.6;
+
 //! A panel's number is never smaller than this on the screen: it is what tells the panels apart from afar.
 constexpr double k_smallestNumber = 11.0;
 
@@ -37,15 +42,18 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
     const Script::Text& says   = script.pages[placed.page].texts[placed.text];
     const QRectF        r      = shown(placed.rect);
     const ScenePicture  scene  = sceneOf && !says.scene.file().isEmpty() ? sceneOf(says, r.width()) : ScenePicture{};
+    // On a page's file the background is under the guide, with the scene.
+    const QColor behind = look.ground == Qt::NoBrush ? QColor() : coloursOf(script, &says).background;
+    const QBrush ground = behind.isValid() ? QBrush(behind) : look.ground;
     if (!scene.image.isNull()) {
         painter.save();
-        painter.fillRect(r, look.ground);
+        painter.fillRect(r, ground);
         painter.setClipRect(r);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
         painter.drawImage(QRectF(r.topLeft() + scene.part.topLeft() * scale, scene.part.size() * scale), scene.image);
         painter.restore();
     }
-    painter.setBrush(scene.image.isNull() ? look.ground : QBrush(Qt::NoBrush));
+    painter.setBrush(scene.image.isNull() ? ground : QBrush(Qt::NoBrush));
     painter.setPen(placed.frame.border ? QPen(look.line, std::max(1.0, k_line * scale), Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin)
                                        : QPen(look.muted, std::max(1.0, k_dashes * scale), Qt::DashLine));   // there, though nothing is drawn round it
     painter.drawRect(r);
@@ -56,7 +64,7 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
     const double  side   = painter.fontMetrics().height() * 1.25;
     const QRectF  tag(r.topLeft(), QSizeF(std::max(side, painter.fontMetrics().horizontalAdvance(told) + side / 2), side));
     painter.fillRect(tag, look.line);
-    painter.setPen(k_paper);
+    painter.setPen(look.line.lightnessF() < k_light ? k_paper : QColor(Qt::black));
     painter.drawText(tag, Qt::AlignCenter, told);
 
     if (!scene.image.isNull())   // it shows what is told
@@ -89,7 +97,7 @@ QImage pictureOf(const Script::Document& script, int first, int last, int longes
     image.fill(k_paper);
     QPainter           painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
-    const PanelPainter drawn{painter, script, font, -seen.topLeft() * scale, scale, {}, sceneOf};
+    const PanelPainter drawn{painter, script, font, -seen.topLeft() * scale, scale, {.line = coloursOf(script).guide}, sceneOf};
     for (const int p : stackOf(panels))
         drawn.drawPanel(panels[p], first + p + 1);
     return image;

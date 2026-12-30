@@ -11,17 +11,20 @@
 #include <QWidget>
 
 #include <functional>
+#include <utility>
 
 namespace glbsketch {
 struct Shot;
 }
 class CollapsibleSection;
+class ColourBox;
 class QCheckBox;
 class QAbstractSpinBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
+class QMenu;
 class QPushButton;
 class QScrollArea;
 class QSpinBox;
@@ -45,6 +48,7 @@ signals:
     void sceneRequested(int panel);
     void pickRequested(int panel);
     void done();
+    void characterRequested(const QString& thing, bool is);   //!< As SceneStage's.
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;   //!< W A S D walk from a number box too.
@@ -57,10 +61,16 @@ private:
     void walkFrom(QAbstractSpinBox* box);  //!< Its letters walk, eventFilter().
     void refresh();
     void showThings();   //!< The versions to choose from, and what is hidden.
+    [[nodiscard]] QWidget* coloursPart();
+    void showCharacters();   //!< Those of the scene, each with its colours.
+    void listThings(QMenu& menu);   //!< Every thing of the scene, the characters ticked.
+    //! The script with @p change made, once the stage has said its own: one step named @p did.
+    void editScript(const std::function<void(Script::Document& script)>& change, const QString& did);
     void widen();        //!< No narrower than what is in it.
 
     SceneStage*  m_stage;
     SceneChoice* m_choice;
+    Script::Document m_script;
     int          m_picked = -1;
     QPushButton *m_above, *m_below;
     QComboBox*   m_lens;
@@ -74,4 +84,9 @@ private:
     QLabel*               m_hiddenSays = nullptr;
     QFormLayout*          m_hidden     = nullptr;   //!< and one for each hidden thing.
     QStringList  m_shown;                  //!< What m_rows were made from.
+    ColourBox*   m_place = nullptr;
+    QLabel*      m_nobody = nullptr;       //!< Says how a character is made, while there is none.
+    QFormLayout* m_characters = nullptr;   //!< A row for each,
+    QList<std::pair<ColourBox*, ColourBox*>> m_boxes;   //!< its line and its fill,
+    QStringList  m_named;                  //!< and its name.
 };

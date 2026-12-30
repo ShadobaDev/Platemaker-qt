@@ -120,7 +120,7 @@ void SceneChoice::refresh()
     m_takeScene->setEnabled(above >= 0);
     m_takeScene->setText(above >= 0 ? tr("Take from panel %1").arg(above + 1) : tr("Take from above"));
 
-    const SceneStore::Shown known = file.isEmpty() ? SceneStore::Shown{} : m_scenes->shown(panel, 0);
+    const SceneStore::Shown known = file.isEmpty() ? SceneStore::Shown{} : m_scenes->shown(panel, Storyboard::coloursOf(m_script, &panel), 0);
     m_sceneSays->setText(!known.problem.isEmpty() ? known.problem
                          : !known.missing.isEmpty() ? tr("Not in the scene: %1.").arg(known.missing.join(QStringLiteral(", ")))
                                                     : QString());

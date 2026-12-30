@@ -1,6 +1,7 @@
 #include "sceneform.hpp"
 
 #include "collapsiblesection.hpp"
+#include "colourbox.hpp"
 #include "numberbox.hpp"
 #include "scenechoice.hpp"
 #include "scenestage.hpp"
@@ -13,6 +14,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSettings>
@@ -88,7 +90,7 @@ SceneForm::SceneForm(SceneStage* stage, SceneStore* scenes, QWidget* parent)
     things->addLayout(m_hidden);
     section(tr("Scene"), m_choice, QStringLiteral("editedScene"));
     m_parts = {section(tr("Camera"), cameraPart(), QStringLiteral("camera")), section(tr("Light"), lightPart(), QStringLiteral("light")),
-               section(tr("In the picture"), m_things, QStringLiteral("things"))};
+               section(tr("Colours"), coloursPart(), QStringLiteral("colours")), section(tr("In the picture"), m_things, QStringLiteral("things"))};
     rows->addStretch();
 
     auto* scrolled = new StripEdit::SteadyScrollArea(nullptr);
@@ -208,8 +210,107 @@ QWidget* SceneForm::lightPart()
     return part;
 }
 
+QWidget* SceneForm::coloursPart()
+{
+    const Storyboard::Colours usual;
+    m_place = new ColourBox(QStringLiteral("scenePlaceColour"), tr("Colour of the place"), tr("The lines and the shadow of all that is no character, in the whole chapter."), {}, usual.place,
+                            [this](const QColor& c) {
+        editScript([&](Script::Document& script) { Storyboard::setGuideColours(script, Storyboard::coloursOf(script).guide, c); }, tr("Change the colour of the place"));
+    });
+    m_nobody = new QLabel(tr("No characters in this scene. Right-click a person in it and choose Character, or choose here."));
+    m_nobody->setWordWrap(true);
+    m_nobody->setEnabled(false);
+    auto* choose = new QPushButton(tr("Characters"));
+    choose->setObjectName(QStringLiteral("sceneCharacters"));
+    choose->setToolTip(tr("Which things of the scene are characters. It is kept in the scene's file, so every panel that shows it knows them."));
+    auto* menu = new QMenu(choose);
+    choose->setMenu(menu);
+    connect(menu, &QMenu::aboutToShow, this, [this, menu] { listThings(*menu); });
+    auto* part = new QWidget;
+    auto* rows = new QVBoxLayout(part);
+    rows->setContentsMargins(0, 0, 0, 0);
+    auto* place = new QFormLayout;
+    place->addRow(tr("Place"), m_place);
+    m_characters = new QFormLayout;
+    rows->addLayout(place);
+    rows->addLayout(m_characters);
+    rows->addWidget(m_nobody);
+    rows->addWidget(choose);
+    return part;
+}
+
+void SceneForm::listThings(QMenu& menu)
+{
+    menu.clear();
+    if (!m_stage->model())
+        return;
+    QStringList names;
+    for (const glbsketch::Object& thing : m_stage->model()->objects())
+        names << QString::fromStdString(thing.name);
+    names.sort(Qt::CaseInsensitive);
+    names.removeDuplicates();
+    for (const QString& name : std::as_const(names)) {
+        QAction* a = menu.addAction(QString(name).replace(u'&', QStringLiteral("&&")), this, [this, name](bool is) { emit characterRequested(name, is); });
+        a->setCheckable(true);
+        a->setChecked(m_stage->characters().contains(name));
+    }
+}
+
+void SceneForm::editScript(const std::function<void(Script::Document& script)>& change, const QString& did)
+{
+    m_stage->commit();   // it comes back here with setScript()
+    Script::Document script = m_script;
+    change(script);
+    if (!(script == m_script))
+        emit edited(script, did);
+}
+
+void SceneForm::showCharacters()
+{
+    const Storyboard::Colours colours = Storyboard::coloursOf(m_script);
+    const QStringList         names   = m_stage->model() ? m_stage->characters() : QStringList();
+    m_place->setColour(colours.place);
+    m_nobody->setVisible(names.isEmpty());
+    if (names != m_named) {   // made anew only when they are others, as in showThings()
+        m_named = names;
+        m_boxes.clear();
+        while (m_characters->rowCount() > 0)
+            m_characters->removeRow(0);
+        for (const QString& name : names) {
+            const auto box = [&](const QString& kind, const QString& what, const QString& tip, const QString& tick, const QColor& usual, QColor Storyboard::Colours::Person::*colour) {
+                return new ColourBox(QStringLiteral("scene%1-%2").arg(kind, name), what, tip, tick, usual, [this, name, colour](const QColor& c) {
+                    editScript([&](Script::Document& script) {
+                        Storyboard::Colours::Person person = Storyboard::coloursOf(script).personOf(name);
+                        person.*colour                     = c;
+                        Storyboard::setPerson(script, person);
+                    }, tr("Change the colours of %1").arg(name));
+                });
+            };
+            const Storyboard::Colours::Person usual;
+            const auto& [line, fill] = m_boxes.emplace_back(
+                box(QStringLiteral("Line"), tr("Lines of %1").arg(name), tr("The lines and the shadow on %1, in the whole chapter.").arg(name), {}, usual.line, &Storyboard::Colours::Person::line),
+                box(QStringLiteral("Fill"), tr("Fill of %1").arg(name), tr("What %1 is filled with, in the whole chapter. Without it what is behind shows through.").arg(name), tr("Fill"), usual.fill,
+                    &Storyboard::Colours::Person::fill));
+            auto* row = new QHBoxLayout;
+            row->addWidget(line, 1);
+            row->addWidget(fill, 2);
+            m_characters->addRow(name, row);
+            for (ColourBox* b : {line, fill})
+                for (QWidget* w : b->findChildren<QWidget*>())
+                    w->setFocusPolicy(Qt::NoFocus);   // the keys walk
+        }
+        QMetaObject::invokeMethod(this, &SceneForm::widen, Qt::QueuedConnection);
+    }
+    for (qsizetype i = 0; i < names.size(); ++i) {
+        const Storyboard::Colours::Person person = colours.personOf(names[i]);
+        m_boxes[i].first->setColour(person.line);
+        m_boxes[i].second->setColour(person.fill);
+    }
+}
+
 void SceneForm::setScript(const Script::Document& script, int picked, int panels)
 {
+    m_script = script;
     m_picked = picked;
     m_choice->setScript(script, picked);
     m_above->setEnabled(picked > 0);
@@ -258,6 +359,7 @@ void SceneForm::refresh()
     set(m_sunHeight, shot.light.sunHeight);
     m_sunYaw->setEnabled(shot.light.sun);
     m_sunHeight->setEnabled(shot.light.sun);
+    showCharacters();
     showThings();
 }
 

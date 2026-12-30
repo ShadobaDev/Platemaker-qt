@@ -134,7 +134,7 @@
       "name": "scenes",
       "title": "looked through the 3D scenes",
       "kind": "read",
-      "description": "The workspace's 3D scenes, to draw over: the folder they are in, its GLB files, the panels that show each (numbered from 1, as on the storyboard), and those a panel names that are not there. With file, what is in that scene: each thing's name and version, and the box it takes from its lowest to its highest corner, x y z in metres, z up, as a camera's place in a script is written; or why it cannot be read. To add a scene, write a GLB file into the folder, made as scene_guide says; written over, the panels that show it are drawn again.",
+      "description": "The workspace's 3D scenes, to draw over: the folder they are in, its GLB files, the panels that show each (numbered from 1, as on the storyboard), and those a panel names that are not there. With file, what is in that scene: each thing's name and version, whether it is a character (its node says so, see scene_guide), and the box it takes from its lowest to its highest corner, x y z in metres, z up, as a camera's place in a script is written; or why it cannot be read. To add a scene, write a GLB file into the folder, made as scene_guide says; written over, the panels that show it are drawn again.",
       "inputSchema": {"type": "object", "properties": {
         "file": {"type": "string", "description": "A scene's file, as listed without it, to be told what is in it."}
       }}

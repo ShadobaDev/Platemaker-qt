@@ -651,6 +651,22 @@ TEST(PageFiles, AFileSaysWhatChangedSinceItWasMade)
     EXPECT_EQ(changesOf(seen, shows(staged)).scenes, QStringList{QStringLiteral("a.glb")});
     EXPECT_TRUE(changesOf(seen, shows(staged)).views.isEmpty());
     EXPECT_TRUE(changesOf(made, contentsOf(d, pagesOf(d).last(), width, QStringLiteral("cw=2000"))).canvas);
+
+    // The colours: the guide's on every page, the characters' on one with a scene, the background its panel's.
+    now = d;
+    setPerson(now, {"Mara", "#c02020"});
+    EXPECT_FALSE(changesOf(made, second(now)).any()) << "no scene, nobody on it";
+    now = staged;
+    setPerson(now, {"Mara", "#c02020"});
+    bytes = QStringLiteral("ab");
+    EXPECT_TRUE(changesOf(seen, shows(now)).colours);
+    now = d;
+    setGuideColours(now, "#1f6fc4", Qt::black);
+    EXPECT_TRUE(changesOf(made, second(now)).colours);
+    EXPECT_FALSE(changesOf(made, second(now)).frames);
+    now = d;
+    setBackground(now.pages[1].texts[0], "#dfe8f0");
+    EXPECT_EQ(changesOf(made, second(now)).panels, QList<int>{0});
 }
 
 /**
@@ -674,6 +690,9 @@ TEST(PageFiles, TheGuideShowsThePagesPanelsWhereTheyStand)
     EXPECT_GT(alpha(left, top + 1500), 0) << "its left edge";
     EXPECT_EQ(alpha(left + 700, top + 1200), 0) << "nothing inside";
     EXPECT_EQ(alpha(left + 700, top - 100), 0);
+    EXPECT_EQ(guide.pixel(left + 700, top), qRgb(0, 0, 0)) << "black, until another colour is chosen";
+    setGuideColours(silent, "#1f6fc4", Qt::black);
+    EXPECT_EQ(guideOf(silent, pagesOf(silent)[1], shape, QFont()).pixel(left + 700, top), qRgb(0x1f, 0x6f, 0xc4));
 }
 
 /**

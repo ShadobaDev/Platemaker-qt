@@ -6,12 +6,12 @@
  */
 #pragma once
 
+#include "scenecolours.hpp"
 #include "storyboard.hpp"
 
 #include <glbsketch/scene.hpp>
 #include <glbsketch/shot.hpp>
 
-#include <QColor>
 #include <QImage>
 #include <QLatin1StringView>
 #include <QPointF>
@@ -67,7 +67,8 @@ struct SceneLook
     bool   shade    = true;
     double grid     = 0.0;  //!< gridOf().
     double line     = 0.0;  //!< The lines' width in pixels; 0: by the picture's.
-    QColor pencil   = {};   //!< All in this colour, on nothing, to be drawn over; none: dark lines and pale shade on the strip's paper.
+    Colours colours = {};
+    bool   clear    = false; //!< On nothing, to be drawn over, but for the panel's background; else on paper.
 };
 //! What @p shot shows of @p model in a frame of @p frame, @p area behind it: @p width pixels wide, or fewer when it would be
 //! too much to draw at once. Null when @p stop asked.

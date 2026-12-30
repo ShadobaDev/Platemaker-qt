@@ -178,9 +178,11 @@ qt_add_executable(Platemaker
     # The script editor: a chapter's manuscript as page-boxes and text-boxes, edited in place.
     widgets/scripteditor/scripteditor.cpp widgets/scripteditor/scripteditor.hpp
     # The storyboard: the script's panels as frames on a strip, before the chapter is drawn.
+    widgets/storyboard/colourbox.hpp
     widgets/storyboard/cutting.cpp widgets/storyboard/cutting.hpp
     widgets/storyboard/pagefiles.cpp widgets/storyboard/pagefiles.hpp
     widgets/storyboard/panelpainter.cpp widgets/storyboard/panelpainter.hpp
+    widgets/storyboard/scenecolours.cpp widgets/storyboard/scenecolours.hpp
     widgets/storyboard/sceneview.cpp widgets/storyboard/sceneview.hpp
     widgets/storyboard/scenechoice.cpp widgets/storyboard/scenechoice.hpp
     widgets/storyboard/sceneform.cpp widgets/storyboard/sceneform.hpp
@@ -375,10 +377,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE Platemaker::platemaker)
 
 # ─── glbsketch ──────────────────────────────────────────────────────────────────
 # Draws the storyboard's 3D scenes. Built from its sources with the application; it brings cgltf the same way.
-set(GLBSKETCH_VERSION "0.1.1")
+set(GLBSKETCH_VERSION "0.1.2")
 FetchContent_Declare(glbsketch
     URL      "https://github.com/ShadobaDev/glbsketch/archive/refs/tags/${GLBSKETCH_VERSION}.zip"
-    URL_HASH SHA256=a88b34221c7f78323a68d819249c95add707e3227603093037bae185d851c282
+    URL_HASH SHA256=0f5a981b3a8f22a8378468be4427ab1d6625b3e3cfd9c87ba7319b7cfa65f571
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 block()
     set(CMAKE_AUTOMOC OFF)

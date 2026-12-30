@@ -17,7 +17,7 @@
  *        binds it to the strip.
  *
  * Pure: bytes in, a Document out, and back. The file is XML, its schema `docs/script.xsd`:
- * - `<script>` holds `<note>`s, then `<page>`s; a `<page>` holds `<note>`s, then `<panel>`s and `<text>`s; each of
+ * - `<script>` holds `<note>`s, then `<character>`s, then `<page>`s; a `<page>` holds `<note>`s, then `<panel>`s and `<text>`s; each of
  *   those holds `<note>`s, then its words. A note is the author's comment.
  * - A `<panel>` stands before the texts said in it, not around them: a Platemaker that does not know it passes over it
  *   and still reads them.
@@ -38,6 +38,12 @@ inline constexpr QLatin1StringView k_chapter{"chapter"};   //!< script: the proj
 inline constexpr QLatin1StringView k_pageSize{"page-size"};         //!< script: without margins, `1600x7680`.
 inline constexpr QLatin1StringView k_pageMargins{"page-margins"};   //!< script: top, right, bottom, left: `300 300 300 300`.
 inline constexpr QLatin1StringView k_pageDpi{"page-dpi"};           //!< script: its resolution, `300`.
+// What the storyboard is drawn in (Storyboard::Colours): `#1f6fc4`. None for black.
+inline constexpr QLatin1StringView k_guideColour{"guide-colour"};   //!< script: the frames and their numbers.
+inline constexpr QLatin1StringView k_placeColour{"place-colour"};   //!< script: the scenes' lines, but for their characters'.
+inline constexpr QLatin1StringView k_name{"name"};         //!< character: the thing it is in the scenes.
+inline constexpr QLatin1StringView k_line{"line"};         //!< character: its lines' colour; none for black.
+inline constexpr QLatin1StringView k_fill{"fill"};         //!< character: what it is filled with, k_no for nothing; none for white.
 inline constexpr QLatin1StringView k_page{"number"};       //!< page: its number in the strip, for the reader.
 inline constexpr QLatin1StringView k_file{"file"};         //!< page: its file's name, for the reader.
 inline constexpr QLatin1StringView k_pageId{"id"};         //!< page: the strip page it is bound to.
@@ -62,6 +68,7 @@ inline constexpr QLatin1StringView k_no{"no"};             //!< The value of k_b
 //! panel: where its frame lies among those it overlaps, a whole number: more is over, and of two the same the later one.
 //! None for 0.
 inline constexpr QLatin1StringView k_stack{"stack"};
+inline constexpr QLatin1StringView k_background{"background"};   //!< panel: the colour behind what it shows; none for paper.
 // A panel's 3D scene (Storyboard::shotOf()): its k_file, under the workspace's `scenes` folder, and the shot of it. Metres
 // and degrees; the scene's z is up. All but the file may be left out.
 inline constexpr QLatin1StringView k_start{"start"};          //!< scene: a shot to begin from, a word of k_starts, while there is no k_at.
@@ -132,6 +139,9 @@ bool setComment(Entries& entries, qsizetype nth, const QString& value);
 //! @p numbers as sceneNumbersOf() reads them: to a millimetre (a k_grid's to a centimetre), a hundredth of a degree.
 [[nodiscard]] QString sceneNumbers(QLatin1StringView key, const QList<double>& numbers);
 
+//! Whether @p value is a colour as the script has it, `#1f6fc4`.
+[[nodiscard]] bool isColour(const QString& value);
+
 //! The texts of @p entries' comments, in order.
 [[nodiscard]] QStringList commentsOf(const Entries& entries);
 
@@ -185,13 +195,22 @@ struct Page
     [[nodiscard]] bool operator==(const Page& o) const { return meta == o.meta && texts == o.texts; }
 };
 
-//! A whole manuscript: the chapter's metadata, then its page-boxes.
+//! How a character is drawn on the storyboard, wherever a scene has it: values as the file has them, empty for the usual one.
+struct Character
+{
+    QString name, line, fill;
+
+    [[nodiscard]] bool operator==(const Character& o) const { return name == o.name && line == o.line && fill == o.fill; }
+};
+
+//! A whole manuscript: the chapter's metadata, its page-boxes, and how its characters are drawn.
 struct Document
 {
-    Entries     chapter;
-    QList<Page> pages;
+    Entries          chapter;
+    QList<Page>      pages;
+    QList<Character> characters = {};
 
-    [[nodiscard]] bool operator==(const Document& o) const { return chapter == o.chapter && pages == o.pages; }
+    [[nodiscard]] bool operator==(const Document& o) const { return chapter == o.chapter && pages == o.pages && characters == o.characters; }
 };
 
 //! Something in a file the author should look at. It is read all the same.
@@ -202,8 +221,8 @@ struct Problem
         DuplicateId,       //!< A text's `id` another text has already (the same number).
         DuplicatePageId,   //!< A page's `id` another page has already.
         NotAnId,           //!< A text's `id` that is not a positive 63-bit number in hex.
-        NotAMeasure,       //!< A measure that measureOf(), pageNumbersOf() or sceneNumbersOf() does not read, or a scene's
-                           //!< word it does not have: left out.
+        NotAMeasure,       //!< A measure that measureOf(), pageNumbersOf() or sceneNumbersOf() does not read, a colour that is
+                           //!< none, or a scene's word it does not have: left out.
     };
 
     int  line = 0;   //!< In the file, from 1.

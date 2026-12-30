@@ -184,6 +184,8 @@ QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document
             QStringList why;
             if (changes.canvas)
                 why << tr("canvas");
+            if (changes.colours)
+                why << tr("colours");
             if (changes.count)
                 why << tr("panels added or removed");
             for (const int panel : changes.panels)
@@ -280,21 +282,31 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
                 for (int p = pages[job.page].first; p <= pages[job.page].last; ++p) {
                     if (cancel->isCancelled())
                         return false;
-                    const Script::Scene &scene = script.pages[placed[p].page].texts[placed[p].text].scene;
+                    const Script::Text  &panel = script.pages[placed[p].page].texts[placed[p].text];
+                    const Script::Scene &scene = panel.scene;
                     const QString        name  = scene.file();
-                    if (name.isEmpty())
+                    const auto           lay   = [&](const glbsketch::Scene *model) {
+                        const Storyboard::SceneLayer &made = pictures.emplace_back(Storyboard::sceneLayerOf(script, placed[p], pages[job.page], shape, model));
+                        layers.push_back({tr("Scene %1").arg(p + 1).toStdString(), made.place.left(), made.place.top(), made.place.width(), made.place.height(),
+                                          made.image.constBits(), 1.0, made.mask.data()});
+                    };
+                    const bool behind = Storyboard::coloursOf(script, &panel).background.isValid();
+                    if (name.isEmpty()) {
+                        if (behind)
+                            lay(nullptr);
                         continue;
+                    }
                     if (!models.contains(name))
                         models.insert(name, SceneStore::readFile(Storyboard::scenePath(scenes, name), name));
                     const SceneStore::Read &read = models[name];
                     if (!read.model) {
                         unread << name;
                         unlike << tr("Panel %1: %2").arg(p + 1).arg(read.problem);
+                        if (behind)
+                            lay(nullptr);
                         continue;
                     }
-                    const Storyboard::SceneLayer &made = pictures.emplace_back(Storyboard::sceneLayerOf(script, placed[p], pages[job.page], shape, *read.model));
-                    layers.push_back({tr("Scene %1").arg(p + 1).toStdString(), made.place.left(), made.place.top(), made.place.width(), made.place.height(),
-                                      made.image.constBits(), 1.0, made.mask.data()});
+                    lay(read.model.get());
                     if (const QStringList missing = Storyboard::missingFrom(scene, *read.model); !missing.isEmpty())
                         unlike << tr("Panel %1: not in %2: %3.").arg(QString::number(p + 1), name, missing.join(QStringLiteral(", ")));
                 }

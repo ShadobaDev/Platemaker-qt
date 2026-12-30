@@ -270,6 +270,24 @@ TEST(Script, ProblemsAreToldWithTheirLines)
     EXPECT_EQ(idOf(read(written).document.pages[0].texts[0]), largest) << "the whole id, read back as itself";
 }
 
+//! The storyboard's colours: the chapter's, its characters' and a panel's are kept as they are written, and what is no colour is told.
+TEST(Script, TheColoursAreKept)
+{
+    const Reading r = read(R"(<script guide-colour="#1f6fc4" place-colour="#808080"><note>n</note><character name="Mara" line="#c02020"/><character name="Tom" fill="no"/>
+                              <page><panel background="#dfe8f0"/></page></script>)");
+    EXPECT_TRUE(r.problems.isEmpty());
+    EXPECT_EQ(valueOf(r.document.chapter, k_guideColour), "#1f6fc4");
+    EXPECT_EQ(r.document.characters, (QList<Character>{{"Mara", "#c02020", {}}, {"Tom", {}, "no"}}));
+    EXPECT_EQ(valueOf(r.document.pages[0].texts[0].meta, k_background), "#dfe8f0");
+    EXPECT_EQ(read(write(r.document)).document, r.document);
+
+    const Reading wrong = read("<script place-colour='grey'>\n<character line='#c02020'/>\n<character name='Mara' line='red' fill='#fff'>\n<bold/></character>\n"
+                               "<character name='Mara'/>\n<page><panel background='no'/></page></script>");
+    using K = Problem::Kind;
+    EXPECT_EQ(wrong.problems, (QList<Problem>{{1, K::NotAMeasure}, {2, K::Unknown}, {3, K::NotAMeasure}, {3, K::NotAMeasure}, {4, K::Unknown}, {5, K::Unknown}, {6, K::NotAMeasure}}));
+    EXPECT_EQ(wrong.document.characters, (QList<Character>{{"Mara", {}, {}}}));
+}
+
 //! A file Platemaker writes reads back as the document it was written from, and is written again unchanged.
 TEST(Script, WhatIsWrittenReadsBackAsItself)
 {

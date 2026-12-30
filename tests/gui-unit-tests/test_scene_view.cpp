@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "pagefiles.hpp"
+#include "scenecolours.hpp"
 #include "sceneview.hpp"
 
 #include "glb_builder.hpp"
@@ -12,6 +13,8 @@
 #include <algorithm>
 #include <cmath>
 #include <span>
+#include <stdexcept>
+#include <string>
 
 using namespace Storyboard;
 
@@ -219,21 +222,21 @@ TEST(SceneView, AShotIsWrittenAsItIsRead)
     EXPECT_TRUE(Script::valueOf(begun.meta, Script::k_grid).isEmpty());
 }
 
-//! The grid is in the picture when the scene says so, in squares of its size, and its colour is not the ink's.
+//! The grid is in the picture when the scene says so, in squares of its size, paler than the ink.
 TEST(SceneView, TheGridIsPartOfThePicture)
 {
     const glbsketch::Scene model = block();
     glbsketch::Shot        shot;
-    const auto             blue = [&](double grid) {
-        const QImage image = pictureOf(shot, model, {0, 0, 1, 1}, {1, 1}, 200, {.fineness = 1, .grid = grid});
+    const auto             pale = [&](double grid) {
+        const QImage image = pictureOf(shot, model, {0, 0, 1, 1}, {1, 1}, 200, {.fineness = 1, .shade = false, .grid = grid});
         int          count = 0;
         for (int x = 0; x < image.width(); ++x)
-            count += qBlue(image.pixel(x, 95)) > qRed(image.pixel(x, 95)) + 40;
+            count += qGray(image.pixel(x, 95)) > 100 && qGray(image.pixel(x, 95)) < 240;
         return count;
     };
-    EXPECT_EQ(blue(0.0), 0);
-    EXPECT_GT(blue(0.5), 0);
-    EXPECT_GT(blue(0.2), blue(0.5));
+    EXPECT_EQ(pale(0.0), 0);
+    EXPECT_GT(pale(0.5), 0);
+    EXPECT_GT(pale(0.2), pale(0.5));
 }
 
 //! A script names files of the scenes' folder, each told once, and none outside of it.
@@ -249,7 +252,94 @@ TEST(SceneView, AScriptNamesScenesOfTheFolderOnly)
 }
 
 /**
- * \brief On a page's file a panel's scene goes on round the frame, on the canvas, in the guide's colour alone: in the frame it
+ * \brief The author says who is a character, and it is kept in the scene's file, in each version, beside what the file keeps
+ *        already; taken back, the file is as it was. A name alone makes nobody one.
+ */
+TEST(SceneColours, ACharacterIsOneBecauseItsFileSaysSo)
+{
+    GlbBuilder b;
+    const int  mesh = b.box({0, 0, 0}, {1, 1, 1});
+    for (const char* name : {"wall", "Mara@sits", "Mara@stands", "character"})
+        b.node(std::string("\"name\":\"") + name + "\",\"mesh\":" + std::to_string(mesh) + (name[5] == 's' ? ",\"extras\":{\"pose\":{\"head\":20.5}}" : ""));
+    b.node("\"name\":\"odd\",\"mesh\":" + std::to_string(mesh) + ",\"extras\":[1]");
+    const Bytes      bytes = b.write();
+    const QByteArray file(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
+    const auto       read = [](const QByteArray& glb) { return glbsketch::Scene::read(std::as_bytes(std::span(glb.constData(), std::size_t(glb.size())))); };
+    EXPECT_TRUE(charactersOf(read(file)).isEmpty());
+
+    const QByteArray marked = withCharacter(withCharacter(file, "Mara", true), "wall", true);
+    EXPECT_EQ(charactersOf(read(marked)), (QStringList{"wall", "Mara"}));
+    EXPECT_NE(read(marked).objects()[1].extras.find("20.5"), std::string::npos) << "what was there stays";
+    EXPECT_NE(read(marked).objects()[2].extras.find("character"), std::string::npos) << "every version says it";
+    EXPECT_EQ(withCharacter(withCharacter(marked, "wall", false), "Mara", false), file);
+    EXPECT_EQ(withCharacter(file, "nobody", true), file);
+    EXPECT_THROW((void)withCharacter(file, "odd", true), std::exception) << "what it keeps would be lost";
+    EXPECT_THROW((void)withCharacter("glTF", "Mara", true), std::exception);
+}
+
+/**
+ * \brief A character has its own line and fill, the place its own, wherever they are; what stands before a character keeps the
+ *        place's. Unfilled, the panel's background shows through, and with none the paper, or nothing on a page's file.
+ */
+TEST(SceneColours, EachIsDrawnInItsOwn)
+{
+    GlbBuilder b;   // from the camera: a low table, a person behind it, a wall
+    b.box("table", {-2, 3, -2}, {2, 3.2f, -.3f});
+    b.box("Mara", {-.5f, 4, -2}, {.5f, 4.4f, 1});
+    b.box("wall", {-9, 8, -9}, {9, 9, 9});
+    const Bytes      bytes = b.write();
+    const QByteArray file  = withCharacter({reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())}, "Mara", true);
+    const auto       model = glbsketch::Scene::read(std::as_bytes(std::span(file.constData(), std::size_t(file.size()))));
+
+    Script::Document d = script(R"(<panel><scene file="a.glb" at="0 0 0" sun="no" lamp="no"/></panel>)");
+    setGuideColours(d, Qt::black, "#0000ff");
+    setPerson(d, {"Mara", "#ff0000", "#00ff00"});
+    EXPECT_EQ(Script::read(Script::write(d)).document, d);
+    const auto picture = [&](bool clear) {
+        return pictureOf(shotOf(panel(d, 0).scene, model, 1.0), model, {0, 0, 1, 1}, {1, 1}, 400,
+                         {.shade = false, .colours = coloursOf(d, &panel(d, 0)), .clear = clear});
+    };
+    const auto has = [](const QImage& image, const QRect& in, QRgb colour) {
+        for (int y = in.top(); y <= in.bottom(); ++y)
+            for (int x = in.left(); x <= in.right(); ++x)
+                if (image.pixel(x, y) == colour)
+                    return true;
+        return false;
+    };
+    // 60 degrees across 400 pixels: at 4 m her sides are 43 pixels from the middle, and the table's edge, at 3 m, 35 below it.
+    const QRgb  red = qRgb(255, 0, 0), green = qRgb(0, 255, 0), blue = qRgb(0, 0, 255), white = qRgb(255, 255, 255);
+    const QRect side(150, 170, 16, 20), edge(190, 230, 20, 10);
+    QImage      image = picture(false);
+    EXPECT_TRUE(has(image, side, red) && !has(image, side, blue)) << "her side";
+    EXPECT_TRUE(has(image, edge, blue) && !has(image, edge, red)) << "the table's edge before her";
+    EXPECT_EQ(image.pixel(200, 200), green);
+    EXPECT_EQ(image.pixel(200, 260), white) << "the table";
+    EXPECT_EQ(qAlpha(picture(true).pixel(200, 260)), 0);
+    EXPECT_EQ(picture(true).pixel(200, 200), green);
+
+    setPerson(d, {"Mara", "#ff0000", QColor()});
+    EXPECT_EQ(picture(false).pixel(200, 200), white);
+    EXPECT_EQ(qAlpha(picture(true).pixel(200, 200)), 0);
+    const QString before = describe(coloursOf(d, &panel(d, 0)));
+    setBackground(d.pages[0].texts[0], "#dfe8f0");
+    EXPECT_NE(describe(coloursOf(d, &panel(d, 0))), before);
+    EXPECT_EQ(picture(true).pixel(200, 200), qRgb(0xdf, 0xe8, 0xf0));
+
+    // The usual colours are not written; a scene that cannot be read, or none, leaves the background on the page's file.
+    setPerson(d, {"Mara"});
+    setGuideColours(d, Qt::black, Qt::black);
+    EXPECT_TRUE(d.characters.isEmpty() && d.chapter.isEmpty());
+    Script::setValue(d.pages[0].meta, Script::k_cut, QStringLiteral("30%"), 0);
+    const SceneLayer layer = sceneLayerOf(d, layOut(d)[0], pagesOf(d)[0], {}, nullptr);
+    EXPECT_EQ(layer.image.size(), layer.place.size());
+    EXPECT_EQ(layer.image.pixel(5, 5), qRgb(0xdf, 0xe8, 0xf0));
+    EXPECT_EQ(std::ranges::count(layer.mask, 255), qsizetype(layer.mask.size()));
+    setBackground(d.pages[0].texts[0], {});
+    EXPECT_TRUE(Script::valueOf(d.pages[0].texts[0].meta, Script::k_background).isEmpty());
+}
+
+/**
+ * \brief On a page's file a panel's scene goes on round the frame, on the canvas, in the place's colour alone: in the frame it
  *        is what the panel shows, and the mask leaves that of it. A lens that cannot take in more gives less round it. The
  *        guide over it is clear in the frame, unless the scene could not be read.
  */
@@ -257,17 +347,19 @@ TEST(PageFiles, ASceneGoesOnRoundItsFrame)
 {
     const glbsketch::Scene model = block();
     const Shape            shape;   // 1600 wide, 300 round it
+    const QColor           k_blue(0x1f, 0x6f, 0xc4);
     constexpr int          k_off = 4;   // pixels, for the lines' width and rounding
     // The frame ends in the block's right half: its right side is on the page, beside the frame.
-    const auto chapter = [](const char* lens, const char* takesIn) {
+    const auto chapter = [&](const char* lens, const char* takesIn) {
         Script::Document d = script((QByteArray("<panel gap='20%' left='10%' width='50%' height='50%'>Told<scene file='a.glb' at='0 0 0' yaw='-12' takes-in='")
                                      + takesIn + "' lens='" + lens + "'/></panel>").constData());
         Script::setValue(d.pages[0].meta, Script::k_cut, QStringLiteral("30%"), 0);
+        setGuideColours(d, Qt::black, k_blue);
         return d;
     };
     const Script::Document d     = chapter("straight", "40");
     const Page             page  = pagesOf(d)[0];
-    const SceneLayer       layer = sceneLayerOf(d, layOut(d)[0], page, shape, model);
+    const SceneLayer       layer = sceneLayerOf(d, layOut(d)[0], page, shape, &model);
     const QRect            frame(300 + 160, 300 + 320, 800, 800);   // 10 % and 20 % of 1600, inside the margins
     EXPECT_EQ(layer.place, frame.adjusted(-400, -400, 400, 400)) << "half of the frame's side, all round";
     ASSERT_EQ(layer.image.size(), layer.place.size());
@@ -296,18 +388,18 @@ TEST(PageFiles, ASceneGoesOnRoundItsFrame)
     ASSERT_GE(in.first, 0);
     EXPECT_NEAR(lines(frame.left(), frame.right()).first, frame.left() + in.first, k_off);
     EXPECT_GT(lines(layer.place.left(), layer.place.right()).second, frame.right()) << "the block's other side, beside the frame";
-    EXPECT_EQ(qRgb(0x1f, 0x6f, 0xc4), layer.image.pixel(lines(frame.left(), frame.right()).first - layer.place.left() + 1, row - layer.place.top()) | 0xff000000u);
+    EXPECT_EQ(k_blue.rgb(), layer.image.pixel(lines(frame.left(), frame.right()).first - layer.place.left() + 1, row - layer.place.top()) | 0xff000000u);
 
     Script::Document covered = d;   // a frame over its lower half
     Script::Text&    other   = covered.pages[0].texts.emplace_back(Script::Text{{}, {}, true});
     setFrame(other, {.gap = -0.25, .left = 0.0, .width = 1.0, .height = 0.5});
-    const auto shownRows = [&] { return std::ranges::count(sceneLayerOf(covered, layOut(covered)[0], pagesOf(covered)[0], shape, model).mask, 255) / frame.width(); };
+    const auto shownRows = [&] { return std::ranges::count(sceneLayerOf(covered, layOut(covered)[0], pagesOf(covered)[0], shape, &model).mask, 255) / frame.width(); };
     EXPECT_EQ(shownRows(), frame.height() / 2);
     restack(covered, 0, true, true);
     EXPECT_EQ(shownRows(), frame.height());
 
     const Script::Document round = chapter("fisheye", "330");
-    const QRect            less  = sceneLayerOf(round, layOut(round)[0], page, shape, model).place;
+    const QRect            less  = sceneLayerOf(round, layOut(round)[0], page, shape, &model).place;
     EXPECT_TRUE(less.contains(frame) && less.width() < layer.place.width());
 
     const auto told = [&](const QStringList& unread) {   // what is drawn low in the frame, where its description is

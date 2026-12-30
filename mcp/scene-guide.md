@@ -102,6 +102,10 @@ wants another figure, or none, do that. Call it once for each person and once fo
 - `tall=1.8` is how tall they are; 1.67 when nothing is said. Two people in one scene are told apart by it, and by what they do.
 - `figure()` gives back where each part is: `mara = figure(...)`, then `mara["head"]`, `mara["hand l"]`, `mara["chest"]`, `mara["pelvis"]` are points to aim a camera at.
 - What the script does not see, you look for in the picture: an arm through a body, a leg through a chair, two hands at one height on one thing.
+- **A character says so in the file:** its node's `extras` have `"kind": "character"`. Then its lines and its fill can have colours of their own, and it is told from
+  the place it is in. `figure()` writes it. For a figure made otherwise, a person, an animal, a robot, do it yourself, for each of its versions: in Blender
+  `bpy.data.objects["Mara@sits"]["kind"] = "character"`, exported with `export_extras=True`; with Platemaker's scripts `extras["Mara@sits"] = {"kind": "character"}` before
+  `save()`, after a `load()` too, which is the way for a scene from Sculta. `scenes` tells who is one.
 - **To change a pose later,** nothing else has to be made again: `load()` the file, take the figure with `kept()`, change it, `save()`. `kept()` shows how.
 
 ## Setting it in panels

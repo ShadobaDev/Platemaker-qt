@@ -165,10 +165,13 @@ void MainWindow::registerAssistantSceneTools()
                 return McpTools::text(read.problem, true);
             QJsonArray  things;
             const auto& objects = read.model->objects();
+            const QStringList characters = Storyboard::charactersOf(*read.model);
             for (std::size_t o = 0; o < objects.size() && o < k_mostThings; ++o) {
                 QJsonObject thing{{"name", QString::fromStdString(objects[o].name)}, {"from", placeOf(objects[o].box.low)}, {"to", placeOf(objects[o].box.high)}};
                 if (!objects[o].version.empty())
                     thing.insert("version", QString::fromStdString(objects[o].version));
+                if (characters.contains(thing["name"].toString()))
+                    thing.insert("character", true);
                 things.append(thing);
             }
             QJsonObject out{{"file", name}, {"things", things}};
@@ -250,7 +253,7 @@ void MainWindow::registerAssistantSceneTools()
             const QRectF area = Storyboard::areaOf(shown);
             try {
                 return {Storyboard::pictureOf(Storyboard::shotOf(shown.scene, *scene.model, area.width() / area.height()), *scene.model, area, size,
-                                              int(std::ceil(width)), {.grid = Storyboard::gridOf(shown.scene)}),
+                                              int(std::ceil(width)), {.grid = Storyboard::gridOf(shown.scene), .colours = Storyboard::coloursOf(script, &shown)}),
                         QRectF({0.0, 0.0}, size), {}};
             } catch (const std::exception&) {   // no memory left for it
                 return {{}, {}, tr("%1 is too large for this computer.").arg(shown.scene.file())};

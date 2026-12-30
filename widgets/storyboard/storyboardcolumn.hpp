@@ -13,6 +13,7 @@ class SceneChoice;
 class SceneStore;
 
 class CollapsibleSection;
+class ColourBox;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -100,6 +101,7 @@ private:
     CollapsibleSection *m_panelSection, *m_sceneSection, *m_pageSection;
     QSpinBox *          m_gap, *m_left, *m_width, *m_height;
     QCheckBox*          m_border;
+    ColourBox *         m_background, *m_guide;
     QPushButton*        m_editScene;
     QComboBox*          m_like;
     QSpinBox *          m_pageWidth, *m_pageHeight, *m_marginTop, *m_marginRight, *m_marginBottom, *m_marginLeft, *m_dpi;

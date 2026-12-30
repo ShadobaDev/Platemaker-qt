@@ -3,7 +3,9 @@
 #include "badgeitemdelegate.hpp"
 #include "barbutton.hpp"
 #include "collapsiblesection.hpp"
+#include "colourbox.hpp"
 #include "numberbox.hpp"
+#include "panelpainter.hpp"
 #include "scenechoice.hpp"
 #include "scrolledpage.hpp"
 #include "splitterhandles.hpp"
@@ -220,6 +222,15 @@ QWidget* StoryboardColumn::panelForm()
     form.pair(tr("Gap"), m_gap, tr("Left"), m_left);
     form.pair(tr("Width"), m_width, tr("Height"), m_height);
     form.whole(m_border);
+    m_background = new ColourBox(QStringLiteral("storyboardBackground"), tr("Background of the panel"), tr("A colour behind what the panel shows, here and in its page's PSD."),
+                                 tr("Background"), Storyboard::k_paper, [this](const QColor& c) {
+        if (m_picked < 0)
+            return;
+        Script::Document script = m_script;
+        Storyboard::setBackground(script.pages[m_panels[m_picked].page].texts[m_panels[m_picked].text], c);
+        emit edited(script, tr("Change the background of panel %1").arg(m_picked + 1));
+    });
+    form.whole(m_background);
     return form.widget;
 }
 
@@ -271,6 +282,13 @@ QWidget* StoryboardColumn::pageForm()
     form.pair(tr("Top"), m_marginTop, tr("Bottom"), m_marginBottom);
     form.pair(tr("Left"), m_marginLeft, tr("Right"), m_marginRight);
     form.one(tr("Resolution"), m_dpi);
+    m_guide = new ColourBox(QStringLiteral("storyboardGuideColour"), tr("Colour of the guide"), tr("The panels' borders and numbers, here and in the PSDs. Characters and the place have colours of their own: Edit scene."),
+                            {}, Storyboard::Colours{}.guide, [this](const QColor& c) {
+        Script::Document script = m_script;
+        Storyboard::setGuideColours(script, c, Storyboard::coloursOf(script).place);
+        emit edited(script, tr("Change the colour of the guide"));
+    });
+    form.one(tr("Guide colour"), m_guide);
     form.whole(m_canvas);
     return form.widget;
 }
@@ -404,6 +422,7 @@ void StoryboardColumn::showFrame()
     }
     const QSignalBlocker quiet(m_border);
     m_border->setChecked(frame.border);
+    m_background->setColour(any ? Storyboard::coloursOf(m_script, &m_script.pages[m_panels[m_picked].page].texts[m_panels[m_picked].text]).background : QColor());
 }
 
 void StoryboardColumn::setFrame()
@@ -442,6 +461,7 @@ void StoryboardColumn::showShape()
         const QSignalBlocker quiet(b);
         b->setValue(v);
     }
+    m_guide->setColour(Storyboard::coloursOf(m_script).guide);
     m_like->clear();
     for (const Storyboard::Canvas& c : m_canvases)
         m_like->addItem(c.name);

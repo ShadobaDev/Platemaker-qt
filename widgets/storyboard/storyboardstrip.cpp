@@ -585,10 +585,10 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
 
     const QRectF view(viewport()->rect());
     const auto sceneOf = [this](const Script::Text& panel, double width) -> Storyboard::ScenePicture {
-        const SceneStore::Shown shown = m_scenes->shown(panel, int(std::ceil(width * devicePixelRatioF())));
+        const SceneStore::Shown shown = m_scenes->shown(panel, Storyboard::coloursOf(m_script, &panel), int(std::ceil(width * devicePixelRatioF())));
         return {shown.image, shown.part, !shown.problem.isEmpty() ? shown.problem : tr("Drawing %1…").arg(panel.scene.file())};
     };
-    const Storyboard::PanelPainter panels{painter, m_script, font(), origin(), scale(), {}, sceneOf};
+    const Storyboard::PanelPainter panels{painter, m_script, font(), origin(), scale(), {.line = Storyboard::coloursOf(m_script).guide}, sceneOf};
     for (const int p : std::as_const(m_stack))
         if (shown(m_panels[p].rect).intersects(view))
             panels.drawPanel(m_panels[p], p + 1);

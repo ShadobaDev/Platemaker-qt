@@ -4,7 +4,7 @@ python scene_example.py <folder>/kitchen.glb"""
 import json, math, os, struct, sys
 
 things = {}   # a thing's name: its pieces, each a list of triangles, each three (corner, normal). Metres, z up, as Platemaker tells them.
-extras = {}   # a thing's name: what its node in the file keeps beside, for a script to read again
+extras = {}   # a thing's name: what its node in the file keeps beside, for a script to read again; {"kind": "character"} makes it a character
 
 def sub(a, b): return tuple(p - q for p, q in zip(a, b))
 def cross(a, b): return (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0])

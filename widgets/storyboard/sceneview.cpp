@@ -2,11 +2,12 @@
 
 #include <glbsketch/drawing.hpp>
 
-#include <QColor>
 #include <QDir>
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <vector>
 
 namespace Storyboard {
 
@@ -23,10 +24,10 @@ constexpr double k_half = 3.14159265358979 / 180.0 / 2.0;   //!< Half of a degre
 constexpr double k_widestStraight = 170.0, k_widestBent = 360.0;   //!< The most glbsketch's lenses take in, in degrees.
 constexpr double k_rounding       = 1e-6;                          //!< Of a proportion.
 
-//! How much of a guide's colour the shade and the grid get; its lines get all.
-constexpr double k_pencilShade = 0.25, k_pencilGrid = 0.5;
+//! How much of a line's colour the shade and the grid get.
+constexpr double k_shadeShare = 0.2, k_gridShare = 0.35;
 
-const QColor k_ink(0x2a, 0x2c, 0x36), k_shade(0xcf, 0xd1, 0xdf), k_grid(0x7f, 0xb4, 0xe0), k_ground(0xff, 0xff, 0xff);
+constexpr qsizetype k_mostCharacters = 255;   //!< glbsketch tells no more things apart.
 
 double number(const Script::Scene& scene, QLatin1StringView key, double otherwise)
 {
@@ -68,10 +69,11 @@ double mostTimes(Lens lens, float width)
     return 1.0;
 }
 
-QRgb mixed(QRgb under, QRgb over, int share)
+//! So much (of 255) of the colour @p over laid on @p under, premultiplied.
+QRgb laid(QRgb under, QRgb over, int share)
 {
-    const auto one = [share](int a, int b) { return a + (b - a) * share / 255; };
-    return qRgb(one(qRed(under), qRed(over)), one(qGreen(under), qGreen(over)), one(qBlue(under), qBlue(over)));
+    const auto one = [share](int a, int b) { return (a * (255 - share) + b * share + 127) / 255; };
+    return qRgba(one(qRed(under), qRed(over)), one(qGreen(under), qGreen(over)), one(qBlue(under), qBlue(over)), one(qAlpha(under), 255));
 }
 
 }  // namespace
@@ -230,32 +232,39 @@ QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, con
     if (options.grid)
         options.gridEvery = float(look.grid);
     options.line     = std::max(k_thinnest, float(look.line > 0.0 ? look.line : k_lineShare * frame.width() * scale));
+    const QStringList characters = charactersOf(model).mid(0, k_mostCharacters);
+    for (const QString& name : characters)
+        options.subjects.push_back(name.toStdString());
     const auto drawing = glbsketch::draw(model, whole.shot, options, std::move(stop));
     if (!drawing)
         return {};
 
-    const bool alone = look.pencil.isValid();
+    // By whose a pixel is: 0 the place's, then the characters'.
+    std::vector<QRgb>                line{look.colours.place.rgb()};
+    std::vector<std::optional<QRgb>> fill{std::nullopt};
+    for (const QString& name : characters) {
+        const Colours::Person person = look.colours.personOf(name);
+        line.push_back(person.line.rgb());
+        fill.push_back(person.fill.isValid() ? std::optional(person.fill.rgb()) : std::nullopt);
+    }
+    const QRgb ground = look.colours.background.isValid() ? look.colours.background.rgb() : look.clear ? qRgba(0, 0, 0, 0) : qRgb(255, 255, 255);
     QImage     image(std::min(pixels(frame.width()), options.width), std::min(pixels(frame.height()), options.height),
-                     alone ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+                     qAlpha(ground) < 255 ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
     const int  left = std::clamp(int(std::lround(whole.frame.x() * scale)), 0, options.width - image.width()),
                top  = std::clamp(int(std::lround(whole.frame.y() * scale)), 0, options.height - image.height());
-    const QRgb ground = k_ground.rgb(), shade = k_shade.rgb(), grid = k_grid.rgb(), ink = k_ink.rgb(), pencil = look.pencil.rgb();
-    const auto through = [](std::uint8_t part, double strength) { return 1.0 - strength * part / 255.0; };   // of what is under it
+    const auto some = [](std::uint8_t part, double share) { return int(std::lround(part * share)); };
     for (int y = 0; y < image.height(); ++y) {
-        auto*             line = reinterpret_cast<QRgb*>(image.scanLine(y));
+        auto*             row  = reinterpret_cast<QRgb*>(image.scanLine(y));
         const std::size_t from = std::size_t(top + y) * std::size_t(options.width) + std::size_t(left);
         for (int x = 0; x < image.width(); ++x) {
-            const std::size_t at = from + std::size_t(x);
-            if (alone) {
-                const double clear = (look.shade ? through(drawing->shade[at], k_pencilShade) : 1.0) * (options.grid ? through(drawing->grid[at], k_pencilGrid) : 1.0)
-                                     * through(drawing->ink[at], 1.0);
-                line[x] = qRgba(qRed(pencil), qGreen(pencil), qBlue(pencil), int(std::lround(255.0 * (1.0 - clear))));
-                continue;
-            }
-            QRgb              c  = look.shade ? mixed(ground, shade, drawing->shade[at]) : ground;
-            if (options.grid)
-                c = mixed(c, grid, drawing->grid[at]);
-            line[x] = mixed(c, ink, drawing->ink[at]);
+            const std::size_t at   = from + std::size_t(x);
+            const std::size_t seen = characters.isEmpty() ? 0 : drawing->seen[at], lined = characters.isEmpty() ? 0 : drawing->lined[at];
+            QRgb              c    = fill[seen].value_or(ground);
+            if (look.shade)
+                c = laid(c, line[seen], some(drawing->shade[at], k_shadeShare));
+            if (options.grid && seen == 0)
+                c = laid(c, line[0], some(drawing->grid[at], k_gridShare));
+            row[x] = laid(c, line[lined], drawing->ink[at]);
         }
     }
     return image;

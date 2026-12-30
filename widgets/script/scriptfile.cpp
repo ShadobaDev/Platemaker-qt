@@ -15,14 +15,16 @@ namespace Script {
 namespace {
 
 constexpr QLatin1StringView k_script("script"), k_pageElement("page"), k_textElement("text"),
-    k_panelElement("panel"), k_note("note"), k_sceneElement("scene"), k_versionElement("version"), k_hiddenElement("hidden");
+    k_panelElement("panel"), k_note("note"), k_sceneElement("scene"), k_versionElement("version"), k_hiddenElement("hidden"),
+    k_characterElement("character");
 constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 
 // Each element's keys, in the order write() puts them.
-constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter, k_pageSize, k_pageMargins, k_pageDpi};
+constexpr std::initializer_list<QLatin1StringView> k_scriptKeys{k_chapter, k_pageSize, k_pageMargins, k_pageDpi, k_guideColour, k_placeColour};
+constexpr std::initializer_list<QLatin1StringView> k_characterKeys{k_name, k_line, k_fill};
 constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_pageId, k_cut, k_template};
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
-constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_ownGap, k_left, k_width, k_height, k_border, k_stack};
+constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_ownGap, k_left, k_width, k_height, k_border, k_stack, k_background};
 constexpr std::initializer_list<QLatin1StringView> k_sceneKeys{k_file, k_start, k_at, k_yaw, k_pitch, k_roll, k_lens, k_takesIn,
                                                                k_verticals, k_sun, k_lamp, k_grid, k_area};
 
@@ -174,6 +176,16 @@ private:
             }
     }
 
+    //! Tells of the colours @p keys of @p meta that are none, and leaves them out.
+    void dropUncoloured(Entries& meta, std::initializer_list<QLatin1StringView> keys)
+    {
+        for (const QLatin1StringView k : keys)
+            if (const QString value = valueOf(meta, k); !value.isEmpty() && !isColour(value)) {
+                problem(Problem::Kind::NotAMeasure);
+                setValue(meta, k, {}, 0);
+            }
+    }
+
     //! The current element's words to its end, its `<note>`s into @p notes and its `<scene>` into @p scene; none are
     //! allowed when those are null.
     QString readWords(Entries* notes, Scene* scene = nullptr)
@@ -204,14 +216,36 @@ private:
                 problem(Problem::Kind::NotAMeasure);
                 setValue(doc.chapter, k, {}, 0);
             }
+        dropUncoloured(doc.chapter, {k_guideColour, k_placeColour});
         while (nextChild()) {
             if (ours(k_note))
                 doc.chapter.append({Entry::Kind::Comment, {}, readWords(nullptr)});
+            else if (ours(k_characterElement))
+                readCharacter();
             else if (ours(k_pageElement))
                 readPage();
             else
                 unknown();
         }
+    }
+
+    //! One with no name, or a name another has, is none: told, and left out.
+    void readCharacter()
+    {
+        Entries meta;
+        readKeys(meta, k_characterKeys);
+        dropUncoloured(meta, {k_line});
+        const bool unfilled = valueOf(meta, k_fill).compare(k_no, Qt::CaseInsensitive) == 0;
+        if (!unfilled)
+            dropUncoloured(meta, {k_fill});
+        const Character    read{valueOf(meta, k_name).trimmed(), valueOf(meta, k_line), unfilled ? QString(k_no) : valueOf(meta, k_fill)};
+        QList<Character>&  all = m_out.document.characters;
+        if (read.name.isEmpty() || std::any_of(all.cbegin(), all.cend(), [&](const Character& c) { return c.name == read.name; }))
+            problem(Problem::Kind::Unknown);
+        else
+            all.append(read);
+        while (nextChild())
+            unknown();
     }
 
     void readPage()
@@ -249,6 +283,7 @@ private:
             problem(Problem::Kind::NotAMeasure);
             setValue(panel.meta, k_stack, {}, 0);
         }
+        dropUncoloured(panel.meta, {k_background});
         panel.text = readWords(&panel.meta, &panel.scene);
     }
 
@@ -504,6 +539,12 @@ QString sceneNumbers(QLatin1StringView key, const QList<double>& numbers)
     return parts.join(u' ');
 }
 
+bool isColour(const QString& value)
+{
+    static const QRegularExpression k_colour(QStringLiteral("^#[0-9A-Fa-f]{6}$"));
+    return k_colour.match(value).hasMatch();
+}
+
 QStringList commentsOf(const Entries& entries)
 {
     QStringList comments;
@@ -638,6 +679,10 @@ QByteArray write(const Document& document)
         w.lines << hang + chapter.mid(1);
     w.lines.last() += u'>';
     w.notes(1, document.chapter);
+    for (const Character& c : document.characters)
+        w.element(1, k_characterElement,
+                  attributesOf({{Entry::Kind::Pair, QString(k_name), c.name}, {Entry::Kind::Pair, QString(k_line), c.line}, {Entry::Kind::Pair, QString(k_fill), c.fill}}, k_characterKeys),
+                  {}, {});
     for (const Page& page : document.pages) {
         w.lines << QString();
         const QString attributes = attributesOf(page.meta, k_pageKeys);

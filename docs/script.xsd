@@ -10,11 +10,12 @@
 
   <xs:element name="script">
     <xs:annotation>
-      <xs:documentation>The chapter's script: its notes, then its pages in the strip's order.</xs:documentation>
+      <xs:documentation>The chapter's script: its notes, then its characters, then its pages in the strip's order.</xs:documentation>
     </xs:annotation>
     <xs:complexType>
       <xs:sequence>
         <xs:element name="note" type="pm:Note" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element name="character" type="pm:Character" minOccurs="0" maxOccurs="unbounded"/>
         <xs:element name="page" type="pm:Page" minOccurs="0" maxOccurs="unbounded"/>
       </xs:sequence>
       <xs:attribute name="chapter" type="xs:string">
@@ -55,10 +56,24 @@
           </xs:restriction>
         </xs:simpleType>
       </xs:attribute>
+      <xs:attribute name="guide-colour" type="pm:Colour">
+        <xs:annotation>
+          <xs:documentation>The storyboard's frames and their numbers, there and on the pages to draw on. Left out: black.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="place-colour" type="pm:Colour">
+        <xs:annotation>
+          <xs:documentation>The lines of the 3D scenes, but for their characters'. Left out: black.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
     </xs:complexType>
     <xs:unique name="pageId">
       <xs:selector xpath="pm:page"/>
       <xs:field xpath="@id"/>
+    </xs:unique>
+    <xs:unique name="characterName">
+      <xs:selector xpath="pm:character"/>
+      <xs:field xpath="@name"/>
     </xs:unique>
     <xs:unique name="textId">
       <xs:selector xpath="pm:page/pm:text"/>
@@ -72,6 +87,48 @@
     </xs:annotation>
     <xs:restriction base="xs:string"/>
   </xs:simpleType>
+
+  <xs:simpleType name="Colour">
+    <xs:annotation>
+      <xs:documentation>Red, green and blue in hex: #1f6fc4.</xs:documentation>
+    </xs:annotation>
+    <xs:restriction base="xs:string">
+      <xs:pattern value="#[0-9A-Fa-f]{6}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="Character">
+    <xs:annotation>
+      <xs:documentation>
+        The colours a character of the 3D scenes is drawn in, in every panel. Who is a character the scene's file says; one that is
+        not here is drawn in black and filled with white.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:attribute name="name" type="xs:string" use="required">
+      <xs:annotation>
+        <xs:documentation>Its name in the scenes, without a version: Mara.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="line" type="pm:Colour">
+      <xs:annotation>
+        <xs:documentation>Its lines and the shadow on it.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="fill">
+      <xs:annotation>
+        <xs:documentation>What it is filled with; "no": nothing, what is behind shows through.</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:union memberTypes="pm:Colour">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="no"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:union>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
 
   <xs:complexType name="Page">
     <xs:annotation>
@@ -165,6 +222,11 @@
           <xs:enumeration value="no"/>
         </xs:restriction>
       </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="background" type="pm:Colour">
+      <xs:annotation>
+        <xs:documentation>A colour behind what the panel shows. Left out: paper.</xs:documentation>
+      </xs:annotation>
     </xs:attribute>
     <xs:attribute name="stack" type="xs:short" default="0">
       <xs:annotation>

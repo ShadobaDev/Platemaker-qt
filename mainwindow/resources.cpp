@@ -8,6 +8,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QLocale>
 
 namespace {
 
@@ -25,6 +27,20 @@ void MainWindow::onShowResources()
 {
     const auto script    = [](const char* name) { return file(QLatin1StringView(name), QStringLiteral(":/script/") + QLatin1StringView(name)); };
     const auto assistant = [](const char* name) { return file(QLatin1StringView(name), programFile(QStringLiteral("assistant/") + QLatin1StringView(name))); };
+    QList<ResourcesDialog::File>     sceneScripts{assistant("scene_example.py"), assistant("mannequin.py")};
+    QList<ResourcesDialog::Resource> mannequins;
+    const auto                       mannequin = [&](const QString& body, const QString& title) {
+        const QString name = QStringLiteral("mannequin-") + body;
+        const auto    model = assistant(qPrintable(name + QStringLiteral(".glb"))), joints = assistant(qPrintable(name + QStringLiteral(".json")));
+        sceneScripts << model << joints;
+        const double height = QJsonDocument::fromJson(joints.read())[QStringLiteral("height")].toDouble();
+        mannequins << ResourcesDialog::Resource{name, title, tr("%1 m").arg(QLocale().toString(height, 'f', 2)), {model}, QStringLiteral(":/mcp/%1.png").arg(name)};
+    };
+    mannequin(QStringLiteral("woman"), tr("Woman"));
+    mannequin(QStringLiteral("man"), tr("Man"));
+    mannequin(QStringLiteral("teen-girl"), tr("Teenage girl"));
+    mannequin(QStringLiteral("teen-boy"), tr("Teenage boy"));
+    mannequin(QStringLiteral("child"), tr("Child"));
     const QList<ResourcesDialog::Subject> subjects{
         {tr("Script"),
          {{QStringLiteral("schema"), tr("Script schema"),
@@ -36,9 +52,11 @@ void MainWindow::onShowResources()
            tr("What a GLB file for the storyboard is to be like: its sizes, its names, versions of a thing, characters. Written for the AI assistant, of use to anybody."),
            {{QStringLiteral("scene-guide.md"), [] { return Assistant::sceneGuide().toUtf8(); }}}},
           {QStringLiteral("scripts"), tr("Scene scripts"),
-           tr("Python scripts that build a room and pose the mannequin in it, alone or in Blender. They need each other: keep them in one folder."),
-           {assistant("scene_example.py"), assistant("mannequin.py"), assistant("mannequin.json"), assistant("mannequin.glb")}},
-          {QStringLiteral("mannequin"), tr("Mannequin"), tr("The jointed figure alone, standing, to open in Blender or another 3D program."), {assistant("mannequin.glb")}}}},
+           tr("Python scripts that build a room and pose the mannequins in it, alone or in Blender. They need each other: keep them in one folder."),
+           sceneScripts}}},
+        {tr("Mannequins"), mannequins,
+         tr("Jointed figures to draw over, to open in Blender or another 3D program. Free for any use, commercial too, with no credit needed: "
+            "<a href=\"https://creativecommons.org/publicdomain/zero/1.0/\">CC0</a>.")},
         {tr("AI assistant"),
          {{QStringLiteral("tools"), tr("The assistant's tools"),
            tr("All an AI assistant can do in Platemaker, as it is told to it. How one is connected: Edit → Preferences… → AI assistant."),

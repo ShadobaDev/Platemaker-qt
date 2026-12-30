@@ -1,10 +1,10 @@
-"""Makes mannequin.glb and mannequin.json: python mcp/mannequin-source/skeleton.py mcp   (Python alone, or Blender's)
+"""Makes mannequin-<body>.glb and .json for every body: python mcp/mannequin-source/skeleton.py mcp   (Python alone, or Blender's)
 
 The GLB is the body in its neutral pose: every part a node with its origin at its joint, and no rotation; the tree is the skeleton.
-The JSON tells for every joint the angles it has, about which axis, and how far. How they are used: README.md."""
+The JSON tells how tall it is, and for every joint the angles it has, about which axis, and how far. How they are used: README.md."""
 import json, math, pathlib, struct, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from body import AHEAD, DIGITS, LEFT, UP, WOMAN, add, build, cross, dot, mul, round_, sub, unit
+from body import AHEAD, BODIES, DIGITS, LEFT, UP, add, build, cross, dot, mul, round_, sub, unit
 
 def in_file(v): return (v[0], v[2], -v[1])        # a GLB has y up
 
@@ -23,8 +23,8 @@ def toward(d, goal):
 
 def angles(at):
     """Joint: [(angle, axis, from, to, what more of it does)], the neutral pose being 0. In this order the first is applied last."""
-    spine = lambda bend, side, twist: [("bend", toward(UP, AHEAD), *bend, "leans ahead"), ("side", toward(UP, LEFT), *side, "leans to her left"),
-                                       ("twist", UP, *twist, "turns to her left")]
+    spine = lambda bend, side, twist: [("bend", toward(UP, AHEAD), *bend, "leans ahead"), ("side", toward(UP, LEFT), *side, "leans to their left"),
+                                       ("twist", UP, *twist, "turns to their left")]
     out = {"pelvis": spine((-180, 180), (-180, 180), (-180, 180)),          # the whole body with it
            "belly": spine((-20, 30), (-15, 15), (-8, 8)), "chest": spine((-20, 30), (-18, 18), (-30, 30)),
            "neck": spine((-25, 25), (-20, 20), (-30, 30)), "head": spine((-25, 25), (-20, 20), (-45, 45))}
@@ -53,7 +53,7 @@ def angles(at):
         out[f"toes {name}"] = [("bend", toward(AHEAD, UP), -20, 45, "lifts the toes")]
     return out
 
-# A buttock has no angles of its own: it follows the thigh. Standing and walking it stays; as she sits down it goes under with the thigh and flattens: size along x, y, z of the file, before it is turned.
+# A buttock has no angles of its own: it follows the thigh. Standing and walking it stays; as they sit down it goes under with the thigh and flattens: size along x, y, z of the file, before it is turned.
 SEAT = {"angle": "bend", "from": 60, "to": 90, "turn": 40, "scale": [1.08, .80, .74]}
 
 def hand(index, middle, ring, little, thumb):
@@ -70,6 +70,8 @@ GRIPS = {
     "holds":   (hand((25, 22, 15), (24, 22, 14), (22, 20, 14), (19, 17, 11), (-5, 25, 0)), "round something wide, 12 to 15 cm across: a jar, a ball; the palm flat against it"),
     "grips":   (hand((55, 50, 33), (55, 50, 33), (49, 45, 30), (42, 38, 26), (65, 20, 75)), "round something thin, 3 to 5 cm across: a handle, a rail, a glass"),
 }
+
+LICENCE = "CC0 1.0, public domain: https://creativecommons.org/publicdomain/zero/1.0/"
 
 def save(parts, at, path, name):
     above = parents()
@@ -92,20 +94,22 @@ def save(parts, at, path, name):
         below = [order.index(n) + 1 for n in order if above[n] == part]
         if below: node["children"] = below
         nodes.append(node); meshes.append({"primitives": primitives})
-    text = json.dumps({"asset": {"version": "2.0", "generator": "mcp/mannequin-source/skeleton.py; do not edit"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": nodes, "meshes": meshes,
+    text = json.dumps({"asset": {"version": "2.0", "generator": "mcp/mannequin-source/skeleton.py; do not edit", "copyright": LICENCE}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": nodes, "meshes": meshes,
                        "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(data)}]}).encode()
     text += b" " * (-len(text) % 4)
     pathlib.Path(path).write_bytes(struct.pack("<5I", 0x46546C67, 2, 28 + len(text) + len(data), len(text), 0x4E4F534A) + text + struct.pack("<2I", len(data), 0x004E4942) + data)
 
 if __name__ == "__main__":
     folder = pathlib.Path(sys.argv[-1]); folder.mkdir(exist_ok=True)
-    parts, at = build(WOMAN)
-    save(parts, at, folder / "mannequin.glb", "Woman")
-    turns = angles(at)
-    joints = {n: {"parent": above, "angles": [{"name": a, "axis": [round(c, 6) for c in in_file(axis)], "from": low, "to": high, "more": more} for a, axis, low, high, more in turns.get(n, [])]}
-              for n, above in parents().items()}
-    for s in "lr": joints[f"seat {s}"]["follows"] = {"joint": f"thigh {s}", "angle": SEAT["angle"], "from": SEAT["from"], "to": SEAT["to"],
-                                                     "axis": [round(c, 6) for c in in_file(LEFT)], "turn": -SEAT["turn"], "scale": SEAT["scale"]}
-    lines = ",\n".join(f"  {json.dumps(n)}: {json.dumps(j)}" for n, j in joints.items())
-    (folder / "mannequin.json").write_bytes(('{"generated": "by mcp/mannequin-source/skeleton.py; do not edit",\n "units": "degrees; the axes are the file\'s: x to her left, y up, z ahead",\n "joints": {\n' + lines + '\n },\n "grips": {\n' + ",\n".join(f"  {json.dumps(n)}: {json.dumps({'for': what, 'angles': a})}" for n, (a, what) in GRIPS.items()) + "\n }}\n").encode())
-    print("SKELETON parts", len(parts), "angles", sum(map(len, turns.values())), "triangles", sum(len(g) for q in parts.values() for g in q))
+    for body, sizes in BODIES.items():
+        file = folder / f"mannequin-{body.replace(' ', '-')}"
+        parts, at = build(sizes)
+        save(parts, at, file.with_suffix(".glb"), body.capitalize())
+        turns = angles(at)
+        joints = {n: {"parent": above, "angles": [{"name": a, "axis": [round(c, 6) for c in in_file(axis)], "from": low, "to": high, "more": more} for a, axis, low, high, more in turns.get(n, [])]}
+                  for n, above in parents().items()}
+        for s in "lr": joints[f"seat {s}"]["follows"] = {"joint": f"thigh {s}", "angle": SEAT["angle"], "from": SEAT["from"], "to": SEAT["to"],
+                                                         "axis": [round(c, 6) for c in in_file(LEFT)], "turn": -SEAT["turn"], "scale": SEAT["scale"]}
+        lines = ",\n".join(f"  {json.dumps(n)}: {json.dumps(j)}" for n, j in joints.items())
+        file.with_suffix(".json").write_bytes(('{"generated": "by mcp/mannequin-source/skeleton.py; do not edit",\n "licence": ' + json.dumps(LICENCE) + ',\n "units": "metres and degrees; the axes are the file\'s: x to their left, y up, z ahead",\n "height": ' + str(sizes["height"]) + ',\n "joints": {\n' + lines + '\n },\n "grips": {\n' + ",\n".join(f"  {json.dumps(n)}: {json.dumps({'for': what, 'angles': a})}" for n, (a, what) in GRIPS.items()) + "\n }}\n").encode())
+        print(f"SKELETON {body}: parts", len(parts), "angles", sum(map(len, turns.values())), "triangles", sum(len(g) for q in parts.values() for g in q))

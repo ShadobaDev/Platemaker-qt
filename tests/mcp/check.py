@@ -30,6 +30,8 @@ NEW_PROFILE = {"spinBoxJpegQuality": "90", "spinBoxPngCompression": "6", "spinBo
 TOUCHES = 0.0015
 #! What a picture's answer says of a place, in per cent of the frame, may be off by so much: it counts in coarse steps.
 OFF_CENTRE = 6
+#! How tall each body of the mannequin is, in metres.
+BODIES = {"woman": 1.67, "man": 1.8, "teen girl": 1.6, "teen boy": 1.7, "child": 1.22}
 #! What people do in the scene the mannequin's check makes. The jar and the step are only numbers: what is measured is where the hands and soles are.
 PEOPLE = """
 import sys; sys.path.insert(0, sys.argv[1])
@@ -40,11 +42,12 @@ cylinder("jar", (1.6, 1.75, 1), (1.6, 1.75, 1.2), .075)
 figure("Mara@holds", POSES["stands"] | elbows, (1.6, 2.05), 180, contact={"hand l": around((1.6, 1.75, 1.1), .075)})
 figure("Łucja", POSES["stands"] | {"thigh r": {"bend": 60}, "shin r": {"bend": 60}}, (3.3, 0, .5), 90, tall=1.85, contact={"foot r": against((3.68, -.12, .7), (0, 0, -1)), "foot l": "floor"})
 for k, name in enumerate(POSES): figure(name, POSES[name], (k, 5))
+for k, (body, tall) in enumerate(eval(sys.argv[4]).items()): figure("body " + body, elbows, (2 * k, 8), 180, body=body, contact={"hand r": around((2 * k - .09 * tall, 8 - .19 * tall, .65 * tall), .04)})
 save(sys.argv[2])
 print(shot((1.6, 1.75, 1.1), 180, .5))
 for wrong in (lambda: figure("a", {"forearm l": {"bend": 160}}, (0, 0)), lambda: figure("a", {"elbow": {"bend": 1}}, (0, 0)), lambda: figure("a", {"shin": {"twist": 1}}, (0, 0)),
               lambda: figure("a", {}, (0, 0), contact={"hand l": around((3, 0, 1), .04)}), lambda: figure("a", {}, (0, 0), contact={"foot l": around((0, 0, 0), .04)}), lambda: figure("a", {"pelvis": {"bend": -90}, "upper arm": {"bend": -50}}, (0, 0)),
-              lambda: grip("claw")):
+              lambda: grip("claw"), lambda: figure("a", {}, (0, 0), body="giant")):
     try: wrong(); print("taken")
     except ValueError as e: print("refused:", e)
 things.clear(); extras.clear()
@@ -272,7 +275,7 @@ def corners(path):
 def check_mannequin(b, folder, scripts, guide):
     """The mannequin's script: hands and soles are where they were said to be, and what cannot be is refused."""
     first, again = folder / "example.glb", folder / "example again.glb"
-    made = subprocess.run([sys.executable, "-X", "utf8", "-c", PEOPLE, str(scripts), str(first), str(again)], capture_output=True, text=True, encoding="utf-8")
+    made = subprocess.run([sys.executable, "-X", "utf8", "-c", PEOPLE, str(scripts), str(first), str(again), repr(BODIES)], capture_output=True, text=True, encoding="utf-8")
     check(made.returncode == 0, "the mannequin's script runs", made.stderr)
     if made.returncode != 0:
         return
@@ -286,7 +289,11 @@ def check_mannequin(b, folder, scripts, guide):
     check(abs(gap) < TOUCHES, "a hand lies against what it holds, and not in it", gap)
     left, right = (min(z for x, y, z in at["Łucja"] if inside(x, y)) for inside in (lambda x, y: y > 0.02, lambda x, y: x > 3.55 and y < 0))
     check(abs(left - .5) < TOUCHES and abs(right - .7) < TOUCHES, "a sole stands on the floor, the other on a step", (left, right))
-    low = {name: min(z for _, _, z in c) for name, c in at.items() if name not in ("Mara@holds", "Łucja")}
+    tall = {name: max(z for _, _, z in at["body " + name]) for name in BODIES}
+    check(all(abs(tall[name] - h) < TOUCHES for name, h in BODIES.items()), "every body has its own height", tall)
+    gaps = {name: min(math.hypot(x - 2 * k + .09 * h, y - 8 + .19 * h) for x, y, z in at["body " + name] if abs(z - .65 * h) < .05) - .04 for k, (name, h) in enumerate(BODIES.items())}
+    check(all(abs(gap) < TOUCHES for gap in gaps.values()), "every body's hand closes on what it holds", gaps)
+    low = {name: min(z for _, _, z in c) for name, c in at.items() if name not in ("Mara@holds", "Łucja") and not name.startswith("body ")}
     check(low and all(abs(z) < TOUCHES for z in low.values()), "every ready pose comes down to the floor", low)
     check(all(f'"{name}"' in guide for name in low), "scene_guide names every ready pose", list(low))
     camera, *said = made.stdout.splitlines()
@@ -295,7 +302,7 @@ def check_mannequin(b, folder, scripts, guide):
     jar_at = re.search(r"jar \d+ %, across (\d+) to (\d+), down (\d+) to (\d+)", told)
     seen = [int(n) for n in jar_at.groups()] if jar_at else []
     check(seen and all(abs(a + z - 100) <= 2 * OFF_CENTRE for a, z in (seen[:2], seen[2:])), "shot() puts what it is aimed at in the middle", told)
-    check(len(said) == 7 and all(s.startswith("refused:") for s in said), "a pose no body has, and a place out of reach, are refused", said)
+    check(len(said) == 8 and all(s.startswith("refused:") for s in said), "a pose no body has, and a place out of reach, are refused", said)
     second = corners(again)
     read = [math.hypot(x - 1.6, y - 1.75) for x, y, _ in second.pop("jar")]
     check(len(read) == len(jar) and max(abs(p - q) for p, q in zip(read, jar)) < TOUCHES, "a scene read again has the things it had", (len(jar), len(read)))

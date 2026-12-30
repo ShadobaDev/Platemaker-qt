@@ -191,6 +191,7 @@ Platemaker/
 ## Licence
 
 `Platemaker` is distributed under the **GNU General Public License v3.0** (GPL-3.0). See `LICENSE`.
+The 3D mannequins that come with it are **CC0**: use them for anything, with no credit needed (`mcp/mannequin-source/LICENCE-mannequins.txt`).
 
 Third-party components:
 - **Qt 6** — LGPL 3.0 ([qt.io/licensing](https://www.qt.io/licensing/)), dynamically linked

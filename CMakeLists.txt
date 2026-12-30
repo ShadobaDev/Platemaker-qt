@@ -472,7 +472,10 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/fonts/OFL.txt"
 FetchContent_GetProperties(cgltf SOURCE_DIR _pm_cgltf)
 configure_file("${glbsketch_SOURCE_DIR}/LICENSE.MIT" "${_pm_app_credits}/licenses/glbsketch.MIT.txt" COPYONLY)
 configure_file("${_pm_cgltf}/LICENSE" "${_pm_app_credits}/licenses/cgltf.MIT.txt" COPYONLY)
-# Hands and feet of the assistant's mannequin: CC0 asks for nothing, this says where they are from.
+# The mannequins are free of Platemaker's own licence, and may be taken out of it.
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/mcp/mannequin-source/LICENCE-mannequins.txt"
+               "${_pm_app_credits}/licenses/mannequins.CC0-1.0.txt" COPYONLY)
+# Their hands and feet: CC0 asks for nothing, this says where they are from.
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/mcp/mannequin-source/LICENCE-hands-and-feet.txt"
                "${_pm_app_credits}/licenses/prototyping-mannequin.CC0-1.0.txt" COPYONLY)
 
@@ -611,9 +614,12 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 )
 
 # assistant/: what the AI assistant reads from the disk, the scripts it makes a 3D scene and its people with (scene_guide
-# tells where they are) and the mannequin they pose. Read-only once installed: they are imported, not changed. A changed
+# tells where they are) and the mannequins they pose. Read-only once installed: they are imported, not changed. A changed
 # file links the program anew, so that the copy beside it is new as well.
-set(_pm_assistant scene_example.py mannequin.py mannequin.glb mannequin.json)
+set(_pm_assistant scene_example.py mannequin.py)
+foreach(_pm_body woman man teen-girl teen-boy child)
+    list(APPEND _pm_assistant mannequin-${_pm_body}.glb mannequin-${_pm_body}.json)
+endforeach()
 list(TRANSFORM _pm_assistant PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/mcp/")
 install(FILES ${_pm_assistant} DESTINATION "${CMAKE_INSTALL_BINDIR}/assistant"
     PERMISSIONS OWNER_READ GROUP_READ WORLD_READ)

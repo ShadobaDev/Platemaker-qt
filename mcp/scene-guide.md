@@ -20,13 +20,13 @@ the user asks for it.
 
 1. **Blender,** by tools of it you are connected to, or the program itself, with no window:
    `blender --background --factory-startup --python-exit-code 1 --python scene.py`. Build in metres with z up, and join what one thing is made of
-   into one object with the thing's name. Do not build people out of Blender's own solids: Platemaker has a mannequin ready.
+   into one object with the thing's name. Do not build people out of Blender's own solids: Platemaker has mannequins ready.
 
    ```python
    import bpy, sys
    sys.path.insert(0, "{folder}")
    from scene_example import *                     # box, cylinder, egg, shot: see the file
-   from mannequin import *                         # figure, POSES, around, against, grip: people
+   from mannequin import *                         # figure, POSES, BODIES, around, against, grip: people
    bpy.ops.wm.read_factory_settings(use_empty=True)
    box("stool", (1.5, 1.0, 0), (1.86, 1.36, .40))  # name, the lowest corner, the highest; the same name again: one thing of many parts
    # ... the rest of the room, with box() or bpy ...
@@ -96,10 +96,12 @@ wants another figure, or none, do that. Call it once for each person and once fo
 - **A hand that touches something is never guessed in angles.** Say what it touches, with the numbers you built the thing with, and the arm and the fingers
   follow: `contact={"hand l": around((1.6, 1.5, 1.1), .05), "hand r": against((1.9, 1.5, .9), (0, 0, -1))}` is the left round a jar of radius 0.05 whose middle
   is there, the right flat on a worktop. A foot on a step likewise; braced against a cupboard it presses down as well, `(0, -1, -.6)`; `"foot l": "floor"` puts a foot down that hangs in the air.
-- **An arm reaches 0.55 from the shoulder.** Whoever holds or leans on something has it 0.25 to 0.45 before the body, and leans to it: `"belly"`, `"chest"`.
+- **An arm reaches 0.55 from the shoulder,** a man's 0.6, a child's 0.4. Whoever holds or leans on something has it 0.25 to 0.45 before the body, and leans to it: `"belly"`, `"chest"`.
   An error says by how much a limb falls short: move the person or the thing, do not leave the contact out.
 - They are set down on the floor by themselves, standing, sitting or lying. `(x, y)` is the floor under the hips: for somebody who sits, the middle of the seat.
-- `tall=1.8` is how tall they are; 1.67 when nothing is said. Two people in one scene are told apart by it, and by what they do.
+- **`body=` says who they are:** `"woman"` (1.67, when nothing is said), `"man"` (1.80), `"teen girl"` (1.60), `"teen boy"` (1.70), `"child"` (1.22, about seven).
+  Poses, joints and grips are the same for all. `tall=1.75` is another height for the same build: a small man is `body="man", tall=1.7`, never a woman made larger.
+  The ready poses were made on the woman: on another body a hand that lies on something may hover 2 to 4 cm above it. Where it shows, say `contact`.
 - `figure()` gives back where each part is: `mara = figure(...)`, then `mara["head"]`, `mara["hand l"]`, `mara["chest"]`, `mara["pelvis"]` are points to aim a camera at.
 - What the script does not see, you look for in the picture: an arm through a body, a leg through a chair, two hands at one height on one thing.
 - **A character says so in the file:** its node's `extras` have `"kind": "character"`. Then its lines and its fill can have colours of their own, and it is told from

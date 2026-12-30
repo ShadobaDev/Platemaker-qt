@@ -7,15 +7,19 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QStringList>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include <initializer_list>
+
 namespace {
 
 constexpr int k_width = 560;   //!< Of the window at first: a text's lines are easily read at it.
+constexpr qreal k_pictureRatio = 2;   //!< A picture's pixels for one of the window's, so that it is sharp on a dense screen.
 constexpr int k_apart = 22, k_within = 4;   //!< Between two resources, and between the lines of one.
 
 }  // namespace
@@ -30,6 +34,8 @@ ResourcesDialog::ResourcesDialog(const QList<Subject>& subjects, const QString& 
         auto* page = new QWidget;
         auto* rows = new QVBoxLayout(page);
         rows->setSpacing(k_apart);
+        auto* pictured = new QHBoxLayout;
+        rows->addLayout(pictured);
         for (const Resource& resource : subject.resources) {
             auto* title = new QLabel(resource.title);
             QFont bold  = title->font();
@@ -38,12 +44,6 @@ ResourcesDialog::ResourcesDialog(const QList<Subject>& subjects, const QString& 
             auto* about = new QLabel(resource.about);
             about->setWordWrap(true);
             about->setOpenExternalLinks(true);
-            QStringList names;
-            for (const File& file : resource.files)
-                names << file.name;
-            auto* files = new QLabel(names.join(QStringLiteral(", ")));
-            files->setWordWrap(true);
-            files->setEnabled(false);
             auto* save = new QPushButton(tr("Save…"));
             save->setObjectName(QStringLiteral("save-") + resource.id);
             save->setAutoDefault(false);
@@ -51,6 +51,22 @@ ResourcesDialog::ResourcesDialog(const QList<Subject>& subjects, const QString& 
 
             auto* told = new QVBoxLayout;
             told->setSpacing(k_within);
+            if (!resource.picture.isEmpty()) {
+                QPixmap image(resource.picture);
+                image.setDevicePixelRatio(k_pictureRatio);
+                auto* picture = new QLabel;
+                picture->setPixmap(image);
+                for (QWidget* part : std::initializer_list<QWidget*>{picture, title, about, save})
+                    told->addWidget(part, 0, Qt::AlignHCenter);
+                pictured->addLayout(told);
+                continue;
+            }
+            QStringList names;
+            for (const File& file : resource.files)
+                names << file.name;
+            auto* files = new QLabel(names.join(QStringLiteral(", ")));
+            files->setWordWrap(true);
+            files->setEnabled(false);
             told->addWidget(title);
             told->addWidget(about);
             told->addWidget(files);
@@ -59,6 +75,12 @@ ResourcesDialog::ResourcesDialog(const QList<Subject>& subjects, const QString& 
             row->addLayout(told, 1);
             row->addWidget(save, 0, Qt::AlignTop);
             rows->addLayout(row);
+        }
+        if (!subject.about.isEmpty()) {
+            auto* about = new QLabel(subject.about);
+            about->setWordWrap(true);
+            about->setOpenExternalLinks(true);
+            rows->addWidget(about);
         }
         rows->addStretch();
         tabs->addTab(page, subject.title);

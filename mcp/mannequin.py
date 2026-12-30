@@ -1,18 +1,18 @@
-"""A jointed mannequin for a 3D scene of Platemaker: a woman of 1.67 m to draw over, in any pose, with an artist's construction lines.
+"""Jointed mannequins for a 3D scene of Platemaker, to draw over: a woman, a man, a teenage girl and boy, a child, in any pose, with an artist's construction lines.
 For an AI assistant: import it beside scene_example, in Blender's Python too. As many people as you want, each a name of their own.
 
     from scene_example import *
     from mannequin import *
-    figure("Mara@sits", POSES["sits"], (1.7, 1.2), 0)                               # the floor under her hips, the way she faces
+    figure("Mara@sits", POSES["sits"], (1.7, 1.2), 0)                               # the floor under the hips, the way they face
     figure("Mara@waves", POSES["stands"] | {"upper arm r": {"side": 100}, "forearm r": {"bend": 70}} | grip("flat", "r"), (3.2, 1.2), -90)
-    figure("Tom@pours", POSES["stands"], (1.6, 1.8), 180, tall=1.8, contact={"hand l": around((1.6, 1.5, 1.09), .076)})
+    figure("Tom@pours", POSES["stands"], (1.6, 1.8), 180, body="man", contact={"hand l": around((1.6, 1.5, 1.09), .076)})
     save("kitchen.glb")
 
 Metres, z up; a way to face is a camera's yaw: 0 along y, 90 along x. A pose is angles in degrees, {joint: {angle: value}}; what is left out is 0, and
-all at 0 is standing straight, the arms down. A joint without its side, "thigh", is both. Left is hers. The joints and what a larger value does:
+all at 0 is standing straight, the arms down. A joint without its side, "thigh", is both. Left is the figure's own. Every body has the same joints, limits and grips. The joints and what a larger value does:
 
     pelvis              the whole body: bend, side, twist, all round. bend -90 lies on the back, 90 on the face
-    belly, chest, neck, head    bend ahead, side to her left, twist to her left. Share a deep bend among them
+    belly, chest, neck, head    bend ahead, side to their left, twist to their left. Share a deep bend among them
     shoulder            raise, forward. The arm goes along
     upper arm           bend ahead and up, side away from the body, twist outward. Straight up: bend 170
     forearm             bend, twist: 0 the palm faces the thigh, 90 ahead, -80 behind
@@ -21,13 +21,13 @@ all at 0 is standing straight, the arms down. A joint without its side, "thigh",
     foot, toes          bend: the foot points its toes, the toes lift. A flat sole: foot = thigh - shin, with the pelvis upright
     fingers             by grip(name): relaxed (what they do when nothing is said), flat, fist, points, holds, grips
 
-mannequin.json has the limits. python mannequin.py <folder>/poses.glb writes every pose there is, a version each."""
+mannequin-woman.json has the limits. python mannequin.py <folder>/poses.glb writes every pose there is, a version each."""
 import functools, json, math, pathlib, sys
 from scene_example import add, cross, extras, piece, read_glb, save, sub, unit
 
-__all__ = ["figure", "POSES", "grip", "around", "against", "kept"]
+__all__ = ["figure", "POSES", "grip", "around", "against", "kept", "BODIES"]
 HERE = pathlib.Path(__file__).resolve().parent
-HEIGHT = 1.67             # metres, as the model is
+BODIES = ("woman", "man", "teen girl", "teen boy", "child")
 HANDS_UNDER = .03         # metres a hanging hand may be under the floor before it is an error
 
 def plus(*v): return tuple(map(sum, zip(*v)))
@@ -42,17 +42,30 @@ def rotate(q, v):
 def turn(axis, degrees): h = math.radians(degrees) / 2; return (*by(axis, math.sin(h)), math.cos(h))
 STILL = (0, 0, 0, 1)
 
-# Inside, all is in the model's own axes: x to her left, y up, z ahead, the soles at y 0. Only figure() knows of the scene.
-_told = json.loads((HERE / "mannequin.json").read_text(encoding="utf-8")); JOINTS, GRIPS = _told["joints"], _told["grips"]
+# Inside, all is in the model's own axes: x to their left, y up, z ahead, the soles at y 0. Only figure() knows of the scene.
 
-def model():
-    """Where each part's joint is from its parent's, and the part's pieces: triangles of three (corner, normal)."""
-    g, values = read_glb(HERE / "mannequin.glb")
+@functools.lru_cache(None)
+def model(body):
+    """What wear() puts on: the measures of a body, where each part's joint is from its parent's, and the part's pieces, triangles of three (corner, normal)."""
+    if body not in BODIES: raise ValueError(f"no body {body!r}, but {', '.join(BODIES)}")
+    file = HERE / f"mannequin-{body.replace(' ', '-')}"
+    told, (g, values) = json.loads(file.with_suffix(".json").read_text(encoding="utf-8")), read_glb(file.with_suffix(".glb"))
     def triangles(p): c = list(zip(*(values(p["attributes"][k], {5126: "3f"}) for k in ("POSITION", "NORMAL")))); return list(zip(c[0::3], c[1::3], c[2::3]))
-    parts = {n["name"]: n for n in g["nodes"] if n["name"] in JOINTS}
-    return {k: n["translation"] for k, n in parts.items()}, {k: [triangles(p) for p in g["meshes"][n["mesh"]]["primitives"]] for k, n in parts.items()}
-OFFSET, PIECES = model()
-CORNERS = {part: list({p for t in (t for p in pieces for t in p) for p, _ in t}) for part, pieces in PIECES.items()}
+    parts = {n["name"]: n for n in g["nodes"] if n["name"] in told["joints"]}
+    pieces = {k: [triangles(p) for p in g["meshes"][n["mesh"]]["primitives"]] for k, n in parts.items()}
+    return told, {k: n["translation"] for k, n in parts.items()}, pieces, {part: list({p for t in (t for p in ps for t in p) for p, _ in t}) for part, ps in pieces.items()}
+
+def wear(body):
+    """All below works on one body at a time: this one, from now on."""
+    global BODY, HEIGHT, JOINTS, GRIPS, OFFSET, PIECES, CORNERS, PALM, WRIST, FORE, CLOSES, SPREADS, INWARD, THUMBWARD
+    told, OFFSET, PIECES, CORNERS = model(body)
+    BODY, HEIGHT, JOINTS, GRIPS = body, told["height"], told["joints"], told["grips"]
+    hand = math.hypot(*OFFSET["middle 1 l"])
+    PALM, WRIST = .778 * hand, .243 * hand                                   # from the wrist to the middle of the palm, and to where the palm begins
+    FORE = unit(OFFSET["hand l"])                                            # of the left hand: to the fingers,
+    CLOSES, SPREADS = (a["axis"] for a in JOINTS["hand l"]["angles"])
+    INWARD, THUMBWARD = cross(CLOSES, FORE), by(CLOSES, -1)                  # out of the palm, and from the little finger to the thumb
+wear("woman")
 
 def both(angles):
     """Every joint with its side, each angle known and within its limits, or a ValueError that says what is allowed."""
@@ -119,7 +132,7 @@ def frames(angles):
     return out
 
 def follow(part, angles):
-    """A buttock goes with its thigh as she sits down: not at all up to one angle, wholly at another."""
+    """A buttock goes with its thigh as they sit down: not at all up to one angle, wholly at another."""
     if not (f := JOINTS[part].get("follows")): return STILL, (1, 1, 1)
     t = min(max((angles.get(f["joint"], {}).get(f["angle"], 0) - f["from"]) / (f["to"] - f["from"]), 0), 1); t = t * t * (3 - 2 * t)
     return turn(f["axis"], f["turn"] * t), tuple(1 + (c - 1) * t for c in f["scale"])
@@ -140,11 +153,6 @@ LIMBS = {"hand": (("shoulder", "raise"), ("shoulder", "forward"), ("upper arm", 
 WAYS = 24                       # it may take hold from so many sides; the one that bends the limb least is taken
 MISS, ASLANT = .003, 6          # metres and degrees it may be off and still touch
 FACING, HOME = .12, .00025      # what a turn counts beside a metre; how strongly the limb stays near the pose it had, for a degree
-PALM, WRIST = .080, .025        # metres from the wrist to the middle of the palm, and to where the palm begins
-
-FORE = unit(OFFSET["hand l"])                                                # of the left hand: to the fingers,
-CLOSES, SPREADS = (a["axis"] for a in JOINTS["hand l"]["angles"])
-INWARD, THUMBWARD = cross(CLOSES, FORE), by(CLOSES, -1)                      # out of the palm, and from the little finger to the thumb
 FINGERS = ("index", "middle", "ring", "little")
 
 def in_hand(part, angles):
@@ -160,7 +168,7 @@ def lies_on(radius):
     return max(i + math.sqrt(radius**2 - (f - PALM)**2) for f, i in palm if abs(f - PALM) < radius)
 
 @functools.lru_cache(None)
-def wrapped(radius):
+def wrapped(body, radius):      # body: the one worn, for the cache alone
     """The left fingers' angles round a cylinder: a finger's three joints close together, and each stops where it touches."""
     out, angles, step, rate = lies_on(radius), {}, .5, (1, .9, .6)
     def gap(part, angles): return min(math.hypot(f - PALM, i - out) for f, i in in_hand(part, angles)) - radius
@@ -237,7 +245,7 @@ def reach(angles, limb, touch):
             elif (damp := damp * 5) > 1e3: break
         return fails(e), sum((x - h) ** 2 for x, h in zip(now, home)), *wrong(e), now
     short, _, miss, aslant, found = min(close(2 * math.pi * k / WAYS) for k in range(WAYS))
-    if short > 1: raise ValueError(f"{limb} cannot get there: {miss * 100:.1f} cm off and {aslant:.0f} degrees aslant at best. Let her stand nearer, turn, bend or lean, or let her touch it elsewhere")
+    if short > 1: raise ValueError(f"{limb} cannot get there: {miss * 100:.1f} cm off and {aslant:.0f} degrees aslant at best. Let them stand nearer, turn, bend or lean, or touch it elsewhere")
     return {part: {n: round(v, 2) for n, v in given_.items()} for part, given_ in put(found).items()}
 
 # --- A figure in the scene ---
@@ -246,19 +254,21 @@ def limb_of(part):
     while part and part[:-2] not in ("shoulder", "thigh"): part = JOINTS[part]["parent"]
     return part and {"shoulder": "hand", "thigh": "foot"}[part[:-2]] + part[-2:]
 
-def figure(name, pose, at, faces=0, tall=HEIGHT, contact=None, hips=None):
+def figure(name, pose, at, faces=0, tall=None, contact=None, hips=None, body="woman"):
     """Adds the thing name, somebody in a pose, and returns where the middle of each part is: ["head"] is what a camera looks at.
+    body: one of BODIES; tall: metres, when not the body's own 1.67, 1.80, 1.60, 1.70 and 1.22. It scales the whole body: a taller child is no teenager.
     at: x, y of the floor under their hips, or x, y, z where the floor is not at 0. They are set down on what of the body and legs is lowest; hips: the height
     of the hips above the floor instead, for somebody who hangs, jumps or sits on a ledge.
     contact: {"hand l": around(...), "hand r": against(...), "foot r": "floor"}: the limb is bent until it touches, beginning as the pose has it. Places are the
     scene's; "floor" is where the limb is, straight down."""
+    wear(body); tall = tall or HEIGHT
     angles, contact, size = both(pose), contact or {}, tall / HEIGHT; x, y, floor = (*at, 0)[:3]
     s, c = math.sin(math.radians(faces)), math.cos(math.radians(faces)); left, ahead = (-c, s, 0), (s, c, 0)
     if wrong := [k for k in contact if k not in ("hand l", "hand r", "foot l", "foot r") or k[:4] == "foot" and "around" in contact[k]]:
         raise ValueError(f"contact: {wrong[0]!r}, but hand l and hand r, around or against something, and foot l and foot r, against")
     def corners(part, where): (q, o), (q2, scale) = where[part], follow(part, angles); return [plus(o, rotate(q, rotate(q2, tuple(map(float.__mul__, map(float, scale), p))))) for p in CORNERS[part]]
     where = frames(angles)
-    hang = ["hand l", "hand r", *contact]            # she does not stand on these; with a contact for both feet it is the pose that tells her height
+    hang = ["hand l", "hand r", *contact]            # nobody stands on these; with a contact for both feet it is the pose that tells the height
     if {"foot l", "foot r"} <= set(contact): hang = hang[:2]
     lift = hips / size - where["pelvis"][1][1] if hips is not None else -min(p[1] for part in JOINTS if limb_of(part) not in hang for p in corners(part, where))
     def way(v): return dot(v, left), v[2], dot(v, ahead)
@@ -270,8 +280,8 @@ def figure(name, pose, at, faces=0, tall=HEIGHT, contact=None, hips=None):
         round_ = "around" in touch
         mine = {"around": inside(touch["around"]), "radius": touch["radius"] / size, "axis": way(touch["axis"])} if round_ else {"against": inside(touch["against"]), "into": way(touch["into"])}
         angles |= reach(angles, limb, mine)
-        if limb[:4] == "hand": fingers |= {part[:-1] + limb[-1]: a for part, a in wrapped(round(mine["radius"], 4)).items()} if round_ else grip("flat", limb[-1])
-    kept_ = {"kind": "character", "pose": angles, "at": [x, y, floor], "faces": faces, "tall": tall, "contact": contact}
+        if limb[:4] == "hand": fingers |= {part[:-1] + limb[-1]: a for part, a in wrapped(BODY, round(mine["radius"], 4)).items()} if round_ else grip("flat", limb[-1])
+    kept_ = {"kind": "character", "pose": angles, "at": [x, y, floor], "faces": faces, "tall": tall, "body": body, "contact": contact}
     if hips is not None or any(k[:4] == "foot" for k in contact): kept_["hips"] = (where["pelvis"][1][1] + lift) * size
     angles = fingers | angles; where, middles = frames(angles), {}
     for part, pieces in PIECES.items():

@@ -82,6 +82,11 @@
   <qresource prefix="/mcp">
     <file alias="tools.json">../mcp/tools.json</file>
     <file alias="scene-guide.md">../mcp/scene-guide.md</file>
+    <file alias="mannequin-woman.png">../mcp/mannequin-woman.png</file>
+    <file alias="mannequin-man.png">../mcp/mannequin-man.png</file>
+    <file alias="mannequin-teen-girl.png">../mcp/mannequin-teen-girl.png</file>
+    <file alias="mannequin-teen-boy.png">../mcp/mannequin-teen-boy.png</file>
+    <file alias="mannequin-child.png">../mcp/mannequin-child.png</file>
   </qresource>
   <qresource prefix="/">
     <file alias="style.qss">style.qss</file>

@@ -13,4 +13,5 @@ publish it in a package: "It's CC0 so yes, you can do whatever you want with it 
 
 Changed: taken apart into the segments of the fingers, scaled and turned to the arms.
 
-CC0 asks for no credit. The name is given so that the source can be found again. All other parts of the mannequin are Platemaker's own.
+CC0 asks for no credit. The name is given so that the source can be found again. All other parts of the mannequin are Platemaker's own, and CC0
+as well: LICENCE-mannequins.txt.

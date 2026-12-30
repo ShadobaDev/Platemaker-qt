@@ -1,0 +1,12 @@
+Platemaker's mannequins: mannequin-<body>.glb, mannequin-<body>.json and mannequin-<body>.png, for the bodies woman, man, teen-girl,
+teen-boy and child.
+
+Licence: CC0 1.0 Universal, public domain dedication: https://creativecommons.org/publicdomain/zero/1.0/
+
+To the extent possible under law, ShadobaDev has waived all copyright and related or neighbouring rights to these files. Use them for
+anything, commercially too, changed or not: in drawings, scenes, games, packages of models. No credit is needed.
+
+Their hands and feet are from a CC0 model by burning_barb: LICENCE-hands-and-feet.txt.
+
+This is for the models alone. The scripts that make and pose them (body.py, skeleton.py, mannequin.py) are part of Platemaker, under the
+GNU General Public License v3.0.

@@ -14,6 +14,8 @@
 /**
  * \brief A tab for each subject, and on it each resource with what it is for and a *Save…* of its own.
  *
+ * Resources with a picture stand side by side, to be compared; the others under one another.
+ *
  * What there is, is its opener's to say. One file is saved under a name the person chooses; several, which need each other,
  * into a folder.
  */
@@ -32,11 +34,13 @@ public:
         QString     title;
         QString     about;   //!< What it is for; links may be in it.
         QList<File> files;
+        QString     picture;   //!< Of twice the size it is shown in; empty for none.
     };
     struct Subject
     {
         QString         title;
         QList<Resource> resources;
+        QString         about;   //!< Of all of them, under them; links may be in it. Empty for none.
     };
 
     //! Saving begins in the folder @p folder.

@@ -4,7 +4,7 @@
 
 Platemaker now goes with a chapter from its script and storyboard to the files you upload.
 
-Requires libplatemaker **0.7.3**.
+Requires libplatemaker **0.7.4**.
 
 ### Added
 
@@ -47,6 +47,7 @@ Requires libplatemaker **0.7.3**.
   their configuration file. It now says where in the app to find it, and that its Code tab needs only Claude Code's command.
 - **A project's tile says *Out of date* when it is.** After a change of its profiles or of its pages' order it still said
   *Rendered*.
+- **A project's tile shows all its first pages.** On Windows one could be missing when several projects use the same page.
 - **An AI assistant's bar is as wide as its window.** On a small dialog it reached past the edge. Only the main window's now says who
   is in control.
 

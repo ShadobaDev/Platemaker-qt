@@ -2,7 +2,7 @@
   "SPDXID" : "SPDXRef-DOCUMENT",
   "creationInfo" : 
   {
-    "created" : "2026-12-28T17:48:44Z",
+    "created" : "2026-12-30T17:59:26Z",
     "creators" : 
     [
       "Person: Bartlomiej Mucha (shadobadev@gmail.com)",
@@ -10,7 +10,7 @@
     ]
   },
   "dataLicense" : "CC0-1.0",
-  "documentNamespace" : "https://github.com/ShadobaDev/Platemaker-qt/spdx/Platemaker-2.0.0-20261230110011",
+  "documentNamespace" : "https://github.com/ShadobaDev/Platemaker-qt/spdx/Platemaker-2.0.0-20261230180239",
   "name" : "Platemaker-2.0.0",
   "packages" : 
   [
@@ -22,7 +22,7 @@
       [
         {
           "referenceCategory" : "PACKAGE-MANAGER",
-          "referenceLocator" : "pkg:github/ShadobaDev/PlateMaker@0.7.3",
+          "referenceLocator" : "pkg:github/ShadobaDev/PlateMaker@0.7.4",
           "referenceType" : "purl"
         }
       ],
@@ -31,7 +31,7 @@
       "licenseDeclared" : "LGPL-3.0-or-later",
       "name" : "libplatemaker",
       "supplier" : "Person: Bartlomiej Mucha (shadobadev@gmail.com)",
-      "versionInfo" : "0.7.3"
+      "versionInfo" : "0.7.4"
     },
     {
       "SPDXID" : "SPDXRef-Package-libvips",

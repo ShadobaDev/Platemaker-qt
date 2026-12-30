@@ -9,6 +9,7 @@
 #include "glb_builder.hpp"
 
 #include <QColor>
+#include <QPainter>
 
 #include <algorithm>
 #include <cmath>
@@ -330,12 +331,69 @@ TEST(SceneColours, EachIsDrawnInItsOwn)
     setGuideColours(d, Qt::black, Qt::black);
     EXPECT_TRUE(d.characters.isEmpty() && d.chapter.isEmpty());
     Script::setValue(d.pages[0].meta, Script::k_cut, QStringLiteral("30%"), 0);
-    const SceneLayer layer = sceneLayerOf(d, layOut(d)[0], pagesOf(d)[0], {}, nullptr);
+    const SceneLayer layer = sceneLayerOf(d, layOut(d)[0], pagesOf(d)[0], {}, nullptr, true);
     EXPECT_EQ(layer.image.size(), layer.place.size());
     EXPECT_EQ(layer.image.pixel(5, 5), qRgb(0xdf, 0xe8, 0xf0));
     EXPECT_EQ(std::ranges::count(layer.mask, 255), qsizetype(layer.mask.size()));
     setBackground(d.pages[0].texts[0], {});
     EXPECT_TRUE(Script::valueOf(d.pages[0].texts[0].meta, Script::k_background).isEmpty());
+}
+
+/**
+ * \brief The characters apart, laid on the place, are the whole picture, their shadow on the place with them; the place alone is as
+ *        if nobody were there. With nobody to see there is one picture.
+ */
+TEST(SceneColours, TheCharactersComeApart)
+{
+    GlbBuilder b;   // from a little above: a person on a floor, behind a low table
+    b.box("floor", {-9, 0, -2.1f}, {9, 20, -2});
+    b.box("table", {-2, 3, -2}, {2, 3.2f, -1.2f});
+    b.box("Mara", {-.5f, 5, -2}, {.5f, 5.4f, 0});
+    const Bytes      bytes = b.write();
+    const QByteArray plain(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())), marked = withCharacter(plain, "Mara", true);
+    const auto       read  = [](const QByteArray& glb) { return glbsketch::Scene::read(std::as_bytes(std::span(glb.constData(), std::size_t(glb.size())))); };
+    const auto       model = read(marked);
+    glbsketch::Shot  shot;
+    shot.camera.pitch = -20;
+    shot.light.lamp   = false;
+    shot.light.sunYaw = 120;
+    SceneLook look{.grid = .5, .colours = {.place = "#0000ff", .people = {{"Mara", "#ff0000", "#00ff00"}}}, .clear = true};
+    const auto picture = [&](const glbsketch::Shot& seen) { return pictureOf(seen, model, {0, 0, 1, 1}, {1, 1}, 400, look); };
+    const auto parted  = [&](const glbsketch::Shot& seen) { return partedPictureOf(seen, model, {0, 0, 1, 1}, {1, 1}, 400, look); };
+    glbsketch::Shot nobody = shot;
+    nobody.hidden          = {"Mara"};
+
+    const Parted both = parted(shot);
+    ASSERT_EQ(both.characters.size(), both.place.size());
+    EXPECT_EQ(both.place, picture(nobody));
+    look.clear = false;
+    QImage laid = parted(shot).place.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    {
+        QPainter painter(&laid);
+        painter.drawImage(0, 0, both.characters);
+    }
+    const QImage  whole    = picture(shot), bare = picture(nobody);
+    constexpr int k_shades = 3;   // rounding, twice
+    int           unlike = 0, hers = 0, shadow = 0;
+    for (int y = 0; y < whole.height(); ++y)
+        for (int x = 0; x < whole.width(); ++x) {
+            const QRgb a = laid.pixel(x, y), c = whole.pixel(x, y);
+            unlike += std::max({std::abs(qRed(a) - qRed(c)), std::abs(qGreen(a) - qGreen(c)), std::abs(qBlue(a) - qBlue(c))}) > k_shades;
+            const QRgb own = both.characters.pixel(x, y);
+            hers += qAlpha(own) == 255 && qGreen(own) > 0;
+            shadow += qAlpha(own) > 0 && qAlpha(own) < 128 && qBlue(own) > 0 && qRed(own) == 0 && bare.pixel(x, y) != c;
+        }
+    EXPECT_LT(unlike, whole.width() * whole.height() / 1000) << "only where her line crosses one of the place";
+    EXPECT_GT(hers, 500);
+    EXPECT_GT(shadow, 200) << "on the floor, in the place's colour";
+    EXPECT_EQ(qAlpha(both.characters.pixel(200, 380)), 0) << "the table and the floor before her are the place's";
+
+    look.clear = true;
+    EXPECT_TRUE(parted(nobody).characters.isNull());
+    EXPECT_EQ(parted(nobody).place, picture(nobody));
+    const auto one = read(plain);
+    EXPECT_TRUE(partedPictureOf(shot, one, {0, 0, 1, 1}, {1, 1}, 400, look).characters.isNull());
+    EXPECT_TRUE(partedPictureOf(shot, one, {}, {1, 1}, 400, look).place.isNull());
 }
 
 /**
@@ -359,7 +417,7 @@ TEST(PageFiles, ASceneGoesOnRoundItsFrame)
     };
     const Script::Document d     = chapter("straight", "40");
     const Page             page  = pagesOf(d)[0];
-    const SceneLayer       layer = sceneLayerOf(d, layOut(d)[0], page, shape, &model);
+    const SceneLayer       layer = sceneLayerOf(d, layOut(d)[0], page, shape, &model, false);
     const QRect            frame(300 + 160, 300 + 320, 800, 800);   // 10 % and 20 % of 1600, inside the margins
     EXPECT_EQ(layer.place, frame.adjusted(-400, -400, 400, 400)) << "half of the frame's side, all round";
     ASSERT_EQ(layer.image.size(), layer.place.size());
@@ -393,13 +451,13 @@ TEST(PageFiles, ASceneGoesOnRoundItsFrame)
     Script::Document covered = d;   // a frame over its lower half
     Script::Text&    other   = covered.pages[0].texts.emplace_back(Script::Text{{}, {}, true});
     setFrame(other, {.gap = -0.25, .left = 0.0, .width = 1.0, .height = 0.5});
-    const auto shownRows = [&] { return std::ranges::count(sceneLayerOf(covered, layOut(covered)[0], pagesOf(covered)[0], shape, &model).mask, 255) / frame.width(); };
+    const auto shownRows = [&] { return std::ranges::count(sceneLayerOf(covered, layOut(covered)[0], pagesOf(covered)[0], shape, &model, false).mask, 255) / frame.width(); };
     EXPECT_EQ(shownRows(), frame.height() / 2);
     restack(covered, 0, true, true);
     EXPECT_EQ(shownRows(), frame.height());
 
     const Script::Document round = chapter("fisheye", "330");
-    const QRect            less  = sceneLayerOf(round, layOut(round)[0], page, shape, &model).place;
+    const QRect            less  = sceneLayerOf(round, layOut(round)[0], page, shape, &model, false).place;
     EXPECT_TRUE(less.contains(frame) && less.width() < layer.place.width());
 
     const auto told = [&](const QStringList& unread) {   // what is drawn low in the frame, where its description is

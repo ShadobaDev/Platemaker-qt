@@ -332,8 +332,7 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   - Later: posing the mannequin in Platemaker itself, a panel keeping the joints it changes (the scene's file has the angles already);
     more bodies, a man's first, on the same skeleton (`mcp/mannequin-source`).
   - To try again with a small model: whether `scene_guide`, which now begins panel by panel, gets it a pose for each panel and cameras that hit.
-  - Later, to be explored: a panel's lines and its shadow on layers of their own in the PSD, usable in the drawing as they are;
-    richer backgrounds than simple solids, and which of the tools makes them best.
+  - Later, to be explored: richer backgrounds than simple solids, and which of the tools makes them best.
 
 ## MAJOR — next: 2.0.0
 

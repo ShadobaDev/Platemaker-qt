@@ -51,7 +51,8 @@ public:
 signals:
     void edited(const Script::Document& script, const QString& undoText);
     void createRequested();   //!< The author asked for a script for a project that has none.
-    void filesRequested(const QList<int>& pages);   //!< The PSD files of these pages are to be made.
+    //! The PSD files of these pages are to be made, @p apart as StoryboardColumn's.
+    void filesRequested(const QList<int>& pages, bool apart);
     void folderRequested();                         //!< The folder they are in is to be opened.
     //! The thing @p thing of the scene @p file is to be a character, or none any more: Storyboard::withCharacter().
     void characterRequested(const QString& file, const QString& thing, bool is);

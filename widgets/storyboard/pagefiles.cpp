@@ -284,7 +284,8 @@ QImage guideOf(const Script::Document& script, const Page& page, const Shape& sh
     return image;
 }
 
-SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape, const glbsketch::Scene* model)
+SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape, const glbsketch::Scene* model,
+                        bool apart)
 {
     const Script::Text& panel  = script.pages[placed.page].texts[placed.text];
     const QRectF        area   = areaOf(panel);
@@ -303,11 +304,19 @@ SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, co
             if (round == 0 || behind(shot, behindIt, size).fits)
                 break;
         }
-        out.image = pictureOf(shot, *model, behindIt, size, out.place.width(),
-                              {.grid = gridOf(panel.scene), .line = k_sceneLine * shape.width, .colours = colours, .clear = true});
-        if (out.image.size() != out.place.size())   // too large to be drawn at once
-            out.image = out.image.scaled(out.place.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        out.image.convertTo(QImage::Format_RGBA8888);
+        const SceneLook look{.grid = gridOf(panel.scene), .line = k_sceneLine * shape.width, .colours = colours, .clear = true};
+        Parted          parted;
+        if (apart)
+            parted = partedPictureOf(shot, *model, behindIt, size, out.place.width(), look);
+        else
+            parted.place = pictureOf(shot, *model, behindIt, size, out.place.width(), look);
+        for (const auto& [from, to] : {std::pair{&parted.place, &out.image}, {&parted.characters, &out.characters}}) {
+            if (from->isNull())
+                continue;
+            *to = from->size() == out.place.size() ? *from   // else it was too large to be drawn at once
+                                                   : from->scaled(out.place.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            to->convertTo(QImage::Format_RGBA8888);
+        }
     } else {
         out.place = frame;
         out.image = QImage(frame.size(), QImage::Format_RGBA8888);

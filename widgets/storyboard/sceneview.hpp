@@ -75,4 +75,14 @@ struct SceneLook
 [[nodiscard]] QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width,
                                const SceneLook& look, std::stop_token stop = {});
 
+//! A picture in two, to be laid one on the other.
+struct Parted
+{
+    QImage place;        //!< As it is with nobody there, whole, on the panel's background.
+    QImage characters;   //!< What is seen of them, and the shadow they throw, on nothing. Null when there is nobody to see.
+};
+//! pictureOf() with the characters apart. A character that is not filled has the place's lines through it.
+[[nodiscard]] Parted partedPictureOf(glbsketch::Shot shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width,
+                                     const SceneLook& look);
+
 }  // namespace Storyboard

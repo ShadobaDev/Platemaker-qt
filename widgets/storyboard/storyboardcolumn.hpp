@@ -57,7 +57,8 @@ signals:
     void zoomPicked(double zoom);
     void fitRequested();
     void pagePicked(int page);   //!< Of Storyboard::pagesOf().
-    void filesRequested(const QList<int>& pages);   //!< The ticked ones' are to be made.
+    //! The ticked ones' are to be made, @p apart with the scenes' characters on layers of their own.
+    void filesRequested(const QList<int>& pages, bool apart);
     void folderRequested();
     void limitsChanged();        //!< tallest() may be another.
 
@@ -110,5 +111,6 @@ private:
     QPushButton *       m_cutButton, *m_remove;
     QLabel*             m_says;
     QTreeWidget*        m_pages;
+    QCheckBox*          m_apart;
     QPushButton *       m_make, *m_folder;
 };

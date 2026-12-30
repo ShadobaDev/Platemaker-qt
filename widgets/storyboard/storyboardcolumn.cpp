@@ -44,7 +44,8 @@ constexpr int k_minZoom = 5, k_maxZoom = 200, k_zoomBarMax = 100, k_zoomStep = 5
 
 // Where the author's choices are remembered.
 const QString k_gapsKey(QStringLiteral("storyboard/gapChange")), k_endGapKey(QStringLiteral("storyboard/endGap")), k_sideKey(QStringLiteral("storyboard/longestSide")),
-    k_megapixelsKey(QStringLiteral("storyboard/megapixels")), k_openKey(QStringLiteral("storyboard/open/"));
+    k_megapixelsKey(QStringLiteral("storyboard/megapixels")), k_openKey(QStringLiteral("storyboard/open/")),
+    k_apartKey(QStringLiteral("storyboard/charactersApart"));
 
 QString pixels(int n)
 {
@@ -348,7 +349,12 @@ QWidget* StoryboardColumn::pagesPart()
     m_make->setProperty("primary", true);
     m_make->setToolTip(tr("A PSD for each ticked page, to draw on: the canvas with its margins, the panels on a layer of their "
                           "own, Guide, and each 3D scene on one. A size with no canvas profile gets one."));
-    connect(m_make, &QPushButton::clicked, this, [this] { emit filesRequested(ticked()); });
+    connect(m_make, &QPushButton::clicked, this, [this] { emit filesRequested(ticked(), m_apart->isChecked()); });
+    m_apart = new QCheckBox(tr("Characters on a layer of their own"));
+    m_apart->setObjectName(QStringLiteral("storyboardCharactersApart"));
+    m_apart->setToolTip(tr("Over each scene, with the shadow they throw: hide them, and the place is there whole. A drawing program may take fewer layers on a large page."));
+    m_apart->setChecked(QSettings().value(k_apartKey, true).toBool());
+    connect(m_apart, &QCheckBox::toggled, this, [](bool on) { QSettings().setValue(k_apartKey, on); });
     m_folder = new QPushButton(tr("Open folder"));
     m_folder->setObjectName(QStringLiteral("storyboardOpenFolder"));
     connect(m_folder, &QPushButton::clicked, this, &StoryboardColumn::folderRequested);
@@ -367,6 +373,7 @@ QWidget* StoryboardColumn::pagesPart()
     rows->addLayout(buttons);
     rows->addWidget(m_says);
     rows->addWidget(m_pages, 1);
+    rows->addWidget(m_apart);
     rows->addLayout(files);
     return part;
 }

@@ -1125,7 +1125,7 @@ private:
      * A file is written over only while it is as Platemaker made it; else the new one goes beside it, and the author is
      * told. The files stay when the step is undone, as a template does.
      */
-    void makePageFiles(const QString &projectUid, const QList<int> &wanted);
+    void makePageFiles(const QString &projectUid, const QList<int> &wanted, bool apart);
     //! The ids of the canvas profiles left from storyboards cut otherwise since (Storyboard::isLeftOver()), a project's first
     //! never among them. None while a script cannot be read: what it needs is not known.
     [[nodiscard]] QStringList unusedCanvasProfiles() const;

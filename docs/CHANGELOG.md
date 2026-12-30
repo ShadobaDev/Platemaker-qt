@@ -16,7 +16,7 @@ Requires libplatemaker **0.7.3**.
   balloon made from the script goes into the frame of its panel.
 - **A PSD to draw on for each page of the storyboard.** **Make PSD files** writes them beside the workspace: the canvas with its margins,
   and the panels' frames on a layer of their own, *Guide*. A panel's 3D scene is a layer too, larger than its frame, under a mask that can
-  be switched off. A page of a new size gets its canvas profile. The list of
+  be switched off, and its characters are another, so that the place behind them is whole. A page of a new size gets its canvas profile. The list of
   pages says which files are outdated and why, and a file changed in another program is never written over. **Remove unused…** in **Profiles → Manage profiles** clears away the
   profiles and files another cut left behind.
 - **3D scenes in the storyboard's frames, to draw over.** **Add scene…** takes a GLB file, and the panel shows it as lines and shadow,

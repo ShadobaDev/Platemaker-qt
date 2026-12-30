@@ -199,7 +199,7 @@ QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document
     return files;
 }
 
-void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &wanted)
+void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &wanted, bool apart)
 {
     const int idx = projectIndexForUid(projectUid);
     if (idx < 0)
@@ -286,9 +286,13 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
                     const Script::Scene &scene = panel.scene;
                     const QString        name  = scene.file();
                     const auto           lay   = [&](const glbsketch::Scene *model) {
-                        const Storyboard::SceneLayer &made = pictures.emplace_back(Storyboard::sceneLayerOf(script, placed[p], pages[job.page], shape, model));
-                        layers.push_back({tr("Scene %1").arg(p + 1).toStdString(), made.place.left(), made.place.top(), made.place.width(), made.place.height(),
-                                          made.image.constBits(), 1.0, made.mask.data()});
+                        const Storyboard::SceneLayer &made = pictures.emplace_back(Storyboard::sceneLayerOf(script, placed[p], pages[job.page], shape, model, apart));
+                        const auto on = [&](const QString &layer, const QImage &image) {
+                            layers.push_back({layer.toStdString(), made.place.left(), made.place.top(), made.place.width(), made.place.height(), image.constBits(), 1.0, made.mask.data()});
+                        };
+                        on(tr("Scene %1").arg(p + 1), made.image);
+                        if (!made.characters.isNull())
+                            on(tr("Characters %1").arg(p + 1), made.characters);
                     };
                     const bool behind = Storyboard::coloursOf(script, &panel).background.isValid();
                     if (name.isEmpty()) {

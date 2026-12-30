@@ -215,11 +215,24 @@ Behind behind(const glbsketch::Shot& shot, const QRectF& area, QSizeF frame)
     return out;
 }
 
-QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width, const SceneLook& look,
-                 std::stop_token stop)
+namespace {
+
+//! A shot drawn, and where in it the frame's picture lies.
+struct Sheet
+{
+    glbsketch::Drawing drawing;
+    int                left = 0, top = 0;
+    QSize              size;
+
+    [[nodiscard]] std::size_t at(int x, int y) const { return std::size_t(top + y) * std::size_t(drawing.width) + std::size_t(left + x); }
+};
+
+//! @p shot drawn for pictureOf(), @p characters told from the rest; nothing when there is nothing to draw, or @p stop asked.
+std::optional<Sheet> drawn(const glbsketch::Shot& shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width, const SceneLook& look,
+                           const QStringList& characters, std::stop_token stop)
 {
     if (area.isEmpty() || frame.isEmpty() || width < 1)
-        return {};
+        return std::nullopt;
     const Behind whole = behind(shot, area, frame);
     const double scale = std::min(width / frame.width(), std::sqrt(k_mostPixels / (whole.size.width() * whole.size.height())));   // pixels to the strip's width
     const auto   pixels = [scale](double measure) { return std::max(1, int(std::lround(measure * scale))); };
@@ -232,42 +245,103 @@ QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, con
     if (options.grid)
         options.gridEvery = float(look.grid);
     options.line     = std::max(k_thinnest, float(look.line > 0.0 ? look.line : k_lineShare * frame.width() * scale));
-    const QStringList characters = charactersOf(model).mid(0, k_mostCharacters);
     for (const QString& name : characters)
         options.subjects.push_back(name.toStdString());
-    const auto drawing = glbsketch::draw(model, whole.shot, options, std::move(stop));
+    auto drawing = glbsketch::draw(model, whole.shot, options, std::move(stop));
     if (!drawing)
-        return {};
+        return std::nullopt;
+    const QSize size(std::min(pixels(frame.width()), options.width), std::min(pixels(frame.height()), options.height));
+    return Sheet{std::move(*drawing), std::clamp(int(std::lround(whole.frame.x() * scale)), 0, options.width - size.width()),
+                 std::clamp(int(std::lround(whole.frame.y() * scale)), 0, options.height - size.height()), size};
+}
 
-    // By whose a pixel is: 0 the place's, then the characters'.
-    std::vector<QRgb>                line{look.colours.place.rgb()};
-    std::vector<std::optional<QRgb>> fill{std::nullopt};
-    for (const QString& name : characters) {
-        const Colours::Person person = look.colours.personOf(name);
-        line.push_back(person.line.rgb());
-        fill.push_back(person.fill.isValid() ? std::optional(person.fill.rgb()) : std::nullopt);
+//! What a pixel is drawn with, by whose it is: 0 the place's, then the characters'.
+struct Inks
+{
+    std::vector<QRgb>                line;
+    std::vector<std::optional<QRgb>> fill;
+
+    Inks(const Colours& colours, const QStringList& characters) : line{colours.place.rgb()}, fill{std::nullopt}
+    {
+        for (const QString& name : characters) {
+            const Colours::Person person = colours.personOf(name);
+            line.push_back(person.line.rgb());
+            fill.push_back(person.fill.isValid() ? std::optional(person.fill.rgb()) : std::nullopt);
+        }
     }
+};
+
+int shareOf(std::uint8_t part, double share) { return int(std::lround(part * share)); }
+
+QImage painted(const Sheet& sheet, const SceneLook& look, const Inks& inks)
+{
+    const glbsketch::Drawing& d = sheet.drawing;
     const QRgb ground = look.colours.background.isValid() ? look.colours.background.rgb() : look.clear ? qRgba(0, 0, 0, 0) : qRgb(255, 255, 255);
-    QImage     image(std::min(pixels(frame.width()), options.width), std::min(pixels(frame.height()), options.height),
-                     qAlpha(ground) < 255 ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
-    const int  left = std::clamp(int(std::lround(whole.frame.x() * scale)), 0, options.width - image.width()),
-               top  = std::clamp(int(std::lround(whole.frame.y() * scale)), 0, options.height - image.height());
-    const auto some = [](std::uint8_t part, double share) { return int(std::lround(part * share)); };
+    QImage     image(sheet.size, qAlpha(ground) < 255 ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
     for (int y = 0; y < image.height(); ++y) {
-        auto*             row  = reinterpret_cast<QRgb*>(image.scanLine(y));
-        const std::size_t from = std::size_t(top + y) * std::size_t(options.width) + std::size_t(left);
+        auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
         for (int x = 0; x < image.width(); ++x) {
-            const std::size_t at   = from + std::size_t(x);
-            const std::size_t seen = characters.isEmpty() ? 0 : drawing->seen[at], lined = characters.isEmpty() ? 0 : drawing->lined[at];
-            QRgb              c    = fill[seen].value_or(ground);
-            if (look.shade)
-                c = laid(c, line[seen], some(drawing->shade[at], k_shadeShare));
-            if (options.grid && seen == 0)
-                c = laid(c, line[0], some(drawing->grid[at], k_gridShare));
-            row[x] = laid(c, line[lined], drawing->ink[at]);
+            const std::size_t at   = sheet.at(x, y);
+            const std::size_t seen = d.seen.empty() ? 0 : d.seen[at], lined = d.lined.empty() ? 0 : d.lined[at];
+            QRgb              c    = inks.fill[seen].value_or(ground);
+            if (!d.shade.empty())
+                c = laid(c, inks.line[seen], shareOf(d.shade[at], k_shadeShare));
+            if (!d.grid.empty() && seen == 0)
+                c = laid(c, inks.line[0], shareOf(d.grid[at], k_gridShare));
+            row[x] = laid(c, inks.line[lined], d.ink[at]);
         }
     }
     return image;
+}
+
+//! Of @p sheet what is not in @p place, the same without the characters: they, and the shadow they throw on it.
+QImage cutOut(const Sheet& sheet, const Sheet& place, const Inks& inks)
+{
+    const glbsketch::Drawing& d = sheet.drawing;
+    QImage                    image(sheet.size, QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < image.height(); ++y) {
+        auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const std::size_t at   = sheet.at(x, y);
+            const std::size_t seen = d.seen[at], lined = d.lined[at];
+            QRgb              c    = inks.fill[seen].value_or(qRgba(0, 0, 0, 0));
+            if (!d.shade.empty()) {
+                // On the place only what its own shade under it lacks: laid on that, both make the whole.
+                const int whole = shareOf(d.shade[at], k_shadeShare), there = seen > 0 ? 0 : shareOf(place.drawing.shade[at], k_shadeShare);
+                c = laid(c, inks.line[seen], whole > there ? (whole - there) * 255 / (255 - there) : 0);
+            }
+            row[x] = lined > 0 ? laid(c, inks.line[lined], d.ink[at]) : c;
+        }
+    }
+    return image;
+}
+
+QStringList toldApart(const glbsketch::Scene& model) { return charactersOf(model).mid(0, k_mostCharacters); }
+
+}  // namespace
+
+QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width, const SceneLook& look,
+                 std::stop_token stop)
+{
+    const QStringList characters = toldApart(model);
+    const auto        sheet      = drawn(shot, model, area, frame, width, look, characters, std::move(stop));
+    return sheet ? painted(*sheet, look, Inks(look.colours, characters)) : QImage();
+}
+
+Parted partedPictureOf(glbsketch::Shot shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width, const SceneLook& look)
+{
+    const QStringList characters = toldApart(model);
+    const Inks        inks(look.colours, characters);
+    const auto        all = drawn(shot, model, area, frame, width, look, characters, {});
+    if (!all)
+        return {};
+    const auto there = [](const std::vector<std::uint8_t>& whose) { return std::ranges::any_of(whose, [](std::uint8_t one) { return one > 0; }); };
+    if (!there(all->drawing.seen) && !there(all->drawing.lined))
+        return {painted(*all, look, inks), {}};
+    for (const QString& name : characters)
+        shot.hidden.push_back(name.toStdString());
+    const auto place = drawn(shot, model, area, frame, width, look, {}, {});
+    return {painted(*place, look, inks), cutOut(*all, *place, inks)};
 }
 
 }  // namespace Storyboard

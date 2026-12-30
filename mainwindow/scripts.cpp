@@ -611,7 +611,7 @@ void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
             Qt::QueuedConnection);   // after the edit: showing it may say what was typed, an edit of its own
     connect(this, &MainWindow::workspaceChanged, storyboard, refresh);   // a canvas profile gives the drawing's width
     connect(m_scenes, &SceneStore::filesChanged, storyboard, refresh);   // a page's file is made from its scenes too
-    connect(storyboard, &StoryboardPage::filesRequested, this, [this, projectUid](const QList<int> &pages) { makePageFiles(projectUid, pages); });
+    connect(storyboard, &StoryboardPage::filesRequested, this, [this, projectUid](const QList<int> &pages, bool apart) { makePageFiles(projectUid, pages, apart); });
     connect(storyboard, &StoryboardPage::sceneRequested, this, [this, storyboard](int panel) { addScene(storyboard, panel); });
     connect(storyboard, &StoryboardPage::characterRequested, this, [this](const QString &file, const QString &thing, bool is) {
         if (!canWriteWorkspace())

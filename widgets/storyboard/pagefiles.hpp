@@ -112,11 +112,13 @@ struct SceneLayer
 {
     QRect              place;   //!< On the canvas.
     QImage             image;   //!< RGBA, alpha not premultiplied; of the place's size.
+    QImage             characters;   //!< The same for another layer over it, under the same mask; null when there is none.
     std::vector<uchar> mask;    //!< A byte to a pixel of the image: 255 in the frame, 0 round it and where another frame is over it.
 };
 //! The scene of the panel @p placed on @p page, seen in @p model, on the panel's background; without a model that alone. @p page is cut.
+//! With @p apart its characters are apart: partedPictureOf().
 [[nodiscard]] SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, const Page& page, const Shape& shape,
-                                      const glbsketch::Scene* model);
+                                      const glbsketch::Scene* model, bool apart);
 
 //! What a chapter's storyboard is drawn on: its page, and how tall each of the pages it is cut into is, without the margins.
 struct Chapter

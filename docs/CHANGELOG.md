@@ -33,6 +33,8 @@ Requires libplatemaker **0.7.3**.
 - **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with
   the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.
+- **Help → Resources….** What Platemaker carries that is of use outside of it, each to be saved: the script's schema and example (before,
+  *Save the Script Schema and an Example…*), how a 3D scene is made, the scripts for one, the mannequin, and the list of the AI assistant's tools.
 - **A script before the art.** *Create script* works in a project with no pages yet, and starts with a panel to describe.
 
 ### Fixed

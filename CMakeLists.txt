@@ -38,7 +38,7 @@ qt_add_executable(Platemaker
     mainwindow/mainwindow.cpp mainwindow/mainwindow.hpp
     mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp mainwindow/scripts.cpp
     mainwindow/renderbatch.cpp
-    mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/fonts.cpp mainwindow/package.cpp
+    mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/resources.cpp mainwindow/fonts.cpp mainwindow/package.cpp
     mainwindow/scenes.cpp mainwindow/pagetemplates.cpp mainwindow/behindprogress.cpp mainwindow/behindprogress.hpp
     mainwindow/advisories.cpp mainwindow/assistant.cpp mainwindow/assistant_script.cpp mainwindow/assistant_objects.cpp
     mainwindow/assistant_styles.cpp mainwindow/assistant_pages.cpp
@@ -76,6 +76,7 @@ qt_add_executable(Platemaker
     widgets/savednotes/savednotes.hpp
     widgets/aboutdialog/aboutdialog.cpp widgets/aboutdialog/aboutdialog.hpp widgets/aboutdialog/aboutdialog.ui
     widgets/preferencesdialog/preferencesdialog.cpp widgets/preferencesdialog/preferencesdialog.hpp
+    widgets/resourcesdialog/resourcesdialog.cpp widgets/resourcesdialog/resourcesdialog.hpp
     widgets/licencedialog/licencedialog.cpp widgets/licencedialog/licencedialog.hpp widgets/licencedialog/licencedialog.ui
     widgets/renderworker/renderworker.cpp widgets/renderworker/renderworker.hpp
 
@@ -264,6 +265,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/savednotes
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/aboutdialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/preferencesdialog
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/resourcesdialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/licencedialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/renderworker
     # The strip editor is one include root: its files include each other by folder

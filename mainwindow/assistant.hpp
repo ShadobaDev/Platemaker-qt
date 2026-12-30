@@ -26,6 +26,8 @@ inline QString compact(const QJsonObject& o)
 //! Whether Blender and Sculta are on this computer, and where, to make a 3D scene with. Looked for by the program: an assistant
 //! may not look about in the computer's folders, and has to know what to advise the user to install.
 [[nodiscard]] QString sceneMakers();
+//! How a 3D scene is made, with what this computer has for it: what the tool scene_guide answers. Empty when it is missing.
+[[nodiscard]] QString sceneGuide();
 
 //! The strings of the array @p v: the uids a tool is given.
 inline QStringList uidsOf(const QJsonValue& v)

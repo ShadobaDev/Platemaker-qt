@@ -150,6 +150,15 @@ QString Assistant::sceneMakers()
          + told(QStringLiteral("Sculta"), QDir::fromNativeSeparators(QStandardPaths::findExecutable(QStringLiteral("sculta"))));
 }
 
+QString Assistant::sceneGuide()
+{
+    QFile guide(QStringLiteral(":/mcp/scene-guide.md"));
+    return !guide.open(QIODevice::ReadOnly) ? QString()
+                                            : QString::fromUtf8(guide.readAll())
+                                                  .replace(QStringLiteral("{found}"), sceneMakers())
+                                                  .replace(QStringLiteral("{folder}"), programFile(QStringLiteral("assistant")));
+}
+
 void MainWindow::registerAssistantSceneTools()
 {
     McpTools& tools = m_assistant->tools();
@@ -207,12 +216,8 @@ void MainWindow::registerAssistantSceneTools()
     });
 
     tools.bind(QStringLiteral("scene_guide"), [](const QJsonObject&, const McpTools::Peer&) {
-        QFile guide(QStringLiteral(":/mcp/scene-guide.md"));
-        if (!guide.open(QIODevice::ReadOnly))
-            return McpTools::text(QStringLiteral("The guide is missing."), true);
-        return McpTools::text(QString::fromUtf8(guide.readAll())
-                                  .replace(QStringLiteral("{found}"), Assistant::sceneMakers())
-                                  .replace(QStringLiteral("{folder}"), programFile(QStringLiteral("assistant"))));
+        const QString guide = Assistant::sceneGuide();
+        return guide.isEmpty() ? McpTools::text(QStringLiteral("The guide is missing."), true) : McpTools::text(guide);
     });
 
     tools.bind(QStringLiteral("storyboard_picture"), [this](const QJsonObject& a, const McpTools::Peer&) {

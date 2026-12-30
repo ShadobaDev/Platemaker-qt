@@ -761,35 +761,6 @@ void MainWindow::warnScriptNotRead(const QString &path, const QString &error, in
                             "Action panel.").arg(file, consequence));
 }
 
-void MainWindow::saveScriptSchema()
-{
-    const QString dir = QFileDialog::getExistingDirectory(this, tr("Save the Script Schema and an Example"),
-                                                          defaultDialogDir());
-    if (dir.isEmpty())
-        return;
-    const QStringList names{QStringLiteral("script.xsd"), QStringLiteral("script-format.pmscript.xml")};
-    QStringList       there;
-    for (const QString &name : names)
-        if (QFileInfo::exists(QDir(dir).filePath(name)))
-            there << name;
-    if (!there.isEmpty()
-        && QMessageBox::question(this, tr("Save the Script Schema and an Example"),
-                                 tr("Replace %1 in this folder?").arg(there.join(tr(" and "))))
-               != QMessageBox::Yes)
-        return;
-    for (const QString &name : names) {
-        QFile            from(QStringLiteral(":/script/") + name);
-        const QByteArray bytes = from.open(QIODevice::ReadOnly) ? from.readAll() : QByteArray();
-        QSaveFile        to(QDir(dir).filePath(name));
-        if (bytes.isEmpty() || !to.open(QIODevice::WriteOnly) || to.write(bytes) != bytes.size() || !to.commit()) {
-            QMessageBox::warning(this, tr("Save the Script Schema and an Example"),
-                                 tr("%1 could not be written.").arg(QDir::toNativeSeparators(to.fileName())));
-            return;
-        }
-    }
-    logAction(LogLevel::Info, tr("Script schema and example written: %1").arg(QDir::toNativeSeparators(dir)));
-}
-
 void MainWindow::exportScript(const QString &projectUid)
 {
     const int idx = projectIndexForUid(projectUid);

@@ -177,6 +177,7 @@ private slots:
     // About menu — all open the AboutDialog on the matching tab (see about.cpp).
     void onShowVersion();   //!< Opens the About dialog on the About/Version tab.
     void onShowAuthors();   //!< Opens the About dialog on the Authors tab.
+    void onShowResources(); //!< Help → Resources…: what Platemaker carries that is of use outside of it.
     void onShowHelp();      //!< Opens the About dialog on the Manual tab (mock).
 
     // Render / processing
@@ -1137,8 +1138,6 @@ private:
     void openPageFiles(const QString &projectUid);   //!< Their folder, in the system's file manager.
     //! Warns while the pages drawn are more than the storyboard's, or of sizes it does not have.
     void refreshStoryboardAdvisory(int projectIndex);
-    //! Help → Save the Script Schema and an Example…: the built-in schema and example, into a folder chosen.
-    void saveScriptSchema();
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.
     void replaceScript(const QString &projectUid, Script::Document script, const QString &undoText);
     //! Brings the project's storyboard into view and lights up the frames of its @p panels there, and in the script beside

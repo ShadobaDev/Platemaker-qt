@@ -333,13 +333,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->actionVersion, &QAction::triggered, this, &MainWindow::onShowVersion);
     connect(ui->actionAuthors, &QAction::triggered, this, &MainWindow::onShowAuthors);
     connect(ui->actionHelp,    &QAction::triggered, this, &MainWindow::onShowHelp);
-    connect(ui->actionSaveScriptSchema, &QAction::triggered, this, &MainWindow::saveScriptSchema);
+    connect(ui->actionResources, &QAction::triggered, this, &MainWindow::onShowResources);
 
     // What only opens a window or a page of Platemaker's own; not those that ask for a file in the system's dialog.
     for (QAction* a : {ui->actionManage_profiles, ui->actionNew_canvas_profile, ui->actionNew_output_profile,
                        ui->actionManage_templates, ui->actionFonts, ui->actionPreferences, ui->actionShow_workspace_panel,
                        ui->actionShow_action_panel, ui->actionStrip_editor, m_actionScriptEditor, ui->actionVersion,
-                       ui->actionAuthors})
+                       ui->actionAuthors, ui->actionResources})
         goesSomewhere(a);
 
     // --- Undo / redo (Edit-menu actions; group routes Ctrl+Z / Ctrl+Y to the active context) ---

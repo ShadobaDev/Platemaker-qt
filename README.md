@@ -9,45 +9,16 @@ Qt 6 desktop frontend for [libplatemaker](https://github.com/ShadobaDev/PlateMak
 
 ## Screenshots
 
-_Project view — input files_
+![The strip editor: speech bubbles on the joined pages](docs/pics/Strip_Editor.png)
 
-![Project input view](docs/pics/Project_Input.png)
+_Strip editor: speech bubbles, lettering and masks on the whole chapter_
 
-_Project view — workflow_
+| Storyboard | 3D scene | Pages |
+|---|---|---|
+| [![The Storyboard page](docs/pics/Storyboard.png)](docs/pics/Storyboard.png) | [![A panel's 3D scene](docs/pics/Edit_Scene.png)](docs/pics/Edit_Scene.png) | [![The Pages page after a render](docs/pics/Pages.png)](docs/pics/Pages.png) |
+| Lay out the panels from the script before you draw | Set the camera in a 3D scene and draw over what it sees | Join the finished pages and cut them into slices to upload |
 
-![Project output processing](docs/pics/Project_Workflow.png)
-
-_Project view — output settings_
-
-![Project output view](docs/pics/Project_Output.png)
-
-_Project view — output out of sync_
-
-![Project output out of sync](docs/pics/Project_Output_Out_Of_Sync.png)
-
-_Project view — output missing_
-
-![Project output out of sync](docs/pics/Project_Output_Missing.png)
-
-_Storyboard — the chapter before it is drawn_
-
-![Storyboard](docs/pics/Storyboard.png)
-
-_Strip editor_ 
-
-![Strip Editor](docs/pics/Strip_Editor.png)
-
-_Canvas profile dialog_
-
-![Canvas profile dialog](docs/pics/Canvas%20profile.png)
-
-_Canvas profile with margin guides_
-
-![Canvas profile with margin](docs/pics/Canvas%20profile%20with%20margin.png)
-
-_Template manager_
-
-![Template manager](docs/pics/Template%20manager.png)
+More pictures are in the [manual](https://github.com/ShadobaDev/Platemaker-qt/wiki/Manual).
 
 ---
 

@@ -2,7 +2,7 @@
   "SPDXID" : "SPDXRef-DOCUMENT",
   "creationInfo" : 
   {
-    "created" : "2026-11-13T00:15:11Z",
+    "created" : "2026-12-28T17:48:44Z",
     "creators" : 
     [
       "Person: Bartlomiej Mucha (shadobadev@gmail.com)",
@@ -10,8 +10,8 @@
     ]
   },
   "dataLicense" : "CC0-1.0",
-  "documentNamespace" : "https://github.com/ShadobaDev/Platemaker-qt/spdx/Platemaker-1.5.0-20261119232812",
-  "name" : "Platemaker-1.5.0",
+  "documentNamespace" : "https://github.com/ShadobaDev/Platemaker-qt/spdx/Platemaker-1.8.0-20261230110011",
+  "name" : "Platemaker-1.8.0",
   "packages" : 
   [
     {
@@ -22,7 +22,7 @@
       [
         {
           "referenceCategory" : "PACKAGE-MANAGER",
-          "referenceLocator" : "pkg:github/ShadobaDev/PlateMaker@0.7.0",
+          "referenceLocator" : "pkg:github/ShadobaDev/PlateMaker@0.7.3",
           "referenceType" : "purl"
         }
       ],
@@ -31,7 +31,7 @@
       "licenseDeclared" : "LGPL-3.0-or-later",
       "name" : "libplatemaker",
       "supplier" : "Person: Bartlomiej Mucha (shadobadev@gmail.com)",
-      "versionInfo" : "0.7.0"
+      "versionInfo" : "0.7.3"
     },
     {
       "SPDXID" : "SPDXRef-Package-libvips",
@@ -415,7 +415,7 @@
       [
         {
           "referenceCategory" : "PACKAGE-MANAGER",
-          "referenceLocator" : "pkg:github/ShadobaDev/Platemaker-qt@1.5.0",
+          "referenceLocator" : "pkg:github/ShadobaDev/Platemaker-qt@1.8.0",
           "referenceType" : "purl"
         }
       ],
@@ -424,7 +424,73 @@
       "licenseDeclared" : "GPL-3.0-only",
       "name" : "Platemaker",
       "supplier" : "Person: Bartlomiej Mucha (shadobadev@gmail.com)",
-      "versionInfo" : "1.5.0"
+      "versionInfo" : "1.8.0"
+    },
+    {
+      "SPDXID" : "SPDXRef-Package-AlegreyaSansSC",
+      "copyrightText" : "Copyright 2013 The Alegreya Sans Project Authors",
+      "downloadLocation" : "https://github.com/huertatipografica/Alegreya-Sans",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "OFL-1.1",
+      "licenseDeclared" : "OFL-1.1",
+      "name" : "Alegreya Sans SC",
+      "supplier" : "Organization: Huerta Tipografica",
+      "versionInfo" : "2.003"
+    },
+    {
+      "SPDXID" : "SPDXRef-Package-glbsketch",
+      "copyrightText" : "Copyright (c) 2026 Bartlomiej Mucha <shadobadev@gmail.com>",
+      "downloadLocation" : "https://github.com/ShadobaDev/glbsketch",
+      "externalRefs" : 
+      [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:github/ShadobaDev/glbsketch@0.1.2",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "MIT",
+      "licenseDeclared" : "MIT",
+      "name" : "glbsketch",
+      "supplier" : "Person: Bartlomiej Mucha (shadobadev@gmail.com)",
+      "versionInfo" : "0.1.2"
+    },
+    {
+      "SPDXID" : "SPDXRef-Package-cgltf",
+      "copyrightText" : "Copyright (c) 2018-2021 Johannes Kuhlmann",
+      "downloadLocation" : "https://github.com/jkuhlmann/cgltf",
+      "externalRefs" : 
+      [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:github/jkuhlmann/cgltf@1.15",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "MIT",
+      "licenseDeclared" : "MIT",
+      "name" : "cgltf",
+      "supplier" : "Person: Johannes Kuhlmann",
+      "versionInfo" : "1.15"
+    },
+    {
+      "SPDXID" : "SPDXRef-Package-PrototypingMannequin",
+      "checksums" : 
+      [
+        {
+          "algorithm" : "SHA256",
+          "checksumValue" : "d936e4b7602147f05b4fe5a6d712eebf0a575be154e66834c9a9e0e0ebabef44"
+        }
+      ],
+      "copyrightText" : "NONE",
+      "downloadLocation" : "https://burning-barb.itch.io/mannequin",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "CC0-1.0",
+      "licenseDeclared" : "CC0-1.0",
+      "name" : "Prototyping Mannequin",
+      "supplier" : "Person: burning_barb"
     }
   ],
   "relationships" : 
@@ -602,6 +668,26 @@
     {
       "relatedSpdxElement" : "SPDXRef-Package-Qt",
       "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-Package-Platemaker"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-Package-AlegreyaSansSC",
+      "relationshipType" : "CONTAINS",
+      "spdxElementId" : "SPDXRef-Package-Platemaker"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-Package-glbsketch",
+      "relationshipType" : "CONTAINS",
+      "spdxElementId" : "SPDXRef-Package-Platemaker"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-Package-cgltf",
+      "relationshipType" : "CONTAINS",
+      "spdxElementId" : "SPDXRef-Package-glbsketch"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-Package-PrototypingMannequin",
+      "relationshipType" : "CONTAINS",
       "spdxElementId" : "SPDXRef-Package-Platemaker"
     }
   ],

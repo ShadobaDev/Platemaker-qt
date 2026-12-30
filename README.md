@@ -29,6 +29,10 @@ _Project view — output missing_
 
 ![Project output out of sync](docs/pics/Project_Output_Missing.png)
 
+_Storyboard — the chapter before it is drawn_
+
+![Storyboard](docs/pics/Storyboard.png)
+
 _Strip editor_ 
 
 ![Strip Editor](docs/pics/Strip_Editor.png)

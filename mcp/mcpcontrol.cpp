@@ -421,7 +421,11 @@ std::optional<double> numberIn(const QString& value)
 bool setValue(QObject* place, const QString& value)
 {
     if (auto* c = qobject_cast<QComboBox*>(place)) {
-        const int at = c->findText(value, Qt::MatchFixedString);
+        int at = 0;
+        while (at < c->count() && !McpPlaces::names(value, c->itemText(at)))
+            ++at;
+        if (at == c->count())
+            at = -1;
         if (at < 0 && !c->isEditable())
             return false;
         at < 0 ? c->setEditText(value) : c->setCurrentIndex(at);
@@ -529,7 +533,7 @@ QJsonObject McpControl::use(const QJsonObject& arguments, const McpTools::Peer& 
         QModelIndex at;
         if (view)
             for (int r = 0; r < view->model()->rowCount(view->rootIndex()) && !at.isValid(); ++r)
-                if (McpPlaces::rowText(*view, view->model()->index(r, 0, view->rootIndex())) == row)
+                if (McpPlaces::names(row, McpPlaces::rowText(*view, view->model()->index(r, 0, view->rootIndex()))))
                     at = view->model()->index(r, 0, view->rootIndex());
         if (!at.isValid())
             return McpTools::text(QStringLiteral("No row \"%1\" in %2.").arg(row, place.told()), true);

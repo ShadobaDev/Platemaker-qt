@@ -177,6 +177,14 @@ def check_reaching(b):
         b.call("window", {"window": window, "close": True})
         check(window not in windows(b), f"window closes {window}")
     check(go("Workflow", window="MainWindow") and go("Pages", window="MainWindow"), "go_to switches a chapter's page")
+
+    def output_profile():
+        return next(p for p in walk(json.loads(b.call("places", {"window": "MainWindow"})[0]))
+                    if p.get("name") == "comboBoxOutputProfile")
+    was = output_profile()
+    for option in (next(o for o in was["options"] if o.endswith("(preset)") and o != was["value"]), was["value"]):
+        press("comboBoxOutputProfile", window="MainWindow", value=option)
+        check(output_profile()["value"] == option, f"press picks {option}, named as the map tells it", output_profile())
     text, error, _ = b.call("go_to", {"place": "actionSave_Ctrl_S"})
     check(error and "does something" in text, "go_to does not press what changes something", text)
 

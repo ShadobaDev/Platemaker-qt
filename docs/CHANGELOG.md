@@ -43,6 +43,8 @@ Requires libplatemaker **0.7.3**.
   templates you have again in **Profiles → Templates…**.
 - **Connecting the Claude app.** **Preferences → AI assistant** named a folder where newer versions of the app no longer keep
   their configuration file. It now says where in the app to find it, and that its Code tab needs only Claude Code's command.
+- **A project's tile says *Out of date* when it is.** After a change of its profiles or of its pages' order it still said
+  *Rendered*.
 - **An AI assistant's bar is as wide as its window.** On a small dialog it reached past the edge. Only the main window's now says who
   is in control.
 

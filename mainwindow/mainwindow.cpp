@@ -831,10 +831,10 @@ void MainWindow::refreshProjectTiles()
         const auto &slices = project.getOutputImages();
         if (slices.empty())
             facts << tr("Not rendered");
-        else if (project.inputsAllProcessed() && project.dirtyOutputNames().empty())
-            facts << tr("Rendered · %n slice(s)", nullptr, static_cast<int>(slices.size()));
+        else if (project.detectStaleness(m_workspace.canvasProfiles(), resolveOutputProfileFor(project)).needsRender())
+            facts << tr("Out of date");   // the question a render asks, so the two never differ
         else
-            facts << tr("Out of date");
+            facts << tr("Rendered · %n slice(s)", nullptr, static_cast<int>(slices.size()));
 
         QStringList files;
         for (const auto &input : inputs)

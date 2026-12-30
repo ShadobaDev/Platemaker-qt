@@ -71,6 +71,9 @@ void reveal(const Place& place);
 //! What the author reads on row @p at of @p view: its text, or the accessible name of the tile shown in its stead.
 [[nodiscard]] QString rowText(const QAbstractItemView& view, const QModelIndex& at);
 
+//! Whether @p asked names the row or option @p text: as it is, or as the map tells it (spaces run together, cut short).
+[[nodiscard]] bool names(const QString& asked, const QString& text);
+
 //! Whether using @p place only goes somewhere (k_goesSomewhere).
 [[nodiscard]] bool goes(const Place& place);
 

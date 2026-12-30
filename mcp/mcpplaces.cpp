@@ -426,6 +426,11 @@ QString rowText(const QAbstractItemView& view, const QModelIndex& at)
     return text.isEmpty() && tile ? tile->accessibleName() : text;
 }
 
+bool names(const QString& asked, const QString& text)
+{
+    return asked.compare(text, Qt::CaseInsensitive) == 0 || asked.compare(seen(text), Qt::CaseInsensitive) == 0;
+}
+
 bool goes(const Place& place)
 {
     return place.object && place.object->property(k_goesSomewhere).toBool();

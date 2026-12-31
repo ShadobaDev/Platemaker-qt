@@ -392,6 +392,19 @@ TEST(ScriptEngine, TheScriptFollowsTheStripsPages)
     ASSERT_EQ(bound.pages.size(), 3);
     EXPECT_EQ(valueOf(bound.pages[0].meta, k_pageId), QStringLiteral("file-0"));
 
+    // Whoever shows the script is told how tall the pages are; it is no part of it.
+    const Document told = bound;
+    follow(bound, Strip{{"file-0", "file-1", "file-2"}, {}, {6.4, std::nullopt, 4.8}});
+    EXPECT_EQ(bound.pages[0].drawn, 6.4);
+    EXPECT_FALSE(bound.pages[1].drawn) << "its picture cannot be read";
+    EXPECT_EQ(bound.pages[2].drawn, 4.8);
+    EXPECT_EQ(bound, told);
+    EXPECT_EQ(write(bound), write(told));
+    follow(bound, Strip{{"file-0", "file-1"}, {}, {6.4, 5}});
+    EXPECT_FALSE(bound.pages[2].drawn) << "it is not on the strip any more";
+    follow(bound, Strip{{"file-0", "file-1"}, {}});
+    EXPECT_FALSE(bound.pages[0].drawn) << "nobody said";
+
     const Document  more  = read(R"(<script><page><text>More script than art.</text></page><page id="file-1"/></script>)").document;
     const Comparison spare = compare(more, Strip{{"file-1", "file-2"}, {}});
     EXPECT_EQ(spare.pages, (QList<PageState>{{B::Unplaced, -1}, {B::Bound, 0}}))

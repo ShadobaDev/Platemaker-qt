@@ -284,6 +284,7 @@ void follow(Document& script, const Strip& strip)
 
     const Comparison c = compare(script, strip);
     for (int p = 0; p < script.pages.size(); ++p) {
+        script.pages[p].drawn = c.pages[p].binding == PageState::Binding::Bound ? strip.heights.value(c.pages[p].page) : std::nullopt;
         QList<Text> ordered;
         QList<Text> part;    // a panel and its texts, or those before the first panel
         QList<int>  words;

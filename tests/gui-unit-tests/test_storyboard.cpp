@@ -333,6 +333,7 @@ TEST(Cutting, ADrawnPageStaysAsItIs)
     ASSERT_TRUE(cutIntoPages(d, rules).done());
     ASSERT_EQ(heights(d), (QList<int>{7680, 7680, 7680, 7680}));
     Script::setValue(d.pages[2].meta, Script::k_pageId, QStringLiteral("file-3"), 0);
+    d.pages[2].drawn         = 4.8;
     const Script::Page drawn = d.pages[2];
 
     addPanel(d, 1);
@@ -344,6 +345,7 @@ TEST(Cutting, ADrawnPageStaysAsItIs)
     const auto same = std::find_if(d.pages.cbegin(), d.pages.cend(), [](const Script::Page& p) { return !Script::valueOf(p.meta, Script::k_pageId).isEmpty(); });
     ASSERT_NE(same, d.pages.cend());
     EXPECT_EQ(same->texts.size(), drawn.texts.size());
+    EXPECT_EQ(same->drawn, drawn.drawn) << "how tall its picture is goes with it";
     EXPECT_EQ(same->texts.last().text, drawn.texts.last().text);
     const int at = int(same - d.pages.cbegin());
     EXPECT_EQ(heights(d)[at], 7680);

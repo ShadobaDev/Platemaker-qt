@@ -39,6 +39,8 @@ struct Strip
 {
     QStringList       pages;   //!< Its pages' uids, in order.
     QList<StripWords> words;   //!< Every words, in reading order.
+    //! How tall each page is, in widths of the strip; none for a picture that cannot be read. Empty when it was not asked.
+    QList<std::optional<double>> heights = {};
 };
 
 /**
@@ -113,7 +115,8 @@ struct Comparison
  *        strip in reading order, those of a panel among themselves: a text stays in its panel.
  *
  * What is bound to nothing (a free or waiting page-box, a text-box of the script's own) keeps its place after the one
- * it followed. Page numbers follow from the order and are not written here.
+ * it followed. Page numbers follow from the order and are not written here. Each page-box is told how tall its page is
+ * (Page::drawn), or that nobody said.
  */
 void follow(Document& script, const Strip& strip);
 

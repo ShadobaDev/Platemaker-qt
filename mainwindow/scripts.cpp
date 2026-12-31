@@ -630,7 +630,7 @@ void MainWindow::refreshStoryboard(int projectIndex)
         return;
     const QString       uid = projectUidAt(projectIndex);
     QStringList         files;
-    const Script::Strip strip  = scriptStripOf(projectIndex, &files);
+    const Script::Strip strip  = storyboardStripOf(projectIndex, &files);
     Script::Document    script = m_scripts.document(uid);
     Script::follow(script, strip);   // as the Script page shows it
     // While an import is reviewed the script is not the author's to change here: an edit would be the import's.

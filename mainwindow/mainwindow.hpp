@@ -1035,6 +1035,8 @@ private:
     //! The project's pages as the script sees them, and with @p words its words; @p fileNames gets each page's file.
     [[nodiscard]] Script::Strip scriptStripOf(int projectIndex, QStringList *fileNames = nullptr,
                                               bool words = false) const;
+    //! scriptStripOf() with how tall each page is, for the storyboard: the pictures' headers are read, each once while it is as it was.
+    [[nodiscard]] Script::Strip storyboardStripOf(int projectIndex, QStringList *fileNames = nullptr) const;
     /**
      * \brief The *Script* toggle of the project's strip editor: the strip compared with the script (@p on), the
      *        script's editor lent by its dock to the strip editor's diff, or given back. Refused while an import of the

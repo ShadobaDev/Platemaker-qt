@@ -228,7 +228,7 @@ void MainWindow::registerAssistantSceneTools()
         if (i < 0)
             return assistantUnknown(asked);
         Script::Document script = m_scripts.document(QString::fromStdString(m_workspace.projectItems[std::size_t(i)].uid));
-        Script::follow(script, scriptStripOf(i));   // as the author sees it
+        Script::follow(script, storyboardStripOf(i));   // as the author sees it
         const QList<Storyboard::Placed> panels = Storyboard::layOut(script);
         const int first = a.value("panel").toInt() - 1, last = a.value("to").toInt(first + 1) - 1;
         if (first < 0 || last < first || last >= panels.size())

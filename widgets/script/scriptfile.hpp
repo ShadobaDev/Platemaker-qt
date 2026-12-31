@@ -193,6 +193,9 @@ struct Page
 {
     Entries     meta;
     QList<Text> texts;
+    //! How tall the picture of the strip page it is bound to is, in widths of the strip: Script::follow() says it, for whoever
+    //! shows the script now. It is the picture's, not the script's: never written to a file, and no difference between two.
+    std::optional<double> drawn = std::nullopt;
 
     [[nodiscard]] bool operator==(const Page& o) const { return meta == o.meta && texts == o.texts; }
 };

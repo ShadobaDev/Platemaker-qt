@@ -13,6 +13,7 @@
 #include "scenestore.hpp"
 #include "scriptstore.hpp"
 
+#include <platemaker/core/processing_pipeline/processing_pipeline.hpp>
 #include <platemaker/core/template_generator/template_generator.hpp>
 #include <platemaker/infrastructure/file/file_meta_data.hpp>
 #include <platemaker/infrastructure/workspace_editor/workspace_editor.hpp>
@@ -47,6 +48,9 @@ namespace {
 
 const QString k_storyboardKey = QStringLiteral("storyboard/");   //!< The advisories', with the project's uid.
 const QString k_scenesKey     = QStringLiteral("scenes/");
+//! The strip's pages are measured on one so wide, in pixels: nothing is drawn, and a height comes out to a hundred-thousandth of a width.
+constexpr int k_measuredWidth = 100'000;
+
 const QString k_guideLayer    = QStringLiteral("Guide");
 
 //! The folder of the file @p path (under the templates folder), in the folder @p templates.
@@ -91,6 +95,49 @@ QString hashOf(const QString &path)
 }
 
 }  // namespace
+
+Script::Strip MainWindow::storyboardStripOf(int projectIndex, QStringList *fileNames) const
+{
+    using Platemaker::Models::InputFile;
+    struct Known { QDateTime changed; QString cropped; std::optional<double> height; };
+    static QHash<QString, Known> known;   // by path
+
+    Script::Strip strip = scriptStripOf(projectIndex, fileNames);
+    if (strip.pages.isEmpty())
+        return strip;
+    const auto &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+    QStringList profiles;   // all that decides which margins come off
+    for (const std::string &id : project.canvasProfileIds())
+        profiles << QString::fromStdString(id);
+    for (const CanvasProfile &p : m_workspace.canvasProfiles())
+        profiles << QString::fromStdString(p.id + ':' + Platemaker::Models::canvasRenderFingerprint(p));
+    const QString cropped = profiles.join(u'/');
+
+    const std::vector<InputFile> inputs = project.inputsInOrder();
+    std::vector<InputFile>       asked;
+    for (const InputFile &input : inputs) {
+        const QString path = QString::fromStdString(input.filePath);
+        const auto    it   = known.constFind(path);
+        if (it == known.cend() || it->changed != QFileInfo(path).lastModified() || it->cropped != cropped)
+            asked.push_back(input);
+    }
+    if (!asked.empty()) {
+        Platemaker::Models::OutputProfile wide;
+        wide.targetWidth = k_measuredWidth;
+        const auto measured = Platemaker::Core::ProcessingPipeline::layoutPagesFromHeaders(asked, wide, m_workspace.canvasProfiles(), project.canvasProfileIds());
+        for (std::size_t i = 0; i < asked.size() && i < measured.size(); ++i) {
+            const auto   &g    = measured[i];
+            const QString path = QString::fromStdString(asked[i].filePath);
+            // One thought to be missing was not looked at: asked again, as it may be back.
+            const bool looked = asked[i].status != Platemaker::Models::FileStatus::Missing;
+            known.insert(path, {looked ? QFileInfo(path).lastModified() : QDateTime(), cropped,
+                                g.readable && g.width > 0 ? std::optional(double(g.height) / g.width) : std::nullopt});
+        }
+    }
+    for (const InputFile &input : inputs)
+        strip.heights.append(known.value(QString::fromStdString(input.filePath)).height);
+    return strip;
+}
 
 QString MainWindow::templatesFolder() const
 {
@@ -222,7 +269,7 @@ void MainWindow::makePageFiles(const QString &projectUid, const QList<int> &want
     };
     const Script::Document  before    = m_scripts.document(projectUid);
     Script::Document        script    = before;
-    Script::follow(script, scriptStripOf(idx));   // as the Storyboard page shows it
+    Script::follow(script, storyboardStripOf(idx));   // as the Storyboard page shows it
     const Storyboard::Shape shape     = Storyboard::shapeOf(script, canvasesOf(idx).first);
     const auto              pages     = Storyboard::pagesOf(script);
     const QString           templates = templatesFolder(), scenes = scenesFolder();

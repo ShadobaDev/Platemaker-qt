@@ -56,13 +56,14 @@ StoryboardPage::StoryboardPage(SceneStore* scenes, QWidget* parent)
         if (const auto [page, text] = placeOf(panel); page >= 0)
             m_editor->reveal(page, text, true);
     });
-    connect(m_strip, &StoryboardStrip::addRequested, this, &StoryboardPage::addPanel);
+    connect(m_strip, &StoryboardStrip::continueRequested, this, [this] { addPanel(-1); });
+    connect(m_strip, &StoryboardStrip::addRequested, this, [this] { addPanel(m_strip->picked()); });
     connect(m_strip, &StoryboardStrip::editSceneRequested, this, [this] { editScene(true); });
     connect(m_strip, &StoryboardStrip::deleteRequested, this, &StoryboardPage::deletePanel);
     connect(m_strip, &StoryboardStrip::zoomChanged, this, [this] { m_column->setZoom(m_strip->zoom()); });
 
     connect(m_column, &StoryboardColumn::edited, this, &StoryboardPage::edited);
-    connect(m_column, &StoryboardColumn::addPanelRequested, this, &StoryboardPage::addPanel);
+    connect(m_column, &StoryboardColumn::addPanelRequested, this, [this] { addPanel(m_strip->picked()); });
     connect(m_column, &StoryboardColumn::zoomPicked, m_strip, &StoryboardStrip::setZoom);
     connect(m_column, &StoryboardColumn::fitRequested, m_strip, &StoryboardStrip::fit);
     connect(m_column, &StoryboardColumn::pagePicked, m_strip, &StoryboardStrip::revealPage);
@@ -226,10 +227,10 @@ void StoryboardPage::deletePanel()
     pick(m_strip->picked(), false);   // the one that has its number now
 }
 
-void StoryboardPage::addPanel()
+void StoryboardPage::addPanel(int after)
 {
     Script::Document script = m_script;
-    const auto [page, text] = Storyboard::addPanel(script, m_strip->picked());
+    const auto [page, text] = Storyboard::addPanel(script, after);
     emit edited(script, tr("Add panel"));
     // Given back with it (setScript()): picked, and typed in.
     m_strip->pick(Storyboard::panelAt(m_strip->panels(), page, text), true);

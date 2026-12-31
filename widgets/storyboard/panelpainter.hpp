@@ -59,6 +59,7 @@ private:
 //! The strip from panel @p first to @p last (both of layOut(@p script)), on paper, cut to their frames: its longer side
 //! @p longest pixels. The members are PanelPainter's.
 [[nodiscard]] QImage pictureOf(const Script::Document& script, int first, int last, int longest, const QFont& font,
-                               const std::function<ScenePicture(const Script::Text& panel, double width)>& sceneOf);
+                               const std::function<ScenePicture(const Script::Text& panel, double width)>& sceneOf,
+                               const std::function<QImage(const Script::Page& page, double width)>& pageOf = {});
 
 }  // namespace Storyboard

@@ -34,7 +34,7 @@ Requires libplatemaker **0.7.4**.
   of the panel before it writes it. What it changed lights up on the storyboard.
 - **Mannequins for the assistant's scenes.** A jointed woman, a man, a teenage girl and boy and a child, with an artist's construction lines, come with Platemaker. The assistant poses
   as many people as you ask for, their hands on what they hold and their feet on the floor, and can change a pose later. The models are CC0: yours to use for anything.
-- **A notice when the pages drawn are unlike the storyboard:** more of them, or of a size none of its pages has.
+- **A notice when the pages drawn are unlike the storyboard:** more of them, or as tall as none of its pages.
 - **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
   (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with
   the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.

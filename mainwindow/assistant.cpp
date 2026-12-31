@@ -164,6 +164,28 @@ QHash<QString, QRectF> MainWindow::assistantPageAreas(int projectIndex) const
     return out;
 }
 
+QImage MainWindow::assistantPagePicture(int projectIndex, const QString& uid, int width) const
+{
+    using Platemaker::Core::ProcessingPipeline;
+    const auto& project = m_workspace.projectItems[std::size_t(projectIndex)];
+    auto        inputs  = project.inputsInOrder();
+    std::erase_if(inputs, [&](const auto& input) { return input.uid != uid.toStdString(); });
+    if (inputs.empty() || width < 1)
+        return {};
+    Platemaker::Models::OutputProfile wide;
+    wide.targetWidth = width;
+    try {
+        const auto page = ProcessingPipeline::layoutPagesFromHeaders(inputs, wide, m_workspace.canvasProfiles(), project.canvasProfileIds()).front();
+        if (!page.readable)
+            return {};
+        QImage picture(page.width, page.height, QImage::Format_RGBA8888);
+        ProcessingPipeline::decodePageToRgba(inputs.front(), wide, m_workspace.canvasProfiles(), project.canvasProfileIds(), picture.bits(), page.width, page.height);
+        return picture;
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
 QStringList MainWindow::assistantMissing(int projectIndex, QStringList uids) const
 {
     for (const auto& o : m_workspace.projectItems[std::size_t(projectIndex)].getStripOverlays())

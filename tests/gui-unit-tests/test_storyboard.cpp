@@ -928,16 +928,16 @@ TEST(PageFiles, ACanvasNoPageHasAnyMoreIsLeftOver)
 }
 
 /**
- * \brief Pages drawn are compared with the storyboard's by number and size: more of them, or one of a size no page has, is
+ * \brief Pages drawn are compared with the storyboard's by number and height: more of them, or one as tall as no page, is
  *        told; fewer, or a page the storyboard never had, is not.
  */
 TEST(PageFiles, PagesUnlikeTheStoryboardAreFound)
 {
     const Shape      shape;
-    const QSize      right(2200, 3160), wrong(1600, 2560);
+    const double     right = 2560.0 / 1600, wrong = 3160.0 / 2200;   // wrong: with its margins, as no profile takes them off
     Script::Document d = chapter(2);
     EXPECT_FALSE(misfitsOf(d, shape, {{"a", right}}).any()) << "drawn a page at a time";
-    EXPECT_EQ(misfitsOf(d, shape, {{"a", right}, {"b", wrong}}).sizes, QList<int>{1});
+    EXPECT_EQ(misfitsOf(d, shape, {{"a", right}, {"b", wrong}}).heights, QList<int>{1});
     d.pages += Script::Page{};   // as the script follows a strip with a page more
     Script::setValue(d.pages.last().meta, Script::k_pageId, QStringLiteral("c"), 0);
     EXPECT_EQ(misfitsOf(d, shape, {{"a", right}, {"b", right}, {"c", right}}).tooMany, 1);

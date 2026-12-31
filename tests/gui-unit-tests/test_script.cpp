@@ -602,7 +602,9 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     EXPECT_FALSE(store.has(QStringLiteral("proj-c"))) << "no file, no script";
     Document created;
     created.pages.append(Page{});
+    created.pages[0].drawn = 6.4;
     store.setDocument(QStringLiteral("proj-c"), created);
+    EXPECT_FALSE(store.document(QStringLiteral("proj-c")).pages[0].drawn) << "it is the picture's, and asked anew";
     EXPECT_TRUE(store.has(QStringLiteral("proj-c"))) << "created by the author";
     store.setDocument(QStringLiteral("proj-c"), Document{});
     EXPECT_FALSE(store.has(QStringLiteral("proj-c"))) << "its creation undone: still no script";

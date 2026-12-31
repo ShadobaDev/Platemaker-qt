@@ -352,17 +352,17 @@ bool isLeftOver(const Shape& canvas, const QList<Chapter>& chapters, const QList
     return drawnOn && !strip.contains(QSize(canvas.width + canvas.across(), canvas.height + canvas.down()));
 }
 
-Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QList<std::pair<QString, QSize>>& strip)
+Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QList<std::pair<QString, std::optional<double>>>& strip)
 {
     QList<Page> pages = pagesOf(script);
     pages.removeIf([](const Page& page) { return !page.hasPanels(); });
-    QList<QSize>      canvases;
+    QList<int>        heights;
     QSet<int>         boxes;
     for (const Page& page : pages) {
         const std::optional<int> height = page.height(shape.width);
         if (!height)
             return {};
-        canvases.append({shape.width + shape.across(), *height + shape.down()});
+        heights.append(*height);
         boxes.insert(page.box);
     }
     if (pages.isEmpty())
@@ -375,12 +375,12 @@ Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QLis
     Misfits out;
     int     compared = 0;
     for (int i = 0; i < strip.size(); ++i) {
-        const auto& [id, size] = strip[i];
+        const auto& [id, tall] = strip[i];
         if (apart.contains(id.toLower()))
             continue;
         ++compared;
-        if (size.isValid() && !canvases.contains(size))
-            out.sizes.append(i);
+        if (tall && !heights.contains(int(std::lround(*tall * shape.width))))
+            out.heights.append(i);
     }
     out.tooMany = std::max(0, compared - int(pages.size()));
     return out;

@@ -268,7 +268,11 @@ void MainWindow::registerAssistantSceneTools()
                 return {{}, {}, tr("%1 is too large for this computer.").arg(shown.scene.file())};
             }
         };
-        const QImage picture = Storyboard::pictureOf(script, first, last, k_pictureSide, font(), sceneOf);
+        // A page that is drawn is seen as its picture, as the author sees it, but where a scene is tried on it.
+        const auto pageOf = [&](const Script::Page& page, double width) {
+            return assistantPagePicture(i, Script::valueOf(page.meta, Script::k_pageId), int(std::ceil(width)));
+        };
+        const QImage picture = Storyboard::pictureOf(script, first, last, k_pictureSide, font(), sceneOf, tried ? std::function<QImage(const Script::Page&, double)>() : pageOf);
         QByteArray   png;
         QBuffer      buffer(&png);
         buffer.open(QIODevice::WriteOnly);
@@ -278,6 +282,12 @@ void MainWindow::registerAssistantSceneTools()
                                     : QStringLiteral("Panel %1 of %2.").arg(first + 1).arg(panels.size());
         if (tried)
             said += QStringLiteral(" The scene was only tried: script_write keeps it.");
+        QStringList done;   // the panels asked for on pages that are drawn
+        for (int p = first; p <= last; ++p)
+            if (panels[p].fixed)
+                done << QString::number(p + 1);
+        if (!done.isEmpty() && !tried)
+            said += QStringLiteral("\nOn pages already drawn, seen as their pictures, their frames fixed: panel %1.").arg(done.join(QStringLiteral(", ")));
         if (last == first && !panel.scene.file().isEmpty()) {
             if (const SceneStore::Read& scene = modelOf(panel.scene.file()); scene.model) {
                 const QRectF area = Storyboard::areaOf(panel);

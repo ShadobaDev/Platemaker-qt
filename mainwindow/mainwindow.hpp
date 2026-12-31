@@ -661,6 +661,8 @@ private:
      * editor is fed, so no strip needs to be open; a page the render would skip has none.
      */
     [[nodiscard]] QHash<QString, QRectF> assistantPageAreas(int projectIndex) const;
+    //! The page @p uid of the strip as a render takes it, @p width pixels wide; null when it cannot be read.
+    [[nodiscard]] QImage assistantPagePicture(int projectIndex, const QString& uid, int width) const;
     using ObjectsChange = std::function<void(std::vector<Platemaker::Models::StripOverlay> &, Composition::Map &)>;
     //! Changes the project's objects as @p change says, on copies, then applies them as one undo step named
     //! @p undoText, as a hand edit, and lights up @p shown.

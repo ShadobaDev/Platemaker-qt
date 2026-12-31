@@ -135,18 +135,18 @@ struct Chapter
 struct Misfits
 {
     int        tooMany = 0;   //!< How many pages more there are.
-    QList<int> sizes;         //!< Those of a size no page of the storyboard has.
+    QList<int> heights;       //!< Those as tall as no page of the storyboard.
 
-    [[nodiscard]] bool any() const { return tooMany > 0 || !sizes.isEmpty(); }
+    [[nodiscard]] bool any() const { return tooMany > 0 || !heights.isEmpty(); }
 };
 /**
- * \brief Compares the pages drawn (@p strip: each page's id and its picture's size) with the storyboard's, by their number
- *        and sizes alone. Which is which is the author's to say.
+ * \brief Compares the pages drawn (@p strip: each page's id and how tall it is without its margins, in widths of the strip) with the
+ *        storyboard's, by their number and heights alone. Which is which is the author's to say, and so is the canvas each is drawn on.
  *
  * Fewer pages are no misfit: a chapter is drawn a page at a time. A page whose texts are in no panel was never in the
  * storyboard and is not compared, nor is one before the storyboard's first, drawn before it was begun. Nothing is while a page is
- * not cut. @p script follows the strip.
+ * not cut. @p script follows the strip, its pages as tall as they were planned: not told how tall their pictures are.
  */
-[[nodiscard]] Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QList<std::pair<QString, QSize>>& strip);
+[[nodiscard]] Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QList<std::pair<QString, std::optional<double>>>& strip);
 
 }  // namespace Storyboard

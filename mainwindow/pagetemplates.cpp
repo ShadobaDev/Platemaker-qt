@@ -644,17 +644,17 @@ void MainWindow::refreshStoryboardAdvisory(int projectIndex)
         m_advisories->raise(k_scenesKey + uid, a);
     }
 
-    QList<std::pair<QString, QSize>> strip;
-    QStringList                      names;
-    if (!Storyboard::pagesOf(script).isEmpty())   // else no picture's size is asked for
-        for (const auto &input : project.inputsInOrder()) {
-            const QString file = QString::fromStdString(input.filePath);
-            strip.append({QString::fromStdString(input.uid), pictureSize(file)});
-            names << QFileInfo(file).fileName();
-        }
+    QList<std::pair<QString, std::optional<double>>> strip;
+    QStringList                                      names;
+    if (!Storyboard::pagesOf(script).isEmpty()) {   // else no picture is asked for
+        const Script::Strip pages = storyboardStripOf(projectIndex, &names);
+        for (int p = 0; p < pages.pages.size(); ++p)
+            strip.append({pages.pages[p], pages.heights.value(p)});
+    }
     Script::Document followed = script;   // each page drawn in its place among those of the storyboard
     Script::follow(followed, scriptStripOf(projectIndex));
-    const Storyboard::Misfits misfits = Storyboard::misfitsOf(followed, Storyboard::shapeOf(script, canvasesOf(projectIndex).first), strip);
+    const Storyboard::Shape   shape   = Storyboard::shapeOf(script, canvasesOf(projectIndex).first);
+    const Storyboard::Misfits misfits = Storyboard::misfitsOf(followed, shape, strip);
     if (!misfits.any()) {
         m_advisories->clear(k_storyboardKey + uid);
         return;
@@ -662,9 +662,9 @@ void MainWindow::refreshStoryboardAdvisory(int projectIndex)
     QStringList lines;
     if (misfits.tooMany > 0)
         lines << tr("There are %n page(s) more than the storyboard has.", nullptr, misfits.tooMany);
-    for (const int page : misfits.sizes)
-        lines << tr("%1 is %2 × %3 px: no page of the storyboard is drawn on such a canvas.")
-                     .arg(names[page]).arg(strip[page].second.width()).arg(strip[page].second.height());
+    for (const int page : misfits.heights)
+        lines << tr("%1 is %2 px tall without its margins, on a strip %3 px wide: no page of the storyboard is.")
+                     .arg(names[page]).arg(std::lround(*strip[page].second * shape.width)).arg(shape.width);
     Advisory a;
     a.level      = Advisory::Level::Warning;
     a.text       = tr("Pages unlike the storyboard");

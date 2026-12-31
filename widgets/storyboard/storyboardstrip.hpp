@@ -18,6 +18,7 @@
 #include <vector>
 
 class QAction;
+class QPushButton;
 class SceneStore;
 namespace StripEdit {
 class CanvasMenu;
@@ -79,6 +80,7 @@ signals:
     void describeRequested(int panel);   //!< Double-clicked: its description is to be typed.
     void zoomChanged();
     void addRequested();         //!< A panel after the picked one.
+    void continueRequested();    //!< A panel after the last page, which is drawn.
     void editSceneRequested();   //!< The picked one's.
     void deleteRequested();      //!< The picked one.
 
@@ -122,7 +124,7 @@ private:
     [[nodiscard]] double  end() const;   //!< Where the strip ends: at its last page's cut, or with none a gap below its last panel.
     void                  reveal(int panel);   //!< Scrolls to it, unless all of it is seen.
     void                  fitBars();
-    void                  placeMarks();        //!< Each over its panel's frame.
+    void                  placeMarks();        //!< Each over its panel's frame; and the button under the last page.
     void                  drag(QPointF at, bool alone);
     void                  endDrag(bool keep);
     void                  take(const Script::Document& script);
@@ -162,6 +164,7 @@ private:
         bool     up, all;
     };
     QList<Restack>      m_restacks;
+    QPushButton*        m_continue;   //!< Under the last page while that is drawn: nothing is planned yet.
     QAction *           m_add, *m_editScene, *m_border, *m_delete;
     QWidget*            m_menuArea = this;
     QPointer<StripEdit::CanvasMenu> m_menu;   //!< While it is open.

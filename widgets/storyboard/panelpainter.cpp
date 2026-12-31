@@ -86,7 +86,8 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
 }
 
 QImage pictureOf(const Script::Document& script, int first, int last, int longest, const QFont& font,
-                 const std::function<ScenePicture(const Script::Text& panel, double width)>& sceneOf)
+                 const std::function<ScenePicture(const Script::Text& panel, double width)>& sceneOf,
+                 const std::function<QImage(const Script::Page& page, double width)>& pageOf)
 {
     const QList<Placed> panels = layOut(script).sliced(first, last - first + 1);
     QRectF              seen;
@@ -97,9 +98,17 @@ QImage pictureOf(const Script::Document& script, int first, int last, int longes
     image.fill(k_paper);
     QPainter           painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
-    const PanelPainter drawn{painter, script, font, -seen.topLeft() * scale, scale, {.line = coloursOf(script).guide}, sceneOf};
+    const QColor guide = coloursOf(script).guide;
+    if (pageOf)
+        for (const Page& page : pagesOf(script)) {
+            const QRectF there = page.picture ? QRectF(0.0, *page.top, 1.0, *page.bottom - *page.top) : QRectF();
+            if (there.intersects(seen))
+                painter.drawImage(QRectF((there.topLeft() - seen.topLeft()) * scale, there.size() * scale), pageOf(script.pages[page.box], scale));
+        }
+    const PanelPainter planned{painter, script, font, -seen.topLeft() * scale, scale, {.line = guide}, sceneOf},
+        fixed{painter, script, font, -seen.topLeft() * scale, scale, {.line = guide, .bare = true}};
     for (const int p : stackOf(panels))
-        drawn.drawPanel(panels[p], first + p + 1);
+        (pageOf && panels[p].fixed ? fixed : planned).drawPanel(panels[p], first + p + 1);
     return image;
 }
 

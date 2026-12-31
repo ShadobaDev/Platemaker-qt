@@ -390,6 +390,15 @@ def main():
         check(not error and answer["content"][0].get("type") == "image", "page_picture answers a picture")
 
         # The script onto the strip: a page written ahead bound, a text made a balloon, another said in it too.
+        # First, with no script yet, a storyboard goes on from the pages drawn.
+        b.call("show", {"project": PROJECT, "view": "storyboard"})
+        text, error, _ = b.call("press", {"place": "storyboardPages", "row": "Page 3"})
+        check(not error, "the storyboard lists the pages drawn", text)
+        text, error, _ = b.call("press", {"place": "storyboardContinue"})
+        wait_for(lambda: "<panel" in b.call("script_read", {"project": PROJECT})[0])
+        begun = b.call("script_read", {"project": PROJECT})[0]
+        check(not error and len(re.findall(r'<page [^>]*id="', begun)) == 3 and begun.count("<panel") == 1 and begun.rindex('id="') < begun.index("<panel"),
+              "Continue from here plans a panel after the last page drawn", text or begun)
         # Its page as a storyboard's, while it is bound to no page of the strip; then the script as it was.
         b.call("script_write", {"project": PROJECT, "script": SCRIPT})
         b.call("show", {"project": PROJECT, "view": "script"})
@@ -530,6 +539,9 @@ def main():
         laid = b.call("script_read", {"project": PROJECT})[0]
         check(not error and laid.count("<panel") == 2 and 'gap="0%"' in laid,
               "the Storyboard page adds a panel to the script and keeps its frame there", text or laid)
+        text = b.call("storyboard_picture", {"project": PROJECT, "panel": 1, "to": 2})[2]["content"]
+        text = " ".join(c.get("text", "") for c in text)
+        check("already drawn" in text and "panel 1." in text, "storyboard_picture tells which panels are on a page that is drawn", text)
         b.call("press", {"place": "pageMarginTop", "value": 200})
         text, error, _ = b.call("press", {"place": "storyboardCut"})
         wait_for(lambda: ' cut="' in b.call("script_read", {"project": PROJECT})[0])

@@ -76,7 +76,7 @@ private:
     void editScene(bool on);
     void showScene();   //!< The stage and its form have the picked panel, or it is left when there is none.
     void pick(int panel, bool fromScript);
-    void addPanel();
+    void addPanel(int after);   //!< -1: at the end.
     void deletePanel();   //!< The picked one; its texts stay, said in the panel above.
     //! The panel's place in the script (page-box, text-box); {-1, -1} for none.
     [[nodiscard]] std::pair<int, int> placeOf(int panel) const;

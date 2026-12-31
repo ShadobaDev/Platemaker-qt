@@ -19,6 +19,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QWheelEvent>
 
@@ -82,6 +83,12 @@ StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent),
     connect(m_pictures, &StripEdit::PageSource::pageReady, viewport(), qOverload<>(&QWidget::update));
     viewport()->setMouseTracking(true);
     makeMenu();
+    m_continue = new QPushButton(tr("Continue from here"), viewport());
+    m_continue->setObjectName(QStringLiteral("storyboardContinue"));
+    m_continue->setToolTip(tr("Plans a first panel after the pages you have drawn."));
+    m_continue->setProperty("primary", true);
+    m_continue->hide();
+    connect(m_continue, &QPushButton::clicked, this, &StoryboardStrip::continueRequested);
     m_dragScroll.setInterval(k_dragScrollTickMs);
     connect(&m_dragScroll, &QTimer::timeout, this, [this] {
         verticalScrollBar()->setValue(verticalScrollBar()->value() + m_dragStep);
@@ -191,6 +198,13 @@ void StoryboardStrip::placeMarks()
         if (panel < m_panels.size())
             mark->setGeometry(shown(m_panels[panel].rect).toAlignedRect());
     }
+    const bool drawn = !m_aside && !m_pages.isEmpty() && m_pages.last().picture;
+    m_continue->setVisible(drawn);
+    if (drawn) {
+        const QRectF end = shown({0.0, *m_pages.last().bottom, 1.0, 0.0});
+        m_continue->adjustSize();
+        m_continue->move(int(end.center().x()) - m_continue->width() / 2, int(end.top()) + m_continue->height() / 2);
+    }
 }
 
 void StoryboardStrip::scrollContentsBy(int dx, int dy)
@@ -214,7 +228,8 @@ void StoryboardStrip::revealPage(int page)
 {
     if (page < 0 || page >= m_pages.size())
         return;
-    const double top = m_pages[page].top.value_or(m_panels[m_pages[page].first].rect.top());
+    const Storyboard::Page& p   = m_pages[page];
+    const double            top = p.top ? *p.top : m_panels[p.first].rect.top();   // one with no top has panels
     verticalScrollBar()->setValue(verticalScrollBar()->value() + int(shown({0.0, top, 1.0, 0.0}).top()) - m_room / 2);
 }
 

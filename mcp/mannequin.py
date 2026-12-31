@@ -153,6 +153,7 @@ LIMBS = {"hand": (("shoulder", "raise"), ("shoulder", "forward"), ("upper arm", 
 WAYS = 24                       # it may take hold from so many sides; the one that bends the limb least is taken
 MISS, ASLANT = .003, 6          # metres and degrees it may be off and still touch
 FACING, HOME = .12, .00025      # what a turn counts beside a metre; how strongly the limb stays near the pose it had, for a degree
+SHRUG = 10                      # so much more strongly a shoulder stays down: it rises when the arm alone does not reach
 FINGERS = ("index", "middle", "ring", "little")
 
 def in_hand(part, angles):
@@ -228,7 +229,7 @@ def reach(angles, limb, touch):
         def off(v):
             (q, o), at = start, put(v)
             for part in chain: q, o = times(q, turned(part, at)), plus(o, rotate(q, OFFSET[part]))
-            return [*sub(plus(o, rotate(q, held)), point), *by(sub(rotate(q, first), one), FACING), *by(sub(rotate(q, second), two), FACING), *((x - h) * HOME for x, h in zip(v, home))]
+            return [*sub(plus(o, rotate(q, held)), point), *by(sub(rotate(q, first), one), FACING), *by(sub(rotate(q, second), two), FACING), *((x - h) * HOME * (SHRUG if n == "raise" else 1) for (_, n), x, h in zip(given, v, home))]
         def wrong(e): return math.hypot(*e[:3]), max(math.degrees(2 * math.asin(min(math.hypot(*e[k:k + 3]) / FACING / 2, 1))) for k in (3, 6))
         def fails(e): miss, aslant = wrong(e); return max(miss / MISS, aslant / ASLANT, 1)
         now, damp = list(home), 1e-6; e = off(now)

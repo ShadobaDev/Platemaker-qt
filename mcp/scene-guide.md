@@ -101,7 +101,8 @@ wants another figure, or none, do that. Call it once for each person and once fo
 - They are set down on the floor by themselves, standing, sitting or lying. `(x, y)` is the floor under the hips: for somebody who sits, the middle of the seat.
 - **`body=` says who they are:** `"woman"` (1.67, when nothing is said), `"man"` (1.80), `"teen girl"` (1.60), `"teen boy"` (1.70), `"child"` (1.22, about seven).
   Poses, joints and grips are the same for all. `tall=1.75` is another height for the same build: a small man is `body="man", tall=1.7`, never a woman made larger.
-  The ready poses were made on the woman: on another body a hand that lies on something may hover 2 to 4 cm above it. Where it shows, say `contact`.
+  The ready poses were made on the woman: on another body a hand that lies on something may be up to 4 cm above it, or in it, as a man's
+  and a teenage boy's on their thighs in `"sits"`. Where it shows, say `contact`.
 - `figure()` gives back where each part is: `mara = figure(...)`, then `mara["head"]`, `mara["hand l"]`, `mara["chest"]`, `mara["pelvis"]` are points to aim a camera at.
 - What the script does not see, you look for in the picture: an arm through a body, a leg through a chair, two hands at one height on one thing.
 - **A character says so in the file:** its node's `extras` have `"kind": "character"`. Then its lines and its fill can have colours of their own, and it is told from

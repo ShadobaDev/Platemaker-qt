@@ -40,6 +40,8 @@ Requires libplatemaker **0.7.4**.
   the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.
 - **Help → Resources….** What Platemaker carries that is of use outside of it, each to be saved: the script's schema and example (before,
   *Save the Script Schema and an Example…*), how a 3D scene is made, the scripts for one, the mannequins, each with its picture, and the list of the AI assistant's tools.
+- **Importing a script goes faster into a chapter already drawn.** **←** and **All from** fill the drawn pages that have no text yet, in order, and a whole page of the file
+  can be dropped onto a page to merge the two.
 - **A script before the art.** *Create script* works in a project with no pages yet, and starts with a panel to describe.
 
 ### Fixed

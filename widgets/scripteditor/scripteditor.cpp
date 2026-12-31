@@ -1333,6 +1333,10 @@ QMenu* Editor::pageMenu(int page, QWidget* parent)
 {
     auto* menu = new QMenu(parent);
     menu->setToolTipsVisible(true);
+    if (m_readOnly) {   // a file's page
+        entry(menu, "mergeInto", tr("Merge into page…"), this, [this, page] { emit mergeRequested(page); });
+        return menu;
+    }
     entry(menu, "addText", tr("Add text"), this, [this, page] { addText(page, int(m_script.pages[page].texts.size())); });
     entry(menu, "addPanel", tr("Add panel"), this, [this, page] { addPanel(page, int(m_script.pages[page].texts.size())); });
     entry(menu, "addComment", tr("Add comment"), this, [this, page] {   // once the menu is gone, which takes the focus back
@@ -1552,7 +1556,7 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
     box->installEventFilter(this);   // its layout runs: laidOut()
     auto*           layout = new LevelLayout(box);
     const MenuMaker menu   = [this, page](QWidget* parent) { return pageMenu(page, parent); };
-    if (!m_readOnly)
+    if (!m_readOnly || look.mark.drag)
         openOnRightClick(box, menu);
 
     if (look.grip)
@@ -1586,8 +1590,9 @@ Editor::PageView Editor::pageBox(int page, const PageLook& look)
                                     : tr("It stands for a page of the strip: it goes when that page is removed."),
                           [this, page] { deletePage(page); }, look.grip};
         top->addWidget(new Buttons(box, buttons, false));   // a page's few buttons: always there
-        top->addWidget(menuButton(tr("Page actions"), menu));
     }
+    if (!m_readOnly || look.mark.drag)
+        top->addWidget(menuButton(tr("Page actions"), menu));
     layout->addRow(top);
     view.notes = notes(look.comments, pageComments(page));
     layout->addWidget(view.notes);
@@ -1864,15 +1869,29 @@ std::pair<int, int> Editor::draggedBox(const QMimeData* data)
     return page && text && said.size() <= 2 ? std::pair{at, whom} : std::pair{-1, -1};
 }
 
+int Editor::middleAt(int y) const
+{
+    const int      page = pageAt(y);
+    const QWidget* box  = m_pages[page].box;
+    const int      top  = box->mapTo(m_content, QPoint()).y();
+    return y < top + box->height() / k_bindMiddleOf || y > top + box->height() - box->height() / k_bindMiddleOf ? -1 : page;
+}
+
+void Editor::markInto(int page)
+{
+    const QWidget* box = m_pages[page].box;
+    const QPoint   at  = box->mapTo(m_content, QPoint());
+    m_dropLine->setGeometry(at.x(), at.y(), k_dropLineWidth, box->height());
+    m_dropLine->raise();
+    m_dropLine->show();
+}
+
 int Editor::bindTarget(int y) const
 {
     if (m_dragged.page < 0 || m_dragged.text >= 0 || m_pages.isEmpty())
         return -1;
-    const int      page = pageAt(y);
-    const QWidget* box  = m_pages[page].box;
-    const int      top  = box->mapTo(m_content, QPoint()).y();
-    // Its middle half: nearer its edges, the drop is between page-boxes, a move.
-    if (y < top + box->height() / k_bindMiddleOf || y > top + box->height() - box->height() / k_bindMiddleOf)
+    const int page = middleAt(y);
+    if (page < 0)
         return -1;
     const Script::PageState state = Script::compare(m_script, m_strip).pages[page];
     const bool empty = state.binding == Script::PageState::Binding::Bound && m_script.pages[page].texts.isEmpty();
@@ -1978,12 +1997,8 @@ bool Editor::dragEvent(QWidget* target, QEvent* event)
     // A free page-box on the middle of an empty one it may be bound to: bound (C58), the target marked by a bar.
     if (const int onto = bindTarget(y); onto >= 0) {
         drop->acceptProposedAction();
-        const QWidget* box = m_pages[onto].box;
-        const QPoint   at  = box->mapTo(m_content, QPoint());
         if (type != QEvent::Drop) {
-            m_dropLine->setGeometry(at.x(), at.y(), k_dropLineWidth, box->height());
-            m_dropLine->raise();
-            m_dropLine->show();
+            markInto(onto);
             return true;
         }
         m_dropLine->hide();
@@ -2040,10 +2055,22 @@ bool Editor::takeEvent(QWidget* target, QDropEvent* drop)
         return true;
     }
     const int page = from[0].toInt(), text = from[1].toInt();
+    const int y = target->mapTo(m_content, drop->position().toPoint()).y();
+    // A page-box on the middle of one here: the two are to be one.
+    if (const int onto = text < 0 ? middleAt(y) : -1; onto >= 0) {
+        drop->acceptProposedAction();
+        if (drop->type() != QEvent::Drop) {
+            markInto(onto);
+            return true;
+        }
+        m_dropLine->hide();
+        QTimer::singleShot(0, this, [this, page, onto] { emit pageDropped(page, onto); });
+        return true;
+    }
     // Where it would land, marked by a line across: a text-box between two text-boxes (the owner moves it as little
     // as the order needs), a page-box between two page-boxes.
     QRect      line;
-    const Spot to = dropAt(target->mapTo(m_content, drop->position().toPoint()).y(), &line, text < 0);
+    const Spot to = dropAt(y, &line, text < 0);
     drop->acceptProposedAction();
     if (drop->type() != QEvent::Drop) {
         m_dropLine->setGeometry(line);

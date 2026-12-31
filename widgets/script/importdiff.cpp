@@ -136,6 +136,61 @@ QList<int> pairPages(const Document& project, const Document& imported, const QL
     return out;
 }
 
+//! Whether the script has all of the imported page-box @p page already, merged into a page-box that pairs with another of the file's.
+bool isTaken(const ImportComparison& c, int page)
+{
+    const QList<ImportPair>& texts = c.texts[page];
+    return !texts.isEmpty() && std::none_of(texts.cbegin(), texts.cend(), [](const ImportPair& p) { return p.project.isNull(); });
+}
+
+/**
+ * \brief pageFills() for every imported page-box. Between what the script has of the file's before it and after it, the nth of the file's
+ *        page-boxes alone fills the nth empty page.
+ */
+QList<int> fillsOf(const Document& project, const Document& imported, const ImportComparison& c)
+{
+    QList<int> out(imported.pages.size(), -1);
+    if (noPages(imported))
+        return out;
+    // The first and the last of the project's page-boxes that have something of the imported page-box @p page.
+    const auto held = [&](int page) {
+        std::pair<int, int> at{int(project.pages.size()), -1};
+        const auto          with = [&at](int p) { at = {std::min(at.first, p), std::max(at.second, p)}; };
+        if (c.pages[page] >= 0)
+            with(c.pages[page]);
+        for (const ImportPair& pair : c.texts[page])
+            if (!pair.project.isNull())
+                with(pair.project.page);
+        return at;
+    };
+    int next = 0;   // the project's page-box to look from
+    for (int i = 0; i < imported.pages.size(); ++i) {
+        next = std::max(next, held(i).second + 1);
+        if (c.pages[i] >= 0 || imported.pages[i].texts.isEmpty() || isTaken(c, i))
+            continue;
+        int end = int(project.pages.size());
+        for (int k = i + 1; k < imported.pages.size(); ++k)
+            end = std::min(end, held(k).first);
+        for (; next < end && out[i] < 0; ++next)
+            if (!pageIdOf(project.pages[next]).isEmpty() && project.pages[next].texts.isEmpty())
+                out[i] = next;
+    }
+    return out;
+}
+
+/**
+ * \brief @p page, whose texts are to be @p theirs too, takes the notes it has not, and, while it has no texts of its own, where that one ends:
+ *        the gap below counts from there.
+ */
+void takeSaid(Page& page, const Page& theirs)
+{
+    if (page.texts.isEmpty() && valueOf(page.meta, k_cut).isEmpty())
+        setValue(page.meta, k_cut, valueOf(theirs.meta, k_cut), page.meta.size() - commentsOf(page.meta).size());
+    for (const Entry& e : theirs.meta)
+        if (e.kind == Entry::Kind::Comment && !page.meta.contains(e))
+            page.meta.append(e);
+}
+
 //! What an imported text-box with no pair may land between: the pages, and the project's text-box it follows.
 struct Range
 {
@@ -273,7 +328,13 @@ ImportComparison compareImport(const Document& project, const Document& imported
 QList<PageRow> pageRows(const Document& project, const Document& imported)
 {
     const int        projectPages = int(project.pages.size());
-    const QList<int> pairs = noPages(imported) ? QList<int>{} : compareImport(project, imported).pages;
+    QList<int>       pairs;
+    if (!noPages(imported)) {
+        const ImportComparison c = compareImport(project, imported);
+        const QList<int>       fills = fillsOf(project, imported, c);
+        for (int i = 0; i < c.pages.size(); ++i)
+            pairs << std::max(c.pages[i], fills[i]);   // level with the one it would fill
+    }
     const int        theirs = int(pairs.size());
     QList<PageRow>   out;
     int              mine = 0, file = 0;
@@ -383,10 +444,15 @@ bool takeOnto(Document& project, const Document& imported, int page, int text, i
     return land(project, imported, page, text, imported.pages[page].texts[text], onto, before);
 }
 
+int pageFills(const Document& project, const Document& imported, int page)
+{
+    return fillsOf(project, imported, compareImport(project, imported)).value(page, -1);
+}
+
 int pageLandsAt(const Document& project, const Document& imported, int page)
 {
     const ImportComparison c = compareImport(project, imported);
-    if (page < 0 || page >= c.pages.size() || c.pages[page] >= 0 || noPages(imported))
+    if (page < 0 || page >= c.pages.size() || c.pages[page] >= 0 || noPages(imported) || isTaken(c, page))
         return -1;   // a file with no pages has c.pages {-1}, its one page-box no page-box to place
     for (int q = page - 1; q >= 0; --q)
         if (c.pages[q] >= 0)
@@ -402,6 +468,11 @@ bool takePage(Document& project, const Document& imported, int page, int before)
     const int lands = pageLandsAt(project, imported, page);
     if (lands < 0)
         return false;
+    if (const int onto = before < 0 ? pageFills(project, imported, page) : -1; onto >= 0) {
+        takeSaid(project.pages[onto], imported.pages[page]);
+        project.pages[onto].texts = imported.pages[page].texts;
+        return true;
+    }
     if (before < 0 || before > project.pages.size())
         before = lands;
     Page taken = imported.pages[page];
@@ -410,6 +481,29 @@ bool takePage(Document& project, const Document& imported, int page, int before)
     });
     project.pages.insert(before, taken);
     return true;
+}
+
+int mergePage(Document& project, const Document& imported, int page, int onto)
+{
+    Document merged = project;
+    takeSaid(merged.pages[onto], imported.pages[page]);
+    for (int t = 0; t < imported.pages[page].texts.size(); ++t) {
+        const ImportPair pair = compareImport(merged, imported).texts[page][t];
+        Text             text = imported.pages[page].texts[t];
+        if (!pair.project.isNull()) {
+            QList<Text>& there = merged.pages[pair.project.page].texts;
+            there[pair.project.text].text = text.text;
+            if (pair.project.page == onto)
+                continue;
+            text = there.takeAt(pair.project.text);   // the project's own, its metadata with it
+        }
+        // After one of the file's it stands as any text taken does; the first goes below all the script has of its own.
+        const Range r = rangeOf(compareImport(merged, imported), merged, imported, page, t);
+        if (!land(merged, imported, page, t, text, onto, r.after.page == onto ? -1 : int(merged.pages[onto].texts.size())))
+            return t;
+    }
+    project = merged;
+    return -1;
 }
 
 bool copyOnto(Document& project, const Document& imported, int page, int text, int onto)

@@ -1010,10 +1010,12 @@ private:
      * \brief The open import's text-box @p text of page-box @p page taken into the script: by its arrow (@p onto -1),
      *        or dropped onto the script's page-box @p onto, before its text-box @p before as near as the order
      *        allows. Refused by the file's order, it says why at the pointer.
-     *        @p text -1: page-box @p page only in the file, whole, after its previous one's pair or at the end (@p onto
-     *        -1), or before the script's page-box @p onto.
+     *        @p text -1: page-box @p page only in the file, whole, into the empty page it fills, else after its previous one's pair or at
+     *        the end (@p onto -1), or before the script's page-box @p onto.
      */
     void takeFromImport(const QString &projectUid, int page, int text, int onto, int before = -1);
+    //! The file's page-box @p page merged into the script's @p onto, whole; refused by the file's order, it says why at the pointer.
+    void mergeFromImport(const QString &projectUid, int page, int onto);
     //! The workspace's projects, as their scripts' files need them.
     [[nodiscard]] QList<Script::Store::Project> scriptProjects() const;
     //! Reads every project's script, after the workspace was opened; a file that cannot be read is logged.

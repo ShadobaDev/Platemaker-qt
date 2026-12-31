@@ -180,10 +180,14 @@ signals:
     void absentClicked(int absent, bool keepOut);
     //! On a side that shows a file: *Copy to…* on text-box @p text of page-box @p page.
     void copyRequested(int page, int text);
+    //! On a side that shows a file: *Merge into page…* on page-box @p page.
+    void mergeRequested(int page);
     //! Text-box @p text of page-box @p page of the other side was dropped onto this side's page-box @p onto, before
     //! its text-box @p before (the count for last); @p text -1: that page-box itself, dropped before this side's
     //! page-box @p onto (the count for last).
     void textDropped(int page, int text, int onto, int before);
+    //! Page-box @p page of the other side was dropped onto the middle of this side's page-box @p onto: the two are to be one.
+    void pageDropped(int page, int onto);
     //! The text of text-box @p text of page-box @p page got the focus: the author is at it.
     void textFocused(int page, int text);
     //! The pointer came onto text-box @p text of page-box @p page; both -1: it left.
@@ -344,6 +348,10 @@ private:
     //! A page-box lands before a page-box (Spot::page; the count for last); a text-box, before a text-box of a
     //! page-box (Spot::text; the page-box's text count for last). @p pageBox: the box dragged is a page-box.
     [[nodiscard]] Spot dropAt(int y, QRect* line, bool pageBox) const;
+    //! The page-box whose middle half is at @p y (in the content's coordinates), or -1: nearer its edges a drop is between page-boxes.
+    [[nodiscard]] int middleAt(int y) const;
+    //! Marks page-box @p page as what a drop goes into, by a bar at its side.
+    void markInto(int page);
     //! The empty bound page-box at @p y the page-box being dragged may be bound to (dropped on its middle), or -1.
     [[nodiscard]] int bindTarget(int y) const;
     //! Handles @p event if it is a box of this editor, or of the other side, dragged over @p target (the content, or a

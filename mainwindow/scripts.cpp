@@ -47,6 +47,7 @@ namespace {
 
 //! How long notifications are gathered before the files are looked at: Drive reports a save late, or twice.
 constexpr int k_scriptSettleMs = 500;
+constexpr int k_toldLetters = 60;   //!< Of a text a tip names.
 
 //! How far down its page a balloon made by ← for text-box @p text of page-box @p page stands: as far as the text-box
 //! is down its page-box.
@@ -535,6 +536,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
             [this, projectUid](int page, int text, int onto, int before) {
                 takeFromImport(projectUid, page, text, onto, before);
             });
+    connect(editor, &ScriptEdit::Editor::pageDropped, this, [this, projectUid](int page, int onto) { mergeFromImport(projectUid, page, onto); });
     auto *view = new Diff::View(editor, dock);
     connect(view, &Diff::View::allRequested, this, [this, projectUid] {
         const auto open = m_scriptImports.value(projectUid);
@@ -887,6 +889,23 @@ void MainWindow::takeFromImport(const QString &projectUid, int page, int text, i
         QToolTip::showText(QCursor::pos(), refusal);
 }
 
+void MainWindow::mergeFromImport(const QString &projectUid, int page, int onto)
+{
+    const auto open = m_scriptImports.value(projectUid);
+    if (!open)
+        return;
+    Script::Document merged = open->working;
+    if (const int text = Script::mergePage(merged, open->imported, page, onto); text >= 0) {
+        QString said = open->imported.pages[page].texts[text].text.section(QLatin1Char('\n'), 0, 0);
+        if (said.size() > k_toldLetters)
+            said = said.left(k_toldLetters) + QChar(0x2026);
+        QToolTip::showText(QCursor::pos(), tr("The page cannot go there: to keep the file's order, \"%1\" must stand elsewhere, as texts before or after it "
+                                              "already do. Nothing was changed.").arg(said));
+        return;
+    }
+    editShownScript(projectUid, tr("Merge a page from the file"), [&](Script::Document &shown) { shown = merged; });
+}
+
 void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, const Script::Strip &strip,
                                   const QStringList &files)
 {
@@ -919,6 +938,17 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             editShownScript(uid, tr("Copy a text from the file"), [&](Script::Document &shown) {
                 Script::copyOnto(shown, open->imported, page, text, onto);
             });
+        });
+        connect(file, &ScriptEdit::Editor::mergeRequested, this, [this, uid, editor](int page) {
+            const auto open = m_scriptImports.value(uid);
+            if (!open)
+                return;
+            QMenu menu;
+            menu.addSection(tr("Merge into the script's page"));
+            for (int p = 0; p < open->working.pages.size(); ++p)
+                menu.addAction(editor->pageTitle(p))->setData(p);
+            if (const QAction *chosen = menu.exec(QCursor::pos()))
+                mergeFromImport(uid, page, chosen->data().toInt());
         });
         // Asked at each scroll, so the pairs follow every edit and every resize of either side.
         auto pairs = [this, uid, editor, file] {
@@ -977,7 +1007,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             // In step and hidden by Differences only: not drawn, and not a place to point at.
             const auto hidden = [&](const Script::ImportPair &pair) { return hiddenBy(pair, view->differencesOnly()); };
             for (int p = 0; p < c.texts.size(); ++p) {
-                const int before = Script::pageLandsAt(open->working, open->imported, p);
+                const int before = Script::pageLandsAt(open->working, open->imported, p), fills = Script::pageFills(open->working, open->imported, p);
                 for (int t = 0; t < c.texts[p].size(); ++t) {
                     const Script::ImportPair &pair  = c.texts[p][t];
                     const auto [rightTop, rightHeight] = file->textSpan(p, t);
@@ -986,6 +1016,8 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                         if (!at.isNull())
                             out.append({{landingPoint(editor, c, at, view->differencesOnly()), 0, rightTop, rightHeight},
                                         Link::State::Offered});
+                        else if (fills >= 0)   // an empty page ← fills
+                            out.append({{editor->pageSpan(fills).first, 0, rightTop, rightHeight}, Link::State::Offered});
                         // Its page-box only in the file: where ← on its header puts the page, after the page-box
                         // before it (or at the top).
                         else if (before >= 0)
@@ -1021,7 +1053,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
         };
         const Diff::View::Labels labels{
             tr("All from %1").arg(QFileInfo(open.path).fileName()), QString(),
-            tr("Take what you want from the file with ←, or drag it onto a page-box, then Apply. Cancel "
+            tr("Take what you want from the file with ←, or drag it onto a page-box, a whole page too, then Apply. Cancel "
                "leaves the script as it was.")};
         view->open({file, editor->scrollArea(), file->scrollArea(), pairs, differences, links}, labels);
     }
@@ -1049,14 +1081,17 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
         // of the script's page-boxes merges the two, which then pair by it.
         Script::Document probe  = open.working;
         const bool       placed = Script::takePage(probe, open.imported, p);
+        const int        fills  = Script::pageFills(open.working, open.imported, p);
         ScriptEdit::Editor::Header header{
             Script::noPages(open.imported) ? tr("The file has no pages: its texts pair across the script")
             : c.pages[p] >= 0 ? tr("File page %1, beside the script's page-box %2").arg(p + 1).arg(c.pages[p] + 1)
+            : fills >= 0      ? tr("File page %1, for the script's page-box %2, which is empty").arg(p + 1).arg(fills + 1)
                               : tr("File page %1, with no page-box of the script beside it").arg(p + 1)};
         if (placed)
             header.mark = {tr("only in the file"),
-                           tr("Take the whole page into the script, after the page the file's previous page is "
-                              "beside, or at the end"),
+                           fills >= 0 ? tr("Take the whole page into the script's page-box %1, which is empty").arg(fills + 1)
+                                      : tr("Take the whole page into the script, after the page the file's previous page is "
+                                           "beside, or at the end"),
                            {}, true};
         fileHeaders << header;
         QList<ScriptEdit::Editor::Mark> row;

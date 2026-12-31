@@ -613,11 +613,11 @@ void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
     connect(m_scenes, &SceneStore::filesChanged, storyboard, refresh);   // a page's file is made from its scenes too
     connect(storyboard, &StoryboardPage::filesRequested, this, [this, projectUid](const QList<int> &pages, bool apart) { makePageFiles(projectUid, pages, apart); });
     connect(storyboard, &StoryboardPage::sceneRequested, this, [this, storyboard](int panel) { addScene(storyboard, panel); });
-    connect(storyboard, &StoryboardPage::characterRequested, this, [this](const QString &file, const QString &thing, bool is) {
+    connect(storyboard, &StoryboardPage::markRequested, this, [this](const QString &file, const QString &thing, Storyboard::Mark mark, bool is) {
         if (!canWriteWorkspace())
             return;
-        if (const QString problem = m_scenes->setCharacter(file, thing, is); !problem.isEmpty())
-            QMessageBox::warning(this, tr("Character"), problem);
+        if (const QString problem = m_scenes->setMark(file, thing, mark, is); !problem.isEmpty())
+            QMessageBox::warning(this, mark == Storyboard::Mark::Light ? tr("Light source") : tr("Character"), problem);
     });
     connect(storyboard, &StoryboardPage::folderRequested, this, [this, projectUid] { openPageFiles(projectUid); });
 }

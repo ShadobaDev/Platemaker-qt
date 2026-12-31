@@ -81,7 +81,9 @@ Python, write the solids in a language you have.
 - **Versions of one thing** have its name and a word after an `@`: `door@shut` and `door@open`, `Mara@sits` and `Mara@stands`. A panel shows one of
   them, the first in the file unless it says another. Each version is the whole thing, where it is then: a standing Mara may be across the room
   from a sitting one.
-- A thing named `lamp` is where the lamp's light comes from. Without one it hangs under the middle of the ceiling.
+- **What shines says so in the file:** its node's `extras` have `"light": true`. Do it for every lamp, candle, fire and window: with Platemaker's scripts `extras["lamp"] = {"light": True}` before `save()`,
+  in Blender `bpy.data.objects["lamp"]["light"] = True`, exported with `export_extras=True`. No name does it, and nothing else gives light but the sun, which gets into no closed room.
+  A thing shines from the middle of its box, so make the lamp and its cord two things, and each of several fires a thing of its own.
 - Things stand on each other, not in each other: feet on the floor, a cup on the table's top. Somebody at a table sits before its edge, 0.2 clear of it, with only
   the thighs under it and the hands on it. Somebody at a counter has the hips 0.3 before its edge, never in it, and faces it. Somebody by a wall or a door stands 0.4 from it.
 
@@ -134,11 +136,14 @@ wants another figure, or none, do that. Call it once for each person and once fo
 5. A wall or a ceiling between the camera and the room hides everything: name it, `<hidden>ceiling</hidden>`, or stand inside. The ceiling is in the way of
    every camera above it.
 6. `takes-in` is the lens, in degrees across: 30 to 45 for people, 70 to 90 for a whole place seen from inside it.
-7. The answer to `storyboard_picture` says what is seen in the frame, how much of it and where. Is the one the panel is about there, large enough, not cut by the
+7. **The light:** the sun is on unless `sun="no"`; `sun="-15 38"` says from where and how high. In a closed room put it out, and let the lamps do it. Every thing that shines is lit in every panel,
+   but where the panel puts it out: `<unlit>lamp</unlit>`, after the hidden ones. When the answer says that no light reaches anything, there is no shadow: make a lamp shine. `occlusion="60"` darkens
+   corners and where things touch, and gives depth to a room with little light.
+8. The answer to `storyboard_picture` says what is seen in the frame, how much of it and where. Is the one the panel is about there, large enough, not cut by the
    frame's edge or behind something? A few per cent in a
    corner, or *Not seen*: the camera is wrong, aim again. *Left out*: it is no matter of the camera, the scene element leaves them out. Do this for every
    panel before you write anything.
-8. Then write the scenes into the script, all at once, and look at the panels together with `to`.
+9. Then write the scenes into the script, all at once, and look at the panels together with `to`.
 
 ## Telling the user
 

@@ -304,7 +304,7 @@ SceneLayer sceneLayerOf(const Script::Document& script, const Placed& placed, co
             if (round == 0 || behind(shot, behindIt, size).fits)
                 break;
         }
-        const SceneLook look{.grid = gridOf(panel.scene), .line = k_sceneLine * shape.width, .colours = colours, .clear = true};
+        const SceneLook look{.grid = gridOf(panel.scene), .occlusion = occlusionOf(panel.scene), .line = k_sceneLine * shape.width, .colours = colours, .clear = true};
         Parted          parted;
         if (apart)
             parted = partedPictureOf(shot, *model, behindIt, size, out.place.width(), look);

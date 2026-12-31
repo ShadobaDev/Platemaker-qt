@@ -15,11 +15,17 @@ namespace Storyboard {
 namespace {
 
 // What a thing's node says of itself in the file.
-constexpr QLatin1StringView k_kind("kind"), k_character("character");
+constexpr QLatin1StringView k_kind("kind"), k_character("character"), k_light("light");
 
 QJsonObject extrasOf(const glbsketch::Object& thing)
 {
     return QJsonDocument::fromJson(QByteArray::fromStdString(thing.extras)).object();
+}
+
+bool says(const QJsonObject& extras, Mark mark)
+{
+    return mark == Mark::Light ? extras.value(k_light).toVariant().toBool()   // an older Blender writes 1 for true
+                               : extras.value(k_kind).toString() == k_character;
 }
 
 QColor colourOr(const QString& said, const QColor& usual)
@@ -100,12 +106,12 @@ void setBackground(Script::Text& panel, const QColor& background)
     say(panel.meta, Script::k_background, background.isValid() ? background.name() : QString());
 }
 
-QStringList charactersOf(const glbsketch::Scene& model)
+QStringList marked(const glbsketch::Scene& model, Mark mark)
 {
     QStringList   out;
     QSet<QString> told;
     for (const glbsketch::Object& thing : model.objects()) {
-        if (thing.extras.empty() || extrasOf(thing).value(k_kind).toString() != k_character)
+        if (thing.extras.empty() || !says(extrasOf(thing), mark))
             continue;
         const QString name = QString::fromStdString(thing.name);
         if (!told.contains(name))
@@ -115,7 +121,7 @@ QStringList charactersOf(const glbsketch::Scene& model)
     return out;
 }
 
-QByteArray withCharacter(const QByteArray& glb, const QString& thing, bool is)
+QByteArray withMark(const QByteArray& glb, const QString& thing, Mark mark, bool is)
 {
     const auto             given = std::as_bytes(std::span(glb.constData(), std::size_t(glb.size())));
     std::vector<std::byte> bytes(given.begin(), given.end());
@@ -128,9 +134,9 @@ QByteArray withCharacter(const QByteArray& glb, const QString& thing, bool is)
         if (extras.isEmpty() && !version.extras.empty() && !QJsonDocument::fromJson(QByteArray::fromStdString(version.extras)).isObject())
             throw std::runtime_error(QCoreApplication::translate("Storyboard", "The file keeps something else there, and it would be lost.").toStdString());
         if (is)
-            extras.insert(k_kind, k_character);
-        else if (extras.value(k_kind).toString() == k_character)
-            extras.remove(k_kind);
+            extras.insert(mark == Mark::Light ? k_light : k_kind, mark == Mark::Light ? QJsonValue(true) : QJsonValue(k_character));
+        else if (says(extras, mark))
+            extras.remove(mark == Mark::Light ? k_light : k_kind);
         bytes = glbsketch::withExtras(bytes, version.node, extras.isEmpty() ? std::string() : QJsonDocument(extras).toJson(QJsonDocument::Compact).toStdString());
     }
     return {reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())};

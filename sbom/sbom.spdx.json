@@ -10,7 +10,7 @@
     ]
   },
   "dataLicense" : "CC0-1.0",
-  "documentNamespace" : "https://github.com/ShadobaDev/Platemaker-qt/spdx/Platemaker-2.0.0-20261230180239",
+  "documentNamespace" : "https://github.com/ShadobaDev/Platemaker-qt/spdx/Platemaker-2.0.0-20261231223258",
   "name" : "Platemaker-2.0.0",
   "packages" : 
   [
@@ -445,7 +445,7 @@
       [
         {
           "referenceCategory" : "PACKAGE-MANAGER",
-          "referenceLocator" : "pkg:github/ShadobaDev/glbsketch@0.1.2",
+          "referenceLocator" : "pkg:github/ShadobaDev/glbsketch@0.2.0",
           "referenceType" : "purl"
         }
       ],
@@ -454,7 +454,7 @@
       "licenseDeclared" : "MIT",
       "name" : "glbsketch",
       "supplier" : "Person: Bartlomiej Mucha (shadobadev@gmail.com)",
-      "versionInfo" : "0.1.2"
+      "versionInfo" : "0.2.0"
     },
     {
       "SPDXID" : "SPDXRef-Package-cgltf",

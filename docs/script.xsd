@@ -264,6 +264,11 @@
           <xs:documentation>A thing left out of this panel, whichever its version: a wall or a chair in the way.</xs:documentation>
         </xs:annotation>
       </xs:element>
+      <xs:element name="unlit" type="xs:string" minOccurs="0" maxOccurs="unbounded">
+        <xs:annotation>
+          <xs:documentation>A thing that shines, but not in this panel: a lamp that is off. What shines, the scene's file says.</xs:documentation>
+        </xs:annotation>
+      </xs:element>
     </xs:sequence>
     <xs:attribute name="file" type="xs:string" use="required">
       <xs:annotation>
@@ -372,14 +377,13 @@
         </xs:restriction>
       </xs:simpleType>
     </xs:attribute>
-    <xs:attribute name="lamp">
+    <xs:attribute name="occlusion">
       <xs:annotation>
-        <xs:documentation>"no": the lamp is off. It hangs under the object named lamp, or under the middle of the ceiling.</xs:documentation>
+        <xs:documentation>How strongly corners and what lies close together are darkened, whatever the lights do: 1 to 100. Left out: not at all.</xs:documentation>
       </xs:annotation>
       <xs:simpleType>
         <xs:restriction base="xs:string">
-          <xs:enumeration value="yes"/>
-          <xs:enumeration value="no"/>
+          <xs:pattern value="\s*(100|[0-9]{1,2}(\.[0-9]+)?)\s*"/>
         </xs:restriction>
       </xs:simpleType>
     </xs:attribute>

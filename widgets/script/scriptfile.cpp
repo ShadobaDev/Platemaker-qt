@@ -15,7 +15,7 @@ namespace Script {
 namespace {
 
 constexpr QLatin1StringView k_script("script"), k_pageElement("page"), k_textElement("text"),
-    k_panelElement("panel"), k_note("note"), k_sceneElement("scene"), k_versionElement("version"), k_hiddenElement("hidden"),
+    k_panelElement("panel"), k_note("note"), k_sceneElement("scene"), k_versionElement("version"), k_hiddenElement("hidden"), k_unlitElement("unlit"),
     k_characterElement("character");
 constexpr QLatin1StringView k_xsi("http://www.w3.org/2001/XMLSchema-instance");
 
@@ -26,7 +26,7 @@ constexpr std::initializer_list<QLatin1StringView> k_pageKeys{k_page, k_file, k_
 constexpr std::initializer_list<QLatin1StringView> k_textKeys{k_speaker, k_keptOut, k_id};
 constexpr std::initializer_list<QLatin1StringView> k_panelKeys{k_gap, k_ownGap, k_left, k_width, k_height, k_border, k_stack, k_background};
 constexpr std::initializer_list<QLatin1StringView> k_sceneKeys{k_file, k_start, k_at, k_yaw, k_pitch, k_roll, k_lens, k_takesIn,
-                                                               k_verticals, k_sun, k_lamp, k_grid, k_area};
+                                                               k_verticals, k_sun, k_occlusion, k_grid, k_area};
 
 //! Whether @p value is one a scene's @p key can have.
 bool isSceneValue(QLatin1StringView key, const QString& value)
@@ -40,7 +40,7 @@ bool isSceneValue(QLatin1StringView key, const QString& value)
         return among(k_starts);
     if (key == k_lens)
         return among(k_lenses);
-    if (key == k_verticals || key == k_lamp)
+    if (key == k_verticals)
         return among(std::array{k_yes, k_no});
     if (key == k_sun && among(std::array{k_no}))
         return true;
@@ -306,9 +306,10 @@ private:
                     read.versions.append({of, version});
                 else
                     problem(Problem::Kind::Unknown);
-            } else if (ours(k_hiddenElement)) {
+            } else if (ours(k_hiddenElement) || ours(k_unlitElement)) {
+                QStringList& things = ours(k_hiddenElement) ? read.hidden : read.unlit;
                 if (const QString thing = readWords(nullptr).trimmed(); !thing.isEmpty())
-                    read.hidden.append(thing);
+                    things.append(thing);
             } else {
                 unknown();
             }
@@ -408,7 +409,7 @@ public:
         if (scene.file().isEmpty())
             return;
         const QString indent(depth * k_indent, u' '), open = indent + u'<' + k_sceneElement + attributesOf(scene.meta, k_sceneKeys);
-        if (scene.versions.isEmpty() && scene.hidden.isEmpty()) {
+        if (scene.versions.isEmpty() && scene.hidden.isEmpty() && scene.unlit.isEmpty()) {
             lines << open + QStringLiteral("/>");
             return;
         }
@@ -417,6 +418,8 @@ public:
             element(depth + 1, k_versionElement, attributesOf({{Entry::Kind::Pair, QString(k_of), v.of}}, {k_of}), {}, v.version);
         for (const QString& thing : scene.hidden)
             element(depth + 1, k_hiddenElement, {}, {}, thing);
+        for (const QString& thing : scene.unlit)
+            element(depth + 1, k_unlitElement, {}, {}, thing);
         lines << indent + QStringLiteral("</") + k_sceneElement + u'>';
     }
 };
@@ -526,7 +529,8 @@ std::optional<QList<double>> sceneNumbersOf(QLatin1StringView key, const QString
             return std::nullopt;
         numbers.append(*number);
     }
-    if ((key == k_area && (numbers[2] <= 0 || numbers[3] <= 0)) || (key == k_grid && numbers[0] <= 0))
+    if ((key == k_area && (numbers[2] <= 0 || numbers[3] <= 0)) || (key == k_grid && numbers[0] <= 0)
+        || (key == k_occlusion && (numbers[0] < 0 || numbers[0] > k_mostOcclusion)))
         return std::nullopt;
     return numbers;
 }

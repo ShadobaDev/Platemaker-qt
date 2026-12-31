@@ -6,7 +6,7 @@
 
 The pictures in *Help → Resources…*, `mannequin-<body>.png`, are drawn with glbsketch, all at one scale:
 
-    glbsketch mcp/mannequin-woman.glb mcp/mannequin-woman.png --at 0,-11,.92 --yaw 0 --pitch 0 --width 10.6 --size 220x400 --no-lamp --line 1.2 --sun 150,40
+    glbsketch mcp/mannequin-woman.glb mcp/mannequin-woman.png --at 0,-11,.92 --yaw 0 --pitch 0 --width 10.6 --size 220x400 --line 1.2 --sun 150,40
 
 | File | What it is |
 |---|---|

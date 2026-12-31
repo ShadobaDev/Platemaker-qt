@@ -82,12 +82,12 @@ StoryboardPage::StoryboardPage(SceneStore* scenes, QWidget* parent)
         emit edited(script, tr("%1, panel %2").arg(did).arg(m_strip->picked() + 1));
     });
     connect(m_form, &SceneForm::edited, this, &StoryboardPage::edited);
-    const auto character = [this](const QString& thing, bool is) {
+    const auto mark = [this](const QString& thing, Storyboard::Mark mark, bool is) {
         if (const auto [page, text] = placeOf(m_strip->picked()); page >= 0)
-            emit characterRequested(m_script.pages[page].texts[text].scene.file(), thing, is);
+            emit markRequested(m_script.pages[page].texts[text].scene.file(), thing, mark, is);
     };
-    connect(m_stage, &SceneStage::characterRequested, this, character);
-    connect(m_form, &SceneForm::characterRequested, this, character);
+    connect(m_stage, &SceneStage::markRequested, this, mark);
+    connect(m_form, &SceneForm::markRequested, this, mark);
     connect(m_form, &SceneForm::sceneRequested, this, &StoryboardPage::sceneRequested);
     connect(m_form, &SceneForm::done, this, [this] { editScene(false); });
     connect(m_form, &SceneForm::pickRequested, this, [this](int panel) {

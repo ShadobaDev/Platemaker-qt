@@ -118,6 +118,7 @@ void SceneStage::setPanel(const Script::Text& panel, int number, const Storyboar
         m_model.reset();
         m_image = {};
         m_picked.clear();
+        m_lit = true;
     } else {
         m_model.reset();   // the same scene, and a shot this did not say: taken again
     }
@@ -139,12 +140,19 @@ void SceneStage::take()
     }
     const bool kept = m_model && !m_did.isEmpty();   // the file was written over in the middle of a gesture: the camera is where it is
     m_model         = read.model;
-    m_characters    = Storyboard::charactersOf(*m_model);
+    m_characters    = Storyboard::marked(*m_model, Storyboard::Mark::Character);
+    const QStringList shone = std::exchange(m_lights, Storyboard::marked(*m_model, Storyboard::Mark::Light));
     const auto frame = Storyboard::frameOf(m_panel);
     m_frame          = {frame.width, frame.height};
-    if (!kept) {
+    if (kept) {
+        for (const QString& thing : std::as_const(m_lights))   // made one just now: not to be taken for one put out here
+            if (!shone.contains(thing))
+                m_shot.light.sources.push_back(thing.toStdString());
+    } else {
+        m_subject.reset();
         m_area = Storyboard::areaOf(m_panel);
         m_grid = Storyboard::gridOf(m_panel.scene);
+        m_occlusion = Storyboard::occlusionOf(m_panel.scene);
         m_shot = Storyboard::shotOf(m_panel.scene, *m_model, m_area.width() / m_area.height());
     }
     emit shotChanged();
@@ -154,14 +162,23 @@ void SceneStage::take()
 
 void SceneStage::change(const std::function<void(glbsketch::Shot& shot)>& change, const QString& did, bool more)
 {
+    step(change, did, more, true);
+}
+
+void SceneStage::step(const std::function<void(glbsketch::Shot& shot)>& change, const QString& did, bool more, bool moves)
+{
     if (!m_model)
         return;
     if (m_did != did)
         commit();   // another change's step first
+    m_subject.reset();
     change(m_shot);
     m_did = did;
     emit shotChanged();
-    touch();
+    if (moves)
+        touch();
+    else if (!m_live)   // else it is drawn whole once that stands
+        draw(true);
     if (more)
         m_pause.start();
     else
@@ -175,9 +192,10 @@ void SceneStage::commit()
     if (did.isEmpty() || !m_model)
         return;
     Script::Text panel = m_panel;
-    Storyboard::setShot(panel.scene, m_shot);
+    Storyboard::setShot(panel.scene, m_shot, *m_model);
     Storyboard::setArea(panel, m_area);
     Storyboard::setGrid(panel.scene, m_grid);
+    Storyboard::setOcclusion(panel.scene, m_occlusion);
     if (panel == m_panel)
         return;
     m_panel = panel;
@@ -187,6 +205,33 @@ void SceneStage::commit()
 void SceneStage::setGrid(double metres, bool more)
 {
     change([&](glbsketch::Shot&) { m_grid = metres; }, tr("Change the perspective grid"), more);
+}
+
+void SceneStage::setOcclusion(double strength, bool more)
+{
+    // A coarse picture would be one without it.
+    step([&](glbsketch::Shot&) { m_occlusion = strength; }, tr("Change the ambient occlusion"), more, false);
+}
+
+void SceneStage::setFieldOfView(float width, bool keepSize)
+{
+    if (!m_model)
+        return;
+    const auto about = keepSize ? std::optional(m_subject ? *m_subject : subject()) : std::nullopt;
+    change([&](glbsketch::Shot& shot) {
+        if (about)
+            shot.camera = Storyboard::widenedAbout(shot.camera, width, *about);
+        shot.camera.width = width;
+    }, tr("Change the field of view"), true);
+    m_subject = about;
+}
+
+glbsketch::Vec3 SceneStage::subject() const
+{
+    if (const auto about = Storyboard::subjectOf(m_shot, *m_model, m_picked))
+        return *about;
+    const auto seen = seenAt(sight().frame.center());
+    return seen ? seen->point : aheadOf(m_shot.camera, k_nothingThere);
 }
 
 double SceneStage::around() const
@@ -221,12 +266,12 @@ void SceneStage::touch()
     draw();
 }
 
-void SceneStage::draw()
+void SceneStage::draw(bool patient)
 {
     if (!m_model || m_frame.isEmpty() || !isVisible())
         return;
     if (m_busy) {
-        if (!m_busyLive)
+        if (!m_busyLive && !patient)
             m_stop.request_stop();   // the whole picture is given up; one while moving is let through, or none would ever be seen
         m_again = true;
         return;
@@ -235,7 +280,7 @@ void SceneStage::draw()
     const double pixels = full.width() * full.height();
     if (pixels < 1.0)
         return;
-    Storyboard::SceneLook look{.fineness = m_live ? 1 : 2, .shade = true, .grid = m_grid, .colours = m_colours};
+    Storyboard::SceneLook look{.fineness = m_live ? 1 : 2, .shade = true, .grid = m_grid, .occlusion = m_live ? 0.0 : m_occlusion, .colours = m_colours};
     double                width = full.width();
     if (m_live) {
         double most = k_frameMs / m_cost[1];
@@ -253,9 +298,10 @@ void SceneStage::draw()
                   size = QSizeF(m_frame.width() + 2 * grey, m_frame.height() + 2 * grey), wide = std::max(1, int(std::lround(width))), stop = m_stop.get_token()] {
         QElapsedTimer clock;
         clock.start();
-        const QImage image = Storyboard::pictureOf(shot, *model, area, size, wide, look, stop);
+        bool         lit   = true;
+        const QImage image = Storyboard::pictureOf(shot, *model, area, size, wide, look, stop, &lit);
         const double took  = double(clock.nsecsElapsed()) / 1e6;
-        QMetaObject::invokeMethod(this, [this, image, took, look, number] {
+        QMetaObject::invokeMethod(this, [this, image, took, look, number, lit] {
             m_busy = false;
             if (!image.isNull() && number == m_number) {
                 m_image = image;
@@ -266,6 +312,8 @@ void SceneStage::draw()
                         m_cost[1] = std::min(m_cost[1], cost * k_shadeCosts);
                 }
                 update();
+                if (!m_busyLive && std::exchange(m_lit, lit) != lit)   // a coarse one may miss a speck of light
+                    emit litChanged();
             }
             if (m_again)
                 draw();
@@ -314,7 +362,8 @@ void SceneStage::paintEvent(QPaintEvent*)
     painter.drawRect(s.frame);
 
     if (const QString& named = m_picked.isEmpty() ? m_hovered : m_picked; !named.isEmpty()) {
-        const QString what = m_characters.contains(named) ? tr("%1, character").arg(named) : named;
+        const QString who  = m_characters.contains(named) ? tr("%1, character").arg(named) : named;
+        const QString what = m_lights.contains(named) ? tr("%1, light source").arg(who) : who;
         const QString says = m_picked.isEmpty() ? what : tr("%1   Del hides it").arg(what);
         QRectF        tag  = fontMetrics().boundingRect(says).adjusted(-8, -4, 8, 4);
         tag.moveTopLeft(s.frame.topLeft() + QPointF(k_edge, k_edge));
@@ -328,7 +377,7 @@ void SceneStage::paintEvent(QPaintEvent*)
     painter.setPen(muted);
     painter.drawText(rect().adjusted(k_edge, 0, -k_edge, -k_edge), Qt::AlignHCenter | Qt::AlignBottom | Qt::TextWordWrap,
                      tr("Drag: look round  ·  W A S D: walk  ·  Shift + W / S: up, down  ·  Wheel: nearer, farther  ·  "
-                        "Middle drag: round what is under the pointer  ·  Click: pick  ·  Right click: hide, versions, character  ·  Ctrl + drag: move the scene behind the frame"));
+                        "Middle drag: round what is under the pointer  ·  Click: pick  ·  Right click: hide, versions, character, light source  ·  Ctrl + drag: move the scene behind the frame"));
 }
 
 void SceneStage::resizeEvent(QResizeEvent*)
@@ -450,6 +499,7 @@ void SceneStage::mouseReleaseEvent(QMouseEvent* event)
     }
     if (event->button() == Qt::LeftButton) {
         m_picked = thing == m_picked ? QString() : thing;
+        m_subject.reset();
         update();
     }
 }
@@ -458,10 +508,14 @@ void SceneStage::menuAt(const QString& thing, QPoint global)
 {
     QMenu menu;
     menu.addAction(tr("Hide %1 in this panel").arg(thing), this, [this, thing] { leaveOut(thing); });
-    QAction* character = menu.addAction(tr("Character"), this, [this, thing](bool is) { emit characterRequested(thing, is); });
-    character->setCheckable(true);
-    character->setChecked(m_characters.contains(thing));
-    character->setToolTip(tr("%1 is a person or another figure: drawn in colours of its own. Kept in the scene's file.").arg(thing));
+    const auto mark = [&](const QString& what, Storyboard::Mark is, const QStringList& those, const QString& tip) {
+        QAction* a = menu.addAction(what, this, [this, thing, is](bool on) { emit markRequested(thing, is, on); });
+        a->setCheckable(true);
+        a->setChecked(those.contains(thing));
+        a->setToolTip(tip);
+    };
+    mark(tr("Character"), Storyboard::Mark::Character, m_characters, tr("%1 is a person or another figure: drawn in colours of its own. Kept in the scene's file.").arg(thing));
+    mark(tr("Light source"), Storyboard::Mark::Light, m_lights, tr("%1 shines, from its middle: a lamp, a fire, a window. Kept in the scene's file.").arg(thing));
     menu.setToolTipsVisible(true);
     const auto        drawn = glbsketch::drawnObjects(*m_model, m_shot);
     const std::string name  = thing.toStdString();

@@ -23,8 +23,10 @@ Requires libplatemaker **0.7.4**.
   profiles and files another cut left behind.
 - **3D scenes in the storyboard's frames, to draw over.** **Add scene…** takes a GLB file, and the panel shows it as lines and shadow,
   seen from outside, at eye level, from below or from above. A larger frame uncovers more of it, and a scene exported again is drawn again.
-- **Edit scene.** Walk about in a panel's scene as in a game to set its camera, with a straight, panorama or fisheye lens. Set the sun and the lamp, draw a perspective grid on it,
+- **Edit scene.** Walk about in a panel's scene as in a game to set its camera, with a straight, panorama or fisheye lens. Change its field of view, also with the subject kept as large. Set the sun, draw a perspective grid on it,
   choose which version of a thing is shown, and leave out what is in the way.
+- **Lamps, fires and windows that light the scene.** Right-click a thing in a scene and choose **Light source**: each throws its own shadow, and can be put out in a panel.
+  **Ambient occlusion** darkens corners and what lies close together, as strongly as you set it.
 - **Colours for the storyboard.** The scenes' lines, each character's lines and fill, a panel's background and the guide itself can have colours of their own,
   on the storyboard and in the PSDs alike. Right-click a person in a scene and choose **Character** to have them told from the place.
 - **The AI assistant works on the storyboard.** It lays panels out, makes 3D scenes for them if it can write files, and tries a camera on a picture

@@ -54,8 +54,8 @@ signals:
     //! The PSD files of these pages are to be made, @p apart as StoryboardColumn's.
     void filesRequested(const QList<int>& pages, bool apart);
     void folderRequested();                         //!< The folder they are in is to be opened.
-    //! The thing @p thing of the scene @p file is to be a character, or none any more: Storyboard::withCharacter().
-    void characterRequested(const QString& file, const QString& thing, bool is);
+    //! The thing @p thing of the scene @p file is to be a @p mark, or none any more: Storyboard::withMark().
+    void markRequested(const QString& file, const QString& thing, Storyboard::Mark mark, bool is);
     void sceneRequested(int panel);                 //!< A scene is to be added to the workspace, for panel @p panel.
     void shown();             //!< It came to the front: it is to be given the script as it is now.
 

@@ -197,7 +197,7 @@ SceneStore::Read SceneStore::readFile(const QString& path, const QString& name)
     }
 }
 
-QString SceneStore::setCharacter(const QString& name, const QString& thing, bool is)
+QString SceneStore::setMark(const QString& name, const QString& thing, Storyboard::Mark mark, bool is)
 {
     m_pool.waitForDone();   // Windows does not replace a file that is being read
     const QString path = Storyboard::scenePath(m_folder, name);
@@ -208,7 +208,7 @@ QString SceneStore::setCharacter(const QString& name, const QString& thing, bool
     if (!file.open(QIODevice::ReadOnly))
         return failed(file.errorString());
     try {
-        const QByteArray bytes = Storyboard::withCharacter(file.readAll(), thing, is);
+        const QByteArray bytes = Storyboard::withMark(file.readAll(), thing, mark, is);
         file.close();
         QSaveFile out(path);
         if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())
@@ -232,7 +232,7 @@ SceneStore::Drawn SceneStore::draw(const Job& job, const std::stop_token& stop)
         return out;
     try {
         const glbsketch::Shot shot = Storyboard::shotOf(job.scene, *out.model, job.area.width() / job.area.height());
-        out.image = Storyboard::pictureOf(shot, *out.model, job.area, job.frame, job.width, {.fineness = job.width > k_wideEnough ? 1 : 2, .grid = Storyboard::gridOf(job.scene), .colours = job.colours}, stop);
+        out.image = Storyboard::pictureOf(shot, *out.model, job.area, job.frame, job.width, {.fineness = job.width > k_wideEnough ? 1 : 2, .grid = Storyboard::gridOf(job.scene), .occlusion = Storyboard::occlusionOf(job.scene), .colours = job.colours}, stop);
         out.missing = Storyboard::missingFrom(job.scene, *out.model);
     } catch (const std::exception&) {   // no memory left for it
         out.problem = tr("%1 is too large for this computer.").arg(job.name);

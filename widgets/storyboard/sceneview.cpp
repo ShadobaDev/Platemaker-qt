@@ -25,7 +25,8 @@ constexpr double k_widestStraight = 170.0, k_widestBent = 360.0;   //!< The most
 constexpr double k_rounding       = 1e-6;                          //!< Of a proportion.
 
 //! How much of a line's colour the shade and the grid get.
-constexpr double k_shadeShare = 0.2, k_gridShare = 0.35;
+constexpr double k_shadeShare = 0.2, k_gridShare = 0.35, k_shutShare = 0.65;   //!< k_shutShare: where all is shut off, at full strength.
+constexpr double k_mostLift = 60.0;   //!< Degrees: glbsketch looks no farther up or down with its verticals kept.
 
 constexpr qsizetype k_mostCharacters = 255;   //!< glbsketch tells no more things apart.
 
@@ -106,6 +107,8 @@ QString describe(const Script::Scene& scene)
         parts << v.of + u'@' + v.version;
     for (const QString& thing : scene.hidden)
         parts << u'-' + thing;
+    for (const QString& thing : scene.unlit)
+        parts << u'!' + thing;
     return parts.join(u'\n');
 }
 
@@ -116,8 +119,10 @@ glbsketch::Shot shotOf(const Script::Scene& scene, const glbsketch::Scene& model
         shot.versions.push_back({v.of.toStdString(), v.version.toStdString()});
     for (const QString& thing : scene.hidden)
         shot.hidden.push_back(thing.toStdString());
-    shot.light.sun  = !says(scene, Script::k_sun, Script::k_no);
-    shot.light.lamp = !says(scene, Script::k_lamp, Script::k_no);
+    shot.light.sun = !says(scene, Script::k_sun, Script::k_no);
+    for (const QString& thing : marked(model, Mark::Light))
+        if (!scene.unlit.contains(thing))
+            shot.light.sources.push_back(thing.toStdString());
     if (const auto sun = Script::sceneNumbersOf(Script::k_sun, Script::valueOf(scene.meta, Script::k_sun))) {
         shot.light.sunYaw    = float((*sun)[0]);
         shot.light.sunHeight = float((*sun)[1]);
@@ -141,16 +146,68 @@ glbsketch::Shot shotOf(const Script::Scene& scene, const glbsketch::Scene& model
     return shot;
 }
 
+std::optional<glbsketch::Vec3> subjectOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, const QString& picked)
+{
+    const QStringList         characters = marked(model, Mark::Character);
+    const glbsketch::Camera&  camera     = shot.camera;
+    const double              yaw = camera.yaw * 2.0 * k_half, pitch = camera.pitch * 2.0 * k_half;
+    double                    nearest = std::cos(std::min(double(camera.width), k_widestStraight) * k_half);   // a cosine: at the picture's edge
+    std::optional<glbsketch::Vec3> out;
+    for (const std::size_t i : glbsketch::drawnObjects(model, shot)) {
+        const auto&           thing = model.objects()[i];
+        const glbsketch::Vec3 middle{(thing.box.low.x + thing.box.high.x) / 2, (thing.box.low.y + thing.box.high.y) / 2, (thing.box.low.z + thing.box.high.z) / 2};
+        const QString         name = QString::fromStdString(thing.name);
+        if (!picked.isEmpty() && name == picked)
+            return middle;
+        const double x = middle.x - camera.at.x, y = middle.y - camera.at.y, z = middle.z - camera.at.z;
+        const double along = ((x * std::sin(yaw) + y * std::cos(yaw)) * std::cos(pitch) + z * std::sin(pitch)) / std::max(k_rounding, std::hypot(x, y, z));
+        if (along > nearest && characters.contains(name)) {
+            nearest = along;
+            out     = middle;
+        }
+    }
+    return out;
+}
+
+glbsketch::Camera widenedAbout(glbsketch::Camera camera, float width, const glbsketch::Vec3& subject)
+{
+    if (camera.lens == Lens::Straight) {
+        // Towards the picture's middle, so far that all as deep as the subject is seen as large as before: nothing slides aside.
+        const double yaw = camera.yaw * 2.0 * k_half, pitch = camera.pitch * 2.0 * k_half;
+        const double level = camera.keepVerticals ? 1.0 : std::cos(pitch),
+                     rise  = camera.keepVerticals ? std::tan(std::clamp(double(camera.pitch), -k_mostLift, k_mostLift) * 2.0 * k_half) : std::sin(pitch);
+        const double x = std::sin(yaw) * level, y = std::cos(yaw) * level;
+        const double deep = (subject.x - camera.at.x) * x + (subject.y - camera.at.y) * y + (camera.keepVerticals ? 0.0 : (subject.z - camera.at.z) * rise);
+        const double by   = std::max(0.0, deep) * (1.0 - std::tan(camera.width * k_half) / std::tan(width * k_half));
+        camera.at = {float(camera.at.x + x * by), float(camera.at.y + y * by), float(camera.at.z + rise * by)};
+    }
+    camera.width = width;
+    return camera;
+}
+
 QStringList missingFrom(const Script::Scene& scene, const glbsketch::Scene& model)
 {
+    glbsketch::Shot shot = shotOf(scene, model, 1.0);
+    for (const QString& thing : scene.unlit)
+        shot.light.sources.push_back(thing.toStdString());
     QStringList out;
-    for (const std::string& name : glbsketch::missingNames(model, shotOf(scene, model, 1.0)))
+    for (const std::string& name : glbsketch::missingNames(model, shot))
         out << QString::fromStdString(name);
     return out;
 }
 
-void setShot(Script::Scene& scene, const glbsketch::Shot& shot)
+void setShot(Script::Scene& scene, const glbsketch::Shot& shot, const glbsketch::Scene& model)
 {
+    // What was put out and is no light of this file, or none any more, stays said: the file may be another tomorrow.
+    const QStringList lights = marked(model, Mark::Light);
+    QStringList       unlit;
+    for (const QString& thing : lights)
+        if (std::ranges::find(shot.light.sources, thing.toStdString()) == shot.light.sources.end())
+            unlit << thing;
+    for (const QString& thing : std::as_const(scene.unlit))
+        if (!lights.contains(thing))
+            unlit << thing;
+    const QString occlusion = Script::valueOf(scene.meta, Script::k_occlusion);
     const QString     file = scene.file(), area = Script::valueOf(scene.meta, Script::k_area), grid = Script::valueOf(scene.meta, Script::k_grid);
     const auto        say  = [&](QLatin1StringView key, const QString& value) { Script::setValue(scene.meta, key, value, scene.meta.size()); };
     const auto        one  = [&](QLatin1StringView key, float value, float usual) {
@@ -175,14 +232,14 @@ void setShot(Script::Scene& scene, const glbsketch::Shot& shot)
     };
     if (sunOf(shot.light) != sunOf(usual.light))
         say(Script::k_sun, sunOf(shot.light));
-    if (!shot.light.lamp)
-        say(Script::k_lamp, Script::k_no);
+    say(Script::k_occlusion, occlusion);
     say(Script::k_grid, grid);
     say(Script::k_area, area);
     for (const auto& [of, version] : shot.versions)
         scene.versions.append({QString::fromStdString(of), QString::fromStdString(version)});
     for (const std::string& thing : shot.hidden)
         scene.hidden.append(QString::fromStdString(thing));
+    scene.unlit = unlit;
 }
 
 double gridOf(const Script::Scene& scene)
@@ -195,6 +252,19 @@ void setGrid(Script::Scene& scene, double metres)
     // Before the area, as it is written.
     const bool laid = !Script::valueOf(scene.meta, Script::k_area).isEmpty();
     Script::setValue(scene.meta, Script::k_grid, metres > 0.0 ? Script::sceneNumbers(Script::k_grid, {metres}) : QString(), scene.meta.size() - (laid ? 1 : 0));
+}
+
+double occlusionOf(const Script::Scene& scene)
+{
+    return number(scene, Script::k_occlusion, 0.0) / Script::k_mostOcclusion;
+}
+
+void setOcclusion(Script::Scene& scene, double strength)
+{
+    // Before the grid and the area, as it is written.
+    const auto after = [&](QLatin1StringView key) { return Script::valueOf(scene.meta, key).isEmpty() ? 0 : 1; };
+    Script::setValue(scene.meta, Script::k_occlusion, strength > 0.0 ? Script::sceneNumbers(Script::k_occlusion, {strength * Script::k_mostOcclusion}) : QString(),
+                     scene.meta.size() - after(Script::k_grid) - after(Script::k_area));
 }
 
 Behind behind(const glbsketch::Shot& shot, const QRectF& area, QSizeF frame)
@@ -242,6 +312,7 @@ std::optional<Sheet> drawn(const glbsketch::Shot& shot, const glbsketch::Scene& 
     options.fineness = look.fineness;
     options.shade    = look.shade;
     options.grid     = look.grid > 0.0;
+    options.occlusion = look.occlusion > 0.0;
     if (options.grid)
         options.gridEvery = float(look.grid);
     options.line     = std::max(k_thinnest, float(look.line > 0.0 ? look.line : k_lineShare * frame.width() * scale));
@@ -273,6 +344,14 @@ struct Inks
 
 int shareOf(std::uint8_t part, double share) { return int(std::lround(part * share)); }
 
+//! How much of a line's colour darkens the place @p at of @p d: its shadow, and over it how shut in it is.
+int darkAt(const glbsketch::Drawing& d, std::size_t at, const SceneLook& look)
+{
+    const int shade = d.shade.empty() ? 0 : shareOf(d.shade[at], k_shadeShare),
+              shut  = d.occlusion.empty() ? 0 : shareOf(d.occlusion[at], k_shutShare * look.occlusion);
+    return shade + (255 - shade) * shut / 255;
+}
+
 QImage painted(const Sheet& sheet, const SceneLook& look, const Inks& inks)
 {
     const glbsketch::Drawing& d = sheet.drawing;
@@ -284,8 +363,7 @@ QImage painted(const Sheet& sheet, const SceneLook& look, const Inks& inks)
             const std::size_t at   = sheet.at(x, y);
             const std::size_t seen = d.seen.empty() ? 0 : d.seen[at], lined = d.lined.empty() ? 0 : d.lined[at];
             QRgb              c    = inks.fill[seen].value_or(ground);
-            if (!d.shade.empty())
-                c = laid(c, inks.line[seen], shareOf(d.shade[at], k_shadeShare));
+            c = laid(c, inks.line[seen], darkAt(d, at, look));
             if (!d.grid.empty() && seen == 0)
                 c = laid(c, inks.line[0], shareOf(d.grid[at], k_gridShare));
             row[x] = laid(c, inks.line[lined], d.ink[at]);
@@ -295,7 +373,7 @@ QImage painted(const Sheet& sheet, const SceneLook& look, const Inks& inks)
 }
 
 //! Of @p sheet what is not in @p place, the same without the characters: they, and the shadow they throw on it.
-QImage cutOut(const Sheet& sheet, const Sheet& place, const Inks& inks)
+QImage cutOut(const Sheet& sheet, const Sheet& place, const SceneLook& look, const Inks& inks)
 {
     const glbsketch::Drawing& d = sheet.drawing;
     QImage                    image(sheet.size, QImage::Format_ARGB32_Premultiplied);
@@ -305,26 +383,26 @@ QImage cutOut(const Sheet& sheet, const Sheet& place, const Inks& inks)
             const std::size_t at   = sheet.at(x, y);
             const std::size_t seen = d.seen[at], lined = d.lined[at];
             QRgb              c    = inks.fill[seen].value_or(qRgba(0, 0, 0, 0));
-            if (!d.shade.empty()) {
-                // On the place only what its own shade under it lacks: laid on that, both make the whole.
-                const int whole = shareOf(d.shade[at], k_shadeShare), there = seen > 0 ? 0 : shareOf(place.drawing.shade[at], k_shadeShare);
-                c = laid(c, inks.line[seen], whole > there ? (whole - there) * 255 / (255 - there) : 0);
-            }
+            // On the place only what its own shade under it lacks: laid on that, both make the whole.
+            const int whole = darkAt(d, at, look), there = seen > 0 ? 0 : darkAt(place.drawing, at, look);
+            c = laid(c, inks.line[seen], whole > there ? (whole - there) * 255 / (255 - there) : 0);
             row[x] = lined > 0 ? laid(c, inks.line[lined], d.ink[at]) : c;
         }
     }
     return image;
 }
 
-QStringList toldApart(const glbsketch::Scene& model) { return charactersOf(model).mid(0, k_mostCharacters); }
+QStringList toldApart(const glbsketch::Scene& model) { return marked(model, Mark::Character).mid(0, k_mostCharacters); }
 
 }  // namespace
 
 QImage pictureOf(const glbsketch::Shot& shot, const glbsketch::Scene& model, const QRectF& area, QSizeF frame, int width, const SceneLook& look,
-                 std::stop_token stop)
+                 std::stop_token stop, bool* lit)
 {
     const QStringList characters = toldApart(model);
     const auto        sheet      = drawn(shot, model, area, frame, width, look, characters, std::move(stop));
+    if (sheet && lit)
+        *lit = sheet->drawing.lit;
     return sheet ? painted(*sheet, look, Inks(look.colours, characters)) : QImage();
 }
 
@@ -341,7 +419,7 @@ Parted partedPictureOf(glbsketch::Shot shot, const glbsketch::Scene& model, cons
     for (const QString& name : characters)
         shot.hidden.push_back(name.toStdString());
     const auto place = drawn(shot, model, area, frame, width, look, {}, {});
-    return {painted(*place, look, inks), cutOut(*all, *place, inks)};
+    return {painted(*place, look, inks), cutOut(*all, *place, look, inks)};
 }
 
 }  // namespace Storyboard

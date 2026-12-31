@@ -80,7 +80,8 @@ inline constexpr QLatin1StringView k_lens{"lens"};            //!< scene: a word
 inline constexpr QLatin1StringView k_takesIn{"takes-in"};     //!< scene: how wide it sees, along its longer side.
 inline constexpr QLatin1StringView k_verticals{"verticals"};  //!< scene: k_yes for walls that stay upright.
 inline constexpr QLatin1StringView k_sun{"sun"};              //!< scene: where the sun stands and how high: `-15 38`; k_no: none.
-inline constexpr QLatin1StringView k_lamp{"lamp"};            //!< scene: k_no when it is off.
+inline constexpr QLatin1StringView k_occlusion{"occlusion"};  //!< scene: how strongly what is shut in is darkened, 1 to 100; none without it.
+inline constexpr double            k_mostOcclusion = 100.0;
 inline constexpr QLatin1StringView k_grid{"grid"};            //!< scene: the perspective grid drawn on it, metres to a square: `0.5`; none without it.
 //! scene: what the camera takes in, on the strip: left and top from the frame's corner, width, height, each a measure as the
 //! panel's. None while that is the frame.
@@ -158,9 +159,10 @@ struct Scene
     Entries        meta;       //!< Its k_file and its shot, as Pairs; with no k_file there is no scene.
     QList<Version> versions;
     QStringList    hidden;     //!< The things left out.
+    QStringList    unlit;      //!< The things that shine, but not in this panel.
 
     [[nodiscard]] QString file() const { return valueOf(meta, k_file); }
-    [[nodiscard]] bool    operator==(const Scene& o) const { return meta == o.meta && versions == o.versions && hidden == o.hidden; }
+    [[nodiscard]] bool    operator==(const Scene& o) const { return meta == o.meta && versions == o.versions && hidden == o.hidden && unlit == o.unlit; }
 };
 
 /**

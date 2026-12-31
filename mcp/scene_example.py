@@ -4,7 +4,7 @@ python scene_example.py <folder>/kitchen.glb"""
 import json, math, os, struct, sys
 
 things = {}   # a thing's name: its pieces, each a list of triangles, each three (corner, normal). Metres, z up, as Platemaker tells them.
-extras = {}   # a thing's name: what its node in the file keeps beside, for a script to read again; {"kind": "character"} makes it a character
+extras = {}   # a thing's name: what its node in the file keeps beside, for a script to read again; {"kind": "character"} makes it a character, {"light": True} a light
 
 def sub(a, b): return tuple(p - q for p, q in zip(a, b))
 def cross(a, b): return (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0])
@@ -156,6 +156,8 @@ if __name__ == "__main__":
             box("table", (x, y, 0), (x + .05, y + .05, .71))   # one thing of many parts: the same name
     box("stool", (1.5, 1.0, .36), (1.86, 1.36, .40))
     box("stool", (1.64, 1.14, 0), (1.72, 1.22, .36))
+    cylinder("cord", (1.7, 1.95, 1.9), (1.7, 1.95, 2.6), .01)
+    cylinder("lamp", (1.7, 1.95, 1.72), (1.7, 1.95, 1.9), .14); extras["lamp"] = {"light": True}   # it shines from its middle: the cord is no part of it
     cylinder("jar", (1.86, 1.72, .75), (1.86, 1.72, .95), .05)
     leans = POSES["sits"] | {"belly": {"bend": 10}, "chest": {"bend": 10}, "neck": {"bend": -8}}
     mara = figure("Mara@sits", leans, (1.68, 1.18), 0,           # at the table, her back to the front; one hand on it, the other round the jar

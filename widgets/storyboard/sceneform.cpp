@@ -114,15 +114,18 @@ SceneForm::SceneForm(SceneStage* stage, SceneStore* scenes, QWidget* parent)
 QSpinBox* SceneForm::box(const char* name, int low, int high, const QString& tip, const QString& did,
                          const std::function<void(glbsketch::Shot& shot, float value)>& set)
 {
+    return box(name, low, high, tip, [this, set, did](float value) { m_stage->change([&](glbsketch::Shot& shot) { set(shot, value); }, did, true); });
+}
+
+QSpinBox* SceneForm::box(const char* name, int low, int high, const QString& tip, const std::function<void(float value)>& set)
+{
     auto* b = new QSpinBox;
     b->setObjectName(QLatin1StringView(name));
     b->setRange(low, high);
     b->setSuffix(QStringLiteral("°"));
     b->setToolTip(tip);
     b->setKeyboardTracking(false);   // typed, it applies on Enter
-    connect(b, &QSpinBox::valueChanged, this, [this, set, did](int value) {
-        m_stage->change([&](glbsketch::Shot& shot) { set(shot, float(value)); }, did, true);
-    });
+    connect(b, &QSpinBox::valueChanged, this, [set](int value) { set(float(value)); });
     walkFrom(b);
     return b;
 }
@@ -146,8 +149,11 @@ QWidget* SceneForm::cameraPart()
             shot.camera.lens = glbsketch::Lens(i);
         }, tr("Change the lens"));
     });
-    m_takesIn = box("sceneTakesIn", k_least, k_most[0], tr("How wide the camera sees: a little is a close-up from afar, much is wide."), tr("Change what the camera takes in"),
-                    [](glbsketch::Shot& shot, float v) { shot.camera.width = v; });
+    m_takesIn = box("sceneTakesIn", k_least, k_most[0], tr("How wide the camera sees: a little is a close-up from afar, much is wide."), [this](float v) { m_stage->setFieldOfView(v, m_keep->isChecked() && m_keep->isEnabled()); });
+    m_keep = new QCheckBox(tr("Keep the subject's size"));
+    m_keep->setObjectName(QStringLiteral("sceneKeepSize"));
+    m_keep->setToolTip(tr("The camera comes nearer or goes farther as the field of view changes, so that only the perspective is another. "
+                          "The subject is the thing you clicked, else the character nearest to the middle, else what is in the middle. The straight lens only."));
     m_roll    = box("sceneRoll", -45, 45, tr("The picture leaning to a side."), tr("Tilt the camera"), [](glbsketch::Shot& shot, float v) { shot.camera.roll = v; });
     m_verticals = new QCheckBox(tr("Keep verticals straight"));
     m_verticals->setObjectName(QStringLiteral("sceneVerticals"));
@@ -175,7 +181,8 @@ QWidget* SceneForm::cameraPart()
     auto* form = new QFormLayout(part);
     form->setContentsMargins(0, 0, 0, 0);
     form->addRow(tr("Lens"), m_lens);
-    form->addRow(tr("Takes in"), m_takesIn);
+    form->addRow(tr("Field of view"), m_takesIn);
+    form->addRow(m_keep);
     form->addRow(tr("Tilt"), m_roll);
     form->addRow(m_verticals);
     form->addRow(m_grid);
@@ -187,27 +194,109 @@ QWidget* SceneForm::lightPart()
 {
     m_sun = new QCheckBox(tr("Sun"));
     m_sun->setObjectName(QStringLiteral("sceneSun"));
-    m_lamp = new QCheckBox(tr("Lamp"));
-    m_lamp->setObjectName(QStringLiteral("sceneLamp"));
-    m_lamp->setToolTip(tr("Under the object named lamp, or under the middle of the ceiling."));
     connect(m_sun, &QCheckBox::toggled, this, [this](bool on) {
         m_stage->change([on](glbsketch::Shot& shot) { shot.light.sun = on; }, on ? tr("Turn the sun on") : tr("Turn the sun off"));
     });
-    connect(m_lamp, &QCheckBox::toggled, this, [this](bool on) {
-        m_stage->change([on](glbsketch::Shot& shot) { shot.light.lamp = on; }, on ? tr("Turn the lamp on") : tr("Turn the lamp off"));
-    });
     m_sunYaw    = box("sceneSunFrom", -180, 180, tr("Which way the sun stands."), tr("Move the sun"), [](glbsketch::Shot& shot, float v) { shot.light.sunYaw = v; });
     m_sunHeight = box("sceneSunHeight", 3, 88, tr("How high the sun stands: low makes long shadows."), tr("Move the sun"), [](glbsketch::Shot& shot, float v) { shot.light.sunHeight = v; });
-    auto* both = new QHBoxLayout;
-    both->addWidget(m_sun);
-    both->addWidget(m_lamp);
+    m_occlusion = new QSpinBox;
+    m_occlusion->setObjectName(QStringLiteral("sceneOcclusion"));
+    m_occlusion->setRange(0, int(Script::k_mostOcclusion));
+    m_occlusion->setSuffix(QStringLiteral(" %"));
+    m_occlusion->setKeyboardTracking(false);
+    m_occlusion->setToolTip(tr("Darkens corners and what lies close together, whatever the lights do: it gives depth to a room no light reaches. "
+                               "Drawing takes some three times as long, so it is left out while the camera moves."));
+    connect(m_occlusion, &QSpinBox::valueChanged, this, [this](int percent) { m_stage->setOcclusion(percent / Script::k_mostOcclusion, true); });
+    walkFrom(m_occlusion);
+    const auto told = [](const QString& what) {
+        auto* label = new QLabel(what);
+        label->setWordWrap(true);
+        label->setEnabled(false);
+        return label;
+    };
+    m_unlit = told(tr("No light reaches this picture: it is drawn without shadow."));
+    m_unlit->setObjectName(QStringLiteral("sceneUnlit"));
+    m_noLights = told(tr("Nothing in this scene shines. Right-click a lamp, a fire or a window in it and choose Light source, or choose here."));
+    m_lights   = new QVBoxLayout;
+    auto* sun  = new QFormLayout;
+    sun->addRow(tr("Sun from"), m_sunYaw);
+    sun->addRow(tr("Height"), m_sunHeight);
+    auto* shut = new QFormLayout;
+    shut->addRow(tr("Ambient occlusion"), m_occlusion);
     auto* part = new QWidget;
-    auto* form = new QFormLayout(part);
-    form->setContentsMargins(0, 0, 0, 0);
-    form->addRow(both);
-    form->addRow(tr("Sun from"), m_sunYaw);
-    form->addRow(tr("Height"), m_sunHeight);
+    auto* rows = new QVBoxLayout(part);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->addWidget(m_sun);
+    rows->addLayout(sun);
+    rows->addLayout(m_lights);
+    rows->addWidget(m_noLights);
+    rows->addWidget(chooser("sceneLights", tr("Light sources"),
+                            tr("Which things of the scene shine. It is kept in the scene's file, so every panel that shows it has them."), Storyboard::Mark::Light));
+    rows->addWidget(m_unlit);
+    rows->addLayout(shut);
+    connect(m_stage, &SceneStage::litChanged, this, &SceneForm::showLights);
     return part;
+}
+
+QPushButton* SceneForm::chooser(const char* name, const QString& title, const QString& tip, Storyboard::Mark mark)
+{
+    auto* choose = new QPushButton(title);
+    choose->setObjectName(QLatin1StringView(name));
+    choose->setToolTip(tip);
+    auto* menu = new QMenu(choose);
+    choose->setMenu(menu);
+    connect(menu, &QMenu::aboutToShow, this, [this, menu, mark] {
+        menu->clear();
+        if (!m_stage->model())
+            return;
+        QStringList names;
+        for (const glbsketch::Object& thing : m_stage->model()->objects())
+            names << QString::fromStdString(thing.name);
+        names.sort(Qt::CaseInsensitive);
+        names.removeDuplicates();
+        const QStringList& those = mark == Storyboard::Mark::Light ? m_stage->lights() : m_stage->characters();
+        for (const QString& name : std::as_const(names)) {
+            QAction* a = menu->addAction(QString(name).replace(u'&', QStringLiteral("&&")), this, [this, name, mark](bool is) { emit markRequested(name, mark, is); });
+            a->setCheckable(true);
+            a->setChecked(those.contains(name));
+        }
+    });
+    return choose;
+}
+
+void SceneForm::showLights()
+{
+    const QStringList names = m_stage->model() ? m_stage->lights() : QStringList();
+    m_noLights->setVisible(names.isEmpty());
+    m_unlit->setVisible(m_stage->model() && !m_stage->lit());
+    if (names != m_shining) {   // made anew only when they are others, as in showThings()
+        m_shining = names;
+        while (QLayoutItem* row = m_lights->takeAt(0)) {
+            row->widget()->deleteLater();
+            delete row;
+        }
+        for (const QString& name : names) {
+            auto* b = new QCheckBox(QString(name).replace(u'&', QStringLiteral("&&")));
+            b->setObjectName(QStringLiteral("sceneLight-") + name);
+            b->setFocusPolicy(Qt::NoFocus);
+            b->setToolTip(tr("%1 shines in this panel, hidden or not.").arg(name));
+            connect(b, &QCheckBox::toggled, this, [this, name](bool on) {
+                m_stage->change([&](glbsketch::Shot& shot) {
+                    std::erase(shot.light.sources, name.toStdString());
+                    if (on)
+                        shot.light.sources.push_back(name.toStdString());
+                }, on ? tr("Turn %1 on").arg(name) : tr("Turn %1 off").arg(name));
+            });
+            m_lights->addWidget(b);
+        }
+        QMetaObject::invokeMethod(this, &SceneForm::widen, Qt::QueuedConnection);
+    }
+    const auto& on = m_stage->shot().light.sources;
+    for (int i = 0; i < m_lights->count(); ++i) {
+        auto*                b = static_cast<QCheckBox*>(m_lights->itemAt(i)->widget());
+        const QSignalBlocker quiet(b);
+        b->setChecked(std::ranges::find(on, names[i].toStdString()) != on.end());
+    }
 }
 
 QWidget* SceneForm::coloursPart()
@@ -220,12 +309,6 @@ QWidget* SceneForm::coloursPart()
     m_nobody = new QLabel(tr("No characters in this scene. Right-click a person in it and choose Character, or choose here."));
     m_nobody->setWordWrap(true);
     m_nobody->setEnabled(false);
-    auto* choose = new QPushButton(tr("Characters"));
-    choose->setObjectName(QStringLiteral("sceneCharacters"));
-    choose->setToolTip(tr("Which things of the scene are characters. It is kept in the scene's file, so every panel that shows it knows them."));
-    auto* menu = new QMenu(choose);
-    choose->setMenu(menu);
-    connect(menu, &QMenu::aboutToShow, this, [this, menu] { listThings(*menu); });
     auto* part = new QWidget;
     auto* rows = new QVBoxLayout(part);
     rows->setContentsMargins(0, 0, 0, 0);
@@ -235,25 +318,9 @@ QWidget* SceneForm::coloursPart()
     rows->addLayout(place);
     rows->addLayout(m_characters);
     rows->addWidget(m_nobody);
-    rows->addWidget(choose);
+    rows->addWidget(chooser("sceneCharacters", tr("Characters"),
+                            tr("Which things of the scene are characters. It is kept in the scene's file, so every panel that shows it knows them."), Storyboard::Mark::Character));
     return part;
-}
-
-void SceneForm::listThings(QMenu& menu)
-{
-    menu.clear();
-    if (!m_stage->model())
-        return;
-    QStringList names;
-    for (const glbsketch::Object& thing : m_stage->model()->objects())
-        names << QString::fromStdString(thing.name);
-    names.sort(Qt::CaseInsensitive);
-    names.removeDuplicates();
-    for (const QString& name : std::as_const(names)) {
-        QAction* a = menu.addAction(QString(name).replace(u'&', QStringLiteral("&&")), this, [this, name](bool is) { emit characterRequested(name, is); });
-        a->setCheckable(true);
-        a->setChecked(m_stage->characters().contains(name));
-    }
 }
 
 void SceneForm::editScript(const std::function<void(Script::Document& script)>& change, const QString& did)
@@ -347,6 +414,7 @@ void SceneForm::refresh()
     set(m_roll, shot.camera.roll);
     check(m_verticals, shot.camera.keepVerticals);
     m_verticals->setEnabled(shot.camera.lens == glbsketch::Lens::Straight);
+    m_keep->setEnabled(shot.camera.lens == glbsketch::Lens::Straight);
     check(m_grid, m_stage->grid() > 0.0);
     m_every->setEnabled(m_stage->grid() > 0.0);
     if (m_stage->grid() > 0.0) {   // without one the box keeps the size to begin with
@@ -354,11 +422,12 @@ void SceneForm::refresh()
         m_every->setValue(m_stage->grid());
     }
     check(m_sun, shot.light.sun);
-    check(m_lamp, shot.light.lamp);
     set(m_sunYaw, shot.light.sunYaw);
     set(m_sunHeight, shot.light.sunHeight);
     m_sunYaw->setEnabled(shot.light.sun);
     m_sunHeight->setEnabled(shot.light.sun);
+    set(m_occlusion, float(m_stage->occlusion() * Script::k_mostOcclusion));
+    showLights();
     showCharacters();
     showThings();
 }

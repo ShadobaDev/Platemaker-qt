@@ -431,6 +431,7 @@ def main():
               "scene_guide tells what there is to make a scene with", makers)
         check(not error and {t.get("version") for t in things if t["name"] == "Mara"} == {"sits", "stands"},
               "the script scene_guide tells of writes a scene Platemaker reads", made.stderr or things)
+        check([t["name"] for t in things if t.get("light")] == ["lamp"], "scenes tells what shines", things)
         # A line is drawn where two pieces of a thing meet, so they have to come out apart.
         code = "import sys; sys.path.insert(0, sys.argv[1]); from scene_example import *; egg('jar', (0, 0, 0), (0, 0, 1), 1); piece('jar'); egg('jar', (0, 0, 1), (0, 0, 2), 1); save(sys.argv[2])"
         made = subprocess.run([sys.executable, "-c", code, str(Path(example[1]).parent) if example else "", str(folder / "example.glb")],
@@ -451,6 +452,9 @@ def main():
         check(not error and tried != png and ' at="' in text and "start=" not in text and "only tried" in text and "Not in room.glb: piano" in text
               and "Mara@stands " in text and "Mara@sits" in text[text.index("Left out"):],
               "storyboard_picture tries a scene, gives its camera in numbers and tells what is seen", text)
+        dark = picture(panel=1, scene='<scene file="room.glb" start="eye" sun="no" occlusion="60"><unlit>lamp</unlit></scene>')[1]
+        check("No light reaches" in dark and "No light reaches" not in text and 'occlusion="60"' in dark and "<unlit>lamp</unlit>" in dark and "Not in room.glb: lamp" in dark,
+              "storyboard_picture tells when nothing is lit, and a light that is not there", dark)
         element = text[text.index("<scene"):text.index("</scene>") + len("</scene>")]
         check(element in picture(panel=1, scene=element)[1], "the element it gives, tried, is the same camera", element)
         check(picture(panel=1)[2] == png and "none.glb" in b.call("script_read", {"project": PROJECT})[0], "a scene tried is not written")

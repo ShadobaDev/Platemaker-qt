@@ -62,7 +62,7 @@ QJsonArray placeOf(const glbsketch::Vec3& p)
 //! @p scene as a script's element, its camera in numbers: as a panel's of a frame @p aspect wide by high sees @p model.
 QString elementOf(Script::Scene scene, const glbsketch::Scene& model, double aspect)
 {
-    Storyboard::setShot(scene, Storyboard::shotOf(scene, model, aspect));
+    Storyboard::setShot(scene, Storyboard::shotOf(scene, model, aspect), model);
     Script::Text panel;
     panel.panel = true;
     panel.scene = scene;
@@ -174,13 +174,15 @@ void MainWindow::registerAssistantSceneTools()
                 return McpTools::text(read.problem, true);
             QJsonArray  things;
             const auto& objects = read.model->objects();
-            const QStringList characters = Storyboard::charactersOf(*read.model);
+            const QStringList characters = Storyboard::marked(*read.model, Storyboard::Mark::Character), lights = Storyboard::marked(*read.model, Storyboard::Mark::Light);
             for (std::size_t o = 0; o < objects.size() && o < k_mostThings; ++o) {
                 QJsonObject thing{{"name", QString::fromStdString(objects[o].name)}, {"from", placeOf(objects[o].box.low)}, {"to", placeOf(objects[o].box.high)}};
                 if (!objects[o].version.empty())
                     thing.insert("version", QString::fromStdString(objects[o].version));
                 if (characters.contains(thing["name"].toString()))
                     thing.insert("character", true);
+                if (lights.contains(thing["name"].toString()))
+                    thing.insert("light", true);
                 things.append(thing);
             }
             QJsonObject out{{"file", name}, {"things", things}};
@@ -249,6 +251,7 @@ void MainWindow::registerAssistantSceneTools()
                 it = read.insert(name, SceneStore::readFile(Storyboard::scenePath(scenesFolder(), name), name));
             return *it;
         };
+        bool       lit     = true;   // the last scene drawn
         const auto sceneOf = [&](const Script::Text& shown, double width) -> Storyboard::ScenePicture {
             const SceneStore::Read& scene = modelOf(shown.scene.file());
             if (!scene.model)
@@ -258,7 +261,8 @@ void MainWindow::registerAssistantSceneTools()
             const QRectF area = Storyboard::areaOf(shown);
             try {
                 return {Storyboard::pictureOf(Storyboard::shotOf(shown.scene, *scene.model, area.width() / area.height()), *scene.model, area, size,
-                                              int(std::ceil(width)), {.grid = Storyboard::gridOf(shown.scene), .colours = Storyboard::coloursOf(script, &shown)}),
+                                              int(std::ceil(width)), {.grid = Storyboard::gridOf(shown.scene), .occlusion = Storyboard::occlusionOf(shown.scene),
+                                               .colours = Storyboard::coloursOf(script, &shown)}, {}, &lit),
                         QRectF({0.0, 0.0}, size), {}};
             } catch (const std::exception&) {   // no memory left for it
                 return {{}, {}, tr("%1 is too large for this computer.").arg(shown.scene.file())};
@@ -278,6 +282,8 @@ void MainWindow::registerAssistantSceneTools()
             if (const SceneStore::Read& scene = modelOf(panel.scene.file()); scene.model) {
                 const QRectF area = Storyboard::areaOf(panel);
                 said += QStringLiteral("\nThe scene as it is drawn, its camera in numbers:\n") + elementOf(panel.scene, *scene.model, area.width() / area.height()) + seenIn(panel, *scene.model);
+                if (!lit)
+                    said += QStringLiteral("\nNo light reaches anything in it, so it is drawn without shadow.");
                 if (const QStringList missing = Storyboard::missingFrom(panel.scene, *scene.model); !missing.isEmpty())
                     said += QStringLiteral("\nNot in %1: %2.").arg(panel.scene.file(), missing.join(QStringLiteral(", ")));
             } else {

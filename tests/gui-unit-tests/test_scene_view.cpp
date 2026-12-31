@@ -12,6 +12,7 @@
 #include <QPainter>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <span>
 #include <stdexcept>
@@ -135,8 +136,8 @@ TEST(SceneView, APanelBeginsAsTheOneAboveWithTheSameScene)
 TEST(SceneView, TheShotIsWhatTheScriptSays)
 {
     const glbsketch::Scene model = block();
-    const Script::Document d = script(R"(<panel><scene file="a.glb" at="1 -2 1.5" yaw="20" pitch="-5" roll="3" lens="fisheye" takes-in="140" verticals="yes" sun="30 60" lamp="no">
-                                           <version of="door">open</version><hidden>block</hidden></scene></panel>
+    const Script::Document d = script(R"(<panel><scene file="a.glb" at="1 -2 1.5" yaw="20" pitch="-5" roll="3" lens="fisheye" takes-in="140" verticals="yes" sun="30 60" occlusion="60">
+                                           <version of="door">open</version><hidden>block</hidden><unlit>candle</unlit></scene></panel>
                                          <panel><scene file="a.glb"/></panel><panel><scene file="a.glb" start="whole" takes-in="33"/></panel>)");
     const glbsketch::Shot shot = shotOf(panel(d, 0).scene, model, 1.5);
     EXPECT_FLOAT_EQ(shot.camera.at.y, -2);
@@ -145,7 +146,9 @@ TEST(SceneView, TheShotIsWhatTheScriptSays)
     EXPECT_FLOAT_EQ(shot.camera.roll, 3);
     EXPECT_EQ(shot.camera.lens, glbsketch::Lens::Fisheye);
     EXPECT_FLOAT_EQ(shot.camera.width, 140);
-    EXPECT_TRUE(shot.camera.keepVerticals && shot.light.sun && !shot.light.lamp);
+    EXPECT_TRUE(shot.camera.keepVerticals && shot.light.sun && shot.light.sources.empty());
+    EXPECT_DOUBLE_EQ(occlusionOf(panel(d, 0).scene), .6);
+    EXPECT_DOUBLE_EQ(occlusionOf(panel(d, 1).scene), 0);
     EXPECT_FLOAT_EQ(shot.light.sunHeight, 60);
     EXPECT_EQ(shot.versions.at(0).version, "open");
     EXPECT_EQ(shot.hidden, std::vector<std::string>{"block"});
@@ -195,16 +198,16 @@ TEST(SceneView, AFrameShowsWhatLiesBehindIt)
 TEST(SceneView, AShotIsWrittenAsItIsRead)
 {
     const glbsketch::Scene model = block();
-    const Script::Document d = script(R"(<panel><scene file="a.glb" at="1 -2 1.5" yaw="20" pitch="-5" roll="3" lens="fisheye" takes-in="140" verticals="yes" sun="30 60" lamp="no" grid="0.25" area="1% 2% 30% 40%">
-                                           <version of="door">open</version><hidden>block</hidden></scene></panel>
+    const Script::Document d = script(R"(<panel><scene file="a.glb" at="1 -2 1.5" yaw="20" pitch="-5" roll="3" lens="fisheye" takes-in="140" verticals="yes" sun="30 60" occlusion="60" grid="0.25" area="1% 2% 30% 40%">
+                                           <version of="door">open</version><hidden>block</hidden><unlit>candle</unlit></scene></panel>
                                          <panel><scene file="a.glb" start="whole" area="1% 2% 30% 40%"/></panel>)");
     Script::Scene scene = panel(d, 0).scene;
-    setShot(scene, shotOf(scene, model, 1.5));
+    setShot(scene, shotOf(scene, model, 1.5), model);
     EXPECT_EQ(scene, panel(d, 0).scene);
 
     Script::Scene begun = panel(d, 1).scene;
     const auto    whole = shotOf(begun, model, 1.5);
-    setShot(begun, whole);
+    setShot(begun, whole, model);
     EXPECT_EQ(begun.file(), "a.glb");
     EXPECT_TRUE(Script::valueOf(begun.meta, Script::k_start).isEmpty() && Script::valueOf(begun.meta, Script::k_sun).isEmpty());
     EXPECT_EQ(Script::valueOf(begun.meta, Script::k_area), "1% 2% 30% 40%");
@@ -219,8 +222,124 @@ TEST(SceneView, AShotIsWrittenAsItIsRead)
     setGrid(begun, 1.5);
     EXPECT_EQ(Script::valueOf(begun.meta, Script::k_grid), "1.5");
     EXPECT_EQ(begun.meta.last().key, Script::k_area) << "in the order it is read back in";
+    setOcclusion(begun, .4);
+    EXPECT_EQ(begun.meta[begun.meta.size() - 3], (Script::Entry{Script::Entry::Kind::Pair, "occlusion", "40"})) << "before the grid and the area";
+    setOcclusion(begun, 0.0);
+    EXPECT_DOUBLE_EQ(occlusionOf(begun), 0.0);
     setGrid(begun, 0.0);
     EXPECT_TRUE(Script::valueOf(begun.meta, Script::k_grid).isEmpty());
+}
+
+/**
+ * \brief What the scene's file says shines does so in every panel, but where the panel puts it out; what is put out and no thing
+ *        of the file is told, and stays said.
+ */
+TEST(SceneView, TheThingsThatShineLightThePanel)
+{
+    GlbBuilder b;   // a shut room, the camera and a lamp in it
+    const auto wall = [&](const char* name, const std::array<float, 3>& low, const std::array<float, 3>& high) { b.box(name, low, high); };
+    wall("floor", {-3, -3, -2.1f}, {3, 9, -2});
+    wall("ceiling", {-3, -3, 2}, {3, 9, 2.1f});
+    wall("front", {-3, -3.1f, -2}, {3, -3, 2});
+    wall("back", {-3, 9, -2}, {3, 9.1f, 2});
+    wall("left", {-3.1f, -3, -2}, {-3, 9, 2});
+    wall("right", {3, -3, -2}, {3.1f, 9, 2});
+    wall("block", {-1, 4, -1}, {1, 5, 1});
+    wall("lamp", {-.1f, 2, 1.6f}, {.1f, 2.2f, 1.8f});
+    const Bytes      bytes = b.write();
+    const QByteArray plain(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
+    const auto       read  = [](const QByteArray& glb) { return glbsketch::Scene::read(std::as_bytes(std::span(glb.constData(), std::size_t(glb.size())))); };
+    const auto       model = read(withMark(plain, "lamp", Mark::Light, true));
+
+    Script::Document d = script(R"(<panel><scene file="a.glb" at="0 0 0"/></panel><panel><scene file="a.glb" at="0 0 0"><unlit>lamp</unlit><unlit>candle</unlit></scene></panel>)");
+    const Script::Scene on = panel(d, 0).scene, off = panel(d, 1).scene;
+    EXPECT_EQ(shotOf(on, model, 1.0).light.sources, std::vector<std::string>{"lamp"});
+    EXPECT_TRUE(shotOf(off, model, 1.0).light.sources.empty());
+    EXPECT_NE(describe(on), describe(off));
+    EXPECT_EQ(missingFrom(off, model), QStringList{"candle"});
+    EXPECT_EQ(Script::read(Script::write(d)).document, d);
+
+    Script::Scene again = off;
+    setShot(again, shotOf(off, model, 1.0), model);
+    EXPECT_EQ(again.unlit, (QStringList{"lamp", "candle"}));
+    auto shot = shotOf(off, model, 1.0);
+    shot.light.sources = {"lamp"};
+    setShot(again, shot, model);
+    EXPECT_EQ(again.unlit, QStringList{"candle"});
+
+    const auto drawn = [&](const Script::Scene& scene, double occlusion, bool& lit) {
+        return pictureOf(shotOf(scene, model, 1.0), model, {0, 0, 1, 1}, {1, 1}, 200, {.fineness = 1, .occlusion = occlusion}, {}, &lit);
+    };
+    bool         lit = false, unlit = true;
+    const QImage shaded = drawn(on, 0, lit), bare = drawn(off, 0, unlit), shut = drawn(off, 1, unlit), faint = drawn(off, .3, unlit);
+    EXPECT_TRUE(lit);
+    EXPECT_FALSE(unlit);
+    const QPoint corner(46, 100), open(100, 100);   // on the back wall, 0.2 m from the left one; the block's front
+    EXPECT_EQ(qGray(bare.pixel(corner)), 255) << "lines only";
+    EXPECT_NE(shaded, bare);
+    EXPECT_LT(qGray(shut.pixel(corner)), qGray(faint.pixel(corner)));
+    EXPECT_LT(qGray(faint.pixel(corner)), 255);
+    EXPECT_EQ(qGray(shut.pixel(open)), 255);
+}
+
+/**
+ * \brief With the subject kept as large, a wider field of view brings the camera nearer to it and a narrower one farther: its
+ *        front stays where it is in the picture, also beside the middle, looking down, and with the verticals kept.
+ */
+TEST(SceneView, TheSubjectKeepsItsSizeAsTheFieldOfViewChanges)
+{
+    const glbsketch::Scene model = block();
+    constexpr int          k_off = 2;   // pixels
+    for (const bool verticals : {false, true}) {
+        glbsketch::Shot shot;
+        shot.camera.at            = {0.6f, 0, verticals ? 1.f : 0.f};
+        shot.camera.pitch         = verticals ? -12.f : 0.f;
+        shot.camera.keepVerticals = verticals;
+        const auto sides = [&](float width) {
+            glbsketch::Shot seen = shot;
+            seen.camera          = widenedAbout(shot.camera, width, {0, 4, 0});
+            EXPECT_FLOAT_EQ(seen.camera.width, width);
+            return inked(pictureOf(seen, model, {0, 0, 1, 1}, {1, 1}, 400, {.fineness = 1, .shade = false}), 200);
+        };
+        const auto [left, right] = sides(60);
+        EXPECT_GT(right - left, 100);
+        for (const float width : {35.f, 90.f}) {
+            const auto [l, r] = sides(width);
+            EXPECT_NEAR(l, left, k_off) << width << verticals;
+            EXPECT_NEAR(r, right, k_off) << width << verticals;
+        }
+        EXPECT_GT(widenedAbout(shot.camera, 90, {0, 4, 0}).at.y, .5f);
+        EXPECT_LT(widenedAbout(shot.camera, 35, {0, 4, 0}).at.y, -1.f);
+    }
+    glbsketch::Camera bent;
+    bent.lens = glbsketch::Lens::Fisheye;
+    EXPECT_FLOAT_EQ(widenedAbout(bent, 90, {0, 4, 0}).at.y, 0);
+    EXPECT_FLOAT_EQ(widenedAbout({}, 90, {0, -4, 0}).at.y, 0) << "it is behind the camera";
+}
+
+//! A shot is about what is picked, else about the character it looks at most, one shown and in view; a wall in the middle is not it.
+TEST(SceneView, AShotIsAboutAPerson)
+{
+    GlbBuilder b;
+    b.box("wall", {-9, 9, -9}, {9, 10, 9});
+    b.box("Mara@sits", {.5f, 4, -1}, {1.5f, 5, 1});
+    b.box("Mara@stands", {-9, 4, -1}, {-8, 5, 1});
+    b.box("Tom", {-2.5f, 4, -1}, {-1.5f, 5, 1});
+    b.box("Ann", {-.5f, -5, -1}, {.5f, -4, 1});
+    const Bytes bytes = b.write();
+    QByteArray  file(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
+    const auto  read = [](const QByteArray& glb) { return glbsketch::Scene::read(std::as_bytes(std::span(glb.constData(), std::size_t(glb.size())))); };
+    glbsketch::Shot shot;
+    EXPECT_FALSE(subjectOf(shot, read(file), {})) << "nobody is a character";
+    for (const char* name : {"Mara", "Tom", "Ann"})
+        file = withMark(file, name, Mark::Character, true);
+    const auto model = read(file);
+    EXPECT_FLOAT_EQ(subjectOf(shot, model, {})->x, 1) << "Mara, as she is shown";
+    EXPECT_FLOAT_EQ(subjectOf(shot, model, "wall")->y, 9.5f);
+    shot.hidden = {"Mara"};
+    EXPECT_FLOAT_EQ(subjectOf(shot, model, "Mara")->x, -2) << "picked, but hidden";
+    shot.hidden = {"Mara", "Tom"};
+    EXPECT_FALSE(subjectOf(shot, model, {})) << "Ann is behind the camera";
 }
 
 //! The grid is in the picture when the scene says so, in squares of its size, paler than the ink.
@@ -266,16 +385,22 @@ TEST(SceneColours, ACharacterIsOneBecauseItsFileSaysSo)
     const Bytes      bytes = b.write();
     const QByteArray file(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
     const auto       read = [](const QByteArray& glb) { return glbsketch::Scene::read(std::as_bytes(std::span(glb.constData(), std::size_t(glb.size())))); };
-    EXPECT_TRUE(charactersOf(read(file)).isEmpty());
+    EXPECT_TRUE(marked(read(file), Mark::Character).isEmpty());
 
-    const QByteArray marked = withCharacter(withCharacter(file, "Mara", true), "wall", true);
-    EXPECT_EQ(charactersOf(read(marked)), (QStringList{"wall", "Mara"}));
-    EXPECT_NE(read(marked).objects()[1].extras.find("20.5"), std::string::npos) << "what was there stays";
-    EXPECT_NE(read(marked).objects()[2].extras.find("character"), std::string::npos) << "every version says it";
-    EXPECT_EQ(withCharacter(withCharacter(marked, "wall", false), "Mara", false), file);
-    EXPECT_EQ(withCharacter(file, "nobody", true), file);
-    EXPECT_THROW((void)withCharacter(file, "odd", true), std::exception) << "what it keeps would be lost";
-    EXPECT_THROW((void)withCharacter("glTF", "Mara", true), std::exception);
+    const QByteArray said = withMark(withMark(file, "Mara", Mark::Character, true), "wall", Mark::Character, true);
+    EXPECT_EQ(marked(read(said), Mark::Character), (QStringList{"wall", "Mara"}));
+    EXPECT_NE(read(said).objects()[1].extras.find("20.5"), std::string::npos) << "what was there stays";
+    EXPECT_NE(read(said).objects()[2].extras.find("character"), std::string::npos) << "every version says it";
+    EXPECT_EQ(withMark(withMark(said, "wall", Mark::Character, false), "Mara", Mark::Character, false), file);
+    EXPECT_EQ(withMark(file, "nobody", Mark::Character, true), file);
+
+    // What shines is said beside it, so that one thing may be both.
+    const QByteArray lit = withMark(said, "Mara", Mark::Light, true);
+    EXPECT_EQ(marked(read(lit), Mark::Light), QStringList{"Mara"});
+    EXPECT_EQ(marked(read(lit), Mark::Character), (QStringList{"wall", "Mara"}));
+    EXPECT_EQ(withMark(lit, "Mara", Mark::Light, false), said);
+    EXPECT_THROW((void)withMark(file, "odd", Mark::Character, true), std::exception) << "what it keeps would be lost";
+    EXPECT_THROW((void)withMark("glTF", "Mara", Mark::Character, true), std::exception);
 }
 
 /**
@@ -289,10 +414,10 @@ TEST(SceneColours, EachIsDrawnInItsOwn)
     b.box("Mara", {-.5f, 4, -2}, {.5f, 4.4f, 1});
     b.box("wall", {-9, 8, -9}, {9, 9, 9});
     const Bytes      bytes = b.write();
-    const QByteArray file  = withCharacter({reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())}, "Mara", true);
+    const QByteArray file  = withMark({reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())}, "Mara", Mark::Character, true);
     const auto       model = glbsketch::Scene::read(std::as_bytes(std::span(file.constData(), std::size_t(file.size()))));
 
-    Script::Document d = script(R"(<panel><scene file="a.glb" at="0 0 0" sun="no" lamp="no"/></panel>)");
+    Script::Document d = script(R"(<panel><scene file="a.glb" at="0 0 0" sun="no"/></panel>)");
     setGuideColours(d, Qt::black, "#0000ff");
     setPerson(d, {"Mara", "#ff0000", "#00ff00"});
     EXPECT_EQ(Script::read(Script::write(d)).document, d);
@@ -350,14 +475,13 @@ TEST(SceneColours, TheCharactersComeApart)
     b.box("table", {-2, 3, -2}, {2, 3.2f, -1.2f});
     b.box("Mara", {-.5f, 5, -2}, {.5f, 5.4f, 0});
     const Bytes      bytes = b.write();
-    const QByteArray plain(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())), marked = withCharacter(plain, "Mara", true);
+    const QByteArray plain(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())), marked = withMark(plain, "Mara", Mark::Character, true);
     const auto       read  = [](const QByteArray& glb) { return glbsketch::Scene::read(std::as_bytes(std::span(glb.constData(), std::size_t(glb.size())))); };
     const auto       model = read(marked);
     glbsketch::Shot  shot;
     shot.camera.pitch = -20;
-    shot.light.lamp   = false;
     shot.light.sunYaw = 120;
-    SceneLook look{.grid = .5, .colours = {.place = "#0000ff", .people = {{"Mara", "#ff0000", "#00ff00"}}}, .clear = true};
+    SceneLook look{.grid = .5, .occlusion = .6, .colours = {.place = "#0000ff", .people = {{"Mara", "#ff0000", "#00ff00"}}}, .clear = true};
     const auto picture = [&](const glbsketch::Shot& seen) { return pictureOf(seen, model, {0, 0, 1, 1}, {1, 1}, 400, look); };
     const auto parted  = [&](const glbsketch::Shot& seen) { return partedPictureOf(seen, model, {0, 0, 1, 1}, {1, 1}, 400, look); };
     glbsketch::Shot nobody = shot;

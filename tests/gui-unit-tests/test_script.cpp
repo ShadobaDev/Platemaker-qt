@@ -394,9 +394,10 @@ TEST(Script, ADraggedBoxStandsWhereItWasDropped)
  */
 TEST(Script, APanelsSceneIsReadAndWritten)
 {
-    const QByteArray scene = "      <scene file=\"kitchen.glb\" at=\"2.79 0.84 1.55\" yaw=\"-24\" pitch=\"-9\" lens=\"panorama\" sun=\"no\" area=\"-10% 0% 120% 90.5%\">\n"
+    const QByteArray scene = "      <scene file=\"kitchen.glb\" at=\"2.79 0.84 1.55\" yaw=\"-24\" pitch=\"-9\" lens=\"panorama\" sun=\"no\" occlusion=\"60\" area=\"-10% 0% 120% 90.5%\">\n"
                              "        <version of=\"Mara\">sits &amp; waits</version>\n"
                              "        <hidden>front wall</hidden>\n"
+                             "        <unlit>candle</unlit>\n"
                              "      </scene>\n";
     const Reading    read1 = read("<script><page><panel gap=\"20%\"><note>n</note>" + scene + "Mara.</panel><panel><scene file='a.glb'/></panel></page></script>");
     ASSERT_TRUE(read1.error.isEmpty() && read1.problems.isEmpty());
@@ -405,15 +406,16 @@ TEST(Script, APanelsSceneIsReadAndWritten)
     EXPECT_EQ(panel.scene.file(), "kitchen.glb");
     EXPECT_EQ(panel.scene.versions, (QList<Scene::Version>{{"Mara", "sits & waits"}}));
     EXPECT_EQ(panel.scene.hidden, QStringList{"front wall"});
+    EXPECT_EQ(panel.scene.unlit, QStringList{"candle"});
     const QByteArray bytes = write(read1.document);
     EXPECT_TRUE(bytes.contains("<note>n</note>\n" + scene + "      Mara.\n")) << bytes.constData();
     EXPECT_TRUE(bytes.contains("    <panel>\n      <scene file=\"a.glb\"/>\n    </panel>\n")) << bytes.constData();
     EXPECT_EQ(read(bytes).document, read1.document);
 
-    const Reading wrong = read("<script><page><panel><scene file='a.glb' at='1 2' start='nowhere' takes-in='wide' grid='0' area='0% 0% 0% 5%' lens='fisheye' x='1'>"
+    const Reading wrong = read("<script><page><panel><scene file='a.glb' at='1 2' start='nowhere' takes-in='wide' occlusion='101' grid='0' area='0% 0% 0% 5%' lens='fisheye' x='1'>"
                                "<version>of nothing</version><chair/></scene><scene file='b.glb'/>Words.</panel>"
                                "<panel><scene start='low'/></panel></page></script>");
-    EXPECT_EQ(wrong.problems.size(), 10) << "five values, an attribute, a version of nothing, an element, a second scene, one with no file";
+    EXPECT_EQ(wrong.problems.size(), 11) << "six values, an attribute, a version of nothing, an element, a second scene, one with no file";
     const QList<Text>& texts = wrong.document.pages[0].texts;
     EXPECT_EQ(texts[0].scene.file(), "a.glb");
     EXPECT_EQ(texts[0].scene.meta.size(), 2);

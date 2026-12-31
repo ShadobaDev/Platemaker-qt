@@ -57,8 +57,8 @@ public:
     };
     //! The scene @p name itself, for one who draws it: changed() tells when it is there.
     [[nodiscard]] Read model(const QString& name);
-    //! Makes the thing @p thing of the scene @p name a character, or none any more, in its file. @return Why it could not; empty when it did.
-    [[nodiscard]] QString setCharacter(const QString& name, const QString& thing, bool is);
+    //! Makes the thing @p thing of the scene @p name a @p mark, or none any more, in its file. @return Why it could not; empty when it did.
+    [[nodiscard]] QString setMark(const QString& name, const QString& thing, Storyboard::Mark mark, bool is);
     //! The scene in the file @p path, called @p name in what is said of it. Reads it now, from any thread.
     [[nodiscard]] static Read readFile(const QString& path, const QString& name);
     //! What is said of a scene @p name there is no file of.

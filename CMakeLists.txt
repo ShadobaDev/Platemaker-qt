@@ -379,10 +379,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE Platemaker::platemaker)
 
 # ─── glbsketch ──────────────────────────────────────────────────────────────────
 # Draws the storyboard's 3D scenes. Built from its sources with the application; it brings cgltf the same way.
-set(GLBSKETCH_VERSION "0.1.2")
+set(GLBSKETCH_VERSION "0.2.0")
 FetchContent_Declare(glbsketch
     URL      "https://github.com/ShadobaDev/glbsketch/archive/refs/tags/${GLBSKETCH_VERSION}.zip"
-    URL_HASH SHA256=0f5a981b3a8f22a8378468be4427ab1d6625b3e3cfd9c87ba7319b7cfa65f571
+    URL_HASH SHA256=d2c873318cd6511be211df246f9017148dee5e2a03096e535b37d0a1d955c5ef
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 block()
     set(CMAKE_AUTOMOC OFF)

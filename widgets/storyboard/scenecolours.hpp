@@ -1,6 +1,6 @@
 /**
  * \file widgets/storyboard/scenecolours.hpp
- * \brief The colours a storyboard is drawn in, and which things of its scenes are characters.
+ * \brief The colours a storyboard is drawn in, and what a scene's file says of its things: who is a character, what shines.
  */
 #pragma once
 
@@ -53,18 +53,20 @@ void setPerson(Script::Document& script, const Colours::Person& person);
 void setBackground(Script::Text& panel, const QColor& background);
 
 /**
- * \brief The things of @p model that are characters, by name: those whose node says so in the file, `"kind": "character"` in
- *        its extras. Nothing else is taken for a sign of one.
+ * \brief What a thing of a scene is, besides a thing: its node says it in the file, in its extras.
  *
- * Of a thing with versions it is enough that one says it.
+ * A Character by `"kind": "character"`, a Light, one that shines, by `"light": true`. Nothing else is taken for a sign of one.
  */
-[[nodiscard]] QStringList charactersOf(const glbsketch::Scene& model);
+enum class Mark { Character, Light };
+
+//! The things of @p model that are @p mark, by name. Of a thing with versions it is enough that one says it.
+[[nodiscard]] QStringList marked(const glbsketch::Scene& model, Mark mark);
 
 /**
- * \brief The scene file @p glb with its thing @p thing made a character, in all of its versions, or no character any more.
- *        All else in the file stays as it is.
+ * \brief The scene file @p glb with its thing @p thing made a @p mark, in all of its versions, or none any more. All else in the
+ *        file stays as it is.
  * @throws std::exception when the file cannot be read or written so; its what() is for the author.
  */
-[[nodiscard]] QByteArray withCharacter(const QByteArray& glb, const QString& thing, bool is);
+[[nodiscard]] QByteArray withMark(const QByteArray& glb, const QString& thing, Mark mark, bool is);
 
 }  // namespace Storyboard

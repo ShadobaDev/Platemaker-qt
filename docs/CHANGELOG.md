@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.0.0]
+## [2.0.0] — 31.12.2026
 
 Platemaker now goes with a chapter from its script and storyboard to the files you upload.
 

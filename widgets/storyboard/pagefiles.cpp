@@ -354,7 +354,8 @@ bool isLeftOver(const Shape& canvas, const QList<Chapter>& chapters, const QList
 
 Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QList<std::pair<QString, QSize>>& strip)
 {
-    const QList<Page> pages = pagesOf(script);
+    QList<Page> pages = pagesOf(script);
+    pages.removeIf([](const Page& page) { return !page.hasPanels(); });
     QList<QSize>      canvases;
     QSet<int>         boxes;
     for (const Page& page : pages) {
@@ -368,7 +369,8 @@ Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QLis
         return {};
     QSet<QString> apart;   // the strip's pages the storyboard never had
     for (int b = 0; b < script.pages.size(); ++b)
-        if (!boxes.contains(b) && !script.pages[b].texts.isEmpty())   // an empty one may be there for a page just added
+        // Those before its first page were drawn before it was begun; an empty one further on may be there for a page just added.
+        if (!boxes.contains(b) && (b < pages.first().box || !script.pages[b].texts.isEmpty()))
             apart.insert(Script::valueOf(script.pages[b].meta, Script::k_pageId).toLower());
     Misfits out;
     int     compared = 0;

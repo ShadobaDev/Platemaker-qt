@@ -1,7 +1,11 @@
 #pragma once
 
 #include "cutting.hpp"
+#include "objects/striplayout.hpp"
 #include "storyboard.hpp"
+
+#include <platemaker/models/canvas_profile.hpp>
+#include <platemaker/models/project_item.hpp>
 
 #include <QAbstractScrollArea>
 #include <QColor>
@@ -9,12 +13,15 @@
 #include <QTimer>
 
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 class QAction;
 class SceneStore;
 namespace StripEdit {
 class CanvasMenu;
+class PageSource;
 }
 
 /**
@@ -26,6 +33,9 @@ class CanvasMenu;
  * resizes it alone (Storyboard::move()), Esc takes a drag back. The arrows move the picked one. The wheel scrolls, with Ctrl it
  * zooms, and the middle button drags the view, as on the strip. A right-click opens the strip editor's menu
  * (StripEdit::CanvasMenu) with what is done to a panel.
+ *
+ * A page that is drawn is shown as its picture, in its place and as tall as it is, a little paler; its frames, if it has any, stand over it
+ * and are fixed.
  *
  * Cut into pages, it shows where each ends, how tall it is and which canvas profile that is. A cut is dragged within its
  * gap, sticking where one of the two pages it parts is as tall as a profile there is.
@@ -40,6 +50,9 @@ public:
     void setScenes(SceneStore* scenes);
     //! Shows @p script, the strip as wide as @p drawing at 100 %.
     void setScript(const Script::Document& script, const Storyboard::Drawing& drawing);
+    //! Whose pictures stand where the script's pages are drawn (Script::Page::drawn): the strip's pages, @p inputs, and what their margins come off by.
+    void setPictures(const std::vector<Platemaker::Models::InputFile>& inputs, const std::vector<Platemaker::Models::CanvasProfile>& canvasProfiles,
+                     const std::vector<std::string>& canvasProfileIds);
     //! The buttons of a panel's menu lie over @p area, which holds this and outlives it: they need more room than a strip has.
     void setMenuArea(QWidget* area) { m_menuArea = area; }
     //! It stands beside a scene being edited: with less room round it.
@@ -116,10 +129,16 @@ private:
     void                  makeMenu();
     void                  openMenu(QPoint at, bool flicking);   //!< The picked panel's; @p flicking: the right button is held.
     void                  drawCut(QPainter& painter, int page) const;
+    [[nodiscard]] int     pictureOf(const Storyboard::Page& page) const;   //!< In m_pictureLayout; -1: none.
+    void                  drawPicture(QPainter& painter, const Storyboard::Page& page);
+    [[nodiscard]] bool    isFixed(int panel) const { return panel >= 0 && panel < m_panels.size() && m_panels[panel].fixed; }
     //! How far a cut moved @p by goes to make one of its two pages as tall as a profile near it.
     [[nodiscard]] double  stickCut(const Script::Document& script, int box, double by) const;
 
     SceneStore*         m_scenes = nullptr;
+    StripEdit::StripLayout           m_pictureLayout;     //!< The strip's pages, and
+    StripEdit::PageSource*           m_pictures;          //!< their pictures, read as they come into view.
+    QString                          m_picturesOf;        //!< The files they are of, as they were.
     Script::Document    m_script;
     QList<Storyboard::Placed> m_panels;
     QList<int>          m_stack;   //!< Storyboard::stackOf() them.

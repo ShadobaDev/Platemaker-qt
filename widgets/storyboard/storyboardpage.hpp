@@ -9,7 +9,12 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <platemaker/models/canvas_profile.hpp>
+#include <platemaker/models/project_item.hpp>
+
+#include <string>
 #include <utility>
+#include <vector>
 
 class QSplitter;
 class SceneForm;
@@ -40,6 +45,10 @@ public:
     void setScript(const Script::Document& script, const Script::Strip& strip, const QStringList& fileNames, bool exists,
                    const Storyboard::Shape& usual, const QList<Storyboard::Canvas>& canvases,
                    const QList<Storyboard::PageFile>& pages);
+
+    //! The pages of the strip, @p inputs, whose pictures stand on the storyboard where they are drawn, their margins off as a render takes them.
+    void setPictures(const std::vector<Platemaker::Models::InputFile>& inputs, const std::vector<Platemaker::Models::CanvasProfile>& canvasProfiles,
+                     const std::vector<std::string>& canvasProfileIds);
 
     //! Gives panel @p panel the scene @p file, as Storyboard::setScene() does.
     void setScene(int panel, const QString& file);

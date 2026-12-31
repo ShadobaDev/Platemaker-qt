@@ -116,6 +116,12 @@ void StoryboardPage::setScript(const Script::Document& script, const Script::Str
     showScene();
 }
 
+void StoryboardPage::setPictures(const std::vector<Platemaker::Models::InputFile>& inputs, const std::vector<Platemaker::Models::CanvasProfile>& canvasProfiles,
+                                 const std::vector<std::string>& canvasProfileIds)
+{
+    m_strip->setPictures(inputs, canvasProfiles, canvasProfileIds);
+}
+
 void StoryboardPage::editScene(bool on)
 {
     if (on == m_staged || (on && m_strip->picked() < 0))

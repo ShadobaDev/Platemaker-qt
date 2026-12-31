@@ -354,6 +354,125 @@ TEST(Cutting, ADrawnPageStaysAsItIs)
     EXPECT_EQ(Script::commentsOf(d.pages[1].meta), QStringList{"rain"}) << "what the author said stays";
 }
 
+namespace {
+
+//! A page of the strip nobody planned, its picture @p tall widths of the strip tall.
+Script::Page drawnPage(const char* id, double tall)
+{
+    Script::Page page;
+    Script::setValue(page.meta, Script::k_pageId, QLatin1StringView(id), 0);
+    page.drawn = tall;
+    return page;
+}
+
+}  // namespace
+
+/**
+ * \brief A chapter begun without a storyboard goes on from its last page: each page drawn stands in its place, as tall as its
+ *        picture, and is counted; the first panel's gap is from the last one's end. Cutting leaves them, and writes nothing on them.
+ */
+TEST(Cutting, TheStoryboardGoesOnFromThePagesDrawn)
+{
+    Script::Document d = column(6, 130, 30);
+    d.pages.prepend(drawnPage("b", 4.8));
+    d.pages.prepend(drawnPage("a", 6.4));
+    QList<Page> pages = pagesOf(d);
+    ASSERT_EQ(pages.size(), 3);
+    EXPECT_TRUE(pages[0].picture && pages[1].picture && !pages[2].picture);
+    EXPECT_FALSE(pages[0].hasPanels() || pages[1].hasPanels());
+    EXPECT_EQ(pages[2].first, 0);
+    EXPECT_EQ(heights(d), (QList<int>{10240, 7680, -1}));
+    EXPECT_NEAR(*pages[1].top, 6.4, k_near);
+    EXPECT_NEAR(layOut(d)[0].rect.top(), 6.4 + 4.8 + 0.3, k_near);
+
+    PageRules rules;
+    rules.sizes  = {7680};
+    rules.endGap = 0;
+    const Cut c  = cutIntoPages(d, rules);
+    ASSERT_TRUE(c.done());
+    EXPECT_EQ(c.heights, (QList<int>{10240, 7680, 7680, 7680}));
+    EXPECT_TRUE(c.newSizes.isEmpty()) << "no profile is made for a page that is drawn";
+    EXPECT_EQ(heights(d), c.heights);
+    EXPECT_TRUE(cutsBetweenPanels(d));
+    EXPECT_TRUE(Script::valueOf(d.pages[0].meta, Script::k_cut).isEmpty() && Script::valueOf(d.pages[1].meta, Script::k_cut).isEmpty());
+    const Script::Document once = d;
+    cutIntoPages(d, rules);
+    EXPECT_EQ(d, once);
+    EXPECT_EQ(templatesFor(d, "Chapter").mid(2), (QStringList{"Chapter/Chapter_003.psd", "Chapter/Chapter_004.psd"}));
+    EXPECT_EQ(staysOf(d), (QList<bool>{true, true, false, false}));
+    EXPECT_FALSE(cutReach(d, 0) || cutReach(d, 1)) << "their ends are the pictures'";
+
+    move(d, 0, {0, -3}, false);
+    EXPECT_NEAR(layOut(d)[0].rect.top(), 11.2, k_near) << "not over the picture of a page";
+    removeCuts(d);
+    EXPECT_EQ(pagesOf(d).size(), 4);
+    EXPECT_NEAR(layOut(d)[0].rect.top(), 11.2, k_near);
+
+    // A panel is added after the pages drawn, never on one.
+    Script::Document begun;
+    begun.pages = {drawnPage("a", 6.4), drawnPage("b", 4.8)};
+    EXPECT_EQ(addPanel(begun, -1), (std::pair{2, 0}));
+    EXPECT_EQ(addPanel(begun, -1), (std::pair{2, 1})) << "on the page begun";
+    EXPECT_FALSE(layOut(begun)[0].fixed);
+    begun.pages[1].texts.append(Script::Text{{}, {}, true});   // it had been planned
+    EXPECT_EQ(addPanel(begun, 0), (std::pair{2, 0}));
+    begun.pages[0].texts.append(Script::Text{{}, {}, true});
+    EXPECT_EQ(addPanel(begun, 0), (std::pair{1, 0})) << "between two that are drawn, on a page of its own";
+    EXPECT_EQ(begun.pages.size(), 4);
+
+    d.pages[0].drawn.reset();   // its picture cannot be read: it takes no room
+    EXPECT_EQ(pagesOf(d).size(), 3);
+    EXPECT_NEAR(layOut(d)[0].rect.top(), 4.8, k_near);
+}
+
+/**
+ * \brief A page drawn in the middle of planned ones stands where the page before it ends, and keeps to it: those after it follow
+ *        its picture, also when that is not as tall as the page was planned. Its frames are fixed.
+ */
+TEST(Cutting, APageDrawnAmongPlannedOnesIsAsTallAsItsPicture)
+{
+    Script::Document d = column(3, 130, 60);
+    PageRules        rules;
+    rules.target = 1600 * 19 / 10;   // a panel to a page
+    rules.endGap = 0;
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    ASSERT_EQ(d.pages.size(), 3);
+    const QList<Page>   planned = pagesOf(d);
+    const QList<Placed> before  = layOut(d);
+    Script::setValue(d.pages[1].meta, Script::k_pageId, QStringLiteral("b"), 0);
+    d.pages[1].drawn = *planned[1].bottom - *planned[1].top;
+    for (int p = 0; p < 3; ++p)
+        EXPECT_NEAR(layOut(d)[p].rect.top(), before[p].rect.top(), k_near) << "drawn as it was planned, nothing moves";
+    EXPECT_TRUE(!layOut(d)[0].fixed && layOut(d)[1].fixed && !layOut(d)[2].fixed);
+
+    *d.pages[1].drawn += 1.0;
+    EXPECT_NEAR(layOut(d)[1].rect.top(), before[1].rect.top(), k_near);
+    EXPECT_NEAR(layOut(d)[2].rect.top(), before[2].rect.top() + 1.0, k_near);
+    const Script::Document was = d;
+    const Cut c = cutIntoPages(d, rules);
+    ASSERT_TRUE(c.done());
+    EXPECT_NEAR(c.heights[1], *was.pages[1].drawn * 1600, 1.0);
+    EXPECT_EQ(d.pages[1].meta, was.pages[1].meta);
+
+    // One with no panels, after a page planned: that page made taller alone does not move it.
+    d.pages.insert(1, drawnPage("x", 2.0));
+    const double top = *pagesOf(d)[1].top;
+    resize(d, 0, Qt::BottomEdge, {0, 0.05}, true);
+    EXPECT_NEAR(*pagesOf(d)[1].top, top, 2 * k_near);
+    resize(d, 0, Qt::BottomEdge, {0, 0.05}, false);
+    EXPECT_NEAR(*pagesOf(d)[1].top, top + 0.05, 2 * k_near);
+    ASSERT_TRUE(cutIntoPages(d, rules).done());
+    EXPECT_EQ(heights(d)[1], 3200);
+    EXPECT_EQ(heights(d).size(), 4);
+
+    // And after one that is not cut yet: a gap below its panels.
+    Script::Document uncut = column(1, 130, 30);
+    uncut.pages.append(drawnPage("y", 2.0));
+    EXPECT_NEAR(*pagesOf(uncut)[1].top, 1.6 + Frame{}.gap, k_near);
+    ASSERT_TRUE(cutIntoPages(uncut, rules).done());
+    EXPECT_NEAR(*pagesOf(uncut)[1].top, *pagesOf(uncut)[0].bottom, k_near);
+}
+
 /**
  * \brief A cut is moved within the gap it is in, giving to one page what it takes from the other; taken away, the pages
  *        have no height and the panels stand as their author laid them.
@@ -822,6 +941,10 @@ TEST(PageFiles, PagesUnlikeTheStoryboardAreFound)
     d.pages += Script::Page{};   // as the script follows a strip with a page more
     Script::setValue(d.pages.last().meta, Script::k_pageId, QStringLiteral("c"), 0);
     EXPECT_EQ(misfitsOf(d, shape, {{"a", right}, {"b", right}, {"c", right}}).tooMany, 1);
+    Script::Document begun = chapter(2);   // after two pages drawn without a storyboard
+    begun.pages.prepend(drawnPage("z", 2.0));
+    begun.pages.prepend(drawnPage("y", 2.0));
+    EXPECT_FALSE(misfitsOf(begun, shape, {{"y", wrong}, {"z", wrong}, {"a", right}}).any());
     d.pages.last().texts.append(Script::Text{{}, QStringLiteral("drawn without a storyboard")});
     EXPECT_FALSE(misfitsOf(d, shape, {{"a", right}, {"b", right}, {"c", wrong}}).any());
     removeCuts(d);

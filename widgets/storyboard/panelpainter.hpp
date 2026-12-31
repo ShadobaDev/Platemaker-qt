@@ -24,6 +24,7 @@ struct PanelLook
     QBrush ground = QColor(0xec, 0xee, 0xf1);   //!< Inside a frame; Qt::NoBrush: what is under it.
     QColor line   = QColor(Qt::black);          //!< Its border and its number: Colours::guide.
     QColor muted  = QColor(0x77, 0x7c, 0x85);   //!< What it shows, told.
+    bool   bare   = false;                      //!< The border and the number alone, over a page that is drawn.
 };
 
 //! A panel's 3D scene as it can be drawn now: its picture, or without one what is said in its place.

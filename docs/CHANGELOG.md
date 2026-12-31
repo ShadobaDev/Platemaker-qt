@@ -16,6 +16,7 @@ Requires libplatemaker **0.7.4**.
   limits. It uses the sizes of your canvas profiles before new ones. Drag a cut line to move it. After a change, **Cut again**
   cuts only from the page that needs it on, asks before it outdates a PSD, and never touches a drawn page. On the pages drawn after it, a
   balloon made from the script goes into the frame of its panel.
+- **A storyboard for a chapter already begun.** The pages you have drawn stand on it as their pictures, and what you plan goes on from the last one.
 - **A PSD to draw on for each page of the storyboard.** **Make PSD files** writes them beside the workspace: the canvas with its margins,
   and the panels' frames on a layer of their own, *Guide*. A panel's 3D scene is a layer too, larger than its frame, under a mask that can
   be switched off, and its characters are another, so that the place behind them is whole. A page of a new size gets its canvas profile. The list of

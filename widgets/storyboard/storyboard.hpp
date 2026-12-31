@@ -7,6 +7,8 @@
 #include <QRectF>
 #include <Qt>
 
+#include <optional>
+
 /**
  * \brief The chapter's storyboard, laid out before it is drawn: a frame on a strip for each panel of the script, in its order.
  *
@@ -52,10 +54,35 @@ struct Placed
     int    text = -1;   //!< and its place there.
     Frame  frame;
     QRectF rect;
+    double base = 0.0;       //!< What its gap is counted from.
+    bool   fixed = false;    //!< On a page shown as its picture: it stands as it was drawn, and is not moved.
 };
 
 //! Every panel of @p script on the strip, in order: the panels' numbers are their places here, from 0.
 [[nodiscard]] QList<Placed> layOut(const Script::Document& script);
+/**
+ * \brief A page of the storyboard: a page-box with panels, or one that is drawn and shown as its picture (Script::Page::drawn).
+ *
+ * One drawn is as tall as its picture, whatever its panels add up to, and what follows it begins at its end.
+ */
+struct Page
+{
+    int                   box    = -1;    //!< In the script.
+    int                   first  = -1;    //!< Its panels, the numbers of the first and the last: with none, the last is before the first.
+    int                   last   = -1;
+    bool                  picture = false;   //!< Its picture is shown.
+    double                lowest = 0.0;   //!< What the next panel's gap is counted from: the lowest edge of its panels and those before, in widths of the strip.
+    std::optional<double> top;            //!< Where it begins: the page before's end, none while that is not cut, but for one shown as its picture.
+    std::optional<double> bottom;         //!< Where it ends; none while it is not cut.
+
+    //! How tall it is on a strip @p width pixels wide; none while either end is not cut.
+    [[nodiscard]] std::optional<int> height(int width) const;
+    [[nodiscard]] bool               hasPanels() const { return first <= last; }
+};
+
+//! The script's pages, on the strip.
+[[nodiscard]] QList<Page> pagesOf(const Script::Document& script);
+
 //! How long the strip is: to the lowest edge of @p panels.
 [[nodiscard]] double lengthOf(const QList<Placed>& panels);
 //! The numbers of @p panels as they are drawn, the lowest first.
@@ -67,7 +94,7 @@ struct Placed
 
 /**
  * \brief Moves panel @p panel's frame by @p by. What is below moves with it, or (@p alone) stays where it is. It never goes
- *        above the strip's top, nor out of its sides altogether.
+ *        above the strip's top, nor over the picture of a page before it, nor out of its sides altogether.
  */
 void move(Script::Document& script, int panel, QPointF by, bool alone);
 /**
@@ -94,7 +121,7 @@ void setFrame(Script::Document& script, int panel, const Frame& frame);
 void restack(Script::Document& script, int panel, bool up, bool all);
 
 //! A new panel after panel @p panel and its texts, or at the script's end (-1), on a page-box of its own in a script with
-//! none. @return Its place in the script (page-box, text-box).
+//! none. Never on a page that is drawn: after it, on the next page planned, or on a new one. @return Its place in the script (page-box, text-box).
 std::pair<int, int> addPanel(Script::Document& script, int panel);
 
 }  // namespace Storyboard

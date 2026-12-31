@@ -1,5 +1,7 @@
 #include "storyboard.hpp"
 
+#include "cutting.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -31,9 +33,66 @@ void setStack(Script::Text& panel, int stack)
     Script::setValue(panel.meta, Script::k_stack, stack != 0 ? QString::number(stack) : QString(), 5);
 }
 
+//! The panels and the pages of a script, laid out together: each needs the other where a page is shown as its picture.
+struct Laid
+{
+    QList<Placed> panels;
+    QList<Page>   pages;
+};
+
+Laid laid(const Script::Document& script)
+{
+    Laid                  out;
+    std::optional<double> end    = 0.0;   // of the page before
+    double                lowest = 0.0;   // what the next gap is counted from
+    double                shown  = 0.0;   // to where pictures of pages reach: no panel after them is over them
+    for (int b = 0; b < script.pages.size(); ++b) {
+        const Script::Page& box = script.pages[b];
+        Page                page{b, int(out.panels.size()), int(out.panels.size()) - 1, box.drawn.has_value(), 0.0, end, std::nullopt};
+        for (int t = 0; t < box.texts.size(); ++t) {
+            if (!box.texts[t].panel)
+                continue;
+            const Frame frame = frameOf(box.texts[t]);
+            if (page.picture && !page.hasPanels() && !page.top)
+                page.top = lowest + std::max(0.0, frame.gap) / 2.0;   // the page before is not cut: in the middle of the gap, as cutting it would
+            const QRectF rect(frame.left, std::max(page.picture ? 0.0 : shown, lowest + frame.gap), frame.width, frame.height);
+            out.panels.append({b, t, frame, rect, lowest, page.picture});
+            lowest    = std::max(lowest, rect.bottom());
+            page.last = int(out.panels.size()) - 1;
+        }
+        if (!page.hasPanels() && !page.picture)
+            continue;
+        const auto cut = page.hasPanels() ? Script::measureOf(Script::valueOf(box.meta, Script::k_cut)) : std::nullopt;
+        if (page.picture) {
+            page.top    = page.top.value_or(lowest + Frame{}.gap);
+            page.bottom = *page.top + *box.drawn;
+            shown       = *page.bottom;
+            lowest      = shown - cut.value_or(0.0);   // the next panel is as far below the page's end as its script has it
+        } else if (cut) {
+            page.bottom = lowest + *cut;
+        }
+        page.lowest = lowest;
+        end         = page.bottom;
+        out.pages.append(page);
+    }
+    return out;
+}
+
 //! Gives the frames after panel @p panel the tops they have in @p before again.
 void keepBelow(Script::Document& script, const QList<Placed>& before, int panel)
 {
+    // A page shown as its picture stands where the page before it ends: that end is kept first.
+    const QList<Page> pages = pagesOf(script);
+    for (int g = 0; g + 1 < pages.size(); ++g) {
+        Script::Page& box = script.pages[pages[g].box];
+        const auto    cut = Script::measureOf(Script::valueOf(box.meta, Script::k_cut));
+        if (panel < pages[g].first || panel > pages[g].last || !cut || !pages[g + 1].picture)
+            continue;
+        double lowest = 0.0;   // as it was
+        for (int p = pages[g].first; p <= pages[g].last; ++p)
+            lowest = std::max(lowest, before[p].rect.bottom());
+        Script::setValue(box.meta, Script::k_cut, Script::measured(std::max(0.0, *cut + lowest - pages[g].lowest)), 0);
+    }
     QList<Placed> now = layOut(script);
     for (int p = panel + 1; p < before.size(); ++p) {
         const double moved = now[p].rect.top() - before[p].rect.top();
@@ -95,21 +154,13 @@ void setArea(Script::Text& panel, const QRectF& area)
                      panel.scene.meta.size());
 }
 
-QList<Placed> layOut(const Script::Document& script)
+QList<Placed> layOut(const Script::Document& script) { return laid(script).panels; }
+
+QList<Page> pagesOf(const Script::Document& script) { return laid(script).pages; }
+
+std::optional<int> Page::height(int width) const
 {
-    QList<Placed> out;
-    double        lowest = 0.0;
-    for (int p = 0; p < script.pages.size(); ++p)
-        for (int t = 0; t < script.pages[p].texts.size(); ++t) {
-            const Script::Text& text = script.pages[p].texts[t];
-            if (!text.panel)
-                continue;
-            const Frame  frame = frameOf(text);
-            const QRectF rect(frame.left, std::max(0.0, lowest + frame.gap), frame.width, frame.height);
-            lowest = std::max(lowest, rect.bottom());
-            out.append({p, t, frame, rect});
-        }
-    return out;
+    return top && bottom ? std::optional(int(std::lround((*bottom - *top) * width))) : std::nullopt;
 }
 
 double lengthOf(const QList<Placed>& panels)
@@ -181,8 +232,7 @@ void move(Script::Document& script, int panel, QPointF by, bool alone)
     Frame        frame = before[panel].frame;
     const double top   = before[panel].rect.top();
     // From where it is seen: a gap that would put it above the strip is taken as reaching its top.
-    const double lowest = panel > 0 ? lengthOf(before.first(panel)) : 0.0;
-    frame.gap           = std::max(0.0, top + by.y()) - lowest;
+    frame.gap           = std::max(0.0, top + by.y()) - before[panel].base;
     frame.left          = std::clamp(frame.left + by.x(), k_minSide - frame.width, 1.0 - k_minSide);
     setFrame(textOf(script, before[panel]), frame);
     if (alone)
@@ -204,7 +254,7 @@ void resize(Script::Document& script, int panel, Qt::Edges edges, QPointF by, bo
     if (edges & Qt::BottomEdge)
         r.setBottom(std::max(r.bottom() + by.y(), r.top() + k_minSide));
     Frame frame  = before[panel].frame;
-    frame.gap    = r.top() - (panel > 0 ? lengthOf(before.first(panel)) : 0.0);
+    frame.gap    = r.top() - before[panel].base;
     frame.left   = r.left();
     frame.width  = r.width();
     frame.height = r.height();
@@ -284,6 +334,13 @@ std::pair<int, int> addPanel(Script::Document& script, int panel)
     if (panel >= 0 && panel < panels.size()) {
         page = panels[panel].page;
         text = panels[panel].text + Script::panelSize(script.pages[page], panels[panel].text);
+    }
+    if (isDrawn(script.pages[page])) {
+        ++page;
+        if (page == script.pages.size() || isDrawn(script.pages[page]))
+            script.pages.insert(page, Script::Page{});
+        const QList<Script::Text>& there = script.pages[page].texts;
+        text = int(std::ranges::find_if(there, &Script::Text::panel) - there.begin());
     }
     script.pages[page].texts.insert(text, Script::Text{{}, {}, true});
     return {page, text};

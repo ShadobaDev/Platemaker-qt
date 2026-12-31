@@ -89,6 +89,7 @@ struct PageFile
     bool    reframed = false;   //!< Outdated, and by its frames: they may be better cut otherwise.
     QString path;      //!< Under the templates folder.
     QString profile;   //!< The canvas profile it is made with; empty when that is made with it.
+    QString picture;   //!< Drawn: its file's name.
 
     //! Whether it is made unless the author says otherwise.
     [[nodiscard]] bool wanted() const { return state != State::UpToDate && state != State::Drawn; }
@@ -143,7 +144,8 @@ struct Misfits
  *        and sizes alone. Which is which is the author's to say.
  *
  * Fewer pages are no misfit: a chapter is drawn a page at a time. A page whose texts are in no panel was never in the
- * storyboard and is not compared, nor is anything while a page is not cut.
+ * storyboard and is not compared, nor is one before the storyboard's first, drawn before it was begun. Nothing is while a page is
+ * not cut. @p script follows the strip.
  */
 [[nodiscard]] Misfits misfitsOf(const Script::Document& script, const Shape& shape, const QList<std::pair<QString, QSize>>& strip);
 

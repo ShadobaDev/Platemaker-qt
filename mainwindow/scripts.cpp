@@ -640,6 +640,8 @@ void MainWindow::refreshStoryboard(int projectIndex)
     const auto [usual, canvases] = canvasesOf(projectIndex);
     m_scenes->setFolder(scenesFolder());
     storyboard->setScript(script, strip, files, m_scripts.has(uid), usual, canvases, pageFilesOf(projectIndex, script));
+    const auto &item = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+    storyboard->setPictures(item.inputsInOrder(), m_workspace.canvasProfiles(), item.canvasProfileIds());
 }
 
 Storyboard::Shape MainWindow::shapeOfCanvas(const Platemaker::Models::CanvasProfile &p)

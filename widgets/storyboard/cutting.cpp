@@ -195,6 +195,8 @@ void giveGapsBack(Script::Document& script, const QList<bool>& stay)
     const QList<Placed> panels = layOut(script);
     const QList<Page>   pages  = pagesOf(script);
     for (int g = 0; g < pages.size(); ++g) {
+        if (!pages[g].hasPanels())
+            continue;
         const bool stays = stay[g], below = g > 0 && !stay[g - 1];
         for (int p = pages[g].first; p <= (stays ? pages[g].first : pages[g].last); ++p) {
             Script::Text& text = textOf(script, panels[p]);
@@ -308,32 +310,6 @@ int PageRules::tallest() const
     return std::max(0, int(std::min(double(longestSide), std::floor(megapixels * 1e6 / across))) - marginsDown);
 }
 
-std::optional<int> Page::height(int width) const
-{
-    return top && bottom ? std::optional(int(std::lround((*bottom - *top) * width))) : std::nullopt;
-}
-
-QList<Page> pagesOf(const Script::Document& script)
-{
-    const QList<Placed>   panels = layOut(script);
-    QList<Page>           out;
-    std::optional<double> end    = 0.0;
-    double                lowest = 0.0;
-    for (int p = 0; p < panels.size();) {
-        Page page{panels[p].page, p, p, 0.0, end, std::nullopt};
-        for (; p < panels.size() && panels[p].page == page.box; ++p) {
-            page.last = p;
-            lowest    = std::max(lowest, panels[p].rect.bottom());
-        }
-        page.lowest = lowest;
-        if (const auto cut = Script::measureOf(Script::valueOf(script.pages[page.box].meta, Script::k_cut)))
-            page.bottom = lowest + *cut;
-        end = page.bottom;
-        out.append(page);
-    }
-    return out;
-}
-
 QString templateOf(const Script::Page& page)
 {
     // The script may have been written anywhere: its path must not lead out of the folder.
@@ -394,8 +370,11 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules, std::optional
         lowest[p] = std::max(p > 0 ? lowest[p - 1] : 0.0, panels[p].rect.bottom());
     for (int p = n - 1; p >= 0; --p)
         highest[p] = std::min(highest[p + 1], panels[p].rect.top());
-    // Where a page ends now: at its cut, or with none in the middle of the gap below it.
-    const auto endOf = [&](const Page& page) {
+    // Where page @p g ends now: at its cut, or with none where a picture of a page begins, or in the middle of the gap below it.
+    const auto endOf = [&](int g) {
+        const Page& page = pages[g];
+        if (!page.bottom && g + 1 < pages.size() && pages[g + 1].picture)
+            return *pages[g + 1].top;
         const double below = page.last + 1 < n ? std::max(0.0, highest[page.last + 1] - page.lowest) : 0.0;
         return page.bottom.value_or(page.lowest + below / 2.0);
     };
@@ -417,8 +396,9 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules, std::optional
 
     for (int g = 0; g < pages.size(); ++g) {
         if (stay[g]) {
-            heights.append(std::round((endOf(pages[g]) - begin) * w));
-            begin = endOf(pages[g]);
+            const double tall = (endOf(g) - begin) * w;
+            heights.append(pages[g].picture ? tall : std::round(tall));   // a picture is as tall as it is
+            begin = endOf(g);
             continue;
         }
         int until = g;   // the pages from g to this one are cut anew
@@ -431,7 +411,7 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules, std::optional
         s.end  = s.open ? rules.endGap : 0.0;
         s.gaps.append(std::max(0.0, highest[first] - begin) * w);
         for (int p = first, from = first; p <= last; ++p) {
-            const double gap = p < last ? highest[p + 1] - lowest[p] : endOf(pages[until]) - lowest[last];
+            const double gap = p < last ? highest[p + 1] - lowest[p] : endOf(until) - lowest[last];
             if (p < last && gap < k_narrowestGap)
                 continue;
             s.runs.append({from, p, (lowest[p] - highest[from]) * w});
@@ -466,11 +446,11 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules, std::optional
             heights.append(page.height);
             cut.gapChange = std::max(cut.gapChange, std::abs(page.scale - 1.0));
         }
-        if (!s.open)   // the drawn page below stands as far under this one's end as it did
+        if (!s.open && pages[until + 1].hasPanels())   // the drawn page below stands as far under this one's end as it did
             wider[last + 1] = (tail - s.gaps.last()) / w;
         deals.append({pages[g].box, pages[until].box, ends});
         g = until;
-        begin = endOf(pages[until]);
+        begin = endOf(until);
     }
 
     Script::Document now = own;
@@ -478,7 +458,7 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules, std::optional
         if (wider[p] != 0.0) {
             Frame         frame = panels[p].frame;
             const QString was   = Script::measured(frame.gap);
-            frame.gap           = panels[p].rect.top() - (p > 0 ? lowest[p - 1] : 0.0) + wider[p];
+            frame.gap           = panels[p].rect.top() - panels[p].base + wider[p];
             Script::Text& text  = textOf(now, panels[p]);
             setFrame(text, frame);
             if (Script::measured(frame.gap) != was)
@@ -492,8 +472,10 @@ Cut cutIntoPages(Script::Document& script, const PageRules& rules, std::optional
     for (int p = 0; p < heights.size(); ++p) {
         const Page page = pagesOf(now)[p];
         top += heights[p] / w;
-        setCut(now.pages[page.box], top - page.lowest);
         cut.heights.append(int(std::lround(heights[p])));
+        if (page.picture)
+            continue;   // it ends where its picture does
+        setCut(now.pages[page.box], top - page.lowest);
         if (!had.contains(cut.heights.last()) && !cut.newSizes.contains(cut.heights.last()))
             cut.newSizes.append(cut.heights.last());
     }

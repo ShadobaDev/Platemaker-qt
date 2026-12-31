@@ -41,10 +41,10 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
 {
     const Script::Text& says   = script.pages[placed.page].texts[placed.text];
     const QRectF        r      = shown(placed.rect);
-    const ScenePicture  scene  = sceneOf && !says.scene.file().isEmpty() ? sceneOf(says, r.width()) : ScenePicture{};
+    const ScenePicture  scene  = !look.bare && sceneOf && !says.scene.file().isEmpty() ? sceneOf(says, r.width()) : ScenePicture{};
     // On a page's file the background is under the guide, with the scene.
     const QColor behind = look.ground == Qt::NoBrush ? QColor() : coloursOf(script, &says).background;
-    const QBrush ground = behind.isValid() ? QBrush(behind) : look.ground;
+    const QBrush ground = look.bare ? QBrush(Qt::NoBrush) : behind.isValid() ? QBrush(behind) : look.ground;
     if (!scene.image.isNull()) {
         painter.save();
         painter.fillRect(r, ground);
@@ -67,7 +67,7 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
     painter.setPen(look.line.lightnessF() < k_light ? k_paper : QColor(Qt::black));
     painter.drawText(tag, Qt::AlignCenter, told);
 
-    if (!scene.image.isNull())   // it shows what is told
+    if (look.bare || !scene.image.isNull())   // it shows what is told
         return;
     if (!scene.says.isEmpty()) {   // of the program, so in letters of its own size
         painter.setFont(font);

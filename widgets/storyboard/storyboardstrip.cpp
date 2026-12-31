@@ -1,5 +1,6 @@
 #include "storyboardstrip.hpp"
 
+#include "canvas/pagesource.hpp"
 #include "flash.hpp"
 #include "objectstack/canvasmenu.hpp"
 #include "panelpainter.hpp"
@@ -10,6 +11,8 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QCursor>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QMenu>
@@ -41,7 +44,10 @@ constexpr double k_arrowStep = 10.0;   //!< An arrow key moves the picked frame 
 //! A drag held this near the view's top or bottom scrolls it, at most this far a tick, a tick this often (ms).
 constexpr int k_dragScrollEdge = 40, k_dragScrollFastest = 28, k_dragScrollTickMs = 16;
 
-const QColor k_cut(0x1f, 0x6f, 0xc4), k_wrong(0xc6, 0x28, 0x28);
+const QColor k_cut(0x1f, 0x6f, 0xc4), k_wrong(0xc6, 0x28, 0x28), k_done(0x77, 0x7c, 0x85);   //!< k_done: the end of a page that is drawn.
+
+constexpr int    k_pictureWidth = 800;    //!< Pictures of pages are read so wide, in pixels: sharp enough beside a script, and a few fit in memory.
+constexpr double k_paler        = 0.45;   //!< So much paper over them: they are done, and what is planned stands out.
 
 //! How far @p value moves to stand on the nearest of @p marks within @p reach; 0 when none is that near.
 double stick(double value, std::initializer_list<double> marks, double reach)
@@ -72,6 +78,8 @@ StoryboardStrip::StoryboardStrip(QWidget* parent) : QAbstractScrollArea(parent),
 {
     setFrameShape(QFrame::NoFrame);
     setFocusPolicy(Qt::StrongFocus);
+    m_pictures = new StripEdit::PageSource(m_pictureLayout, this);
+    connect(m_pictures, &StripEdit::PageSource::pageReady, viewport(), qOverload<>(&QWidget::update));
     viewport()->setMouseTracking(true);
     makeMenu();
     m_dragScroll.setInterval(k_dragScrollTickMs);
@@ -111,6 +119,26 @@ void StoryboardStrip::setScript(const Script::Document& script, const Storyboard
     take(script);
     if (m_picked >= m_panels.size())
         m_picked = -1;
+}
+
+void StoryboardStrip::setPictures(const std::vector<Platemaker::Models::InputFile>& inputs, const std::vector<Platemaker::Models::CanvasProfile>& canvasProfiles,
+                                  const std::vector<std::string>& canvasProfileIds)
+{
+    Platemaker::Models::OutputProfile wide;
+    wide.targetWidth = k_pictureWidth;
+    const bool  other = m_pictures->setFeed(inputs, wide, canvasProfiles, canvasProfileIds, {});   // no proxies: they have their margins
+    QStringList files;   // a page drawn over in its file is another picture
+    for (const auto& input : inputs) {
+        const QString path = QString::fromStdString(input.filePath);
+        files << path + u'|' + QString::number(QFileInfo(path).lastModified().toMSecsSinceEpoch());
+    }
+    const QString of = files.join(u'\n');
+    if (!other && of == m_picturesOf)
+        return;
+    m_picturesOf = of;
+    m_pictures->reset();
+    m_pictureLayout.build(m_pictures->layoutPages(), m_pictures->inputs());
+    viewport()->update();
 }
 
 void StoryboardStrip::take(const Script::Document& script)
@@ -251,7 +279,7 @@ StoryboardStrip::Hit StoryboardStrip::hitAt(QPointF at) const
     const auto edgesOf = [&](int panel) {
         const QRectF r = shown(m_panels[panel].rect);
         Qt::Edges    edges;
-        if (r.adjusted(-k_edgeReach, -k_edgeReach, k_edgeReach, k_edgeReach).contains(at)) {
+        if (!isFixed(panel) && r.adjusted(-k_edgeReach, -k_edgeReach, k_edgeReach, k_edgeReach).contains(at)) {
             if (std::abs(at.x() - r.left()) <= k_edgeReach)
                 edges |= Qt::LeftEdge;
             else if (std::abs(at.x() - r.right()) <= k_edgeReach)
@@ -268,7 +296,7 @@ StoryboardStrip::Hit StoryboardStrip::hitAt(QPointF at) const
         if (const Qt::Edges edges = edgesOf(m_picked))
             return {m_picked, edges};
     for (const Storyboard::Page& page : m_pages)
-        if (page.bottom && std::abs(at.y() - shown({0.0, *page.bottom, 1.0, 0.0}).top()) <= k_edgeReach)
+        if (page.bottom && std::abs(at.y() - shown({0.0, *page.bottom, 1.0, 0.0}).top()) <= k_edgeReach && Storyboard::cutReach(m_script, page.box))
             return {-1, {}, page.box};
     for (auto p = m_stack.crbegin(); p != m_stack.crend(); ++p)
         if (const Qt::Edges edges = edgesOf(*p); edges || shown(m_panels[*p].rect).contains(at))
@@ -299,7 +327,7 @@ void StoryboardStrip::mousePressEvent(QMouseEvent* event)
         return;
     }
     // The owner may have given the script back meanwhile: the drag starts from what is shown now.
-    if ((hit.panel >= 0 && hit.panel < m_panels.size()) || hit.cut >= 0)
+    if ((hit.panel >= 0 && hit.panel < m_panels.size() && !isFixed(hit.panel)) || hit.cut >= 0)
         m_drag = Drag{hit, onStrip(event->position()), m_script};
 }
 
@@ -320,7 +348,7 @@ void StoryboardStrip::mouseMoveEvent(QMouseEvent* event)
     }
     if (!m_drag) {
         const Hit hit = hitAt(at);
-        viewport()->setCursor(hit.cut >= 0 ? Qt::SplitVCursor : cursorOf(hit.edges, hit.panel >= 0));
+        viewport()->setCursor(hit.cut >= 0 ? Qt::SplitVCursor : cursorOf(hit.edges, hit.panel >= 0 && !isFixed(hit.panel)));
         return;
     }
     if (!m_drag->moved
@@ -419,7 +447,7 @@ void StoryboardStrip::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() == Qt::RightButton && m_menu)
         m_menu->flickRelease(viewport()->mapTo(m_menuArea, event->position().toPoint()));
     const Hit hit = hitAt(event->position());
-    viewport()->setCursor(hit.cut >= 0 ? Qt::SplitVCursor : cursorOf(hit.edges, hit.panel >= 0));
+    viewport()->setCursor(hit.cut >= 0 ? Qt::SplitVCursor : cursorOf(hit.edges, hit.panel >= 0 && !isFixed(hit.panel)));
 }
 
 void StoryboardStrip::mouseDoubleClickEvent(QMouseEvent* event)
@@ -464,7 +492,7 @@ void StoryboardStrip::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Down: by = {0, step}; break;
     default: break;
     }
-    if (by.isNull() || m_picked < 0 || m_drag) {
+    if (by.isNull() || m_picked < 0 || m_drag || isFixed(m_picked)) {
         QAbstractScrollArea::keyPressEvent(event);
         return;
     }
@@ -536,10 +564,11 @@ void StoryboardStrip::openMenu(QPoint at, bool flicking)
     for (const Restack& r : std::as_const(m_restacks)) {
         Script::Document script = m_script;
         Storyboard::restack(script, m_picked, r.up, r.all);
-        r.action->setEnabled(!(script == m_script));
+        r.action->setEnabled(!(script == m_script) && !isFixed(m_picked));
     }
     m_editScene->setEnabled(!m_aside);   // it is being edited
     m_add->setEnabled(!m_aside);         // it would be typed in the script, which is away
+    m_border->setEnabled(!isFixed(m_picked));
     m_border->setChecked(m_panels[m_picked].frame.border);
 
     const auto settings = StripEdit::CanvasMenuSettings::load();
@@ -574,9 +603,9 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
     QPainter painter(viewport());
     painter.setRenderHint(QPainter::Antialiasing);
     painter.fillRect(viewport()->rect(), palette().color(QPalette::Mid));
-    painter.fillRect(shown({0.0, 0.0, 1.0, m_panels.isEmpty() ? viewport()->height() / scale() : end()}), k_paper);
+    painter.fillRect(shown({0.0, 0.0, 1.0, m_pages.isEmpty() ? viewport()->height() / scale() : end()}), k_paper);
 
-    if (m_panels.isEmpty()) {
+    if (m_pages.isEmpty()) {
         painter.setPen(Storyboard::PanelLook{}.muted);
         painter.drawText(shown({0.0, 0.0, 1.0, 0.5}), Qt::AlignCenter | Qt::TextWordWrap,
                          tr("Each panel of the script gets a frame here."));
@@ -588,10 +617,15 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
         const SceneStore::Shown shown = m_scenes->shown(panel, Storyboard::coloursOf(m_script, &panel), int(std::ceil(width * devicePixelRatioF())));
         return {shown.image, shown.part, !shown.problem.isEmpty() ? shown.problem : tr("Drawing %1…").arg(panel.scene.file())};
     };
-    const Storyboard::PanelPainter panels{painter, m_script, font(), origin(), scale(), {.line = Storyboard::coloursOf(m_script).guide}, sceneOf};
+    for (const Storyboard::Page& page : std::as_const(m_pages))
+        if (page.picture && shown({0.0, *page.top, 1.0, *page.bottom - *page.top}).intersects(view))
+            drawPicture(painter, page);
+    const QColor                   guide = Storyboard::coloursOf(m_script).guide;
+    const Storyboard::PanelPainter panels{painter, m_script, font(), origin(), scale(), {.line = guide}, sceneOf},
+        fixed{painter, m_script, font(), origin(), scale(), {.line = guide, .bare = true}};
     for (const int p : std::as_const(m_stack))
         if (shown(m_panels[p].rect).intersects(view))
-            panels.drawPanel(m_panels[p], p + 1);
+            (m_panels[p].fixed ? fixed : panels).drawPanel(m_panels[p], p + 1);
     for (int p = 0; p < m_pages.size(); ++p)
         drawCut(painter, p);
 
@@ -602,12 +636,41 @@ void StoryboardStrip::paintEvent(QPaintEvent*)
     painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(c, 2));
     painter.drawRect(r);
+    if (isFixed(m_picked))
+        return;
     painter.setPen(QPen(k_paper, 1));
     painter.setBrush(c);
     for (const double x : {r.left(), r.center().x(), r.right()})
         for (const double y : {r.top(), r.center().y(), r.bottom()})
             if (QPointF(x, y) != r.center())
                 painter.drawRect(QRectF(x - k_handle / 2, y - k_handle / 2, k_handle, k_handle));
+}
+
+int StoryboardStrip::pictureOf(const Storyboard::Page& page) const
+{
+    const QString id = Script::valueOf(m_script.pages[page.box].meta, Script::k_pageId);
+    for (int i = 0; i < m_pictureLayout.pageCount(); ++i)
+        if (m_pictureLayout.page(i).inputUid == id)
+            return i;
+    return -1;
+}
+
+void StoryboardStrip::drawPicture(QPainter& painter, const Storyboard::Page& page)
+{
+    const QRectF r = shown({0.0, *page.top, 1.0, *page.bottom - *page.top});
+    const int    i = pictureOf(page);
+    if (const QPixmap picture = i < 0 ? QPixmap() : m_pictures->pageOf(i); !picture.isNull()) {
+        painter.save();
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.setOpacity(1.0 - k_paler);
+        painter.drawPixmap(r, picture, QRectF(picture.rect()));
+        painter.restore();
+        return;
+    }
+    if (i >= 0)
+        m_pictures->request(i);
+    painter.setPen(Storyboard::PanelLook{}.muted);
+    painter.drawText((r & QRectF(viewport()->rect())).adjusted(m_room, 0, -m_room, 0), Qt::AlignCenter | Qt::TextWordWrap, tr("Reading the page…"));
 }
 
 void StoryboardStrip::drawCut(QPainter& painter, int page) const
@@ -620,7 +683,7 @@ void StoryboardStrip::drawCut(QPainter& painter, int page) const
     const auto       height = p.height(m_drawing.page.width);
     const bool       past   = height && m_tallest > 0 && *height > m_tallest;
     const int        across = Storyboard::panelAcross(m_script, page);
-    const QColor     colour = past || across >= 0 ? k_wrong : k_cut;
+    const QColor     colour = across >= 0 ? k_wrong : p.picture ? k_done : past ? k_wrong : k_cut;
     painter.setPen(QPen(colour, 2, Qt::DashLine));
     painter.drawLine(QPointF(r.left() - k_past, r.top()), QPointF(r.right() + k_past, r.top()));
 
@@ -629,7 +692,7 @@ void StoryboardStrip::drawCut(QPainter& painter, int page) const
         says += tr("  %1 px").arg(QLocale().toString(*height));
         const auto size = std::find_if(m_drawing.sizes.cbegin(), m_drawing.sizes.cend(),
                                        [&](const Storyboard::Drawing::Size& s) { return s.height == *height; });
-        says += across >= 0 ? tr("  through panel %1").arg(across + 1) : past ? tr("  too tall") : size != m_drawing.sizes.cend() ? u"  " + size->name : tr("  new size");
+        says += across >= 0 ? tr("  through panel %1").arg(across + 1) : p.picture ? u"  " + QFileInfo(m_pictureLayout.page(pictureOf(p)).sourcePath).fileName() : past ? tr("  too tall") : size != m_drawing.sizes.cend() ? u"  " + size->name : tr("  new size");
     }
     painter.setFont(font());
     const QFontMetricsF metrics(font());

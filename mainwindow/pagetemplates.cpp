@@ -197,6 +197,9 @@ QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document
     const QList<Storyboard::Page> pages     = Storyboard::pagesOf(script);
     const QString                 templates = templatesFolder(), uid = projectUidAt(projectIndex);
     QHash<QString, Storyboard::Records> records;   // by folder
+    QHash<QString, QString>             pictures;  // by the page's uid
+    for (const auto &input : m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].getInputImages())
+        pictures.insert(QString::fromStdString(input.uid), QFileInfo(QString::fromStdString(input.filePath)).fileName());
     QList<PageFile>                     files;
     for (const Storyboard::Page &page : pages) {
         PageFile          &file = files.emplace_back();
@@ -206,8 +209,9 @@ QList<PageFile> MainWindow::pageFilesOf(int projectIndex, const Script::Document
         const CanvasProfile canvas = height ? canvasFor(projectIndex, shape, *height) : CanvasProfile{};
         if (!canvas.id.empty())
             file.profile = QString::fromStdString(canvas.name);
-        if (!Script::valueOf(box.meta, Script::k_pageId).isEmpty()) {
-            file.state = PageFile::State::Drawn;
+        if (const QString id = Script::valueOf(box.meta, Script::k_pageId); !id.isEmpty()) {
+            file.state   = PageFile::State::Drawn;
+            file.picture = pictures.value(id);
             continue;
         }
         if (file.path.isEmpty() || m_workspacePath.isEmpty())
@@ -648,7 +652,9 @@ void MainWindow::refreshStoryboardAdvisory(int projectIndex)
             strip.append({QString::fromStdString(input.uid), pictureSize(file)});
             names << QFileInfo(file).fileName();
         }
-    const Storyboard::Misfits misfits = Storyboard::misfitsOf(script, Storyboard::shapeOf(script, canvasesOf(projectIndex).first), strip);
+    Script::Document followed = script;   // each page drawn in its place among those of the storyboard
+    Script::follow(followed, scriptStripOf(projectIndex));
+    const Storyboard::Misfits misfits = Storyboard::misfitsOf(followed, Storyboard::shapeOf(script, canvasesOf(projectIndex).first), strip);
     if (!misfits.any()) {
         m_advisories->clear(k_storyboardKey + uid);
         return;

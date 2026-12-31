@@ -422,7 +422,9 @@ void StoryboardColumn::showFrame()
     const bool any   = m_picked >= 0;
     const auto frame = any ? m_panels[m_picked].frame : Storyboard::Frame{};
     m_panelSection->setTitle(any ? tr("Panel %1").arg(m_picked + 1) : tr("Panel: none picked"));
-    m_panelSection->setEnabled(any);
+    const bool fixed = any && m_panels[m_picked].fixed;
+    m_panelSection->setEnabled(any && !fixed);
+    m_panelSection->setToolTip(fixed ? tr("Its page is drawn: the frame stands as it was planned, over the picture.") : QString());
     for (const auto& [b, v] : {std::pair{m_gap, frame.gap}, {m_left, frame.left}, {m_width, frame.width}, {m_height, frame.height}}) {
         const QSignalBlocker quiet(b);
         b->setValue(int(std::lround(v * m_drawing.page.width)));
@@ -496,7 +498,8 @@ void StoryboardColumn::showPages()
 {
     const QList<Storyboard::Page> pages = Storyboard::pagesOf(m_script);
     const bool any = std::any_of(pages.cbegin(), pages.cend(), [](const Storyboard::Page& p) { return p.bottom.has_value(); });
-    m_cutButton->setText(any ? tr("Cut again") : tr("Cut into pages"));
+    const bool cut = std::any_of(pages.cbegin(), pages.cend(), [](const Storyboard::Page& p) { return p.bottom && !p.picture; });
+    m_cutButton->setText(cut ? tr("Cut again") : tr("Cut into pages"));
     Script::Document uncut = m_script;
     Storyboard::removeCuts(uncut);
     m_remove->setEnabled(!(uncut == m_script));
@@ -507,19 +510,22 @@ void StoryboardColumn::showPages()
         const std::optional<int>    height = pages[p].height(m_drawing.page.width);
         const Storyboard::PageFile& file   = m_files[p];
         const bool                  past   = height && *height > tallest;
-        const auto [says, colour]          = !height ? std::pair{tr("not cut"), k_plain} : past ? std::pair{tr("too tall"), k_bad} : told(file);
+        const bool                  drawn  = file.state == Storyboard::PageFile::State::Drawn;
+        const auto [says, colour]          = !height ? std::pair{tr("not cut"), k_plain} : past && !drawn ? std::pair{tr("too tall"), k_bad} : told(file);
         auto* row = new QTreeWidgetItem(m_pages, {tr("Page %1").arg(p + 1), height ? tr("%1 px").arg(pixels(*height)) : QString(), says});
         row->setForeground(2, colour);
         row->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
         QStringList more{says};
-        if (height)
+        if (drawn && !file.picture.isEmpty())
+            more << file.picture;
+        else if (height)
             more << (file.profile.isEmpty() ? tr("A canvas profile of this size is made with the file.") : tr("Canvas profile: %1").arg(file.profile));
         if (!file.path.isEmpty())
             more << file.path;
         for (int column = 0; column < m_pages->columnCount(); ++column)
             row->setToolTip(column, more.join(u'\n'));
         const bool through = Storyboard::panelAcross(m_script, p) >= 0 || Storyboard::panelAcross(m_script, p - 1) >= 0;
-        if (height && !through && file.state != Storyboard::PageFile::State::Drawn)
+        if (height && !through && !drawn)
             row->setCheckState(0, file.wanted() && !past ? Qt::Checked : Qt::Unchecked);
     }
     m_folder->setEnabled(std::any_of(m_files.cbegin(), m_files.cend(), [](const Storyboard::PageFile& f) { return !f.path.isEmpty(); }));

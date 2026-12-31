@@ -79,23 +79,6 @@ struct PageRules
     [[nodiscard]] int tallest() const;
 };
 
-//! A page of the storyboard: a page-box with panels.
-struct Page
-{
-    int                   box    = -1;    //!< In the script.
-    int                   first  = -1;    //!< Its panels, the numbers of the first and the last.
-    int                   last   = -1;
-    double                lowest = 0.0;   //!< The lowest edge of its panels and those before, in widths of the strip.
-    std::optional<double> top;            //!< Where it begins: the page before's end, none while that is not cut.
-    std::optional<double> bottom;         //!< Where it ends; none while it is not cut.
-
-    //! How tall it is on a strip @p width pixels wide; none while either end is not cut.
-    [[nodiscard]] std::optional<int> height(int width) const;
-};
-
-//! The script's page-boxes with panels, on the strip.
-[[nodiscard]] QList<Page> pagesOf(const Script::Document& script);
-
 //! What cutIntoPages() did, or why it did not.
 struct Cut
 {

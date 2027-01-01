@@ -183,15 +183,20 @@ TEST(History, AGroupIsOneStepHoweverManyEditsItGathers)
     history.add(&scope);
     history.edit(QStringLiteral("before"), {{"a"}}, [&] { value = 1; });
 
+    int seen = 0;   // what whoever shows the value shows
+    QObject::connect(&history, &History::changed, &history, [&] { seen = value; });
     history.beginGroup(QStringLiteral("AI: the job"));
-    for (int i = 2; i <= History::k_depth + 5; ++i)
+    for (int i = 2; i <= History::k_depth + 5; ++i) {
         history.edit(QStringLiteral("step"), {{"a"}}, [&] { value = i; });
+        EXPECT_EQ(seen, i) << "told of each step as it is recorded, the group still open";
+    }
     EXPECT_TRUE(history.endGroup());
     ASSERT_EQ(history.stack()->count(), 2);
     EXPECT_EQ(history.stack()->undoText(), QStringLiteral("AI: the job"));
 
     history.stack()->undo();
     EXPECT_EQ(value, 1) << "one undo takes back the whole job, and only it";
+    EXPECT_EQ(seen, 1);
     history.stack()->redo();
     EXPECT_EQ(value, History::k_depth + 5);
 }

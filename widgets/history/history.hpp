@@ -132,6 +132,10 @@ public:
     //! What is called with a message when an edit changed a scope it did not declare.
     void setUndeclaredHandler(std::function<void(const QString&)> handler) { m_undeclared = std::move(handler); }
 
+signals:
+    //! A step was recorded, undone or redone. In a group too, where the stack itself says nothing until it closes.
+    void changed();
+
 private:
     class Step;
     struct Part

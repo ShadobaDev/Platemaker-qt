@@ -392,6 +392,19 @@ TEST(ScriptEngine, TheScriptFollowsTheStripsPages)
     ASSERT_EQ(bound.pages.size(), 3);
     EXPECT_EQ(valueOf(bound.pages[0].meta, k_pageId), QStringLiteral("file-0"));
 
+    // Whoever shows the script is told how tall the pages are; it is no part of it.
+    const Document told = bound;
+    follow(bound, Strip{{"file-0", "file-1", "file-2"}, {}, {6.4, std::nullopt, 4.8}});
+    EXPECT_EQ(bound.pages[0].drawn, 6.4);
+    EXPECT_FALSE(bound.pages[1].drawn) << "its picture cannot be read";
+    EXPECT_EQ(bound.pages[2].drawn, 4.8);
+    EXPECT_EQ(bound, told);
+    EXPECT_EQ(write(bound), write(told));
+    follow(bound, Strip{{"file-0", "file-1"}, {}, {6.4, 5}});
+    EXPECT_FALSE(bound.pages[2].drawn) << "it is not on the strip any more";
+    follow(bound, Strip{{"file-0", "file-1"}, {}});
+    EXPECT_FALSE(bound.pages[0].drawn) << "nobody said";
+
     const Document  more  = read(R"(<script><page><text>More script than art.</text></page><page id="file-1"/></script>)").document;
     const Comparison spare = compare(more, Strip{{"file-1", "file-2"}, {}});
     EXPECT_EQ(spare.pages, (QList<PageState>{{B::Unplaced, -1}, {B::Bound, 0}}))
@@ -624,7 +637,7 @@ TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
     EXPECT_TRUE(takePage(next, later, 0));
     EXPECT_EQ(textsOf(next, 1), QStringList{"E1."}) << "before the pair of the one after it";
     // Then, after a pair: right after it, before the project's page-boxes alone; a pair out of order is two rows.
-    const Document three = read(R"(<script><page id="a"/><page id="b"/><page id="c"/></script>)").document;
+    const Document three = read(R"(<script><page id="a"/><page id="b"/><page id="c"><text>C.</text></page></script>)").document;
     EXPECT_EQ(pageRows(three, read(R"(<script><page id="b"/><page><text>New.</text></page></script>)").document),
               (QList<PageRow>{{0, -1}, {1, 0}, {-1, 1}, {2, -1}}));
     EXPECT_EQ(pageRows(project, read(R"(<script><page id="b"/><page id="a"/></script>)").document),
@@ -652,6 +665,102 @@ TEST(ScriptEngine, AFilesPageBoxIsPlacedWholeAndPairsByItsTexts)
     EXPECT_EQ(textsOf(d, 2), (QStringList{"C1.", "C2.", "C3."}));
     EXPECT_EQ(textsOf(d, 3), QStringList{"D1."});
     EXPECT_EQ(takeAll(d, imported), 0) << "nothing left to take";
+}
+
+/**
+ * \brief Pages drawn before anything was written for them: the file's pages, level with them, fill them in order, whichever is taken
+ *        first; only what is left over is placed as pages of its own. A page filled stays the strip's.
+ */
+TEST(ScriptEngine, AFilesPagesFillThePagesDrawnInOrder)
+{
+    const Document drawn = read(R"(<script><page id="a"/><page id="b"><note>rain</note></page><page id="c"/></script>)").document;
+    const Document file  = read(R"(<script><page><panel>One.</panel><text>Hey.</text></page><page/>
+        <page cut="40%"><note>slow</note><text>Two.</text></page><page><text>Three.</text></page><page><text>Four.</text></page></script>)").document;
+    EXPECT_EQ(pageRows(drawn, file), (QList<PageRow>{{0, 0}, {-1, 1}, {1, 2}, {2, 3}, {-1, 4}}));
+    EXPECT_EQ(pageFills(drawn, file, 2), 1);
+    EXPECT_EQ(pageFills(drawn, file, 1), -1) << "a page with no texts fills none";
+    EXPECT_EQ(pageFills(drawn, file, 4), -1);
+
+    Document d = drawn;
+    EXPECT_TRUE(takePage(d, file, 2)) << "the second before the first";
+    EXPECT_EQ(textsOf(d, 1), QStringList{"Two."});
+    EXPECT_EQ(valueOf(d.pages[1].meta, k_pageId), "b");
+    EXPECT_EQ(commentsOf(d.pages[1].meta), (QStringList{"rain", "slow"}));
+    EXPECT_EQ(valueOf(d.pages[1].meta, k_cut), "40%");
+    EXPECT_EQ(read(write(d)).document, d) << "in the order it is read back in";
+    EXPECT_TRUE(takePage(d, file, 0));
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"One.", "Hey."}));
+    EXPECT_TRUE(takePage(d, file, 3));
+    EXPECT_EQ(d.pages.size(), 3);
+    EXPECT_TRUE(takePage(d, file, 4)) << "no empty one left: a page of its own";
+    EXPECT_EQ(d.pages.size(), 4);
+    EXPECT_EQ(compareImport(d, file).pages, (QList<int>{0, -1, 1, 2, 3}));
+
+    d = read(R"(<script><page id="a"/><page id="b"/><page id="c"/><page id="d"/><page id="e"/></script>)").document;
+    const Document five = read(R"(<script><page><text>1</text></page><page><text>2</text></page><page><text>3</text></page><page><text>4</text></page><page><text>5</text></page></script>)").document;
+    EXPECT_EQ(takeAll(d, five), 5);
+    ASSERT_EQ(d.pages.size(), 5);
+    for (int p = 0; p < 5; ++p)
+        EXPECT_EQ(textsOf(d, p), QStringList{QString::number(p + 1)});
+    EXPECT_EQ(takeAll(d, five), 0);
+
+    // In the middle of a chapter: only between the pages those around it pair with.
+    const Document chapter = read(R"(<script><page id="a"/><page id="b"><text>B.</text></page><page id="c"/><page id="d"><text>D.</text></page><page id="e"/></script>)").document;
+    const Document middle  = read(R"(<script><page><text>B.</text></page><page><text>C.</text></page><page><text>C2.</text></page><page><text>D.</text></page></script>)").document;
+    EXPECT_EQ(pageFills(chapter, middle, 1), 2);
+    EXPECT_EQ(pageFills(chapter, middle, 2), -1) << "not past the next pair";
+    // Two of the file's pages merged into one: the second is taken, though it pairs with none, and those between them have no page left.
+    Document two = read(R"(<script><page id="a"/><page id="b"/><page id="c"/></script>)").document;
+    EXPECT_EQ(mergePage(two, five, 0, 1), -1);
+    EXPECT_EQ(mergePage(two, five, 2, 1), -1);
+    EXPECT_EQ(textsOf(two, 1), (QStringList{"1", "3"}));
+    EXPECT_EQ(pageFills(two, five, 1), -1);
+    EXPECT_FALSE(takePage(two, five, 2)) << "never twice";
+    EXPECT_EQ(pageFills(two, five, 3), 2);
+    // A free page-box, planned and empty, is not one drawn.
+    EXPECT_EQ(pageFills(read(R"(<script><page/></script>)").document, five, 0), -1);
+}
+
+/**
+ * \brief A page of the file merged into one of the script comes whole, below what the script has there of its own, or not at all
+ *        when the file's order keeps one of its texts off; the script's page keeps its id, its cut and its file.
+ */
+TEST(ScriptEngine, AFilesPageMergesIntoAPageWholeOrNotAtAll)
+{
+    const Document script = read(R"(<script><page id="a"><text>A.</text></page>
+        <page id="b" cut="30%" template="Chapter/Chapter_002.psd"><panel>Mine.</panel><text>Said.</text><panel>Mine too.</panel></page>
+        <page id="c"><text>C.</text></page></script>)").document;
+    const Document file   = read(R"(<script><page><text>A.</text></page><page cut="5%"><note>slow</note><text>First.</text><panel>Theirs.</panel><text>Last.</text></page>
+        <page><text>C.</text></page></script>)").document;
+    Document d = script;
+    EXPECT_EQ(mergePage(d, file, 1, 1), -1);
+    EXPECT_EQ(textsOf(d, 1), (QStringList{"Mine.", "Said.", "Mine too.", "First.", "Theirs.", "Last."}));
+    EXPECT_EQ(valueOf(d.pages[1].meta, k_pageId), "b");
+    EXPECT_EQ(valueOf(d.pages[1].meta, k_cut), "30%");
+    EXPECT_EQ(valueOf(d.pages[1].meta, k_template), "Chapter/Chapter_002.psd");
+    EXPECT_EQ(commentsOf(d.pages[1].meta), QStringList{"slow"});
+    EXPECT_EQ(compareImport(d, file).pages, (QList<int>{0, 1, 2})) << "they are one now";
+    const Document once = d;
+    EXPECT_EQ(mergePage(d, file, 1, 1), -1);
+    EXPECT_EQ(d, once) << "merged again, nothing changes";
+
+    // A page the script has text of already: its words are the file's then, and it comes along.
+    Document pair = read(R"(<script><page id="a"><text>A.</text></page><page id="b"><text id="5">Frist.</text></page><page id="c"/></script>)").document;
+    const Document byId = read(R"(<script><page><text>A.</text></page><page><text id="5">First.</text><text>Last.</text></page></script>)").document;
+    EXPECT_EQ(mergePage(pair, byId, 1, 2), -1);
+    EXPECT_EQ(textsOf(pair, 1), QStringList{});
+    EXPECT_EQ(textsOf(pair, 2), (QStringList{"First.", "Last."}));
+    EXPECT_EQ(idOf(pair.pages[2].texts[0]), ElementId(5));
+
+    d = script;
+    EXPECT_EQ(mergePage(d, file, 2, 0), -1) << "a page after its own is no order broken: nothing of the file is between";
+    d = script;
+    EXPECT_EQ(mergePage(d, file, 0, 2), -1);
+    d = script;
+    ASSERT_EQ(mergePage(d, file, 1, 1), -1);
+    const Document whole = d;
+    EXPECT_EQ(mergePage(d, file, 0, 2), 0) << "the first page past the second";
+    EXPECT_EQ(d, whole) << "refused, nothing is half done";
 }
 
 /**
@@ -696,4 +805,66 @@ TEST(ScriptEngine, AnImportedTextLandsOnlyWhereItsOrderAllows)
     EXPECT_TRUE(copyOnto(d, imported, 0, 5, 1));
     EXPECT_EQ(textsOf(d, 1), (QStringList{"Three.", "Four.", "Six."}));
     EXPECT_FALSE(idOf(d.pages[1].texts[2])) << "a copy binds to no words";
+}
+
+/**
+ * \brief A panel is the script's alone: nothing on the strip is compared with it, no arrow changes it, and the texts
+ *        said in it stay in it when the strip's order sorts them.
+ */
+TEST(ScriptEngine, APanelIsNeverComparedAndKeepsItsTexts)
+{
+    const Strip strip{{"p"}, {words(1, "one", "p"), words(2, "two", "p"), words(3, "three", "p")}};
+    Document    d = read(R"(<script><page id="p">
+        <panel>First</panel><text id="2">two</text><text>own</text><text id="1">one</text>
+        <panel>Second</panel><text id="3">three!</text>
+        <panel>Third</panel></page></script>)").document;
+    follow(d, strip);
+    EXPECT_EQ(textsOf(d, 0), (QStringList{"First", "one", "two", "own", "Second", "three!", "Third"}));
+
+    const Comparison c = compare(d, strip);
+    EXPECT_EQ(c.texts[0][0], (TextState{Panel, -1}));
+    EXPECT_TRUE(c.stripOnly.isEmpty());
+    EXPECT_TRUE(settled(c.texts[0][0].flags) && settled(k_inStep) && settled(Excluded));
+    EXPECT_FALSE(settled(c.texts[0][5].flags)) << "three!";
+    Document same = d;
+    EXPECT_FALSE(toScript(same, strip, 0, 0));
+    EXPECT_FALSE(toStrip(d, strip, 0, 0)) << "nothing to give the strip";
+    EXPECT_FALSE(balloonPage(d, strip, 0, 0)) << "and no balloon to make";
+    EXPECT_EQ(same, d);
+
+    EXPECT_EQ(allToScript(same, strip), 2) << "the text that differs, and the script's own";
+    EXPECT_EQ(textsOf(same, 0), (QStringList{"First", "one", "two", "Second", "three", "Third"}));
+
+    // The strip's order against the panels': each text stays where it is said.
+    const Strip turned{{"p"}, {words(3, "three", "p"), words(1, "one", "p"), words(2, "two", "p")}};
+    follow(same, turned);
+    EXPECT_EQ(textsOf(same, 0), (QStringList{"First", "one", "two", "Second", "three", "Third"}));
+    // A page-box with a panel alone is the author's work: no other page takes its place.
+    const Document alone = read(R"(<script><page id="p"><panel>A</panel></page><page/></script>)").document;
+    EXPECT_TRUE(pagesToBind(alone, strip, 1).isEmpty());
+}
+
+/**
+ * \brief An imported file's panels are taken as its texts are, paired with panels only, and what lands without a pair
+ *        is said in the panel of the text before it, not in one only the project has.
+ */
+TEST(ScriptEngine, AnImportsPanelsPairWithPanelsOnly)
+{
+    const Document file = read(R"(<script><page><panel>The kitchen at dawn</panel><text>Hello.</text><text>New.</text>
+        <panel>The cup</panel><text>Bye.</text></page></script>)").document;
+    Document words = read("<script><page><text>Hello.</text><text>The cup</text><text>Bye.</text></page></script>").document;
+    ImportComparison c = compareImport(words, file);
+    EXPECT_TRUE(c.texts[0][3].project.isNull()) << "a text saying the same is no panel";
+    EXPECT_EQ(takeAll(words, file), 3);
+    EXPECT_EQ(textsOf(words, 0), (QStringList{"The kitchen at dawn", "Hello.", "The cup", "New.", "The cup", "Bye."}));
+    EXPECT_TRUE(words.pages[0].texts[4].panel);
+
+    Document staged = read(R"(<script><page><panel>The kitchen, at dusk</panel><text>Hello.</text>
+        <panel>Her hands</panel><text>Bye.</text></page></script>)").document;
+    c = compareImport(staged, file);
+    EXPECT_EQ(c.texts[0][0].project, (Address{0, 0}));
+    EXPECT_TRUE(c.texts[0][0].textDiffers) << "a description rewritten";
+    EXPECT_TRUE(take(staged, file, 0, 2));
+    EXPECT_EQ(textsOf(staged, 0), (QStringList{"The kitchen, at dusk", "Hello.", "New.", "Her hands", "Bye."}))
+        << "said after Hello., so in its panel";
 }

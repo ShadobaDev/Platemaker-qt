@@ -26,6 +26,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDirIterator>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
@@ -424,6 +425,20 @@ bool MainWindow::collectWorkspaceFiles(const QString &newWorkspacePath)
         }
     }
 
+    // The storyboards' pages to draw on: a script names them by where they are under the folder.
+    const QString pagesDir = Storyboard::k_templatesFolder + QStringLiteral("/%1");
+    for (const auto &project : m_workspace.projectItems)
+        for (const Script::Page &page : m_scripts.document(QString::fromStdString(project.uid)).pages) {
+            const QString file = Storyboard::templateOf(page);
+            for (const QString &rel : {file, QFileInfo(file).path() + u'/' + Storyboard::k_records}) {
+                const QString source = QDir(oldDir).filePath(pagesDir.arg(rel)), dest = QDir(newDir).filePath(pagesDir.arg(rel));
+                if (file.isEmpty() || !QFileInfo::exists(source))
+                    continue;
+                if (!QDir().mkpath(QFileInfo(dest).absolutePath()) || !copyUnlessIdentical(source, dest))
+                    return refuse(source);
+            }
+        }
+
     // The scripts, whole: copies the author kept beside a script are theirs too.
     const QDir oldScripts(Script::scriptsDir(m_workspacePath));
     const QDir newScripts(Script::scriptsDir(newWorkspacePath));
@@ -433,6 +448,14 @@ bool MainWindow::collectWorkspaceFiles(const QString &newWorkspacePath)
     for (const QFileInfo &script : scripts)
         if (!copyUnlessIdentical(script.absoluteFilePath(), newScripts.filePath(script.fileName())))
             return refuse(script.absoluteFilePath());
+
+    // The scenes, whole: one no panel shows yet is the author's too.
+    const QDir oldScenes(QDir(oldDir).filePath(Storyboard::k_scenesFolder)), newScenes(QDir(newDir).filePath(Storyboard::k_scenesFolder));
+    for (QDirIterator scene(oldScenes.path(), {QStringLiteral("*.glb")}, QDir::Files, QDirIterator::Subdirectories); scene.hasNext();) {
+        const QString source = scene.next(), dest = newScenes.filePath(oldScenes.relativeFilePath(source));
+        if (!QDir().mkpath(QFileInfo(dest).absolutePath()) || !copyUnlessIdentical(source, dest))
+            return refuse(source);
+    }
 
     // The workspace's own fonts, whole — a licence beside a font travels with it.
     const QDir oldFonts(QDir(oldDir).filePath(QString::fromLatin1(k_workspaceFontsFolder)));

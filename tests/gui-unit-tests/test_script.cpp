@@ -147,7 +147,11 @@ TEST(Script, TheAuthorsExampleIsReadAsWritten)
     EXPECT_EQ(shown[4].text, QStringLiteral("##########\n  +5 HP, a sound effect & a <beep>."));
     for (const Text& t : shown)
         EXPECT_TRUE(idOf(t).isNull()) << "no id written by hand";
-    ASSERT_EQ(format.document.pages[1].texts.size(), 1);
+    const QList<Text>& staged = format.document.pages[1].texts;
+    ASSERT_EQ(staged.size(), 4);
+    EXPECT_TRUE(staged[0].panel && !staged[1].panel && staged[2].panel && staged[3].panel);
+    EXPECT_EQ(staged[2].scene.file(), "bridge.glb");
+    EXPECT_EQ(staged[0].text, QStringLiteral("Mara in the doorway, seen from the bridge below. Rain."));
 }
 
 //! Bytes that are not XML, or not a script, are not read at all: why, and at which line.
@@ -266,6 +270,24 @@ TEST(Script, ProblemsAreToldWithTheirLines)
     EXPECT_EQ(idOf(read(written).document.pages[0].texts[0]), largest) << "the whole id, read back as itself";
 }
 
+//! The storyboard's colours: the chapter's, its characters' and a panel's are kept as they are written, and what is no colour is told.
+TEST(Script, TheColoursAreKept)
+{
+    const Reading r = read(R"(<script guide-colour="#1f6fc4" place-colour="#808080"><note>n</note><character name="Mara" line="#c02020"/><character name="Tom" fill="no"/>
+                              <page><panel background="#dfe8f0"/></page></script>)");
+    EXPECT_TRUE(r.problems.isEmpty());
+    EXPECT_EQ(valueOf(r.document.chapter, k_guideColour), "#1f6fc4");
+    EXPECT_EQ(r.document.characters, (QList<Character>{{"Mara", "#c02020", {}}, {"Tom", {}, "no"}}));
+    EXPECT_EQ(valueOf(r.document.pages[0].texts[0].meta, k_background), "#dfe8f0");
+    EXPECT_EQ(read(write(r.document)).document, r.document);
+
+    const Reading wrong = read("<script place-colour='grey'>\n<character line='#c02020'/>\n<character name='Mara' line='red' fill='#fff'>\n<bold/></character>\n"
+                               "<character name='Mara'/>\n<page><panel background='no'/></page></script>");
+    using K = Problem::Kind;
+    EXPECT_EQ(wrong.problems, (QList<Problem>{{1, K::NotAMeasure}, {2, K::Unknown}, {3, K::NotAMeasure}, {3, K::NotAMeasure}, {4, K::Unknown}, {5, K::Unknown}, {6, K::NotAMeasure}}));
+    EXPECT_EQ(wrong.document.characters, (QList<Character>{{"Mara", {}, {}}}));
+}
+
 //! A file Platemaker writes reads back as the document it was written from, and is written again unchanged.
 TEST(Script, WhatIsWrittenReadsBackAsItself)
 {
@@ -367,6 +389,122 @@ TEST(Script, ADraggedBoxStandsWhereItWasDropped)
 }
 
 /**
+ * \brief A panel's scene: read and written as it is, with what it shows and hides; what it cannot have is told and left
+ *        out, and one with no file is none. A panel is the same without a scene as before there were any.
+ */
+TEST(Script, APanelsSceneIsReadAndWritten)
+{
+    const QByteArray scene = "      <scene file=\"kitchen.glb\" at=\"2.79 0.84 1.55\" yaw=\"-24\" pitch=\"-9\" lens=\"panorama\" sun=\"no\" occlusion=\"60\" area=\"-10% 0% 120% 90.5%\">\n"
+                             "        <version of=\"Mara\">sits &amp; waits</version>\n"
+                             "        <hidden>front wall</hidden>\n"
+                             "        <unlit>candle</unlit>\n"
+                             "      </scene>\n";
+    const Reading    read1 = read("<script><page><panel gap=\"20%\"><note>n</note>" + scene + "Mara.</panel><panel><scene file='a.glb'/></panel></page></script>");
+    ASSERT_TRUE(read1.error.isEmpty() && read1.problems.isEmpty());
+    const Text& panel = read1.document.pages[0].texts[0];
+    EXPECT_EQ(panel.text, "Mara.");
+    EXPECT_EQ(panel.scene.file(), "kitchen.glb");
+    EXPECT_EQ(panel.scene.versions, (QList<Scene::Version>{{"Mara", "sits & waits"}}));
+    EXPECT_EQ(panel.scene.hidden, QStringList{"front wall"});
+    EXPECT_EQ(panel.scene.unlit, QStringList{"candle"});
+    const QByteArray bytes = write(read1.document);
+    EXPECT_TRUE(bytes.contains("<note>n</note>\n" + scene + "      Mara.\n")) << bytes.constData();
+    EXPECT_TRUE(bytes.contains("    <panel>\n      <scene file=\"a.glb\"/>\n    </panel>\n")) << bytes.constData();
+    EXPECT_EQ(read(bytes).document, read1.document);
+
+    const Reading wrong = read("<script><page><panel><scene file='a.glb' at='1 2' start='nowhere' takes-in='wide' occlusion='101' grid='0' area='0% 0% 0% 5%' lens='fisheye' x='1'>"
+                               "<version>of nothing</version><chair/></scene><scene file='b.glb'/>Words.</panel>"
+                               "<panel><scene start='low'/></panel></page></script>");
+    EXPECT_EQ(wrong.problems.size(), 11) << "six values, an attribute, a version of nothing, an element, a second scene, one with no file";
+    const QList<Text>& texts = wrong.document.pages[0].texts;
+    EXPECT_EQ(texts[0].scene.file(), "a.glb");
+    EXPECT_EQ(texts[0].scene.meta.size(), 2);
+    EXPECT_TRUE(texts[0].scene.versions.isEmpty());
+    EXPECT_EQ(texts[0].text, "Words.");
+    EXPECT_EQ(texts[1].scene, Scene{});
+
+    EXPECT_EQ(sceneNumbers(k_at, {1.23456, -0.0001, 3}), "1.235 0 3");
+    EXPECT_EQ(sceneNumbersOf(k_sun, " -15   38 "), (QList<double>{-15, 38}));
+    EXPECT_FALSE(sceneNumbersOf(k_yaw, "1e9"));
+}
+
+/**
+ * \brief A panel stands before the texts said in it, in the file and in the script: it is read and written in its place
+ *        with its notes, empty or not, and goes with its texts wherever it is moved, always between two panels. A text
+ *        moved alone goes from panel to panel.
+ */
+TEST(Script, APanelGoesWithTheTextsSaidInIt)
+{
+    const QByteArray bytes = write(read(R"(<script>
+  <page>
+    <text>before</text>
+    <panel><note>low sun</note>
+      Mara at the table,
+      seen from the door.
+    </panel>
+    <text>a1</text>
+    <text>a2</text>
+    <panel/>
+    <panel>The cup.</panel>
+    <text>c1</text>
+  </page>
+  <page><panel>Outside.</panel></page>
+</script>)").document);
+    const Reading again = read(bytes);
+    EXPECT_TRUE(again.problems.isEmpty());
+    const Document doc = again.document;
+    EXPECT_EQ(write(doc), bytes);
+    ASSERT_EQ(doc.pages.size(), 2);
+    const QList<Text>& texts = doc.pages[0].texts;
+    ASSERT_EQ(texts.size(), 7) << "an empty panel stays: it parts the texts around it";
+    EXPECT_EQ(texts[1], (Text{{comment("low sun")}, QStringLiteral("Mara at the table,\nseen from the door."), true}));
+    EXPECT_EQ(texts[4], (Text{{}, {}, true}));
+    EXPECT_FALSE(texts[0].panel);
+    EXPECT_TRUE(bytes.contains("\n    <panel/>\n    <panel>The cup.</panel>\n")) << bytes.constData();
+    EXPECT_EQ(read("<script><page><panel id=\"x\">A</panel></page></script>").problems.size(), 1) << "it has no keys yet";
+
+    // By their first letters: A the first panel, B the empty one, C the cup, O outside.
+    const auto shape = [](const Page& p) {
+        QString s;
+        for (const Text& t : p.texts)
+            s += !t.panel ? t.text.first(1) + t.text.last(1) + u' ' : (t.text.isEmpty() ? QStringLiteral("B") : t.text.startsWith(u'M') ? QStringLiteral("A") : t.text.startsWith(u'T') ? QStringLiteral("C") : QStringLiteral("O")) + u' ';
+        return s.trimmed();
+    };
+    EXPECT_EQ(shape(doc.pages[0]), "be A a1 a2 B C c1");
+    EXPECT_EQ(panelSize(doc.pages[0], 1), 3);
+    EXPECT_EQ(panelSize(doc.pages[0], 4), 1);
+
+    Document d = doc;
+    EXPECT_FALSE(moveText(d, 0, 1, 0, 3)) << "onto its own text";
+    EXPECT_FALSE(moveText(d, 0, 1, 0, 0)) << "above every panel: its own place, under the texts of none";
+    EXPECT_TRUE(moveText(d, 0, 1, 0, 6));
+    EXPECT_EQ(shape(d.pages[0]), "be B C c1 A a1 a2") << "dropped among another's texts: after them";
+    EXPECT_TRUE(moveText(d, 0, 2, 0, 0));
+    EXPECT_EQ(shape(d.pages[0]), "be C c1 B A a1 a2");
+    EXPECT_TRUE(moveText(d, 0, 4, 1, 0));
+    EXPECT_EQ(shape(d.pages[0]), "be C c1 B");
+    EXPECT_EQ(shape(d.pages[1]), "A a1 a2 O") << "to another page, whole";
+
+    using At = std::pair<int, int>;
+    d = doc;
+    EXPECT_EQ(stepText(d, 0, 1, true), At(0, 2));
+    EXPECT_EQ(shape(d.pages[0]), "be B A a1 a2 C c1") << "past a whole panel";
+    EXPECT_EQ(stepText(d, 0, 2, true), At(0, 4));
+    EXPECT_EQ(shape(d.pages[0]), "be B C c1 A a1 a2");
+    EXPECT_EQ(stepText(d, 0, 4, true), At(1, 0));
+    EXPECT_EQ(shape(d.pages[1]), "A a1 a2 O") << "to the next page's start";
+    EXPECT_EQ(stepText(d, 1, 0, false), At(0, 4)) << "and back to the end of the one before";
+    EXPECT_EQ(stepText(d, 0, 4, false), At(0, 2));
+    EXPECT_EQ(shape(d.pages[0]), "be B A a1 a2 C c1");
+    EXPECT_EQ(stepText(d, 0, 1, false), At(-1, -1)) << "the script's first panel";
+    EXPECT_EQ(stepText(d, 1, 0, true), At(-1, -1)) << "its last";
+
+    d = doc;
+    EXPECT_EQ(stepText(d, 0, 3, true), At(0, 4));
+    EXPECT_EQ(shape(d.pages[0]), "be A a1 B a2 C c1") << "a text goes into the next panel";
+}
+
+/**
  * \brief The writer's layout: the declaration, the namespace and schema, each level indented, a blank line before each
  *        page; an element on one line when it holds one line and no note; a text's lines indented with it when they
  *        start alike, at the line's start when not; markup escaped; an unknown key and an empty text left out.
@@ -464,7 +602,9 @@ TEST(Script, TheStoreKeepsEachScriptInItsProjectsFile)
     EXPECT_FALSE(store.has(QStringLiteral("proj-c"))) << "no file, no script";
     Document created;
     created.pages.append(Page{});
+    created.pages[0].drawn = 6.4;
     store.setDocument(QStringLiteral("proj-c"), created);
+    EXPECT_FALSE(store.document(QStringLiteral("proj-c")).pages[0].drawn) << "it is the picture's, and asked anew";
     EXPECT_TRUE(store.has(QStringLiteral("proj-c"))) << "created by the author";
     store.setDocument(QStringLiteral("proj-c"), Document{});
     EXPECT_FALSE(store.has(QStringLiteral("proj-c"))) << "its creation undone: still no script";

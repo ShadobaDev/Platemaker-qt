@@ -8,10 +8,12 @@
     elements around it are. It reads without a single problem, so it can be copied and filled in, by hand or by a
     language model. Its schema, script.xsd, is named above, so an XML editor checks the file as it is written.
 
-    A script holds its notes, then its pages; a page its notes, then its texts; a text its notes, then its words.
+    A script holds its notes, then the colours its characters are drawn in on the storyboard, then its pages; a page its notes, then its panels and texts; a panel or a text its
+    notes, then its words.
     A note is the author's own comment: shown in Platemaker, never lettered. "chapter" is the project's name,
     written by Platemaker.
   </note>
+  <character name="Mara" line="#c02020" fill="#ffffff"/>
 
   <page>
     <note>
@@ -50,6 +52,26 @@
   </page>
 
   <page>
+    <panel>
+      <note>
+        A panel: what the comic's panel shows, never lettered. It is optional, and stands before the texts said in it,
+        up to the next panel.
+      </note>
+      Mara in the doorway, seen from the bridge below. Rain.
+    </panel>
     <text>Then go.</text>
+    <panel>
+      <note>
+        A panel may show a 3D scene to draw over: a GLB file in the scenes folder beside the workspace. The file alone is
+        enough; "start" picks a view of it (whole, eye, low, above), or "at", "yaw" and "pitch" say where the camera
+        stands. The schema tells the rest.
+      </note>
+      <scene file="bridge.glb" start="low" sun="40 25">
+        <version of="Mara">leans on the rail</version>
+        <hidden>lamp post</hidden>
+      </scene>
+      Mara from below, the bridge over her.
+    </panel>
+    <panel>Her hand on the rail, close.</panel>
   </page>
 </script>

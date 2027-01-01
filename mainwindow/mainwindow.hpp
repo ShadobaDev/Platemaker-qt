@@ -17,6 +17,7 @@
 #include "names.hpp"
 #include "compositionstore.hpp"
 #include "scriptstore.hpp"
+#include "pagefiles.hpp"
 #include "stripdiff.hpp"
 
 #include <platemaker/infrastructure/control/cancellation_token.hpp>
@@ -50,6 +51,8 @@ class ManageCanvasProfilesDialog;
 class ManageOutputProfilesDialog;
 class AdvisoryBar;
 class McpControl;
+class SceneStore;
+class StoryboardPage;
 class McpServer;
 class Project;
 class RenderWorker;
@@ -174,6 +177,7 @@ private slots:
     // About menu — all open the AboutDialog on the matching tab (see about.cpp).
     void onShowVersion();   //!< Opens the About dialog on the About/Version tab.
     void onShowAuthors();   //!< Opens the About dialog on the Authors tab.
+    void onShowResources(); //!< Help → Resources…: what Platemaker carries that is of use outside of it.
     void onShowHelp();      //!< Opens the About dialog on the Manual tab (mock).
 
     // Render / processing
@@ -638,6 +642,7 @@ private:
     void registerAssistantStyleTools();
     void registerAssistantPageTools();
     void registerAssistantProfileTools();
+    void registerAssistantSceneTools();
     //! What the assistant's tools share (assistant.cpp). The answer for a project not found: what there is.
     [[nodiscard]] QJsonObject assistantUnknown(const QString &asked) const;
     //! Why no object may be written now; empty when it may. Asked first: the project's doors would raise a
@@ -656,6 +661,8 @@ private:
      * editor is fed, so no strip needs to be open; a page the render would skip has none.
      */
     [[nodiscard]] QHash<QString, QRectF> assistantPageAreas(int projectIndex) const;
+    //! The page @p uid of the strip as a render takes it, @p width pixels wide; null when it cannot be read.
+    [[nodiscard]] QImage assistantPagePicture(int projectIndex, const QString& uid, int width) const;
     using ObjectsChange = std::function<void(std::vector<Platemaker::Models::StripOverlay> &, Composition::Map &)>;
     //! Changes the project's objects as @p change says, on copies, then applies them as one undo step named
     //! @p undoText, as a hand edit, and lights up @p shown.
@@ -969,6 +976,7 @@ private:
      *        not its dock is open. Saved with the workspace, beside it in `scripts/`.
      */
     Script::Store m_scripts;
+    SceneStore   *m_scenes = nullptr;   //!< The workspace's 3D scenes, for its projects' storyboards.
     class ScriptScope;
     //! A project's script on its own history (History::k_script), so an edit of strip and script is one step.
     QHash<QString, std::shared_ptr<ScriptScope>> m_scriptScopes;
@@ -1002,10 +1010,12 @@ private:
      * \brief The open import's text-box @p text of page-box @p page taken into the script: by its arrow (@p onto -1),
      *        or dropped onto the script's page-box @p onto, before its text-box @p before as near as the order
      *        allows. Refused by the file's order, it says why at the pointer.
-     *        @p text -1: page-box @p page only in the file, whole, after its previous one's pair or at the end (@p onto
-     *        -1), or before the script's page-box @p onto.
+     *        @p text -1: page-box @p page only in the file, whole, into the empty page it fills, else after its previous one's pair or at
+     *        the end (@p onto -1), or before the script's page-box @p onto.
      */
     void takeFromImport(const QString &projectUid, int page, int text, int onto, int before = -1);
+    //! The file's page-box @p page merged into the script's @p onto, whole; refused by the file's order, it says why at the pointer.
+    void mergeFromImport(const QString &projectUid, int page, int onto);
     //! The workspace's projects, as their scripts' files need them.
     [[nodiscard]] QList<Script::Store::Project> scriptProjects() const;
     //! Reads every project's script, after the workspace was opened; a file that cannot be read is logged.
@@ -1029,6 +1039,8 @@ private:
     //! The project's pages as the script sees them, and with @p words its words; @p fileNames gets each page's file.
     [[nodiscard]] Script::Strip scriptStripOf(int projectIndex, QStringList *fileNames = nullptr,
                                               bool words = false) const;
+    //! scriptStripOf() with how tall each page is, for the storyboard: the pictures' headers are read, each once while it is as it was.
+    [[nodiscard]] Script::Strip storyboardStripOf(int projectIndex, QStringList *fileNames = nullptr) const;
     /**
      * \brief The *Script* toggle of the project's strip editor: the strip compared with the script (@p on), the
      *        script's editor lent by its dock to the strip editor's diff, or given back. Refused while an import of the
@@ -1093,10 +1105,51 @@ private:
     [[nodiscard]] static QStringList scriptProblems(const QList<Script::Problem> &problems);
     //! Tells the author that @p path is no script (@p error at @p line, in the Action panel) and what follows.
     void warnScriptNotRead(const QString &path, const QString &error, int line, const QString &consequence);
-    //! Help → Save the Script Schema and an Example…: the built-in schema and example, into a folder chosen.
-    void saveScriptSchema();
+    //! Makes the project's script, as its author asked: a page-box for each page of the strip, or, with none yet, one with
+    //! a panel to describe.
+    void createScript(const QString &projectUid);
+    //! Gives @p project its Storyboard page: the script of the project @p projectUid, its panels laid out on a strip.
+    void addStoryboardPage(Project *project, const QString &projectUid);
+    //! Where the workspace's 3D scenes are; empty while it is not saved.
+    [[nodiscard]] QString scenesFolder() const;
+    SceneStore &scenes();   //!< m_scenes, made when first asked for, on the workspace's folder.
+    //! Asks for a 3D scene, copies it into the workspace's folder unless it is there, and gives it to panel @p panel.
+    void addScene(StoryboardPage *storyboard, int panel);
+    //! Shows the project's script on its Storyboard page, while that is in front; it asks again when it comes there.
+    void refreshStoryboard(int projectIndex);
+    [[nodiscard]] static Storyboard::Shape shapeOfCanvas(const Platemaker::Models::CanvasProfile &profile);
+    //! The page the project's chapters are usually drawn on (its first canvas profile's), and every canvas profile there is.
+    [[nodiscard]] std::pair<Storyboard::Shape, QList<Storyboard::Canvas>> canvasesOf(int projectIndex) const;
+    //! Where the workspace's templates are: the profiles', and a folder of each storyboarded chapter's pages.
+    [[nodiscard]] QString templatesFolder() const;
+    //! The canvas profile for a page of @p page's width and margins, @p height tall: one there is, the project's own first,
+    //! or (with no id) the one to be made, like the project's first.
+    [[nodiscard]] Platemaker::Models::CanvasProfile canvasFor(int projectIndex, const Storyboard::Shape &page, int height) const;
+    //! The PSD file of each page of @p script's storyboard, and how it stands.
+    [[nodiscard]] QList<Storyboard::PageFile> pageFilesOf(int projectIndex, const Script::Document &script) const;
+    /**
+     * \brief Makes the PSD files of the storyboard's pages @p wanted, and a canvas profile for each size with none.
+     *
+     * A file is written over only while it is as Platemaker made it; else the new one goes beside it, and the author is
+     * told. The files stay when the step is undone, as a template does.
+     */
+    void makePageFiles(const QString &projectUid, const QList<int> &wanted, bool apart);
+    //! The ids of the canvas profiles left from storyboards cut otherwise since (Storyboard::isLeftOver()), a project's first
+    //! never among them. None while a script cannot be read: what it needs is not known.
+    [[nodiscard]] QStringList unusedCanvasProfiles() const;
+    //! The PSD files, under the templates folder, that are no page's any more and are as Platemaker made them.
+    [[nodiscard]] QStringList orphanedPageFiles() const;
+    //! Lists both over @p parent and removes what the author leaves ticked: the profiles as one step, the files to the
+    //! Recycle Bin.
+    void removeUnused(QWidget *parent);
+    void openPageFiles(const QString &projectUid);   //!< Their folder, in the system's file manager.
+    //! Warns while the pages drawn are more than the storyboard's, or of sizes it does not have.
+    void refreshStoryboardAdvisory(int projectIndex);
     //! Makes @p script, following the strip's pages, the project's script as one undo step named @p undoText.
     void replaceScript(const QString &projectUid, Script::Document script, const QString &undoText);
+    //! Brings the project's storyboard into view and lights up the frames of its @p panels there, and in the script beside
+    //! them its text-boxes @p texts, as showScriptChange() does.
+    void showStoryboardChange(int projectIndex, const QList<int> &panels, const QList<std::pair<int, int>> &texts, const QColor &colour, int frameMs);
     //! Brings the project's script into view (beside the strip, if the strip shows it there) and lights up its
     //! text-boxes @p texts (page-box, text-box) in @p colour, framed for @p frameMs: a change the author did not
     //! make, shown as it happens.

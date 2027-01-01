@@ -2,11 +2,13 @@
 // assistant.cpp.
 
 #include "importdiff.hpp"
+#include "assistant.hpp"
 #include "mainwindow.hpp"
 #include "mcpcontrol.hpp"
 #include "mcpserver.hpp"
 #include "scriptfile.hpp"
 #include "editor.hpp"
+#include "storyboard.hpp"
 #include "stripdiff.hpp"
 
 #include <QDockWidget>
@@ -15,7 +17,45 @@
 #include <QJsonObject>
 #include <QSet>
 
+#include <algorithm>
+#include <initializer_list>
+
 namespace {
+
+//! @p entries by their keys: the order a file writes them in says nothing. Comments keep theirs.
+Script::Entries byKey(Script::Entries entries)
+{
+    std::stable_sort(entries.begin(), entries.end(), [](const Script::Entry& a, const Script::Entry& b) { return a.key < b.key; });
+    return entries;
+}
+
+bool sameScene(Script::Scene a, Script::Scene b)
+{
+    a.meta = byKey(a.meta);
+    b.meta = byKey(b.meta);
+    return a == b;
+}
+
+bool sameFrame(const Script::Text& a, const Script::Text& b)
+{
+    const std::initializer_list<QLatin1StringView> keys{Script::k_gap, Script::k_left, Script::k_width, Script::k_height, Script::k_border,
+                                                   Script::k_stack};
+    return std::all_of(keys.begin(), keys.end(), [&](QLatin1StringView key) { return Script::valueOf(a.meta, key) == Script::valueOf(b.meta, key); });
+}
+
+//! Where a gap of @p script was edited beside the own-gap that @p before had there, it is the author's now, not a cut's.
+void ownEditedGaps(Script::Document& script, const Script::Document& before)
+{
+    QHash<QString, QSet<QString>> cut;   // the gaps there were for each own-gap
+    for (const Script::Page& page : before.pages)
+        for (const Script::Text& text : page.texts)
+            cut[Script::valueOf(text.meta, Script::k_ownGap)].insert(Script::valueOf(text.meta, Script::k_gap));
+    for (Script::Page& page : script.pages)
+        for (Script::Text& text : page.texts)
+            if (const auto had = cut.constFind(Script::valueOf(text.meta, Script::k_ownGap));
+                had != cut.cend() && !had->contains(Script::valueOf(text.meta, Script::k_gap)))
+                Script::setValue(text.meta, Script::k_ownGap, {}, 0);
+}
 
 /**
  * Page @p page of @p doc (and its text @p text, or none for -1) as the script editor counts it beside @p strip: the
@@ -43,6 +83,15 @@ std::pair<int, int> shownIndexOf(Script::Document& shown, const Script::Document
             }
     }
     return {-1, -1};
+}
+
+//! Where @p page's text element @p nth (from 0, its panels not counted) stands among its text-boxes; -1 when it has none.
+int textElement(const Script::Page& page, int nth)
+{
+    for (int t = 0; nth >= 0 && t < page.texts.size(); ++t)
+        if (!page.texts[t].panel && nth-- == 0)
+            return t;
+    return -1;
 }
 
 //! The text-boxes of @p script, followed beside @p strip, bound to words none of @p before's texts was bound to.
@@ -88,7 +137,7 @@ void MainWindow::registerAssistantScriptTools()
             return McpTools::text(QStringLiteral("The author is reviewing an import into this script: it "
                                                  "is written once that review is closed."),
                                   true);
-        const Script::Reading reading = Script::read(a.value("script").toString().toUtf8());
+        Script::Reading reading = Script::read(a.value("script").toString().toUtf8());
         if (!reading.error.isEmpty()) {
             QString why = reading.error;   // the XML reader's own words, most with their full stop
             if (!why.endsWith(QLatin1Char('.')))
@@ -100,28 +149,56 @@ void MainWindow::registerAssistantScriptTools()
         }
         // Before and after as the editor shows them (following the strip), to tell what changed.
         Script::Document before = m_scripts.document(uid);
+        ownEditedGaps(reading.document, before);
         Script::follow(before, scriptStripOf(i));
         replaceScript(uid, reading.document, tr("Script written by the AI assistant"));
         const Script::Document       after = m_scripts.document(uid);
         const Script::ImportComparison c     = Script::compareImport(before, after);
 
-        QList<std::pair<int, int>> changed;   // added, changed or moved: lit up
+        const QList<Storyboard::Placed> panels = Storyboard::layOut(after);
+        QList<std::pair<int, int>> changed;         // added, changed or moved: lit up
+        QList<int>                 lit;             // the panels among them, by their number from 0
+        QStringList                frames, scenes;  // the panels whose frame or scene is another, by the number the author sees
         for (int p = 0; p < c.texts.size(); ++p)
-            for (int t = 0; t < c.texts[p].size(); ++t)
-                if (const Script::ImportPair& pair = c.texts[p][t];
-                    pair.project.isNull() || pair.textDiffers || pair.pageDiffers)
-                    changed.append({p, t});
+            for (int t = 0; t < c.texts[p].size(); ++t) {
+                const Script::ImportPair& pair = c.texts[p][t];
+                const Script::Text&       now  = after.pages[p].texts[t];
+                const Script::Text        was  = pair.project.isNull() ? Script::Text{} : before.pages[pair.project.page].texts[pair.project.text];
+                const bool                same = sameScene(was.scene, now.scene);
+                if (!pair.project.isNull() && !pair.textDiffers && !pair.pageDiffers && same && byKey(was.meta) == byKey(now.meta))
+                    continue;
+                changed.append({p, t});
+                if (!now.panel)
+                    continue;
+                lit.append(Storyboard::panelAt(panels, p, t));
+                if (!sameFrame(was, now))
+                    frames << QString::number(lit.last() + 1);
+                if (!same)
+                    scenes << QString::number(lit.last() + 1);
+            }
         QStringList removed;   // gone: nothing left to light up, so named
         for (int p = 0; p < c.project.size(); ++p)
             for (int t = 0; t < c.project[p].size(); ++t)
                 if (c.project[p][t].isNull())
                     removed << QStringLiteral("page %1: \"%2\"").arg(p + 1).arg(before.pages[p].texts[t].text);
-        if (!changed.isEmpty())
+        if (!frames.isEmpty() || !scenes.isEmpty())
+            showStoryboardChange(i, lit, changed, m_assistantControl->sessionColour(), McpSettings::load().markMs());
+        else if (!changed.isEmpty())
             showScriptChange(i, changed, m_assistantControl->sessionColour(), McpSettings::load().markMs());
 
-        QString answer = QStringLiteral("The script was written: %1 text(s) added or changed, %2 removed.")
+        QString answer = QStringLiteral("The script was written: %1 text(s) and panel(s) added or changed, %2 removed.")
                              .arg(changed.size())
                              .arg(removed.size());
+        if (!frames.isEmpty())
+            answer += QStringLiteral("\nAnother frame: panel %1.").arg(frames.join(QStringLiteral(", ")));
+        if (!scenes.isEmpty())
+            answer += QStringLiteral("\nAnother scene, or seen otherwise: panel %1. Nobody has looked at them yet: call storyboard_picture for each, and aim again "
+                                     "those where the one the panel is about is not seen, small in a corner or cut. When you are done, tell the user "
+                                     "three things: what you made the scene with (Blender, Sculta or Platemaker's script) and why that; which panels are "
+                                     "not yet as the script has them; and what would make the next scene better. On this computer: %2 If Blender is "
+                                     "not found, advise them to install it, or Sculta, and say what for: both are free, Blender does the most, Sculta is made "
+                                     "for assistants.")
+                          .arg(scenes.join(QStringLiteral(", ")), Assistant::sceneMakers());
         if (!removed.isEmpty())
             answer += QStringLiteral("\nRemoved:\n") + removed.join(QLatin1Char('\n'));
         if (const QStringList problems = scriptProblems(reading.problems); !problems.isEmpty())
@@ -266,10 +343,11 @@ void MainWindow::registerAssistantScriptTools()
         const QString          uid  = projectUidAt(i);
         const Script::Document doc  = m_scripts.document(uid);
         const int              page = a.value("page").toInt(-1);
-        const int              text = a.value("text").toInt(-1);
-        if (page < 0 || page >= doc.pages.size() || text < 0 || text >= doc.pages[page].texts.size())
+        const int              asText = a.value("text").toInt(-1);
+        const int              text   = page < 0 || page >= doc.pages.size() ? -1 : textElement(doc.pages[page], asText);
+        if (text < 0)
             return McpTools::text(QStringLiteral("No text %1 on page %2 of the script: both counted from 0, as "
-                                                 "script_read gives them.").arg(text).arg(page), true);
+                                                 "script_read gives them.").arg(asText).arg(page), true);
         const QString into = a.value("balloon").toString();
         if (into.isEmpty() && (!a.contains("x") || !a.contains("y")))
             return McpTools::text(QStringLiteral("Say where: x and y on its page, or a balloon to say it in."), true);

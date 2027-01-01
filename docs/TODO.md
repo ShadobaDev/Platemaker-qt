@@ -8,19 +8,20 @@ work happens in.
 - A section is the **minimum bump the change forces**. The GUI is post-1.0, so plain semver: a
   new backward-compatible **feature** bumps the **MINOR**; a **fix, cosmetic change or internal
   refactor** that does not change behaviour bumps the **PATCH**; only something that **strands the
-  user** — e.g. a workspace format an older build cannot open — bumps the **MAJOR**.
+  user** — e.g. a workspace format an older build cannot open — or opens a **new stage of the
+  program** bumps the **MAJOR**.
 - **Lib gate.** The GUI's contract is to its user, but the *timing* of some items depends on a
   libplatemaker version. The bucket states the user-facing impact; the item body says which lib
   version unblocks it.
 - **Cascade.** Whichever section releases first takes its slot; the rest re-derive from the new
   baseline.
 
-Baseline: **1.7.0 released (2026-12-25)** (`CMakeLists.txt`), lib pin **0.7.2**. What each release brought
+Baseline: **1.7.1 released (2026-12-25)**, lib pin **0.7.2**; **2.0.0** in preparation (`CMakeLists.txt`). What each release brought
 is in the CHANGELOG.
 
 ---
 
-## PATCH — after 1.7.0
+## PATCH — after 2.0.0
 
 Bug fixes, cosmetics and internal cleanups — no new capability, no change to an existing workflow.
 
@@ -65,7 +66,7 @@ Bug fixes, cosmetics and internal cleanups — no new capability, no change to a
 
 ---
 
-## MINOR — next: 1.8.0
+## MINOR — next: 2.1.0
 
 New, backward-compatible features. Several are gated on a lib version, noted in the item body.
 (The `[x]` items below shipped/ready to ship; the open ones re-derive to the next MINOR.)
@@ -323,21 +324,25 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   `.deb`, an AppImage and a `.tar.gz`, published as experimental until the look is tuned (*Fine-tune the look and
   behaviour on Linux*, above). macOS is not planned: there is no Mac to build or run it on.
 
-- [ ] **Sketch templates from a description.** An assistant builds a page's rough from the author's
-  description: the panel layout, stick figures in their poses, a background in perspective. The pages stay
-  drawn by hand; the rough is a layer under them that saves the background's construction.
-  - The panels and the figures are vector work an assistant can do through the MCP server above.
-  - A background drawn from a 3D scene: a tool driven by a script (Blender has a Python API and renders
-    lines, not shading, through *Line Art* and *Freestyle*) builds the room or the street from the
-    description, places the camera to the panel and renders its lines as an image placed on the page.
-  - The assistant writes the strip's objects already (above); needs the investigation under *To establish /
-    test*.
+- [~] **Storyboard a chapter before drawing it.** The script's panels are laid out on a strip, and the accepted storyboard
+  is cut into page templates to draw on. An optional step before *Pages*. The script has panels already, and the
+  *Storyboard* page lays them out as frames, cuts them into pages and makes a PSD of each.
+  - A panel shows a 3D scene, its camera, lens, light and what is left out set by hand (*Edit scene*). The scenes are
+    on layers of the pages' PSDs, in packages and taken along by *Save As*. An assistant makes the
+    scenes, with Blender, Sculta or Platemaker's scripts, and the people in them with mannequins it poses.
+  - A chapter already begun goes on from the pages drawn: they stand on the storyboard as their pictures.
+  - Later: fewer lines where they crowd. A detailed thing far off (a tower's lattice, a camp) turns into a black patch: its outline would stay and
+    the lines within it go, by themselves, with nothing to set. It is glbsketch's to do, and changes every picture: to be tried on real panels first.
+  - Later: posing the mannequin in Platemaker itself, a panel keeping the joints it changes (the scene's file has the angles already);
+    heavier, thinner and more muscular bodies on the same skeleton (`mcp/mannequin-source`).
+  - To try again with a small model: whether `scene_guide`, which now begins panel by panel, gets it a pose for each panel and cameras that hit.
+  - Later, to be explored: richer backgrounds than simple solids, and which of the tools makes them best.
 
-## MAJOR — next: 2.0.0
+## MAJOR — next: 3.0.0
 
-Nothing pending. Reserved for a change that strands the user — e.g. a workspace format an older
-version cannot open. The format has stayed additive and reads both ways, so no such change is on
-the horizon.
+Nothing pending. Reserved for a new stage of the program, or a change that strands the user — e.g. a
+workspace format an older version cannot open. The format has stayed additive and reads both ways, so
+no such change is on the horizon.
 
 ---
 
@@ -352,48 +357,9 @@ Investigations, testing and manual/wiki work that ships no code change on their 
   size cap. The first published chapter used JPEG purely to fit 20 MB per chapter, which is a
   constraint rather than a considered choice. Feeds `Manual-Output-Profiles`.
 
-- [ ] **Can a line drawing of a 3D scene serve as a background rough?** Before sketch templates are planned:
-  an assistant builds a simple room from a description, sets the camera, renders its lines, and the result
-  is judged on a real panel. Two candidates, each a separate program the assistant drives: Sculta (a 3D
-  modeller made for agents, with its own MCP server and a PNG renderer that draws silhouettes; a line-art
-  mode of its own not seen) and Blender run without its window (*Line Art* or *Freestyle*). Measure: the time
-  from the description to the image, whether the perspective and the camera are right, and whether the lines
-  save the author the construction or still have to be redrawn anyway.
-
 ---
 
 ## Distribution & installer trust (no paid signing) — no release impact
-
-Windows SmartScreen warns on our installer because it is **unsigned**. Only a paid Authenticode
-certificate removes that warning — OV ≈ 200-400 USD/yr (still needs SmartScreen reputation to build up),
-EV ≈ 300-700 USD/yr (instant reputation), or Azure Trusted Signing ≈ 10 USD/mo (cheapest legit,
-needs a 3-yr-old org or individual verification). A self-signed cert does **not** help — Windows
-doesn't trust it. **Decision: don't pay.** The items below instead give users a *verifiable* integrity
-and provenance trail; they do **not** remove the SmartScreen warning (set that expectation in docs).
-
-- [ ] **Free code signing via SignPath.io OSS** — reconsider the "don't pay" stance: SignPath's Open
-  Source program grants a **free real Authenticode cert** (OV-class), which is the one option that
-  actually clears the Defender `Wacatac!ml` FP.
-
-  | option | fixes the Wacatac FP? | what it is actually for |
-  |---|---|---|
-  | **Sigstore** (cosign/gitsign) | **No** | Artifact/commit provenance. Not an Authenticode signature — Windows, Defender and SmartScreen ignore it for `.exe`. We already get the equivalent from the build-provenance attestation in `release.yml`. |
-  | **SignPath.io OSS** | **Yes — the one** | Free, real Authenticode cert + signing pipeline for verified OSS. A genuine publisher identity is what lifts a binary out of the anonymous-unsigned ML dice-roll. |
-  | **GnuPG / GPG** | **No** | Detached sigs for tags/tarballs (pairs with our SHA256SUMS). Web-of-trust; Windows ignores it for execution. |
-
-  Caveats: approval needs their OSS verification (public repo + OSI licence — GPL-3.0 qualifies), and it
-  is not instant. The free certs are **OV, not EV** — that kills "unknown publisher" and is exactly what
-  stops the `Wacatac!ml` FP, but SmartScreen *download* reputation still accrues over time (only a paid
-  EV cert is instant). Signing runs on their infrastructure via a GitHub Actions step.
-
-  **Paid fallback if approval stalls:** Azure Trusted Signing ≈ $10/mo (Microsoft-run Authenticode,
-  short-lived certs, especially effective vs Defender — but historically wants a 3+ year org history,
-  which can block an individual dev); OV ≈ $200–400/yr, EV ≈ $300–700/yr. This does not overturn the
-  standing "don't pay" decision — it records that SignPath OSS is a *free* route to a real signature,
-  which the earlier "only a paid cert removes the warning" framing missed.
-
-  **Next research step:** confirm SignPath's exact OSS eligibility criteria and how their Actions signing
-  step slots into `release.yml` — sign the installer **and** the portable exe before the VirusTotal scan.
 
 - [ ] **Submit to winget (`winget-pkgs`)** — free community channel giving users a trusted
   `winget install Platemaker` path; the manifest validates the installer's SHA-256. Cleaner than a raw

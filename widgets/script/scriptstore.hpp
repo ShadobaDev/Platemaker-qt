@@ -14,6 +14,9 @@
 
 namespace Script {
 
+//! @p name with each character no file name can hold written `_`.
+[[nodiscard]] QString fileSafe(QString name);
+
 //! `<workspace folder>/scripts`, where every project's script lives.
 [[nodiscard]] QString scriptsDir(const QString& workspacePath);
 
@@ -90,7 +93,13 @@ public:
         return it != m_scripts.cend() && (!it->document.pages.isEmpty() || !it->file.isEmpty());
     }
     [[nodiscard]] Document document(const QString& uid) const { return m_scripts.value(uid).document; }
-    void                   setDocument(const QString& uid, const Document& document) { m_scripts[uid].document = document; }
+    //! Without how tall the drawn pages are (Page::drawn): that is asked anew by whoever shows it.
+    void                   setDocument(const QString& uid, const Document& document)
+    {
+        Document& kept = m_scripts[uid].document = document;
+        for (Page& page : kept.pages)
+            page.drawn.reset();
+    }
 
     //! The file of the project @p uid's script, under @p workspacePath; empty when it has none on disk.
     [[nodiscard]] QString pathOf(const QString& workspacePath, const QString& uid) const;

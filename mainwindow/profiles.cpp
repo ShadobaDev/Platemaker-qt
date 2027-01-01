@@ -157,10 +157,12 @@ void MainWindow::setUpCanvasManager(ManageCanvasProfilesDialog& dlg)
     // The dialog keeps no draft: each action is written here at once, as its own undo step, and the
     // list follows the workspace — after an action, and after an undo or redo made in the dialog.
     const auto show = [this, &dlg] {
-        dlg.setProfiles({m_workspace.canvasProfiles().begin(), m_workspace.canvasProfiles().end()});
+        dlg.setProfiles({m_workspace.canvasProfiles().begin(), m_workspace.canvasProfiles().end()},
+                        unusedCanvasProfiles());
     };
     show();
     connect(this, &MainWindow::workspaceChanged, &dlg, show);
+    connect(&dlg, &ManageCanvasProfilesDialog::removeUnusedRequested, this, [this, &dlg] { removeUnused(&dlg); });
     // Asked where the change is made: in the profile editor on Save, in the manager on Delete.
     dlg.setChangeCheck([this](QWidget* parent, const std::vector<Platemaker::Models::CanvasProfile>& palette,
                               PaletteChange change) {

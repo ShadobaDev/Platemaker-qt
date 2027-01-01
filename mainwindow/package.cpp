@@ -3,13 +3,14 @@
  * \brief *File → Export package… / Open package…*: the library's package of the workspace, plus what only
  *        the GUI knows.
  *
- * The library plans every file the model names (WorkspacePackager::plan()). Three kinds of file the model
+ * The library plans every file the model names (WorkspacePackager::plan()). Four kinds of file the model
  * does not name are added here, so the package is editable on the other machine and not only renderable:
  *  - **the picture behind a lettered picture** — named by its composition, beside the wrapper, never by a path
  *    in the model (the same rule collectOverlayFiles() follows);
  *  - **fonts** — the workspace's own `fonts/`, whole, and the installed files of every family a bubble
  *    names. The platform default (a composition with no family) is not packed: it was not chosen, and on a
  *    machine without it the missing-fonts advisory says so;
+ *  - **the 3D scenes** the storyboards' panels show, from the workspace's `scenes/`;
  *  - **each project's script**, as a save would write it now (Script::Store::fileOf()): the model packed is the
  *    one open, its unsaved changes in it, and so are the scripts.
  */
@@ -17,7 +18,9 @@
 #include "mainwindow.hpp"
 #include "ui_mainwindow.h"
 
+#include "behindprogress.hpp"
 #include "fontfiles.hpp"
+#include "sceneview.hpp"
 #include "scriptstore.hpp"
 #include "workspacefolder.hpp"
 
@@ -27,22 +30,18 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
-#include <QFutureWatcher>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
-#include <QProgressDialog>
 #include <QSet>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTimer>
-#include <QtConcurrent/QtConcurrentRun>
 
 #include <functional>
 #include <memory>
@@ -56,61 +55,9 @@ using Platemaker::Infrastructure::WorkspacePackager;
 //! What a package file is called.
 constexpr char k_packageSuffix[] = ".platemaker.zip";
 
-//! The progress bar counts in these steps, whatever the byte count — an int cannot hold every package's.
-constexpr int k_progressSteps = 1000;
-
 using Platemaker::Infrastructure::PackageManifest;
-using Platemaker::Infrastructure::PackageProgress;
 using Platemaker::Infrastructure::UnpackedPackage;
 using Token = Platemaker::Infrastructure::CancellationToken;
-
-//! How a job run behind a progress dialog ended: finished, cancelled (neither set), or failed.
-struct Outcome {
-    bool    finished = false;
-    QString error;
-};
-
-/**
- * Runs \p job on a worker behind a window-modal progress dialog with a Cancel button, and waits for it.
- * \p job reports through the progress sink it is handed, checks the token between chunks, and returns false
- * when it was cancelled; an exception it throws becomes the outcome's error.
- */
-Outcome behindProgress(QWidget *parent, const QString &label,
-                       std::function<bool(const PackageProgress &, const Token *)> job)
-{
-    QProgressDialog progress(label, MainWindow::tr("Cancel"), 0, k_progressSteps, parent);
-    progress.setWindowModality(Qt::WindowModal);
-    progress.setMinimumDuration(0);
-    progress.setValue(0);
-
-    auto cancel = std::make_shared<Token>();
-    QObject::connect(&progress, &QProgressDialog::canceled, &progress, [cancel] { cancel->cancel(); });
-
-    // The dialog outlives the worker (the loop below waits for it), and a call still queued when the dialog
-    // goes is dropped with it, so a plain pointer is enough.
-    QProgressDialog        *bar = &progress;
-    QFutureWatcher<Outcome> watcher;
-    QEventLoop              wait;
-    QObject::connect(&watcher, &QFutureWatcher<Outcome>::finished, &wait, &QEventLoop::quit);
-    watcher.setFuture(QtConcurrent::run([job = std::move(job), cancel, bar]() {
-        Outcome out;
-        try {
-            out.finished = job(
-                [bar](std::uint64_t done, std::uint64_t total) {
-                    const int step = total == 0 ? k_progressSteps
-                                                : static_cast<int>(done * k_progressSteps / total);
-                    QMetaObject::invokeMethod(bar, [bar, step] { bar->setValue(step); }, Qt::QueuedConnection);
-                },
-                cancel.get());
-        } catch (const std::exception &e) {
-            out.error = QString::fromUtf8(e.what());
-        }
-        return out;
-    }));
-    wait.exec();
-    progress.reset();
-    return watcher.result();
-}
 
 //! A file compared as a file, not as a spelling.
 QString identity(const QString &path)
@@ -126,6 +73,7 @@ struct GuiPart {
     QStringList fontsNotPacked;   //!< Families a bubble names that no file could be found for.
     QStringList picturesMissing;  //!< Pictures behind lettered pictures that are not on disk.
     QStringList scriptsNotPacked; //!< Projects whose script could not be made ready for the package.
+    QStringList scenesMissing;    //!< Scenes panels show that are not in the scenes folder.
 };
 
 //! Adds one file to \p plan unless its place is taken. The same file at the same place is not an error.
@@ -267,6 +215,17 @@ void MainWindow::onExportPackage()
             gui.scriptsNotPacked << project.name;
     }
 
+    // The scenes their panels show; others in the folder are not the package's.
+    const QDir scenes(scenesFolder());
+    for (const auto &project : m_workspace.projectItems)
+        for (const QString &scene : Storyboard::scenesOf(m_scripts.document(QString::fromStdString(project.uid)))) {
+            const QString file = Storyboard::scenePath(scenes.path(), scene);
+            if (file.isEmpty() || !QFileInfo::exists(file)
+                || !files.add(file, Storyboard::k_scenesFolder + u'/' + scenes.relativeFilePath(file)))
+                if (!gui.scenesMissing.contains(scene))
+                    gui.scenesMissing << scene;
+        }
+
     QJsonObject details;
     details[QStringLiteral("editable")]        = gui.fontsNotPacked.isEmpty() && gui.picturesMissing.isEmpty()
                                              && gui.scriptsNotPacked.isEmpty();
@@ -285,6 +244,8 @@ void MainWindow::onExportPackage()
         gaps << tr("Missing picture behind lettering: %1").arg(p);
     for (const QString &f : std::as_const(gui.fontsNotPacked))
         gaps << tr("Font not packed (no file found): %1").arg(f);
+    for (const QString &s : std::as_const(gui.scenesMissing))
+        gaps << tr("Missing 3D scene: %1").arg(s);
     for (const QString &s : std::as_const(gui.scriptsNotPacked))
         gaps << tr("Script not packed (it could not be written to a temporary file): %1").arg(s);
     if (!gaps.isEmpty()) {
@@ -304,7 +265,7 @@ void MainWindow::onExportPackage()
     // --- Written on a worker; the window waits, and can cancel --------------------------------------
     const std::string target = zip.toStdString();
     const Outcome     out    = behindProgress(this, tr("Exporting package…"),
-                                     [plan = std::move(plan), target](const PackageProgress &p, const Token *c) {
+                                     [plan = std::move(plan), target](const Progress &p, const Token *c) {
                                          return WorkspacePackager::write(plan, target, p, c);
                                      });
     if (!out.error.isEmpty()) {
@@ -359,7 +320,7 @@ void MainWindow::onOpenPackage()
     const std::string              source = zip.toStdString();
     const std::string              target = folder.toStdString();
     const Outcome out = behindProgress(this, tr("Unpacking package…"),
-                                       [&unpacked, source, target](const PackageProgress &p, const Token *c) {
+                                       [&unpacked, source, target](const Progress &p, const Token *c) {
                                            unpacked = WorkspacePackager::unpack(source, target, p, c);
                                            return unpacked.has_value();
                                        });

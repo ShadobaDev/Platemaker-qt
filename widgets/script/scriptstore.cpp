@@ -22,17 +22,6 @@ QString endingOf(const QString& uid)
     return QStringLiteral(" [") + uid + QStringLiteral("]") + k_extension;
 }
 
-//! @p name with each character no file name can hold written `_`.
-QString sanitized(QString name)
-{
-    // Windows' reserved characters, and the control characters no file system takes.
-    static const QString k_reserved(QStringLiteral("<>:\"/\\|?*"));
-    for (QChar& c : name)
-        if (c.unicode() < u' ' || k_reserved.contains(c))
-            c = u'_';
-    return name;
-}
-
 //! @p document without the labels labelled() writes: what a save does not take from the author.
 Document unlabelled(Document document)
 {
@@ -56,6 +45,16 @@ bool Store::edited(const Entry& entry)
     return !(unlabelled(entry.document) == unlabelled(entry.saved));
 }
 
+QString fileSafe(QString name)
+{
+    // Windows' reserved characters, and the control characters no file system takes.
+    static const QString k_reserved(QStringLiteral("<>:\"/\\|?*"));
+    for (QChar& c : name)
+        if (c.unicode() < u' ' || k_reserved.contains(c))
+            c = u'_';
+    return name;
+}
+
 QString scriptsDir(const QString& workspacePath)
 {
     return QDir(QFileInfo(workspacePath).absolutePath()).filePath(k_scriptsFolder);
@@ -63,12 +62,12 @@ QString scriptsDir(const QString& workspacePath)
 
 QString fileName(const QString& projectName, const QString& projectUid)
 {
-    return sanitized(projectName) + endingOf(projectUid);
+    return fileSafe(projectName) + endingOf(projectUid);
 }
 
 QString exportName(const QString& projectName)
 {
-    return sanitized(projectName) + k_extension;
+    return fileSafe(projectName) + k_extension;
 }
 
 QString findFile(const QString& dir, const QString& uid, const QString& preferred)

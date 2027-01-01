@@ -421,7 +421,11 @@ std::optional<double> numberIn(const QString& value)
 bool setValue(QObject* place, const QString& value)
 {
     if (auto* c = qobject_cast<QComboBox*>(place)) {
-        const int at = c->findText(value, Qt::MatchFixedString);
+        int at = 0;
+        while (at < c->count() && !McpPlaces::names(value, c->itemText(at)))
+            ++at;
+        if (at == c->count())
+            at = -1;
         if (at < 0 && !c->isEditable())
             return false;
         at < 0 ? c->setEditText(value) : c->setCurrentIndex(at);
@@ -529,7 +533,7 @@ QJsonObject McpControl::use(const QJsonObject& arguments, const McpTools::Peer& 
         QModelIndex at;
         if (view)
             for (int r = 0; r < view->model()->rowCount(view->rootIndex()) && !at.isValid(); ++r)
-                if (McpPlaces::rowText(*view, view->model()->index(r, 0, view->rootIndex())) == row)
+                if (McpPlaces::names(row, McpPlaces::rowText(*view, view->model()->index(r, 0, view->rootIndex()))))
                     at = view->model()->index(r, 0, view->rootIndex());
         if (!at.isValid())
             return McpTools::text(QStringLiteral("No row \"%1\" in %2.").arg(row, place.told()), true);
@@ -701,7 +705,6 @@ void McpControl::dress(QWidget* window)
     inColour(bar, colour);
     auto* row = new QHBoxLayout(bar);
     row->setContentsMargins(k_barPadding, k_stopInset, k_stopInset, k_stopInset);
-    auto* text = new QLabel(tr("<b>%1</b> is in control").arg(m_session->agent.describe().toHtmlEscaped()), bar);
     // A ✕ tinted under the pointer; on the main window a HALT that stands out from the start, a rounded button in
     // the bar's colours inverted, turning red under the pointer. Full height, so it is easy to hit.
     const bool   main = window == &m_window;
@@ -724,13 +727,15 @@ void McpControl::dress(QWidget* window)
     stop->setToolTip(tr("HALT: stop the assistant now and take Platemaker back."));
     // Queued: halt() deletes the bar, and with it the button still inside its click.
     connect(stop, &QToolButton::clicked, this, &McpControl::halt, Qt::QueuedConnection);
-    row->addWidget(text, 1);
+    if (main) {   // who is in control, and what it did last: a dialog may be narrower than that is long
+        m_bannerText = new QLabel(bar);
+        row->addWidget(m_bannerText, 1);
+        updateBanner();
+    } else {
+        row->addStretch(1);
+    }
     row->addWidget(stop);
     m_bars << bar;
-    if (main) {   // the main window's says what the assistant did last, and when
-        m_bannerText = text;
-        updateBanner();
-    }
     placeBar(bar);
     bar->show();
 }

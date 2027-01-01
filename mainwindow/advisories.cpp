@@ -251,6 +251,7 @@ void MainWindow::refreshAdvisoriesFor(int projectIndex)
         a.action     = [this] { onManageProfiles(); };
         m_advisories->raise(k_duplicatesKey + uid, a);
     }
+    refreshStoryboardAdvisory(projectIndex);
 }
 
 QStringList MainWindow::objectsInStandIns(const Platemaker::Models::ProjectItem& project,

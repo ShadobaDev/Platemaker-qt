@@ -92,7 +92,7 @@ inline constexpr char k_workspaceFontsFolder[] = "fonts";
  *        at open moves to the Recycle Bin.
  *
  * **Only our own names are candidates:** `overlays/ovl-*.svg`, `overlays/art-*`, and the files directly in
- * `templates/`. Anything else in the folder — a file the user put there, `fonts/`, the lock, the cache — is
+ * `templates/`. Anything else in the folder — a file the user put there, a storyboard's PSDs in `templates/<name>/`, `fonts/`, the lock, the cache — is
  * not ours to judge. Compared as files, not strings, so a reference spelled differently still counts.
  *
  * \param folder     The workspace folder (the one holding its `*.platemaker.json`).

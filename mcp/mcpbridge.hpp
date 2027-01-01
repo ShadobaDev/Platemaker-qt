@@ -37,12 +37,12 @@ public:
      */
     static constexpr char k_option[] = "mcp";
 
-    //! How long one attempt to reach the application waits.
-    static constexpr int k_connectMs = 1000;
+    //! How long the application is waited for while it is there and busy, in a large scene say. One that is not there is known at once.
+    static constexpr int k_connectMs = 60'000;
 
     //! The message a request gets while the application cannot be reached.
-    static constexpr char k_unreachable[] = "Platemaker is not running, or AI-assistant access is off "
-                                            "(Edit > Preferences > AI assistant).";
+    static constexpr char k_unreachable[] = "Platemaker is not running, AI-assistant access is off "
+                                            "(Edit > Preferences > AI assistant), or it has been busy for a minute.";
 
     //! Where one line goes back to the client, without its line break.
     using Out = std::function<void(const QByteArray& line)>;

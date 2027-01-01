@@ -69,7 +69,8 @@ struct AssistantSetup
 };
 
 /**
- * \brief Each client's own way, as its documentation gives it (checked 2026-12-21), for the program at @p exe.
+ * \brief Each client's own way, as its documentation gives it (checked 2026-12-21; the Claude app
+ *        2026-12-28), for the program at @p exe.
  *
  * The program is written as each place reads it: double quotes on a command line, doubled backslashes in JSON, a
  * literal (single-quoted) string in TOML. PowerShell drops a bare `--` before a script (`codex.ps1`) sees it, so
@@ -89,11 +90,17 @@ QList<AssistantSetup> assistantSetups(const QString& exe)
     const QString gemini     = QStringLiteral("gemini mcp add --scope user platemaker \"%1\" %2").arg(exe, word);
     const QString hermes     = QStringLiteral("hermes mcp add platemaker --command \"%1\" --args %2").arg(exe, word);
     return {
-        {QStringLiteral("Claude Code"), {}, {claude}, {claude},
+        {QStringLiteral("Claude Code"),
+         PreferencesDialog::tr("Also for the Code tab of the Claude app, in a session that runs on this computer. A session "
+                               "in the cloud cannot reach Platemaker."),
+         {claude}, {claude},
          PreferencesDialog::tr(".mcp.json in a project's folder (that project only):"),
          mcpServers.arg(stdioType, json, word)},
-        {QStringLiteral("Claude Desktop"), PreferencesDialog::tr("Restart Claude Desktop after editing its file."),
-         noCommand, noCommand, QStringLiteral("%APPDATA%\\Claude\\claude_desktop_config.json:"),
+        {QStringLiteral("Claude Desktop"),
+         PreferencesDialog::tr("For the Claude app's chat and Cowork; its Code tab needs only Claude Code's setup. In "
+                               "Claude, Settings > Desktop app > Extensions > Edit config shows the file. Quit Claude, "
+                               "edit the file, then open Claude again."),
+         noCommand, noCommand, QStringLiteral("claude_desktop_config.json:"),
          mcpServers.arg(QString(), json, word)},
         {QStringLiteral("GitHub Copilot (VS Code)"), {},
          none(PreferencesDialog::tr("Windows PowerShell cannot pass this command's JSON intact: use Bash, or the file.")),
@@ -247,7 +254,7 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     setWindowTitle(tr("Preferences"));
     const CanvasMenuSettings now = CanvasMenuSettings::load();
 
-    auto* menu = new QGroupBox(tr("Strip canvas: right-click menu"), this);
+    auto* menu = new QGroupBox(tr("Strip and storyboard: right-click menu"), this);
     menu->setObjectName(QStringLiteral("canvasMenu"));
     auto* form = new QFormLayout(menu);
 

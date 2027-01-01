@@ -1,6 +1,63 @@
 # Changelog
 
-## [1.7.1] — Unreleased
+## [2.0.0] — 01.01.2027
+
+Platemaker now goes with a chapter from its script and storyboard to the files you upload.
+
+Requires libplatemaker **0.7.4**.
+
+### Added
+
+- **A storyboard, before drawing.** The new **Storyboard** page lays the script's panels out as frames on a strip, the
+  script beside them. Drag a frame to move it, its
+  edges to resize it: what is below follows (**Alt** leaves it in place). Right-click one to put it over or under another. The storyboard is kept in the script.
+- **The storyboard cut into pages.** Set the page you draw on (its size, margins and resolution) beside the strip, and **Cut into
+  pages** ends each page between two panels, never through one, near that height and within your drawing program's
+  limits. It uses the sizes of your canvas profiles before new ones. Drag a cut line to move it. After a change, **Cut again**
+  cuts only from the page that needs it on, asks before it outdates a PSD, and never touches a drawn page. On the pages drawn after it, a
+  balloon made from the script goes into the frame of its panel.
+- **A storyboard for a chapter already begun.** The pages you have drawn stand on it as their pictures, and what you plan goes on from the last one.
+- **A PSD to draw on for each page of the storyboard.** **Make PSD files** writes them beside the workspace: the canvas with its margins,
+  and the panels' frames on a layer of their own, *Guide*. A panel's 3D scene is a layer too, larger than its frame, under a mask that can
+  be switched off, and its characters are another, so that the place behind them is whole. A page of a new size gets its canvas profile. The list of
+  pages says which files are outdated and why, and a file changed in another program is never written over. **Remove unused…** in **Profiles → Manage profiles** clears away the
+  profiles and files another cut left behind.
+- **3D scenes in the storyboard's frames, to draw over.** **Add scene…** takes a GLB file, and the panel shows it as lines and shadow,
+  seen from outside, at eye level, from below or from above. A larger frame uncovers more of it, and a scene exported again is drawn again.
+- **Edit scene.** Walk about in a panel's scene as in a game to set its camera, with a straight, panorama or fisheye lens. Change its field of view, also with the subject kept as large. Set the sun, draw a perspective grid on it,
+  choose which version of a thing is shown, and leave out what is in the way.
+- **Lamps, fires and windows that light the scene.** Right-click a thing in a scene and choose **Light source**: each throws its own shadow, and can be put out in a panel.
+  **Ambient occlusion** darkens corners and what lies close together, as strongly as you set it.
+- **Colours for the storyboard.** The scenes' lines, each character's lines and fill, a panel's background and the guide itself can have colours of their own,
+  on the storyboard and in the PSDs alike. Right-click a person in a scene and choose **Character** to have them told from the place.
+- **The AI assistant works on the storyboard.** It lays panels out, makes 3D scenes for them if it can write files, and tries a camera on a picture
+  of the panel before it writes it. What it changed lights up on the storyboard.
+- **Mannequins for the assistant's scenes.** A jointed woman, a man, a teenage girl and boy and a child, with an artist's construction lines, come with Platemaker. The assistant poses
+  as many people as you ask for, their hands on what they hold and their feet on the floor, and can change a pose later. The models are CC0: yours to use for anything.
+- **A notice when the pages drawn are unlike the storyboard:** more of them, or as tall as none of its pages.
+- **Panels in the script.** A script may now say what each panel of a page shows, above the texts said in it
+  (**Add panel**, or **Alt+Enter** while writing). A panel moves with its texts, and is never lettered or compared with
+  the strip. An older Platemaker still reads the texts of such a file, but loses the panels if it saves it.
+- **Help → Resources….** What Platemaker carries that is of use outside of it, each to be saved: the script's schema and example (before,
+  *Save the Script Schema and an Example…*), how a 3D scene is made, the scripts for one, the mannequins, each with its picture, and the list of the AI assistant's tools.
+- **Importing a script goes faster into a chapter already drawn.** **←** and **All from** fill the drawn pages that have no text yet, in order, and a whole page of the file
+  can be dropped onto a page to merge the two.
+- **A script before the art.** *Create script* works in a project with no pages yet, and starts with a panel to describe.
+
+### Fixed
+
+- **A PSD template opens in Procreate with its layers.** Since 1.5.0 Procreate showed it as one flat layer. Make the
+  templates you have again in **Profiles → Templates…**.
+- **Connecting the Claude app.** **Preferences → AI assistant** named a folder where newer versions of the app no longer keep
+  their configuration file. It now says where in the app to find it, and that its Code tab needs only Claude Code's command.
+- **A project's tile says *Out of date* when it is.** After a change of its profiles or of its pages' order it still said
+  *Rendered*.
+- **A project's tile shows all its first pages.** On Windows one could be missing when several projects use the same page.
+- **An AI assistant waits while Platemaker is busy.** It was told after a second that Platemaker is not running.
+- **An AI assistant's bar is as wide as its window.** On a small dialog it reached past the edge. Only the main window's now says who
+  is in control.
+
+## [1.7.1] — 25.12.2026
 
 Requires libplatemaker **0.7.2**.
 

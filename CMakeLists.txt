@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.25)
-project(Platemaker VERSION 1.7.1 LANGUAGES CXX)
+project(Platemaker VERSION 2.0.0 LANGUAGES CXX)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Widgets Concurrent Svg)
 if(LINUX)
@@ -31,16 +31,18 @@ qt_add_executable(Platemaker
     app/appstyle/appstyle.cpp app/appstyle/appstyle.hpp
     app/apptheme/apptheme.cpp app/apptheme/apptheme.hpp
     app/accent/accent.cpp app/accent/accent.hpp
+    app/programfile/programfile.hpp
 
     # MainWindow — class split across per-concern .cpp (same MainWindow class).
     # Each .ui lives next to its .cpp, so AUTOUIC resolves ui_*.h by default.
     mainwindow/mainwindow.cpp mainwindow/mainwindow.hpp
     mainwindow/workspace.cpp mainwindow/projects.cpp mainwindow/render.cpp mainwindow/scripts.cpp
     mainwindow/renderbatch.cpp
-    mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/fonts.cpp mainwindow/package.cpp
+    mainwindow/profiles.cpp mainwindow/templates.cpp mainwindow/about.cpp mainwindow/resources.cpp mainwindow/fonts.cpp mainwindow/package.cpp
+    mainwindow/scenes.cpp mainwindow/pagetemplates.cpp mainwindow/behindprogress.cpp mainwindow/behindprogress.hpp
     mainwindow/advisories.cpp mainwindow/assistant.cpp mainwindow/assistant_script.cpp mainwindow/assistant_objects.cpp
     mainwindow/assistant_styles.cpp mainwindow/assistant_pages.cpp
-    mainwindow/assistant_profiles.cpp mainwindow/assistant.hpp
+    mainwindow/assistant_profiles.cpp mainwindow/assistant_scenes.cpp mainwindow/assistant.hpp
     mainwindow/mainwindow.ui
 
     # Project — class split across per-concern .cpp (same Project class).
@@ -74,6 +76,7 @@ qt_add_executable(Platemaker
     widgets/savednotes/savednotes.hpp
     widgets/aboutdialog/aboutdialog.cpp widgets/aboutdialog/aboutdialog.hpp widgets/aboutdialog/aboutdialog.ui
     widgets/preferencesdialog/preferencesdialog.cpp widgets/preferencesdialog/preferencesdialog.hpp
+    widgets/resourcesdialog/resourcesdialog.cpp widgets/resourcesdialog/resourcesdialog.hpp
     widgets/licencedialog/licencedialog.cpp widgets/licencedialog/licencedialog.hpp widgets/licencedialog/licencedialog.ui
     widgets/renderworker/renderworker.cpp widgets/renderworker/renderworker.hpp
 
@@ -175,6 +178,21 @@ qt_add_executable(Platemaker
     widgets/script/scriptstore.cpp widgets/script/scriptstore.hpp
     # The script editor: a chapter's manuscript as page-boxes and text-boxes, edited in place.
     widgets/scripteditor/scripteditor.cpp widgets/scripteditor/scripteditor.hpp
+    # The storyboard: the script's panels as frames on a strip, before the chapter is drawn.
+    widgets/storyboard/colourbox.hpp
+    widgets/storyboard/cutting.cpp widgets/storyboard/cutting.hpp
+    widgets/storyboard/pagefiles.cpp widgets/storyboard/pagefiles.hpp
+    widgets/storyboard/panelpainter.cpp widgets/storyboard/panelpainter.hpp
+    widgets/storyboard/scenecolours.cpp widgets/storyboard/scenecolours.hpp
+    widgets/storyboard/sceneview.cpp widgets/storyboard/sceneview.hpp
+    widgets/storyboard/scenechoice.cpp widgets/storyboard/scenechoice.hpp
+    widgets/storyboard/sceneform.cpp widgets/storyboard/sceneform.hpp
+    widgets/storyboard/scenestage.cpp widgets/storyboard/scenestage.hpp
+    widgets/storyboard/scenestore.cpp widgets/storyboard/scenestore.hpp
+    widgets/storyboard/storyboardcolumn.cpp widgets/storyboard/storyboardcolumn.hpp
+    widgets/storyboard/storyboard.cpp widgets/storyboard/storyboard.hpp
+    widgets/storyboard/storyboardstrip.cpp widgets/storyboard/storyboardstrip.hpp
+    widgets/storyboard/storyboardpage.cpp widgets/storyboard/storyboardpage.hpp
     # The diff view: two sides scrolled together page by page, with the bar that ends a diff.
     widgets/diffview/diffview.cpp widgets/diffview/diffview.hpp widgets/diffview/scrollsync.hpp
 
@@ -209,6 +227,7 @@ qt_add_executable(Platemaker
     widgets/numberbox/numberbox.hpp
     widgets/numberbox/numberbox.cpp
     widgets/numberbox/barvalue.hpp
+    widgets/splitterhandles/splitterhandles.hpp
     widgets/profiledistinction/profiledistinction.cpp widgets/profiledistinction/profiledistinction.hpp
     widgets/profileimpact/profileimpact.cpp widgets/profileimpact/profileimpact.hpp
 
@@ -229,6 +248,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app/appstyle
     ${CMAKE_CURRENT_SOURCE_DIR}/app/apptheme
     ${CMAKE_CURRENT_SOURCE_DIR}/app/accent
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/programfile
     ${CMAKE_CURRENT_SOURCE_DIR}/mainwindow
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/project
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/history
@@ -245,6 +265,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/savednotes
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/aboutdialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/preferencesdialog
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/resourcesdialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/licencedialog
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/renderworker
     # The strip editor is one include root: its files include each other by folder
@@ -256,6 +277,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/composition
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/script
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/scripteditor
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/storyboard
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/diffview
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/docktitlebar
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/verticallabel
@@ -264,6 +286,7 @@ target_include_directories(Platemaker PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/placename
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/wheelguard
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/numberbox
+    ${CMAKE_CURRENT_SOURCE_DIR}/widgets/splitterhandles
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/pageswitcher
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/barbutton
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets/profiledistinction
@@ -303,7 +326,7 @@ include(FetchContent)
 # ───────────────────────────────────────────────────────────────────────────────
 # Minimum libplatemaker version required by the GUI. A plain variable, not a cache entry: it is a
 # requirement of these sources, so raising it here must reach every existing build directory.
-set(LIBPLATEMAKER_VERSION "0.7.2")
+set(LIBPLATEMAKER_VERSION "0.7.4")
 set(LIBPLATEMAKER_DIR "" CACHE PATH "Path to a local platemaker dev package")
 message("Local libplatemaker path: ${LIBPLATEMAKER_DIR}")
 
@@ -314,8 +337,7 @@ endif()
 
 # Pinned: without a minimum, an older install would configure cleanly and only fail later as confusing
 # compile errors. The same variable drives the download URL below, so the required and fetched versions
-# cannot drift apart. The floor is 0.7.2: its Linux package links with the libvips 8.15 of Ubuntu 24.04, it draws masks
-# and censors there, and its first calls may come from several threads at once. The package's config-version
+# cannot drift apart. The floor is 0.7.4: several threads may ask for one thumbnail, as the projects' tiles do. The package's config-version
 # file is SameMinorVersion, so a later 0.MINOR is rejected as well.
 find_package(platemaker ${LIBPLATEMAKER_VERSION} CONFIG QUIET)
 
@@ -355,6 +377,29 @@ endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE Platemaker::platemaker)
 
+# ─── glbsketch ──────────────────────────────────────────────────────────────────
+# Draws the storyboard's 3D scenes. Built from its sources with the application; it brings cgltf the same way.
+set(GLBSKETCH_VERSION "0.2.0")
+FetchContent_Declare(glbsketch
+    URL      "https://github.com/ShadobaDev/glbsketch/archive/refs/tags/${GLBSKETCH_VERSION}.zip"
+    URL_HASH SHA256=d2c873318cd6511be211df246f9017148dee5e2a03096e535b37d0a1d955c5ef
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+block()
+    set(CMAKE_AUTOMOC OFF)
+    set(CMAKE_AUTOUIC OFF)
+    set(CMAKE_AUTORCC OFF)
+    # Optimised in a debug build too: a ray for every pixel, unoptimised, is too slow to look at.
+    if(MSVC)
+        string(REGEX REPLACE "/(Od|Ob0|RTC1)" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+        string(APPEND CMAKE_CXX_FLAGS_DEBUG " /O2")
+    else()
+        string(APPEND CMAKE_CXX_FLAGS_DEBUG " -O2")
+    endif()
+    FetchContent_MakeAvailable(glbsketch)
+endblock()
+FetchContent_GetProperties(glbsketch SOURCE_DIR glbsketch_SOURCE_DIR)
+target_link_libraries(${PROJECT_NAME} PRIVATE glbsketch::glbsketch)
+
 # GUI unit tests (see the note above): here, after the library, because they borrow its include path.
 option(PLATEMAKER_GUI_BUILD_TESTS "Build the GUI unit tests (GoogleTest)" OFF)
 if(PLATEMAKER_GUI_BUILD_TESTS)
@@ -368,6 +413,7 @@ endif()
 #   PLATEMAKER_GUI_LICENCE  — the GUI's own licence
 #   PLATEMAKER_QT_LICENCE   — Qt's licence (Qt is linked directly, so the GUI legitimately knows it)
 #   PLATEMAKER_FONT_VERSION — the version of the bundled group-title font (fonts/), also in the SBOM
+#   GLBSKETCH_VERSION, CGLTF_VERSION — the libraries compiled into the application, also in the SBOM
 # Keeping them here means a licence change is a one-line build-file edit, not a code hunt.
 #
 # libplatemaker, libvips and nlohmann/json are deliberately NOT here: the About dialog reads
@@ -377,12 +423,15 @@ endif()
 set(PLATEMAKER_GUI_LICENCE  "GPL-3.0-only")
 set(PLATEMAKER_QT_LICENCE   "LGPL-3.0-only")
 set(PLATEMAKER_FONT_VERSION "2.003")
+set(CGLTF_VERSION           "1.15")   # what glbsketch ${GLBSKETCH_VERSION} is built with
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     PLATEMAKER_GUI_VERSION="${PROJECT_VERSION}"
     PLATEMAKER_GUI_LICENCE="${PLATEMAKER_GUI_LICENCE}"
     PLATEMAKER_QT_LICENCE="${PLATEMAKER_QT_LICENCE}"
-    PLATEMAKER_FONT_VERSION="${PLATEMAKER_FONT_VERSION}")
+    PLATEMAKER_FONT_VERSION="${PLATEMAKER_FONT_VERSION}"
+    GLBSKETCH_VERSION="${GLBSKETCH_VERSION}"
+    CGLTF_VERSION="${CGLTF_VERSION}")
 
 # -----------------------------------------------------------------------------
 # Product SBOM + licence texts (credits/)
@@ -419,6 +468,16 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
 # The bundled group-title font: the OFL asks for its copyright notice and licence beside every copy.
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/fonts/OFL.txt"
                "${_pm_app_credits}/licenses/OFL-1.1.txt" COPYONLY)
+# The two compiled in, each with its own copyright notice.
+FetchContent_GetProperties(cgltf SOURCE_DIR _pm_cgltf)
+configure_file("${glbsketch_SOURCE_DIR}/LICENSE.MIT" "${_pm_app_credits}/licenses/glbsketch.MIT.txt" COPYONLY)
+configure_file("${_pm_cgltf}/LICENSE" "${_pm_app_credits}/licenses/cgltf.MIT.txt" COPYONLY)
+# The mannequins are free of Platemaker's own licence, and may be taken out of it.
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/mcp/mannequin-source/LICENCE-mannequins.txt"
+               "${_pm_app_credits}/licenses/mannequins.CC0-1.0.txt" COPYONLY)
+# Their hands and feet: CC0 asks for nothing, this says where they are from.
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/mcp/mannequin-source/LICENCE-hands-and-feet.txt"
+               "${_pm_app_credits}/licenses/prototyping-mannequin.CC0-1.0.txt" COPYONLY)
 
 # The lib's Windows package also ships a human THIRD-PARTY-NOTICES.txt (the full bundled DLL graph:
 # glib, libpng, libimagequant, …). Carry it into the product credits so it reaches the installed app
@@ -490,6 +549,54 @@ math(EXPR _pm_nrel2 "${_pm_nrel}+2")
 string(JSON _pm_sbom SET "${_pm_sbom}" relationships "${_pm_nrel2}"
        "{ \"spdxElementId\": \"SPDXRef-Package-Platemaker\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-AlegreyaSansSC\" }")
 
+# The libraries compiled in: glbsketch, and cgltf inside it.
+function(_pm_sbom_add list item)
+    string(JSON n LENGTH "${_pm_sbom}" ${list})
+    string(JSON sbom SET "${_pm_sbom}" ${list} ${n} "${item}")
+    set(_pm_sbom "${sbom}" PARENT_SCOPE)
+endfunction()
+foreach(_pm_one IN ITEMS
+        "glbsketch|${GLBSKETCH_VERSION}|ShadobaDev/glbsketch|Person: Bartlomiej Mucha (shadobadev@gmail.com)|Copyright (c) 2026 Bartlomiej Mucha <shadobadev@gmail.com>|Platemaker"
+        "cgltf|${CGLTF_VERSION}|jkuhlmann/cgltf|Person: Johannes Kuhlmann|Copyright (c) 2018-2021 Johannes Kuhlmann|glbsketch")
+    string(REPLACE "|" ";" _pm_one "${_pm_one}")
+    list(GET _pm_one 0 _pm_name)
+    list(GET _pm_one 1 _pm_version)
+    list(GET _pm_one 2 _pm_repo)
+    list(GET _pm_one 3 _pm_supplier)
+    list(GET _pm_one 4 _pm_copyright)
+    list(GET _pm_one 5 _pm_in)
+    _pm_sbom_add(packages "{
+  \"SPDXID\": \"SPDXRef-Package-${_pm_name}\",
+  \"name\": \"${_pm_name}\",
+  \"versionInfo\": \"${_pm_version}\",
+  \"supplier\": \"${_pm_supplier}\",
+  \"downloadLocation\": \"https://github.com/${_pm_repo}\",
+  \"filesAnalyzed\": false,
+  \"licenseConcluded\": \"MIT\",
+  \"licenseDeclared\": \"MIT\",
+  \"copyrightText\": \"${_pm_copyright}\",
+  \"externalRefs\": [ { \"referenceCategory\": \"PACKAGE-MANAGER\", \"referenceType\": \"purl\", \"referenceLocator\": \"pkg:github/${_pm_repo}@${_pm_version}\" } ]
+}")
+    _pm_sbom_add(relationships
+        "{ \"spdxElementId\": \"SPDXRef-Package-${_pm_in}\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-${_pm_name}\" }")
+endforeach()
+
+# What the mannequin's hands and feet are made of. The page gives it no version: the sum tells which file it was.
+file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/mcp/mannequin-source/prototyping-mannequin.gltf" _pm_sum)
+_pm_sbom_add(packages "{
+  \"SPDXID\": \"SPDXRef-Package-PrototypingMannequin\",
+  \"name\": \"Prototyping Mannequin\",
+  \"supplier\": \"Person: burning_barb\",
+  \"downloadLocation\": \"https://burning-barb.itch.io/mannequin\",
+  \"filesAnalyzed\": false,
+  \"checksums\": [ { \"algorithm\": \"SHA256\", \"checksumValue\": \"${_pm_sum}\" } ],
+  \"licenseConcluded\": \"CC0-1.0\",
+  \"licenseDeclared\": \"CC0-1.0\",
+  \"copyrightText\": \"NONE\"
+}")
+_pm_sbom_add(relationships
+    "{ \"spdxElementId\": \"SPDXRef-Package-Platemaker\", \"relationshipType\": \"CONTAINS\", \"relatedSpdxElement\": \"SPDXRef-Package-PrototypingMannequin\" }")
+
 string(TIMESTAMP _pm_sbom_stamp "%Y%m%d%H%M%S" UTC)
 string(JSON _pm_sbom SET "${_pm_sbom}" name "\"Platemaker-${PROJECT_VERSION}\"")
 string(JSON _pm_sbom SET "${_pm_sbom}" documentNamespace
@@ -503,6 +610,24 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${_pm_app_credits}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/credits"
     COMMENT "Copying credits/ (SBOM + licences) next to the executable"
+    VERBATIM
+)
+
+# assistant/: what the AI assistant reads from the disk, the scripts it makes a 3D scene and its people with (scene_guide
+# tells where they are) and the mannequins they pose. Read-only once installed: they are imported, not changed. A changed
+# file links the program anew, so that the copy beside it is new as well.
+set(_pm_assistant scene_example.py mannequin.py)
+foreach(_pm_body woman man teen-girl teen-boy child)
+    list(APPEND _pm_assistant mannequin-${_pm_body}.glb mannequin-${_pm_body}.json)
+endforeach()
+list(TRANSFORM _pm_assistant PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/mcp/")
+install(FILES ${_pm_assistant} DESTINATION "${CMAKE_INSTALL_BINDIR}/assistant"
+    PERMISSIONS OWNER_READ GROUP_READ WORLD_READ)
+set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${_pm_assistant})
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assistant"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_pm_assistant} "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assistant"
+    COMMENT "Copying the assistant's scripts next to the executable"
     VERBATIM
 )
 

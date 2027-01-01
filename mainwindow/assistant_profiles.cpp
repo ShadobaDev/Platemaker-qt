@@ -289,7 +289,7 @@ void MainWindow::registerAssistantProfileTools()
             return McpTools::text(QStringLiteral("Give canvas, output or both."), true);
         Project* p = assistantDoor(i);
         const QStringList refused = p->assignProfiles(canvas, output);
-        p->showOwnPage(p->ownPages().value(0)->objectName());   // Pages, where the profiles are chosen
+        p->showOwnPage(QLatin1StringView(Project::k_pagesPage));   // where the profiles are chosen
         const auto& item = m_workspace.projectItems[std::size_t(i)];
         QStringList now;
         for (const std::string& id : item.canvasProfileIds())

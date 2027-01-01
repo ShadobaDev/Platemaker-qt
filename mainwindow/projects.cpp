@@ -2,6 +2,7 @@
 #include "placename.hpp"
 #include "mcpplaces.hpp"
 #include "ui_mainwindow.h"
+#include "storyboard.hpp"
 #include "project.hpp"
 #include "canvasprofiledialog.hpp"
 #include "managecanvasprofilesdialog.hpp"
@@ -297,7 +298,7 @@ History* MainWindow::historyFor(int projectIndex)
     m_projectHistories.insert(uid, history);
     attachScript(history, uid);
     // Every edit of the project, its script included, and every undo of one: its tile says what is now true.
-    connect(history->stack(), &QUndoStack::indexChanged, this, &MainWindow::refreshProjectTiles);
+    connect(history, &History::changed, this, &MainWindow::refreshProjectTiles);
     return history;
 }
 
@@ -352,13 +353,14 @@ void MainWindow::openProjectDock(int projectIndex)
     // The Workflow tab's script: the scripts are kept here, and every change of one is a step of the project's
     // history, done or undone.
     const auto showScript = [this, projectWidget, projectUid] {
-        projectWidget->setScriptPages(m_scripts.has(projectUid)
-                                          ? static_cast<int>(m_scripts.document(projectUid).pages.size())
-                                          : -1);
+        const Script::Document script = m_scripts.document(projectUid);
+        projectWidget->setScriptFacts(m_scripts.has(projectUid) ? static_cast<int>(script.pages.size()) : -1,
+                                      static_cast<int>(Storyboard::layOut(script).size()));
     };
     showScript();
-    connect(historyFor(projectIndex)->stack(), &QUndoStack::indexChanged, projectWidget, showScript);
+    connect(historyFor(projectIndex), &History::changed, projectWidget, showScript);
     connect(projectWidget, &Project::scriptRequested, this, &MainWindow::openScriptEditorDock);
+    addStoryboardPage(projectWidget, projectUid);
     connect(projectWidget, &Project::filesUnwritten, this, [this](const QString& why) { m_filesUnwritten = why; });
     connect(projectWidget, &Project::syncRequested, this, [this, projectUid](int idx) {
         openStripEditorDock(idx);
@@ -385,6 +387,7 @@ void MainWindow::openProjectDock(int projectIndex)
         // So does the script's page list: a page added, removed or moved is there at once.
         if (QDockWidget *script = dockForScriptEditor(projectIndexOf(newDock)))
             refreshScriptEditor(script);
+        refreshStoryboard(projectIndexOf(newDock));
     });
     // An undone or redone step can land in the window the artist is not looking at — one history
     // covers both docks. Take them to it, and to the objects it touched, so Ctrl+Z is never mistaken
@@ -616,8 +619,9 @@ QString MainWindow::frontViewName(int projectIndex) const
         return QStringLiteral("strip");
     if (front == dockForScriptEditor(projectIndex))
         return QStringLiteral("script");
-    const QList<QWidget *> own = pw->ownPages();   // Pages, Workflow
-    return front == own.value(0) ? QStringLiteral("pages") : QStringLiteral("workflow");
+    if (front->objectName() == QLatin1StringView(Project::k_storyboardPage))
+        return QStringLiteral("storyboard");
+    return front->objectName() == QLatin1StringView(Project::k_pagesPage) ? QStringLiteral("pages") : QStringLiteral("workflow");
 }
 
 QDockWidget *MainWindow::dockForStripEditor(int modelIndex) const

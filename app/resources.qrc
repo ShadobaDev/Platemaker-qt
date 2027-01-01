@@ -8,6 +8,7 @@
     <file alias="window/close.svg">../icons/window/close.svg</file>
     <file alias="script/add-text.svg">../icons/script/add-text.svg</file>
     <file alias="script/add-page.svg">../icons/script/add-page.svg</file>
+    <file alias="script/add-panel.svg">../icons/script/add-panel.svg</file>
     <file alias="script/delete.svg">../icons/script/delete.svg</file>
     <file alias="diff/only.svg">../icons/diff/only.svg</file>
     <file alias="diff/together.svg">../icons/diff/together.svg</file>
@@ -80,6 +81,12 @@
   </qresource>
   <qresource prefix="/mcp">
     <file alias="tools.json">../mcp/tools.json</file>
+    <file alias="scene-guide.md">../mcp/scene-guide.md</file>
+    <file alias="mannequin-woman.png">../mcp/mannequin-woman.png</file>
+    <file alias="mannequin-man.png">../mcp/mannequin-man.png</file>
+    <file alias="mannequin-teen-girl.png">../mcp/mannequin-teen-girl.png</file>
+    <file alias="mannequin-teen-boy.png">../mcp/mannequin-teen-boy.png</file>
+    <file alias="mannequin-child.png">../mcp/mannequin-child.png</file>
   </qresource>
   <qresource prefix="/">
     <file alias="style.qss">style.qss</file>

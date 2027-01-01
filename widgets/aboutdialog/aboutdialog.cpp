@@ -2,10 +2,10 @@
 #include "ui_aboutdialog.h"
 
 #include "licencedialog.hpp"
+#include "programfile.hpp"
 
 #include <QApplication>
 #include <QDesktopServices>
-#include <QDir>
 #include <QFileInfo>
 #include <QMargins>
 #include <QPixmap>
@@ -49,16 +49,9 @@ QString orUnknown(QString v)
     return v.isEmpty() ? QStringLiteral("unknown") : v;
 }
 
-// A file of credits/, which ships beside the program. On Linux the program may be started through a link
-// (/usr/bin/platemaker, an AppImage's AppRun), and Qt then may name the link's folder: ask for the file itself.
 QString creditsFile(const QString& name)
 {
-#ifdef Q_OS_LINUX
-    const QString folder = QFileInfo(QStringLiteral("/proc/self/exe")).canonicalPath();
-#else
-    const QString folder = QCoreApplication::applicationDirPath();
-#endif
-    return QDir(folder).filePath(QStringLiteral("credits/") + name);
+    return programFile(QStringLiteral("credits/") + name);
 }
 
 // The licence-text file in credits/licenses/ for the rows the GUI itself knows — Platemaker, the lib and
@@ -156,7 +149,12 @@ AboutDialog::AboutDialog(Tab initial, QWidget* parent)
               QStringLiteral(PLATEMAKER_QT_LICENCE))
         // The group titles' font, bundled as a resource.
         + row(QStringLiteral("Alegreya Sans SC"), QString::fromLatin1(kFontRepoUrl), QStringLiteral(PLATEMAKER_FONT_VERSION),
-              QStringLiteral("OFL-1.1"));
+              QStringLiteral("OFL-1.1"))
+        // Compiled into the application: what draws the storyboard's scenes.
+        + row(QStringLiteral("glbsketch"), QStringLiteral("https://github.com/ShadobaDev/glbsketch"), QStringLiteral(GLBSKETCH_VERSION),
+              QStringLiteral("MIT"), QStringLiteral("glbsketch.MIT.txt"))
+        + row(QStringLiteral("cgltf"), QStringLiteral("https://github.com/jkuhlmann/cgltf"), QStringLiteral(CGLTF_VERSION),
+              QStringLiteral("MIT"), QStringLiteral("cgltf.MIT.txt"));
 
     // The lib's own linked dependencies (libvips, libarchive, nlohmann/json, minipsd), reported by the lib with the
     // runtime version and a GitHub url the lib guarantees.

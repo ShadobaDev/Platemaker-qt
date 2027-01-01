@@ -134,6 +134,16 @@ QPushButton#buttonGenerateTemplates:enabled:hover {
         </widget>
        </item>
        <item>
+        <widget class="QPushButton" name="buttonRemoveUnused">
+         <property name="toolTip">
+          <string>The canvas profiles and the PSD files a storyboard left behind when it was cut otherwise</string>
+         </property>
+         <property name="text">
+          <string>Remove unused…</string>
+         </property>
+        </widget>
+       </item>
+       <item>
         <spacer>
          <property name="orientation">
           <enum>Qt::Orientation::Vertical</enum>

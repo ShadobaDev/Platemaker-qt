@@ -194,8 +194,8 @@ public:
      */
     void setWriteGuard(std::function<bool()> guard) { m_writeGuard = std::move(guard); }
 
-    //! How many pages the project's script has, -1 when it has none: the scripts are MainWindow's.
-    void setScriptPages(int pages);
+    //! How many pages the project's script has, -1 when it has none, and how many panels: the scripts are MainWindow's.
+    void setScriptFacts(int pages, int panels);
 
     /**
      * \brief Adopts this project's authoring compositions (read back from its assets).
@@ -345,8 +345,12 @@ public:
     [[nodiscard]] bool showsOwnPage() const;   //!< Whether one of its own pages, not a hosted view, is in front.
     [[nodiscard]] QWidget* frontPage() const;   //!< The page in front: one of its own (named), or a hosted view.
     void showOwnPage(const QString& name);      //!< Brings its own page named @p name to the front; none: nothing.
+    //! @p page, the chapter's storyboard, as its first page. It is made by whoever keeps the script it shows.
+    void setStoryboardPage(QWidget* page);
+    //! What its own pages are named (showOwnPage()).
+    static constexpr char k_storyboardPage[] = "tabStoryboard", k_pagesPage[] = "tabInput", k_workflowPage[] = "tabWorkflow";
     [[nodiscard]] QTabWidget* pages() const;    //!< Its pages, for a switcher shown in place of their tab bar.
-    [[nodiscard]] QList<QWidget*> ownPages() const;   //!< Its own pages, in order (Pages, Workflow), before any view.
+    [[nodiscard]] QList<QWidget*> ownPages() const;   //!< Its own pages, in order (Storyboard, Pages, Workflow), before any view.
     //! Shows or hides its own tab bar: hidden while a switcher elsewhere stands in for it (PageSwitcher).
     void setPageTabsShown(bool shown);
 
@@ -565,7 +569,9 @@ private:
     QString m_cacheDir;                                     //!< Directory where cached thumbnails and other temporary files are stored.
     OutputFormatOptionsWidget* m_formatOptions = nullptr;   //!< Shared widget for editing the selected output profile's format/options.
     QGridLayout* m_workflowGrid = nullptr;                   //!< The Workflow tab's StageCards (built in the ctor, rebuilt by refreshWorkflowMap()).
-    int          m_scriptPages  = -1;                        //!< See setScriptPages().
+    int          m_scriptPages  = -1;                        //!< See setScriptFacts().
+    int          m_scriptPanels = 0;
+    QWidget*     m_storyboardPage     = nullptr;                   //!< See setStoryboardPage().
     // Owned by MainWindow and alive for the session — see the constructor.
     QPointer<History> m_history;            //!< This project's whole history.
     QPointer<History> m_workspaceHistory;   //!< The workspace's, for the workspace-level edits made here.

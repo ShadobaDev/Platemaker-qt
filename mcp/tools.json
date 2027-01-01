@@ -1,5 +1,5 @@
 {
-  "instructions": "Platemaker is a comic-lettering application open on the author's screen. Reading needs nothing. To change anything, first call take_control, make the changes (the author watches them drawn), then call release_control. Meanwhile the author cannot use Platemaker, so release it as soon as the job is done; the author may stop you at any moment. Every job you finish is one step the author can undo. What the author calls things: a chapter (a project) is a tab with four pages, switched at the right end of the menu bar: Pages (input images, output slices), Workflow, Strip (the strip editor, with the balloons) and Script. The strip editor's panels: TOOL RAIL and TOOL OPTIONS at the left; OBJECT STATE (the selected object's look) and OBJECT STACK (the list of objects) at the right. The Workspace panel lists the chapters; the Action panel, at the far right, has the log. For anything else on screen, the places tool finds it by the text the author reads.",
+  "instructions": "Platemaker is a comic-lettering application open on the author's screen. Reading needs nothing. To change anything, first call take_control, make the changes (the author watches them drawn), then call release_control. Meanwhile the author cannot use Platemaker, so release it as soon as the job is done; the author may stop you at any moment. Every job you finish is one step the author can undo. What the author calls things: a chapter (a project) is a tab with five pages, switched at the right end of the menu bar: Storyboard (the script's panels as frames on a strip, planned before anything is drawn, each with a 3D scene to draw over if it has one), Pages (input images, output slices), Workflow, Strip (the strip editor, with the balloons) and Script. The strip editor's panels: TOOL RAIL and TOOL OPTIONS at the left; OBJECT STATE (the selected object's look) and OBJECT STACK (the list of objects) at the right. The Workspace panel lists the chapters; the Action panel, at the far right, has the log. For anything else on screen, the places tool finds it by the text the author reads.",
   "tools": [
     {
       "name": "take_control",
@@ -115,7 +115,7 @@
       "name": "script_read",
       "title": "read the script",
       "kind": "read",
-      "description": "A project's script (its manuscript: pages, who says what) as Platemaker's XML; script_schema gives the schema it follows, script_write replaces it.",
+      "description": "A project's script (its manuscript: pages, their panels and what each shows, who says what) as Platemaker's XML; script_schema gives the schema it follows, script_write replaces it.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
       }, "required": ["project"]}
@@ -124,11 +124,39 @@
       "name": "script_write",
       "title": "wrote the script",
       "kind": "write",
-      "description": "Replaces a project's script with the XML given, in script_schema's form: what script_read gives, changed. One step the author can undo. A text you add has no id: an id binds a text to a balloon's words, and only Platemaker writes it. Lines the format does not have are left out and named in the answer; XML that is no script changes nothing.",
+      "description": "Replaces a project's script with the XML given, in script_schema's form: what script_read gives, changed. One step the author can undo. A text you add has no id: an id binds a text to a balloon's words, and only Platemaker writes it. A page with an id is a page of the strip, already drawn: the storyboard shows its picture. Keep it as script_read gives it, empty or not, and never rebuild its drawing as panels; what is planned goes on pages without an id, after it. A script written ahead of the art is one page without attributes: a panel element for each panel of the comic, saying what it shows (who, where, seen from where), then the texts said in it, beside it and not inside it. A panel's gap, left, width, height, border and stack place its frame on the storyboard (the schema tells how): keep the ones there unless you mean to change it. A page's cut and template say where the author cut the storyboard and which file they draw on, a panel's own-gap which gap was theirs before the cut: leave them as they are. What you change lights up on the storyboard, or on the Script page when only words changed, and the answer names the panels whose frame or scene is another. A panel may hold a scene element: a 3D scene to draw over, a GLB file in the scenes folder beside the workspace, and where it is seen from. Its file alone is enough, start picks a view (whole, eye, low, above), and the storyboard shows it at once. Lines the format does not have are left out and named in the answer; XML that is no script changes nothing.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
         "script": {"type": "string", "description": "The whole script, as XML."}
       }, "required": ["project", "script"]}
+    },
+    {
+      "name": "scenes",
+      "title": "looked through the 3D scenes",
+      "kind": "read",
+      "description": "The workspace's 3D scenes, to draw over: the folder they are in, its GLB files, the panels that show each (numbered from 1, as on the storyboard), and those a panel names that are not there. With file, what is in that scene: each thing's name and version, whether it is a character or shines (its node says so, see scene_guide), and the box it takes from its lowest to its highest corner, x y z in metres, z up, as a camera's place in a script is written; or why it cannot be read. To add a scene, write a GLB file into the folder, made as scene_guide says; written over, the panels that show it are drawn again.",
+      "inputSchema": {"type": "object", "properties": {
+        "file": {"type": "string", "description": "A scene's file, as listed without it, to be told what is in it."}
+      }}
+    },
+    {
+      "name": "scene_guide",
+      "title": "read how a 3D scene is made",
+      "kind": "read",
+      "description": "How to make a 3D scene Platemaker can use, and how to aim a panel's camera at it: what to make it with (which of Blender and Sculta is on this computer, and a Python script of Platemaker's that has simple people ready), the file, its sizes and axes, how things are named, two versions of one thing (a door open and shut, a person sitting and standing), a simple person. Read it before you make or change a GLB file.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "storyboard_picture",
+      "title": "looked at the storyboard",
+      "kind": "read",
+      "description": "A picture of one panel as the storyboard has it, its 3D scene in its frame, or of the strip from panel to panel to: how the panels follow each other. Of one panel with a scene, also the scene element with its camera in numbers (where a start put it, too), ready to be changed, what it names that is not in the file, and what is seen in the frame, how much of it and where. A page already drawn is seen as its picture, its panels as frames over it. With scene, that element is tried in the panel's frame instead of its own and nothing is written: try until the picture is right, then write it once with script_write.",
+      "inputSchema": {"type": "object", "properties": {
+        "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."},
+        "panel": {"type": "integer", "description": "The panel's number, from 1, as the storyboard shows it: its place among the script's panels."},
+        "to": {"type": "integer", "description": "Optional: the last panel of a longer picture."},
+        "scene": {"type": "string", "description": "Optional, for one panel: a scene element to try, as script_schema has it, e.g. <scene file=\"kitchen.glb\" at=\"2.8 0.8 1.6\" yaw=\"-24\" pitch=\"-9\"/>."}
+      }, "required": ["project", "panel"]}
     },
     {
       "name": "page_picture",
@@ -144,17 +172,17 @@
       "name": "view",
       "title": "looked where the author is",
       "kind": "read",
-      "description": "Where the author is: the open chapters, the one in front and its page in front (pages, workflow, strip or script), and the objects selected on its strip. Ask it when the author says \"this balloon\" or \"this page\".",
+      "description": "Where the author is: the open chapters, the one in front and its page in front (storyboard, pages, workflow, strip or script), and the objects selected on its strip. Ask it when the author says \"this balloon\" or \"this page\".",
       "inputSchema": {"type": "object", "properties": {}}
     },
     {
       "name": "show",
       "title": "showed a view",
       "kind": "write",
-      "description": "Brings something to the front for the author. A chapter's page: pages, workflow, strip or script, with project; objects named by uid are shown on the strip, scrolled to, lit up and framed in your colour; the author's selection is left as it is. Or one of the application's windows, which stays open for the author: profiles, presets or fonts, with item to point at (a profile's id or name, a preset's name, a font's file name); the tools that change those open their window by themselves. The frame stays until the author clicks or types (until_click), so one call is enough to point at something: use it whenever you talk about particular objects. Only while you are in control.",
+      "description": "Brings something to the front for the author. A chapter's page: storyboard (its panels laid out on a strip before it is drawn), pages, workflow, strip or script, with project; objects named by uid are shown on the strip, scrolled to, lit up and framed in your colour; the author's selection is left as it is. Or one of the application's windows, which stays open for the author: profiles, presets or fonts, with item to point at (a profile's id or name, a preset's name, a font's file name); the tools that change those open their window by themselves. The frame stays until the author clicks or types (until_click), so one call is enough to point at something: use it whenever you talk about particular objects. Only while you are in control.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project, for a chapter's page: its name, as the workspace tool lists it, or its uid."},
-        "view": {"type": "string", "enum": ["pages", "workflow", "strip", "script", "profiles", "presets", "fonts"], "description": "What to show; for a project, the strip when objects are given, else pages."},
+        "view": {"type": "string", "enum": ["storyboard", "pages", "workflow", "strip", "script", "profiles", "presets", "fonts"], "description": "What to show; for a project, the strip when objects are given, else pages."},
         "objects": {"type": "array", "items": {"type": "string"}, "description": "Optional: uids of objects to show on the strip, as the project tool lists them."},
         "item": {"type": "string", "description": "Optional, for profiles, presets or fonts: what to point at in that window."},
         "until_click": {"type": "boolean", "description": "Keep their frame until the author clicks or types (default true); false: for the time the author set in Preferences."}
@@ -164,7 +192,7 @@
       "name": "strip_from_script",
       "title": "gave the script to the strip",
       "kind": "write",
-      "description": "Letters the strip from the script, as Sync strip's All ← does: every balloon's words become what the script says, and each text of a page bound to the strip that has no balloon gets one, fitted to it and placed clear of the others. The script stands beside the strip, and what changed lights up. One step the author can undo.",
+      "description": "Letters the strip from the script, as Sync strip's All ← does: every balloon's words become what the script says, and each text of a page bound to the strip that has no balloon gets one, fitted to it and placed clear of the others: in its panel's frame, at the top, on a page that was cut on the storyboard. The script stands beside the strip, and what changed lights up. One step the author can undo.",
       "inputSchema": {"type": "object", "properties": {
         "project": {"type": "string", "description": "The project: its name, as the workspace tool lists it, or its uid."}
       }, "required": ["project"]}

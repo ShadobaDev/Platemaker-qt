@@ -16,11 +16,15 @@
  * and one without a pair by its texts: with the project's page-box that holds the most of them (paired by `id` or
  * an equal text), when no other holds as many; never by order, which would guess. A text-box pairs in order only
  * within its page's pair. A file with one page-box and no `id` has no page: its text-boxes
- * pair across the whole script. A page-box only in the file is placed whole (takePage()) before its texts can land.
+ * pair across the whole script. A page-box only in the file is placed whole (takePage()) before its texts can land: into a page of
+ * the strip nobody wrote for yet, where there is one (pageFills()), else as a page-box of its own; or merged into one the author says (mergePage()).
  *
  * A text-box the project takes keeps the import's order: it lands after the project's text-box paired with the last
  * one before it, past the project's text-boxes alone there (the script's own stay above what the file brings), and
  * before the one paired with the next. Only a copy goes anywhere.
+ *
+ * A panel is one of the text-boxes, paired with a panel only. A text that lands does not pass into a panel only the
+ * project has: it is said in the panel of the text before it.
  *
  * Pure, like the file it reads.
  */
@@ -76,7 +80,7 @@ struct PageRow
  * \brief The page-boxes of @p project and @p imported in rows, top to bottom, each side in
  *        its order. A file's page-box with no pair stands where takePage() would put it: right after the row of its
  *        previous page-box once a pair stood above it, else after the project's page-boxes above the next pair (all
- *        of them, when no pair follows). A pair out of order (its project page-box already passed) is two rows, each
+ *        of them, when no pair follows); one that would fill a page-box (pageFills()) is level with it. A pair out of order (its project page-box already passed) is two rows, each
  *        alone. A file with no pages has no page-box to lay level: the project's alone.
  */
 [[nodiscard]] QList<PageRow> pageRows(const Document& project, const Document& imported);
@@ -103,19 +107,34 @@ struct PageRow
 bool take(Document& project, const Document& imported, int page, int text);
 
 /**
- * \brief Where ← puts the imported page-box @p page, only in the file: before which of the project's page-boxes (its
+ * \brief The project's page-box ← fills with the imported page-box @p page, only in the file: an empty one that stands for a page of
+ *        the strip, between the pairs of the file's page-boxes before it and after it. The file's page-boxes alone there fill them in order.
+ *        -1 for none, for one with a pair or no texts, or a file with no pages.
+ */
+[[nodiscard]] int pageFills(const Document& project, const Document& imported, int page);
+
+/**
+ * \brief Where ← puts the imported page-box @p page, only in the file, when it fills none (pageFills()): before which of the project's page-boxes (its
  *        count: at the end). After the pair of the nearest imported page-box before it that has one, else before
  *        the pair of the nearest after it, else at the end (where pageRows() shows it). -1 for one with a pair, or
- *        a file with no pages.
+ *        whose texts the script has all, or a file with no pages.
  */
 [[nodiscard]] int pageLandsAt(const Document& project, const Document& imported, int page);
 
 /**
  * \brief ← on an imported page-box only in the file, or its drag: the project's script takes it whole, its texts
- *        with it, free (without its `id`), before the project's page-box @p before; by default (-1) where
- *        pageLandsAt() says. @return Whether it was taken.
+ *        with it, free (without its `id`), before the project's page-box @p before; by default (-1) into the one it fills
+ *        (pageFills()), else where pageLandsAt() says. @return Whether it was taken.
  */
 bool takePage(Document& project, const Document& imported, int page, int before = -1);
+
+/**
+ * \brief The imported page-box @p page merged into the project's @p onto, whole or not at all: its texts and panels land there in
+ *        order, below what the script has of its own, those with a pair give it the file's text and come to it, and its notes come with
+ *        it. The project's page-box stays what it is: its `id`, its file, and its cut when it has texts.
+ * @return The first of its text-boxes the file's order lets not land there, the project's script then as it was; -1 when it is merged.
+ */
+int mergePage(Document& project, const Document& imported, int page, int onto);
 
 /**
  * \brief *All ←*: all the file says, into the project's script, as far as the order allows; what only the project has

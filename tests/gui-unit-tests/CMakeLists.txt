@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 # ---------------------------------------------------------------------------
 # GoogleTest-based unit tests for the GUI's property model.
 #
-# Deliberately narrow: this target links Qt6::Gui and nothing else, so anything it can test is free
+# Deliberately narrow: this target links Qt6::Gui and no other Qt, so anything it can test is free
 # of QWidget by construction. That is the point rather than an accident — a property group's
 # applyTo() is a pure function from properties to properties, and keeping it testable that way is
 # what keeps the model out of the widgets.
@@ -50,6 +50,8 @@ add_executable(platemaker-gui-tests
     test_bezier.cpp
     test_script.cpp
     test_script_engine.cpp
+    test_storyboard.cpp
+    test_scene_view.cpp
     test_accent.cpp
     test_numberbox.cpp
     test_mcp.cpp
@@ -100,6 +102,12 @@ add_executable(platemaker-gui-tests
     ${CMAKE_SOURCE_DIR}/widgets/script/stripdiff.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/importdiff.cpp
     ${CMAKE_SOURCE_DIR}/widgets/script/scriptstore.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard/cutting.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard/pagefiles.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard/panelpainter.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard/scenecolours.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard/sceneview.cpp
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard/storyboard.cpp
     # The AI assistant's protocol, local socket and bridge: QtCore and the system's own pipes.
     ${CMAKE_SOURCE_DIR}/mcp/localpipe.hpp   # no localpipe.cpp: listed, so moc sees its signals
     ${CMAKE_SOURCE_DIR}/mcp/mcptools.cpp
@@ -118,6 +126,9 @@ target_include_directories(platemaker-gui-tests PRIVATE
     ${CMAKE_SOURCE_DIR}/widgets/workspacefolder
     ${CMAKE_SOURCE_DIR}/widgets/history
     ${CMAKE_SOURCE_DIR}/widgets/script
+    ${CMAKE_SOURCE_DIR}/widgets/storyboard
+    # What writes the small GLB files of the library's own tests.
+    ${glbsketch_SOURCE_DIR}/tests
     ${CMAKE_SOURCE_DIR}/mcp
     # The assistant's tools' window-free helpers (assistant.hpp): header only.
     ${CMAKE_SOURCE_DIR}/mainwindow
@@ -138,6 +149,7 @@ target_compile_definitions(platemaker-gui-tests PRIVATE
 target_link_libraries(platemaker-gui-tests PRIVATE
     Qt6::Gui
     GTest::gtest
+    glbsketch::glbsketch   # static, so no DLL to find; it draws the storyboard's scenes
 )
 if(WIN32)
     target_link_libraries(platemaker-gui-tests PRIVATE dwrite)

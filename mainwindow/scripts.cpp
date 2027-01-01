@@ -6,8 +6,12 @@
 #include "ui_mainwindow.h"
 
 #include "composition.hpp"
+#include "cutting.hpp"
 #include "diffview.hpp"
 #include "editor.hpp"
+#include "scenestore.hpp"
+#include "storyboard.hpp"
+#include "storyboardpage.hpp"
 #include "project.hpp"
 #include "retext.hpp"
 #include "importdiff.hpp"
@@ -19,6 +23,7 @@
 #include <QDropEvent>
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <utility>
 
@@ -42,6 +47,7 @@ namespace {
 
 //! How long notifications are gathered before the files are looked at: Drive reports a save late, or twice.
 constexpr int k_scriptSettleMs = 500;
+constexpr int k_toldLetters = 60;   //!< Of a text a tip names.
 
 //! How far down its page a balloon made by ← for text-box @p text of page-box @p page stands: as far as the text-box
 //! is down its page-box.
@@ -515,9 +521,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     });
     connect(editor, &ScriptEdit::Editor::absentClicked, this,
             [this, projectUid](int absent, bool keepOut) { stripAbsent(projectUid, absent, keepOut); });
-    // A script is made only when the author asks: one page-box per strip page, as one undoable step.
-    connect(editor, &ScriptEdit::Editor::createRequested, this,
-            [this, projectUid] { replaceScript(projectUid, {}, tr("Create script")); });
+    connect(editor, &ScriptEdit::Editor::createRequested, this, [this, projectUid] { createScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::importRequested, this, [this, projectUid] { importScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::exportRequested, this, [this, projectUid] { exportScript(projectUid); });
     connect(editor, &ScriptEdit::Editor::textFocused, this,
@@ -532,6 +536,7 @@ void MainWindow::openScriptEditorDock(int projectIndex)
             [this, projectUid](int page, int text, int onto, int before) {
                 takeFromImport(projectUid, page, text, onto, before);
             });
+    connect(editor, &ScriptEdit::Editor::pageDropped, this, [this, projectUid](int page, int onto) { mergeFromImport(projectUid, page, onto); });
     auto *view = new Diff::View(editor, dock);
     connect(view, &Diff::View::allRequested, this, [this, projectUid] {
         const auto open = m_scriptImports.value(projectUid);
@@ -576,6 +581,96 @@ void MainWindow::openScriptEditorDock(int projectIndex)
     showView(dock);
 }
 
+void MainWindow::createScript(const QString &projectUid)
+{
+    // Only when the author asks, as one undoable step. Written ahead of the art, it starts on a page-box bound to no page.
+    Script::Document script;
+    if (scriptStripOf(projectIndexForUid(projectUid)).pages.isEmpty())
+        Storyboard::addPanel(script, -1);
+    replaceScript(projectUid, script, tr("Create script"));
+}
+
+void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
+{
+    auto *storyboard = new StoryboardPage(&scenes());
+    project->setStoryboardPage(storyboard);
+    const auto refresh = [this, projectUid] {
+        refreshStoryboard(projectIndexForUid(projectUid));
+        refreshStoryboardAdvisory(projectIndexForUid(projectUid));
+    };
+    connect(storyboard, &StoryboardPage::shown, this, refresh);
+    connect(storyboard, &StoryboardPage::createRequested, this, [this, projectUid] { createScript(projectUid); });
+    connect(storyboard, &StoryboardPage::edited, this, [this, projectUid](const Script::Document &script, const QString &undoText) {
+        editShownScript(projectUid, undoText, [&](Script::Document &shown) { shown = script; });
+        // The Script page's editor holds a script of its own: given this one before it can say the old one.
+        refreshScriptEditor(dockForScriptEditor(projectIndexForUid(projectUid)));
+        refreshStoryboard(projectIndexForUid(projectUid));
+    });
+    // Every change of a script is a step of the project's history, done or undone, wherever it was made.
+    connect(historyFor(projectIndexForUid(projectUid)), &History::changed, storyboard, refresh,
+            Qt::QueuedConnection);   // after the edit: showing it may say what was typed, an edit of its own
+    connect(this, &MainWindow::workspaceChanged, storyboard, refresh);   // a canvas profile gives the drawing's width
+    connect(m_scenes, &SceneStore::filesChanged, storyboard, refresh);   // a page's file is made from its scenes too
+    connect(storyboard, &StoryboardPage::filesRequested, this, [this, projectUid](const QList<int> &pages, bool apart) { makePageFiles(projectUid, pages, apart); });
+    connect(storyboard, &StoryboardPage::sceneRequested, this, [this, storyboard](int panel) { addScene(storyboard, panel); });
+    connect(storyboard, &StoryboardPage::markRequested, this, [this](const QString &file, const QString &thing, Storyboard::Mark mark, bool is) {
+        if (!canWriteWorkspace())
+            return;
+        if (const QString problem = m_scenes->setMark(file, thing, mark, is); !problem.isEmpty())
+            QMessageBox::warning(this, mark == Storyboard::Mark::Light ? tr("Light source") : tr("Character"), problem);
+    });
+    connect(storyboard, &StoryboardPage::folderRequested, this, [this, projectUid] { openPageFiles(projectUid); });
+}
+
+void MainWindow::refreshStoryboard(int projectIndex)
+{
+    const Project *project = projectWidget(projectIndex);
+    auto          *storyboard = project ? project->findChild<StoryboardPage *>() : nullptr;
+    if (!storyboard || !storyboard->isVisible())
+        return;
+    const QString       uid = projectUidAt(projectIndex);
+    QStringList         files;
+    const Script::Strip strip  = storyboardStripOf(projectIndex, &files);
+    Script::Document    script = m_scripts.document(uid);
+    Script::follow(script, strip);   // as the Script page shows it
+    // While an import is reviewed the script is not the author's to change here: an edit would be the import's.
+    const bool reviewed = m_scriptImports.contains(uid);
+    storyboard->setEnabled(!reviewed);
+    storyboard->setToolTip(reviewed ? tr("Apply or cancel the script's import first.") : QString());
+    const auto [usual, canvases] = canvasesOf(projectIndex);
+    m_scenes->setFolder(scenesFolder());
+    storyboard->setScript(script, strip, files, m_scripts.has(uid), usual, canvases, pageFilesOf(projectIndex, script));
+    const auto &item = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)];
+    storyboard->setPictures(item.inputsInOrder(), m_workspace.canvasProfiles(), item.canvasProfileIds());
+}
+
+Storyboard::Shape MainWindow::shapeOfCanvas(const Platemaker::Models::CanvasProfile &p)
+{
+    const auto &m = p.margins;
+    return {p.canvasSize.width - m.left - m.right, p.canvasSize.height - m.top - m.bottom, m.top, m.right, m.bottom, m.left, int(std::lround(p.dpi))};
+}
+
+std::pair<Storyboard::Shape, QList<Storyboard::Canvas>> MainWindow::canvasesOf(int projectIndex) const
+{
+    using Platemaker::Models::CanvasProfile;
+    Storyboard::Shape         usual;   // the project's first profile, or what a new chapter is usually drawn on
+    QList<Storyboard::Canvas> canvases;
+    const auto &project = m_workspace.projectItems[static_cast<std::size_t>(projectIndex)].canvasProfileIds();
+    std::size_t first   = project.size();
+    for (const CanvasProfile &p : m_workspace.canvasProfiles()) {
+        const Storyboard::Shape shape = shapeOfCanvas(p);
+        if (shape.width <= 0 || shape.height <= 0)
+            continue;
+        canvases.append({QString::fromStdString(p.name), shape});
+        const auto at = static_cast<std::size_t>(std::find(project.begin(), project.end(), p.id) - project.begin());
+        if (at < first) {
+            first = at;
+            usual = shape;
+        }
+    }
+    return {usual, canvases};
+}
+
 void MainWindow::replaceScript(const QString &projectUid, Script::Document script, const QString &undoText)
 {
     const int idx = projectIndexForUid(projectUid);
@@ -596,6 +691,17 @@ void MainWindow::showScriptChange(int projectIndex, const QList<std::pair<int, i
         openScriptEditorDock(projectIndex);
     if (auto *editor = editorOf(dockForScriptEditor(projectIndex)))
         editor->flash(texts, colour, frameMs);
+}
+
+void MainWindow::showStoryboardChange(int projectIndex, const QList<int> &panels, const QList<std::pair<int, int>> &texts,
+                                      const QColor &colour, int frameMs)
+{
+    openProjectDock(projectIndex);
+    Project *const project = projectWidget(projectIndex);
+    project->showOwnPage(QLatin1StringView(Project::k_storyboardPage));
+    refreshStoryboard(projectIndex);   // it may have been in front already, with the script as it was
+    if (auto *storyboard = project->findChild<StoryboardPage *>())
+        storyboard->flash(panels, texts, colour, frameMs);
 }
 
 void MainWindow::importScript(const QString &projectUid)
@@ -640,6 +746,7 @@ QStringList MainWindow::scriptProblems(const QList<Script::Problem> &problems)
         case Kind::Unknown: what = tr("something a script file does not have there: left out"); break;
         case Kind::DuplicateId: what = tr("an id another text has already: this text is the script's own"); break;
         case Kind::DuplicatePageId: what = tr("an id another page has already: this page is free"); break;
+        case Kind::NotAMeasure: what = tr("a measure not written as the format has it (30%; a page-size 1600x7680): left out"); break;
         case Kind::NotAnId: what = tr("an id that is not a number in hex: this text is the script's own"); break;
         }
         told << tr("Line %1: %2").arg(p.line).arg(what);
@@ -654,35 +761,6 @@ void MainWindow::warnScriptNotRead(const QString &path, const QString &error, in
     QMessageBox::warning(this, tr("Script not read"),
                          tr("%1 is not a script file Platemaker can read. %2 The line and the reason are in the "
                             "Action panel.").arg(file, consequence));
-}
-
-void MainWindow::saveScriptSchema()
-{
-    const QString dir = QFileDialog::getExistingDirectory(this, tr("Save the Script Schema and an Example"),
-                                                          defaultDialogDir());
-    if (dir.isEmpty())
-        return;
-    const QStringList names{QStringLiteral("script.xsd"), QStringLiteral("script-format.pmscript.xml")};
-    QStringList       there;
-    for (const QString &name : names)
-        if (QFileInfo::exists(QDir(dir).filePath(name)))
-            there << name;
-    if (!there.isEmpty()
-        && QMessageBox::question(this, tr("Save the Script Schema and an Example"),
-                                 tr("Replace %1 in this folder?").arg(there.join(tr(" and "))))
-               != QMessageBox::Yes)
-        return;
-    for (const QString &name : names) {
-        QFile            from(QStringLiteral(":/script/") + name);
-        const QByteArray bytes = from.open(QIODevice::ReadOnly) ? from.readAll() : QByteArray();
-        QSaveFile        to(QDir(dir).filePath(name));
-        if (bytes.isEmpty() || !to.open(QIODevice::WriteOnly) || to.write(bytes) != bytes.size() || !to.commit()) {
-            QMessageBox::warning(this, tr("Save the Script Schema and an Example"),
-                                 tr("%1 could not be written.").arg(QDir::toNativeSeparators(to.fileName())));
-            return;
-        }
-    }
-    logAction(LogLevel::Info, tr("Script schema and example written: %1").arg(QDir::toNativeSeparators(dir)));
 }
 
 void MainWindow::exportScript(const QString &projectUid)
@@ -809,6 +887,23 @@ void MainWindow::takeFromImport(const QString &projectUid, int page, int text, i
         QToolTip::showText(QCursor::pos(), refusal);
 }
 
+void MainWindow::mergeFromImport(const QString &projectUid, int page, int onto)
+{
+    const auto open = m_scriptImports.value(projectUid);
+    if (!open)
+        return;
+    Script::Document merged = open->working;
+    if (const int text = Script::mergePage(merged, open->imported, page, onto); text >= 0) {
+        QString said = open->imported.pages[page].texts[text].text.section(QLatin1Char('\n'), 0, 0);
+        if (said.size() > k_toldLetters)
+            said = said.left(k_toldLetters) + QChar(0x2026);
+        QToolTip::showText(QCursor::pos(), tr("The page cannot go there: to keep the file's order, \"%1\" must stand elsewhere, as texts before or after it "
+                                              "already do. Nothing was changed.").arg(said));
+        return;
+    }
+    editShownScript(projectUid, tr("Merge a page from the file"), [&](Script::Document &shown) { shown = merged; });
+}
+
 void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, const Script::Strip &strip,
                                   const QStringList &files)
 {
@@ -841,6 +936,17 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             editShownScript(uid, tr("Copy a text from the file"), [&](Script::Document &shown) {
                 Script::copyOnto(shown, open->imported, page, text, onto);
             });
+        });
+        connect(file, &ScriptEdit::Editor::mergeRequested, this, [this, uid, editor](int page) {
+            const auto open = m_scriptImports.value(uid);
+            if (!open)
+                return;
+            QMenu menu;
+            menu.addSection(tr("Merge into the script's page"));
+            for (int p = 0; p < open->working.pages.size(); ++p)
+                menu.addAction(editor->pageTitle(p))->setData(p);
+            if (const QAction *chosen = menu.exec(QCursor::pos()))
+                mergeFromImport(uid, page, chosen->data().toInt());
         });
         // Asked at each scroll, so the pairs follow every edit and every resize of either side.
         auto pairs = [this, uid, editor, file] {
@@ -899,7 +1005,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
             // In step and hidden by Differences only: not drawn, and not a place to point at.
             const auto hidden = [&](const Script::ImportPair &pair) { return hiddenBy(pair, view->differencesOnly()); };
             for (int p = 0; p < c.texts.size(); ++p) {
-                const int before = Script::pageLandsAt(open->working, open->imported, p);
+                const int before = Script::pageLandsAt(open->working, open->imported, p), fills = Script::pageFills(open->working, open->imported, p);
                 for (int t = 0; t < c.texts[p].size(); ++t) {
                     const Script::ImportPair &pair  = c.texts[p][t];
                     const auto [rightTop, rightHeight] = file->textSpan(p, t);
@@ -908,6 +1014,8 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
                         if (!at.isNull())
                             out.append({{landingPoint(editor, c, at, view->differencesOnly()), 0, rightTop, rightHeight},
                                         Link::State::Offered});
+                        else if (fills >= 0)   // an empty page ← fills
+                            out.append({{editor->pageSpan(fills).first, 0, rightTop, rightHeight}, Link::State::Offered});
                         // Its page-box only in the file: where ← on its header puts the page, after the page-box
                         // before it (or at the top).
                         else if (before >= 0)
@@ -943,7 +1051,7 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
         };
         const Diff::View::Labels labels{
             tr("All from %1").arg(QFileInfo(open.path).fileName()), QString(),
-            tr("Take what you want from the file with ←, or drag it onto a page-box, then Apply. Cancel "
+            tr("Take what you want from the file with ←, or drag it onto a page-box, a whole page too, then Apply. Cancel "
                "leaves the script as it was.")};
         view->open({file, editor->scrollArea(), file->scrollArea(), pairs, differences, links}, labels);
     }
@@ -971,14 +1079,17 @@ void MainWindow::showScriptImport(QDockWidget *dock, const ScriptImport &open, c
         // of the script's page-boxes merges the two, which then pair by it.
         Script::Document probe  = open.working;
         const bool       placed = Script::takePage(probe, open.imported, p);
+        const int        fills  = Script::pageFills(open.working, open.imported, p);
         ScriptEdit::Editor::Header header{
             Script::noPages(open.imported) ? tr("The file has no pages: its texts pair across the script")
             : c.pages[p] >= 0 ? tr("File page %1, beside the script's page-box %2").arg(p + 1).arg(c.pages[p] + 1)
+            : fills >= 0      ? tr("File page %1, for the script's page-box %2, which is empty").arg(p + 1).arg(fills + 1)
                               : tr("File page %1, with no page-box of the script beside it").arg(p + 1)};
         if (placed)
             header.mark = {tr("only in the file"),
-                           tr("Take the whole page into the script, after the page the file's previous page is "
-                              "beside, or at the end"),
+                           fills >= 0 ? tr("Take the whole page into the script's page-box %1, which is empty").arg(fills + 1)
+                                      : tr("Take the whole page into the script, after the page the file's previous page is "
+                                           "beside, or at the end"),
                            {}, true};
         fileHeaders << header;
         QList<ScriptEdit::Editor::Mark> row;
@@ -1124,7 +1235,7 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
     };
     const auto bottom = [](std::pair<int, int> span) { return span.first + span.second; };
     const auto hidden = [strip](unsigned flags) {
-        return strip->diff()->differencesOnly() && (flags == 0 || flags == Script::Excluded);
+        return strip->diff()->differencesOnly() && Script::settled(flags);
     };
     auto pairs = [both, strip, editor] {
         QList<Diff::PagePair> out;
@@ -1147,7 +1258,7 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
         const Both b = both();
         for (int p = 0; p < b.c.texts.size(); ++p)
             for (int t = 0; t < b.c.texts[p].size(); ++t)
-                if (const unsigned flags = b.c.texts[p][t].flags; flags != 0 && flags != Script::Excluded)
+                if (!Script::settled(b.c.texts[p][t].flags))
                     out.append({false, editor->textSpan(p, t).first,
                                 [strip, editor, s = b.strip, w = b.c.texts[p][t].words, p, t] {
                                     if (w >= 0)
@@ -1186,12 +1297,15 @@ void MainWindow::compareWithScript(const QString &projectUid, bool on)
             for (int t = 0; t < b.c.texts[p].size(); ++t) {
                 const Script::TextState &state         = b.c.texts[p][t];
                 const auto [rightTop, rightHeight]     = editor->textSpan(p, t);
+                if (state.flags & Script::Panel)
+                    continue;   // the script's alone: it stands for nothing on the strip
                 if (state.words < 0) {
                     // Where ← would put its balloon, made alone; else below the last joined above it.
                     // ponytail: the balloon is fitted to its text at each paint; cache it if a long script drags.
                     const auto onPage  = Script::balloonPage(b.script, b.strip, p, t);
                     const auto balloon = onPage ? strip->balloonSaying(b.script.pages[p].texts[t].text, *onPage,
-                                                                       levelOf(*editor, p, t))
+                                                                       levelOf(*editor, p, t), std::nullopt, {},
+                                                                       Storyboard::frameOnPage(b.script, p, t))
                                                 : std::nullopt;
                     const int  at      = balloon ? strip->sceneSpan(balloon->drawn).first : stripAt;
                     if (at >= 0)
@@ -1555,7 +1669,8 @@ void MainWindow::giveToStrip(int projectIndex, const Script::Strip &strip, const
         if (!onPage || !scriptEditor || !stripEditor)
             continue;
         const auto balloon = stripEditor->balloonSaying(script.pages[page].texts[text].text, *onPage,
-                                                        levelOf(*scriptEditor, page, text), centre, placed);
+                                                        levelOf(*scriptEditor, page, text), centre, placed,
+                                                        Storyboard::frameOnPage(script, page, text));
         if (!balloon || balloon->composition.words.isEmpty())
             continue;
         Platemaker::Models::StripOverlay added;   // no uid: a new one, made from the composition given with it

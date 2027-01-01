@@ -60,8 +60,8 @@ Python, write the solids in a language you have.
   file over is fine: the panels that show it are drawn again.
 - Read are triangles, with their normals if there are any, and nothing else: no materials, textures, lights, cameras, animations or poses
   of a skeleton. Faces show from both sides.
-- Everything is inside the one file. Compressed geometry (Draco, meshopt) is refused. At most 2 million triangles; a room of simple
-  solids has a few thousand.
+- Everything is inside the one file. Compressed geometry (Draco, meshopt) is refused. At most 20 million triangles and 2 GB,
+  and ten million take seconds to read; a room of simple solids has a few thousand.
 
 ## Sizes and axes
 

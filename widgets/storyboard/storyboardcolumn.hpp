@@ -57,7 +57,7 @@ signals:
     void zoomPicked(double zoom);
     void fitRequested();
     void pagePicked(int page);   //!< Of Storyboard::pagesOf().
-    //! The ticked ones' are to be made, @p apart with the scenes' characters on layers of their own.
+    //! The PSD files of @p pages are to be made, @p apart with the scenes' characters on layers of their own.
     void filesRequested(const QList<int>& pages, bool apart);
     void folderRequested();
     void limitsChanged();        //!< tallest() may be another.
@@ -77,7 +77,9 @@ private:
     void                                showPages();
     void                                showBadges();   //!< Which pages a cut would change, and which have a line through a panel.
     [[nodiscard]] std::optional<int>    firstToCut() const;   //!< The first page that is to be cut anew whether it has a PSD or not.
-    void                                countTicked();   //!< The button says how many files it makes.
+    void                                countTicked();   //!< The buttons say how many files are made, and whether all are ticked or none.
+    void                                tickAll();       //!< Every page a file can be made of; none when all are.
+    void                                pageMenu(const QPoint& at);   //!< The menu of the page at @p at in the list.
     [[nodiscard]] QList<int>            ticked() const;
     [[nodiscard]] Storyboard::PageRules rules() const;
     void                                saveRules();
@@ -111,6 +113,7 @@ private:
     QPushButton *       m_cutButton, *m_remove;
     QLabel*             m_says;
     QTreeWidget*        m_pages;
+    QPushButton*        m_tickAll;
     QCheckBox*          m_apart;
     QPushButton *       m_make, *m_folder;
 };

@@ -1112,6 +1112,7 @@ private:
     void addStoryboardPage(Project *project, const QString &projectUid);
     //! Where the workspace's 3D scenes are; empty while it is not saved.
     [[nodiscard]] QString scenesFolder() const;
+    SceneStore &scenes();   //!< m_scenes, made when first asked for, on the workspace's folder.
     //! Asks for a 3D scene, copies it into the workspace's folder unless it is there, and gives it to panel @p panel.
     void addScene(StoryboardPage *storyboard, int panel);
     //! Shows the project's script on its Storyboard page, while that is in front; it asks again when it comes there.

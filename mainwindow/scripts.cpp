@@ -592,9 +592,7 @@ void MainWindow::createScript(const QString &projectUid)
 
 void MainWindow::addStoryboardPage(Project *project, const QString &projectUid)
 {
-    if (!m_scenes)
-        m_scenes = new SceneStore(this);
-    auto *storyboard = new StoryboardPage(m_scenes);
+    auto *storyboard = new StoryboardPage(&scenes());
     project->setStoryboardPage(storyboard);
     const auto refresh = [this, projectUid] {
         refreshStoryboard(projectIndexForUid(projectUid));

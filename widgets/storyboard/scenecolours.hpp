@@ -62,11 +62,18 @@ enum class Mark { Character, Light };
 //! The things of @p model that are @p mark, by name. Of a thing with versions it is enough that one says it.
 [[nodiscard]] QStringList marked(const glbsketch::Scene& model, Mark mark);
 
+//! What a scene may hold. A scene takes some 150 bytes of memory for each triangle, and its file as much again while it is read: at these, 3 GB and 2 GB.
+inline constexpr glbsketch::Limits k_sceneLimits{.bytes = std::size_t{2} << 30, .triangles = 20'000'000};
+
+//! The scene in the bytes of a GLB file, read within k_sceneLimits. @throws as glbsketch::Scene::read().
+[[nodiscard]] glbsketch::Scene readScene(const QByteArray& glb);
+
 /**
  * \brief The scene file @p glb with its thing @p thing made a @p mark, in all of its versions, or none any more. All else in the
  *        file stays as it is.
+ * @param read The scene in it, when that is there already: a large one takes seconds to read.
  * @throws std::exception when the file cannot be read or written so; its what() is for the author.
  */
-[[nodiscard]] QByteArray withMark(const QByteArray& glb, const QString& thing, Mark mark, bool is);
+[[nodiscard]] QByteArray withMark(const QByteArray& glb, const QString& thing, Mark mark, bool is, const glbsketch::Scene* read = nullptr);
 
 }  // namespace Storyboard

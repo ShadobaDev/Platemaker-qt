@@ -33,10 +33,7 @@ namespace {
 constexpr int    k_pictureSide = 1500;    //!< storyboard_picture's longer side, in pixels: a model scales a larger one down anyway.
 constexpr int    k_mostThings  = 300;     //!< Told of one scene.
 constexpr double k_toldMetres  = 1000.0;  //!< Parts of a metre a place is told in.
-//! Across a frame and down it: where it is asked what is seen there; fewer in a large scene, as each look goes through all of its triangles and
-//! the window waits. ponytail: a function of glbsketch that answers many at once, when a large scene has to be told as finely.
-constexpr int    k_mostLooks   = 20, k_leastLooks = 5;
-constexpr double k_mostLooked  = 4e7;     //!< Triangles gone through for all looks together.
+constexpr int    k_looks       = 20;      //!< Across a frame and down it: where it is asked what is seen there.
 
 //! Blender on this computer, or empty. Its Windows installer leaves the PATH alone, a folder for each version.
 QString blenderHere()
@@ -75,11 +72,10 @@ QString elementOf(Script::Scene scene, const glbsketch::Scene& model, double asp
 //! What of @p model is in @p panel's frame, the largest first: how much of it, and from where to where; then what is not, and why.
 QString seenIn(const Script::Text& panel, const glbsketch::Scene& model)
 {
-    const int looks = std::clamp(int(std::sqrt(k_mostLooked / double(model.triangleCount()))), k_leastLooks, k_mostLooks);
     struct Place
     {
         std::size_t object = 0;
-        int         looks = 0, left = k_mostLooks, top = k_mostLooks, right = 0, bottom = 0;
+        int         looks = 0, left = k_looks, top = k_looks, right = 0, bottom = 0;
     };
     const auto            frame = Storyboard::frameOf(panel);
     const QRectF          area  = Storyboard::areaOf(panel);
@@ -88,10 +84,10 @@ QString seenIn(const Script::Text& panel, const glbsketch::Scene& model)
     std::vector<Place>    places(all.size());
     for (std::size_t o = 0; o < all.size(); ++o)
         places[o].object = o;
-    for (int down = 0; down < looks; ++down) {
-        for (int across = 0; across < looks; ++across) {
-            const double x    = ((across + 0.5) / looks * frame.width - area.x()) / area.width();
-            const double y    = ((down + 0.5) / looks * frame.height - area.y()) / area.height();
+    for (int down = 0; down < k_looks; ++down) {
+        for (int across = 0; across < k_looks; ++across) {
+            const double x    = ((across + 0.5) / k_looks * frame.width - area.x()) / area.width();
+            const double y    = ((down + 0.5) / k_looks * frame.height - area.y()) / area.height();
             const auto   seen = glbsketch::seenAt(model, shot, float(area.width() / area.height()), float(x), float(y));
             if (!seen)
                 continue;
@@ -113,8 +109,8 @@ QString seenIn(const Script::Text& panel, const glbsketch::Scene& model)
         if (p.looks == 0)
             (std::ranges::find(drawn, p.object) != drawn.end() ? out : left).append(name);
         else if (in.size() < k_mostThings)
-            in.append(name + QStringLiteral(" %1 %, across %2 to %3, down %4 to %5").arg(percent(p.looks, looks * looks))
-                          .arg(percent(p.left, looks)).arg(percent(p.right, looks)).arg(percent(p.top, looks)).arg(percent(p.bottom, looks)));
+            in.append(name + QStringLiteral(" %1 %, across %2 to %3, down %4 to %5").arg(percent(p.looks, k_looks * k_looks))
+                          .arg(percent(p.left, k_looks)).arg(percent(p.right, k_looks)).arg(percent(p.top, k_looks)).arg(percent(p.bottom, k_looks)));
     }
     const auto listed = [](const QString& what, const QStringList& names) {
         return names.isEmpty() ? QString() : what.arg(names.mid(0, k_mostThings).join(QStringLiteral(", ")));
@@ -169,7 +165,7 @@ void MainWindow::registerAssistantSceneTools()
             return McpTools::text(QStringLiteral("The workspace is not saved yet: scenes are kept in a folder beside its file."), true);
 
         if (const QString name = a.value("file").toString(); !name.isEmpty()) {
-            const SceneStore::Read read = SceneStore::readFile(Storyboard::scenePath(folder, name), name);
+            const SceneStore::Read read = scenes().readNow(name);
             if (!read.model)
                 return McpTools::text(read.problem, true);
             QJsonArray  things;
@@ -248,7 +244,7 @@ void MainWindow::registerAssistantSceneTools()
         const auto modelOf = [&](const QString& name) -> const SceneStore::Read& {
             auto it = read.constFind(name);
             if (it == read.cend())
-                it = read.insert(name, SceneStore::readFile(Storyboard::scenePath(scenesFolder(), name), name));
+                it = read.insert(name, scenes().readNow(name));
             return *it;
         };
         bool       lit     = true;   // the last scene drawn

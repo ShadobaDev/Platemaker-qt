@@ -69,8 +69,7 @@ void PanelPainter::drawPanel(const Placed& placed, int number) const
 
     if (look.bare || !scene.image.isNull())   // it shows what is told
         return;
-    if (!scene.says.isEmpty()) {   // of the program, so in letters of its own size
-        painter.setFont(font);
+    if (!scene.says.isEmpty()) {   // in the number's letters: to be read at any zoom
         painter.setPen(look.muted);
         painter.drawText(r.adjusted(side, side, -side, -side), Qt::AlignCenter | Qt::TextWordWrap, scene.says);
     }

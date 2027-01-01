@@ -121,11 +121,16 @@ QStringList marked(const glbsketch::Scene& model, Mark mark)
     return out;
 }
 
-QByteArray withMark(const QByteArray& glb, const QString& thing, Mark mark, bool is)
+glbsketch::Scene readScene(const QByteArray& glb)
+{
+    return glbsketch::Scene::read(std::as_bytes(std::span(glb.constData(), std::size_t(glb.size()))), k_sceneLimits);
+}
+
+QByteArray withMark(const QByteArray& glb, const QString& thing, Mark mark, bool is, const glbsketch::Scene* read)
 {
     const auto             given = std::as_bytes(std::span(glb.constData(), std::size_t(glb.size())));
     std::vector<std::byte> bytes(given.begin(), given.end());
-    const glbsketch::Scene model = glbsketch::Scene::read(bytes);
+    const glbsketch::Scene model = read ? *read : readScene(glb);
     const std::string      name  = thing.toStdString();
     for (const glbsketch::Object& version : model.objects()) {
         if (version.name != name)
@@ -137,7 +142,7 @@ QByteArray withMark(const QByteArray& glb, const QString& thing, Mark mark, bool
             extras.insert(mark == Mark::Light ? k_light : k_kind, mark == Mark::Light ? QJsonValue(true) : QJsonValue(k_character));
         else if (says(extras, mark))
             extras.remove(mark == Mark::Light ? k_light : k_kind);
-        bytes = glbsketch::withExtras(bytes, version.node, extras.isEmpty() ? std::string() : QJsonDocument(extras).toJson(QJsonDocument::Compact).toStdString());
+        bytes = glbsketch::withExtras(bytes, version.node, extras.isEmpty() ? std::string() : QJsonDocument(extras).toJson(QJsonDocument::Compact).toStdString(), k_sceneLimits);
     }
     return {reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())};
 }

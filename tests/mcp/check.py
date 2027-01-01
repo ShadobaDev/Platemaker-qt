@@ -90,6 +90,18 @@ def glb(boxes):
     return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body
 
 
+def crowd(triangles, times):
+    """A GLB file of one mesh of so many @p triangles, there so many @p times: a small file of a large scene."""
+    points = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0) * triangles
+    head = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(times))}], "nodes": [{"mesh": 0}] * times,
+                       "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}], "buffers": [{"byteLength": len(points)}],
+                       "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3 * triangles, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]}],
+                       "bufferViews": [{"buffer": 0, "byteLength": len(points)}]}).encode()
+    head += b" " * (-len(head) % 4)
+    body = struct.pack("<II", len(head), 0x4E4F534A) + head + struct.pack("<II", len(points), 0x004E4942) + points
+    return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body
+
+
 def check(ok, what, detail=""):
     print(("PASS " if ok else "FAIL ") + what + (f" ({detail})" if detail and not ok else ""))
     if not ok:
@@ -417,8 +429,9 @@ def main():
         # The scenes there are, what is in one, and a panel's picture: as it is, and with a scene only tried.
         folder = workspace.parent / "scenes"
         folder.mkdir(exist_ok=True)
-        (folder / "room.glb").write_bytes(glb({"floor": ((0, 0, -0.1), (4, 3, 0)), "Mara@sits": ((1, 1, 0), (1.5, 1.5, 1.3)),
-                                               "Mara@stands": ((1, 1, 0), (1.5, 1.5, 1.7))}))
+        room = glb({"floor": ((0, 0, -0.1), (4, 3, 0)), "Mara@sits": ((1, 1, 0), (1.5, 1.5, 1.3)),
+                                               "Mara@stands": ((1, 1, 0), (1.5, 1.5, 1.7))})
+        (folder / "room.glb").write_bytes(room)
         (folder / "broken.glb").write_bytes(b"glTF")
         told = json.loads(b.call("scenes")[0])
         check(Path(told["folder"]) == folder and [s["file"] for s in told["scenes"]] == ["broken.glb", "room.glb"]
@@ -430,6 +443,13 @@ def main():
               "scenes tells what is in one, z up", things)
         check(b.call("scenes", {"file": "broken.glb"})[1] and b.call("scenes", {"file": "../demo.platemaker.json"})[1],
               "scenes refuses a file that is no scene, or not in the folder")
+        (folder / "room.glb").write_bytes(glb({"table": ((0, 0, 0), (1, 1, 1))}))
+        check([t["name"] for t in json.loads(b.call("scenes", {"file": "room.glb"})[0])["things"]] == ["table"], "a scene written over is read again at once")
+        (folder / "room.glb").write_bytes(room)
+        (folder / "huge.glb").write_bytes(crowd(10_000, 2_001))
+        text, error, _ = b.call("scenes", {"file": "huge.glb"})
+        check(error and "has 20,010,000 triangles; the limit is 20,000,000" in text, "a scene too large is told with its size and the limit", text)
+        (folder / "huge.glb").unlink()
 
         guide, error, _ = b.call("scene_guide")
         example = re.search(r"`([^`]*/scene_example\.py)`", guide)   # the script beside the program under test
@@ -483,6 +503,21 @@ def main():
         files = [(workspace.parent / "templates" / f).read_bytes() for f in made]
         check(files and all(f[:4] == b"8BPS" and b"Guide" in f for f in files),
               "a page of the storyboard gets a PSD to draw on, its panels on a layer", text)
+        # It is up to date now, so not ticked; and its own menu makes it all the same.
+        offered = lambda: re.search(r"Make [^\"]*PSD file[^\"]*", b.call("places", {"window": "MainWindow"})[0])
+        said = []
+        for _ in range(2):
+            b.call("press", {"place": "storyboardTickAll"})
+            time.sleep(0.5)
+            said.append(offered()[0])
+        check("1" in said[0] and "1" not in said[1], "Select all ticks the pages, and then none", said)
+        if not os.environ.get("QT_QPA_PLATFORM", "").startswith("wayland"):   # which closes a menu no click of the author's opened
+            first = workspace.parent / "templates" / made[0]
+            was = first.stat().st_mtime_ns
+            b.call("press", {"place": "storyboardPages", "row": "Page 1", "how": "right"})
+            text, error, _ = b.call("press", {"window": "contextMenu", "place": "makePageFile"})
+            wait_for(lambda: first.stat().st_mtime_ns != was)
+            check(not error and first.stat().st_mtime_ns != was, "a page's menu makes its PSD", text)
         b.call("script_write", {"project": PROJECT, "script": SCRIPT})
         text, error, _ = b.call("script_place", {"project": PROJECT, "page": 0, "text": 0, "x": 0.5, "y": 0.1})
         check(error and "script_bind" in text, "script_place refuses a text whose page is bound to nothing", text)

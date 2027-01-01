@@ -330,6 +330,9 @@ New, backward-compatible features. Several are gated on a lib version, noted in 
   - A panel shows a 3D scene, its camera, lens, light and what is left out set by hand (*Edit scene*). The scenes are
     on layers of the pages' PSDs, in packages and taken along by *Save As*. An assistant makes the
     scenes, with Blender, Sculta or Platemaker's scripts, and the people in them with mannequins it poses.
+  - A chapter already begun goes on from the pages drawn: they stand on the storyboard as their pictures.
+  - Later: fewer lines where they crowd. A detailed thing far off (a tower's lattice, a camp) turns into a black patch: its outline would stay and
+    the lines within it go, by themselves, with nothing to set. It is glbsketch's to do, and changes every picture: to be tried on real panels first.
   - Later: posing the mannequin in Platemaker itself, a panel keeping the joints it changes (the scene's file has the angles already);
     heavier, thinner and more muscular bodies on the same skeleton (`mcp/mannequin-source`).
   - To try again with a small model: whether `scene_guide`, which now begins panel by panel, gets it a pose for each panel and cameras that hit.

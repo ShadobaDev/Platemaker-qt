@@ -57,6 +57,8 @@ public:
     };
     //! The scene @p name itself, for one who draws it: changed() tells when it is there.
     [[nodiscard]] Read model(const QString& name);
+    //! The scene @p name itself, read now if it is not there yet or its file is another: the window waits for it.
+    [[nodiscard]] Read readNow(const QString& name);
     //! Makes the thing @p thing of the scene @p name a @p mark, or none any more, in its file. @return Why it could not; empty when it did.
     [[nodiscard]] QString setMark(const QString& name, const QString& thing, Storyboard::Mark mark, bool is);
     //! The scene in the file @p path, called @p name in what is said of it. Reads it now, from any thread.
@@ -111,6 +113,7 @@ private:
     void                       ask(const Job& job);   //!< Before all others, unless it is being done.
     void                       next();
     void                       take(const Job& job, const Drawn& drawn);
+    void                       keep(const QString& name, File& file, const Read& read);   //!< For those that wait for it too.
     void                       look();    //!< Which files changed.
     void                       forget();  //!< What was not used for the longest, past the limits.
 
@@ -119,6 +122,7 @@ private:
     QHash<QString, Picture> m_pictures;
     QList<Job>              m_jobs;       //!< The next one last.
     QString                 m_now;        //!< The key of the one being done; empty: none is.
+    QString                 m_reading;    //!< The scene it reads first; empty: that was there.
     quint64                 m_clock   = 0;
     QFileSystemWatcher      m_watcher;
     QTimer                  m_settle;     //!< A file is written in many steps: it is looked at once they pause.

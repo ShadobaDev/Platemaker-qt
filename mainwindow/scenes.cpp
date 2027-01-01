@@ -17,12 +17,19 @@
 #include <QMessageBox>
 #include <QStatusBar>
 
-#include <span>
 #include <stdexcept>
 
 QString MainWindow::scenesFolder() const
 {
     return m_workspacePath.isEmpty() ? QString() : QDir(QFileInfo(m_workspacePath).absolutePath()).filePath(Storyboard::k_scenesFolder);
+}
+
+SceneStore &MainWindow::scenes()
+{
+    if (!m_scenes)
+        m_scenes = new SceneStore(this);
+    m_scenes->setFolder(scenesFolder());
+    return *m_scenes;
 }
 
 void MainWindow::addScene(StoryboardPage *storyboard, int panel)
@@ -45,7 +52,7 @@ void MainWindow::addScene(StoryboardPage *storyboard, int panel)
             if (!file.open(QIODevice::ReadOnly))
                 throw std::runtime_error(file.errorString().toStdString());
             const QByteArray bytes = file.readAll();
-            static_cast<void>(glbsketch::Scene::read(std::as_bytes(std::span(bytes.constData(), std::size_t(bytes.size())))));   // one that cannot be shown is not added
+            static_cast<void>(Storyboard::readScene(bytes));   // one that cannot be shown is not added
             const auto copied = [&] { return copyUnlessIdentical(picked, QDir(folder).filePath(name)); };
             if (!QDir().mkpath(folder))
                 throw std::runtime_error(tr("The scenes folder cannot be made.").toStdString());

@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.0.0] — 31.12.2026
+## [2.0.0] — 01.01.2027
 
 Platemaker now goes with a chapter from its script and storyboard to the files you upload.
 
@@ -53,6 +53,7 @@ Requires libplatemaker **0.7.4**.
 - **A project's tile says *Out of date* when it is.** After a change of its profiles or of its pages' order it still said
   *Rendered*.
 - **A project's tile shows all its first pages.** On Windows one could be missing when several projects use the same page.
+- **An AI assistant waits while Platemaker is busy.** It was told after a second that Platemaker is not running.
 - **An AI assistant's bar is as wide as its window.** On a small dialog it reached past the edge. Only the main window's now says who
   is in control.
 

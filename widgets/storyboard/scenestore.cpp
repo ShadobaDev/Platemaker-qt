@@ -1,5 +1,6 @@
 #include "scenestore.hpp"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -9,7 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <exception>
-#include <span>
 
 namespace {
 
@@ -19,7 +19,7 @@ constexpr int        k_wideEnough = 1280;   //!< One wider is drawn with a ray t
 
 constexpr int       k_settleMs     = 300;
 constexpr qsizetype k_mostJobs     = 64;            //!< Asked for and not drawn: the oldest are out of sight by then.
-constexpr qsizetype k_mostModels   = 4;
+constexpr std::size_t k_mostTriangles = Storyboard::k_sceneLimits.triangles;   //!< Of all the scenes kept: the largest there may be, or several.
 constexpr qint64    k_mostPictures = 256LL << 20;   //!< In bytes.
 
 QString stampOf(const QString& path)
@@ -128,6 +128,37 @@ SceneStore::Read SceneStore::model(const QString& name)
     return out;
 }
 
+SceneStore::Read SceneStore::readNow(const QString& name)
+{
+    if (const auto it = m_files.constFind(name); it != m_files.cend() && it->stamp != stampOf(Storyboard::scenePath(m_folder, name)))
+        look();   // written a moment ago: not told of yet
+    if (m_reading == name) {
+        m_pool.waitForDone();
+        QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);   // take() it
+    }
+    Read  out;
+    File* file = known(name, out.problem);
+    if (file && !file->model) {
+        const Read read = readFile(Storyboard::scenePath(m_folder, name), name);
+        keep(name, *file, read);
+        out.problem = read.problem;
+        out.model   = read.model;
+        forget();
+    } else if (file) {
+        out.model = file->model;
+    }
+    return out;
+}
+
+void SceneStore::keep(const QString& name, File& file, const Read& read)
+{
+    file.model   = read.model;
+    file.problem = read.problem;
+    for (Job& waiting : m_jobs)
+        if (waiting.name == name && waiting.version == file.version)
+            waiting.model = read.model;
+}
+
 SceneStore::Shown SceneStore::shown(const Script::Text& panel, const Storyboard::Colours& colours, int width)
 {
     const QString name = panel.scene.file();
@@ -174,6 +205,7 @@ void SceneStore::next()
         return;
     const Job job = m_jobs.takeLast();
     m_now         = job.key;
+    m_reading     = job.model ? QString() : job.name;
     m_pool.start([this, job, stop = m_stop.get_token()] {
         const Drawn drawn = draw(job, stop);
         QMetaObject::invokeMethod(this, [this, job, drawn] { take(job, drawn); }, Qt::QueuedConnection);
@@ -189,7 +221,7 @@ SceneStore::Read SceneStore::readFile(const QString& path, const QString& name)
         return {nullptr, tr("%1 cannot be read: %2").arg(name, file.errorString())};
     try {
         const QByteArray bytes = file.readAll();
-        return {std::make_shared<const glbsketch::Scene>(glbsketch::Scene::read(std::as_bytes(std::span(bytes.constData(), std::size_t(bytes.size()))))), {}};
+        return {std::make_shared<const glbsketch::Scene>(Storyboard::readScene(bytes)), {}};
     } catch (const glbsketch::SceneError& e) {
         return {nullptr, tr("%1 cannot be shown. %2").arg(name, QString::fromUtf8(e.what()))};
     } catch (const std::exception&) {   // no memory left for it
@@ -199,16 +231,17 @@ SceneStore::Read SceneStore::readFile(const QString& path, const QString& name)
 
 QString SceneStore::setMark(const QString& name, const QString& thing, Storyboard::Mark mark, bool is)
 {
+    const Read read = readNow(name);
+    if (!read.model)
+        return read.problem;
     m_pool.waitForDone();   // Windows does not replace a file that is being read
     const QString path = Storyboard::scenePath(m_folder, name);
     QFile         file(path);
-    if (path.isEmpty() || !file.exists())
-        return notThere(name);
     const auto failed = [&](const QString& why) { return tr("%1 cannot be changed: %2").arg(name, why); };
     if (!file.open(QIODevice::ReadOnly))
         return failed(file.errorString());
     try {
-        const QByteArray bytes = Storyboard::withMark(file.readAll(), thing, mark, is);
+        const QByteArray bytes = Storyboard::withMark(file.readAll(), thing, mark, is, read.model.get());
         file.close();
         QSaveFile out(path);
         if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())
@@ -243,13 +276,10 @@ SceneStore::Drawn SceneStore::draw(const Job& job, const std::stop_token& stop)
 void SceneStore::take(const Job& job, const Drawn& drawn)
 {
     m_now.clear();
+    m_reading.clear();
     // Not of a folder that is no more, nor of a file changed since: that one is asked for again.
     if (const auto file = m_files.find(job.name); file != m_files.end() && file->version == job.version && Storyboard::scenePath(m_folder, job.name) == job.path) {
-        file->model   = drawn.model;
-        file->problem = drawn.problem;
-        for (Job& waiting : m_jobs)
-            if (waiting.name == job.name && waiting.version == job.version)
-                waiting.model = drawn.model;
+        keep(job.name, *file, {drawn.model, drawn.problem});
         if (!drawn.image.isNull())
             m_pictures.insert(job.key, {drawn.image, drawn.missing, job.version, Storyboard::describe(job.scene), job.area, job.frame, m_clock});
         forget();
@@ -286,9 +316,15 @@ void SceneStore::forget()
                 found = it;
         return found;
     };
-    const auto read = [](const File& f) { return f.model != nullptr; };
-    while (std::ranges::count_if(m_files, read) > k_mostModels)
-        oldest(m_files, read)->model.reset();
+    const auto  read      = [](const File& f) { return f.model != nullptr; };
+    std::size_t triangles = 0;
+    for (const File& f : std::as_const(m_files))
+        triangles += f.model ? f.model->triangleCount() : 0;
+    while (triangles > k_mostTriangles && std::ranges::count_if(m_files, read) > 1) {
+        const auto it = oldest(m_files, read);
+        triangles -= it->model->triangleCount();
+        it->model.reset();
+    }
     qint64 bytes = 0;
     for (const Picture& p : std::as_const(m_pictures))
         bytes += p.image.sizeInBytes();

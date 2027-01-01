@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QLocale>
+#include <QMenu>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -50,6 +51,12 @@ const QString k_gapsKey(QStringLiteral("storyboard/gapChange")), k_endGapKey(QSt
 QString pixels(int n)
 {
     return QLocale().toString(n);
+}
+
+//! Whether a PSD can be made of the page in @p row: only then has it a box to tick.
+bool canBeMade(const QTreeWidgetItem* row)
+{
+    return row->data(0, Qt::CheckStateRole).isValid();
 }
 
 QSpinBox* box(const char* name, const QString& unit, const QString& tip, int low, int high, int step)
@@ -344,6 +351,12 @@ QWidget* StoryboardColumn::pagesPart()
     m_pages->header()->setStretchLastSection(true);
     connect(m_pages, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) { emit pagePicked(m_pages->indexOfTopLevelItem(item)); });
     connect(m_pages, &QTreeWidget::itemChanged, this, &StoryboardColumn::countTicked);
+    m_pages->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_pages, &QWidget::customContextMenuRequested, this, &StoryboardColumn::pageMenu);
+    m_tickAll = new QPushButton;
+    m_tickAll->setObjectName(QStringLiteral("storyboardTickAll"));
+    m_tickAll->setToolTip(tr("Ticks every page a PSD can be made of, or none."));
+    connect(m_tickAll, &QPushButton::clicked, this, &StoryboardColumn::tickAll);
     m_make = new QPushButton;
     m_make->setObjectName(QStringLiteral("storyboardMakeFiles"));
     m_make->setProperty("primary", true);
@@ -361,6 +374,9 @@ QWidget* StoryboardColumn::pagesPart()
 
     auto* title = new QLabel(tr("Pages"));
     title->setProperty("heading", true);   // the app's title type (style.qss)
+    auto* top = new QHBoxLayout;
+    top->addWidget(title, 1);
+    top->addWidget(m_tickAll);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(m_cutButton, 1);
     buttons->addWidget(m_remove, 1);
@@ -369,7 +385,7 @@ QWidget* StoryboardColumn::pagesPart()
     files->addWidget(m_folder, 1);
     auto* part = new QWidget;
     auto* rows = new QVBoxLayout(part);
-    rows->addWidget(title);
+    rows->addLayout(top);
     rows->addLayout(buttons);
     rows->addWidget(m_says);
     rows->addWidget(m_pages, 1);
@@ -577,6 +593,36 @@ void StoryboardColumn::countTicked()
     const int count = int(ticked().size());
     m_make->setText(count > 0 ? tr("Make %n PSD file(s)", nullptr, count) : tr("Make PSD files"));
     m_make->setEnabled(count > 0);
+    int most = 0;
+    for (int p = 0; p < m_pages->topLevelItemCount(); ++p)
+        most += canBeMade(m_pages->topLevelItem(p));
+    m_tickAll->setText(most > 0 && count == most ? tr("Select none") : tr("Select all"));
+    m_tickAll->setEnabled(most > 0);
+}
+
+void StoryboardColumn::tickAll()
+{
+    QList<QTreeWidgetItem*> rows;
+    for (int p = 0; p < m_pages->topLevelItemCount(); ++p)
+        if (canBeMade(m_pages->topLevelItem(p)))
+            rows << m_pages->topLevelItem(p);
+    const Qt::CheckState state = ticked().size() == rows.size() ? Qt::Unchecked : Qt::Checked;
+    for (QTreeWidgetItem* row : std::as_const(rows))
+        row->setCheckState(0, state);
+}
+
+void StoryboardColumn::pageMenu(const QPoint& at)
+{
+    QTreeWidgetItem* row = m_pages->itemAt(at);
+    if (!row)
+        return;
+    const int page = m_pages->indexOfTopLevelItem(row);
+    QMenu     menu(this);
+    QAction*  make = menu.addAction(tr("Make PSD file"));
+    make->setObjectName(QStringLiteral("makePageFile"));
+    make->setEnabled(canBeMade(row));
+    connect(make, &QAction::triggered, this, [this, page] { emit filesRequested({page}, m_apart->isChecked()); });
+    menu.exec(m_pages->viewport()->mapToGlobal(at));
 }
 
 Storyboard::PageRules StoryboardColumn::rules() const
